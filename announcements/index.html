@@ -175,6 +175,13 @@ h1{font-family:var(--serif);font-weight:600;font-size:1.8rem;line-height:1.1;mar
 /* ---------- admin report ---------- */
 .rep{margin-top:16px;border-radius:16px;padding:14px;background:var(--s1)}
 .rh{display:flex;align-items:center;gap:14px}
+.fnl{display:grid;gap:8px}
+.fn{display:grid;grid-template-columns:1fr auto;grid-template-areas:"l n" "b b";align-items:center;gap:4px 10px;font-size:.9rem}
+.fn .fl{grid-area:l;font-weight:700;color:var(--ink);text-transform:none;letter-spacing:0;font-size:.9rem}
+.fn .fb{grid-area:b;height:10px;border-radius:999px;background:var(--line);overflow:hidden}
+.fn .fb i{display:block;height:100%;background:var(--c);border-radius:999px;min-width:4px}
+.fn b{grid-area:n;font-size:.9rem;text-align:right}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .ring{width:84px;height:84px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:conic-gradient(var(--green) 0 var(--a),var(--gold) 0 var(--b),var(--line) 0)}
 .ring>div{width:62px;height:62px;border-radius:50%;background:var(--s1);display:grid;place-items:center;text-align:center;line-height:1}
 .ring b{font-family:var(--serif);font-size:1.2rem}
@@ -311,13 +318,14 @@ function forMe(a){
   return !s || expected(a).includes(s);
 }
 const need = a => a.act ? 'x' : a.ack ? 'a' : 's';
+const actL = a => a.actl || 'Announced in class';
 function status(a){
   const m = MINE[a.id] || {}, k = need(a);
-  if (m[k]) return k === 's' ? ['seen','Seen'] : ['ok', a.act ? 'Done' : 'Acknowledged'];
-  if (!m.s) return ['new','New'];
-  return a.act && m.a ? ['pend','Action pending'] : ['pend','Acknowledge'];
+  if (m[k]) return ['ok', k === 's' ? 'Read' : k === 'a' ? 'Acknowledged' : 'Done'];
+  if (!m.s && !m.a && !m.x) return ['new','Not read'];
+  return a.act && (m.a || m.x) ? ['pend', actL(a) + ' pending'] : ['pend','Acknowledge'];
 }
-const todo = a => need(a) !== 's' && !(MINE[a.id] || {})[need(a)];
+const todo = a => !(MINE[a.id] || {})[need(a)];
 
 async function load(){
   try {
@@ -346,16 +354,16 @@ function drawTicker(){
 }
 function drawStats(){
   const mine = LIST.filter(forMe);
-  const nw = mine.filter(a => status(a)[0] === 'new').length, pend = mine.filter(todo).length, done = mine.filter(a => ['ok','seen'].includes(status(a)[0])).length;
+  const nw = mine.filter(a => status(a)[0] === 'new').length, pend = mine.filter(a => status(a)[0] === 'pend').length, done = mine.filter(a => status(a)[0] === 'ok').length;
   $('#stats').hidden = !ME;
-  $('#stats').innerHTML = [['new','New',nw,'var(--crimson)'],['pend','To do',pend,'var(--purple)'],['done','Done',done,'var(--green)']]
+  $('#stats').innerHTML = [['new','Not read',nw,'var(--crimson)'],['pend','To do',pend,'var(--purple)'],['done','Done',done,'var(--green)']]
     .map(([k,l,n,c]) => `<button type="button" class="stat" data-sf="${k}" aria-pressed="${SF===k}" style="--c:${c}"><b>${n}</b><span>${l}</span></button>`).join('');
   document.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { SF = SF === b.dataset.sf ? '' : b.dataset.sf; draw(); });
 }
 function draw(){
   drawFilters(); drawTicker(); drawStats();
   $('#adm').classList.toggle('on', !!PIN); $('#adm').querySelector('span').textContent = PIN ? 'Admin on' : 'Admin'; $('#newBtn').hidden = !PIN;
-  const sOk = a => (SF === 'new' && status(a)[0] === 'new') || (SF === 'pend' && todo(a)) || (SF === 'done' && ['ok','seen'].includes(status(a)[0]));
+  const sOk = a => (SF === 'new' && status(a)[0] === 'new') || (SF === 'pend' && status(a)[0] === 'pend') || (SF === 'done' && status(a)[0] === 'ok');
   const vis = LIST.filter(a => (TF === 'all' || a.type === TF) && (AF === 'all' || (a.aud || ['All staff']).includes(AF) || (a.aud || []).includes('All staff')) && (!SF || (forMe(a) && sOk(a))));
   if (!vis.length){ $('#list').innerHTML = '<div class="empty"><div class="hx"></div>Nothing here right now.</div>'; return; }
   let last = '', html = '';
@@ -371,9 +379,8 @@ function card(a){
     inner += `<div class="cb">${a.body ? `<p class="body">${esc(a.body)}</p>` : ''}`;
     if (a.file) inner += `<button type="button" class="pdfopen" data-pdf="${a.id}">${PDFI}<span><b>${esc(a.file.name)}</b><small>PDF · ${esc(kb(a.file.size))} · tap to open</small></span></button>`;
     if (a.due) inner += `<div class="due"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Complete by ${new Date(a.due + 'T00:00').toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long'})}</div>`;
-    if (a.ack || a.act) inner += steps(a, m);
+    inner += steps(a, m);
     if (a.type === 'SMS') inner += `<div class="acts"><button class="btn tn" data-copy="${a.id}">Copy SMS text</button></div>`;
-    if (!a.ack && !a.act && m.s) inner += `<div class="trail"><span style="--c:var(--sky)">Read ${esc(fmt(m.s))}</span></div>`;
     if (PIN && LOG) inner += report(a);
     inner += `</div>`;
   }
@@ -388,42 +395,55 @@ function card(a){
 }
 /* the three steps for staff: read → acknowledge → action taken, each with its own time */
 function steps(a, m){
-  const S = [['s', 'Read', m.s, ''],
-             ['a', 'Acknowledged', m.a, `<button class="btn big" data-ack="${a.id}">${CHECK}I have read and noted this</button>`]];
-  if (a.act) S.push(['x', a.actl || 'Action taken', m.x, `<button class="btn big gold" data-act="${a.id}">${CHECK}${esc(a.actl || 'Action taken')} · mark done</button>`]);
+  const S = [['s', 'Read', m.s || m.a || m.x, `<button class="btn big" data-read="${a.id}">${CHECK}I have read this</button>`]];
+  if (a.ack || a.act) S.push(['a', 'Acknowledged', m.a || m.x, `<button class="btn big" data-ack="${a.id}">${CHECK}I acknowledge this</button>`]);
+  if (a.act) S.push(['x', actL(a), m.x, `<button class="btn big gold" data-act="${a.id}">${CHECK}${esc(actL(a))} · mark done</button>`]);
   const cur = S.findIndex(x => !x[2]);
-  if (!ME) return `<div class="due" style="color:var(--muted)">Type your name at the top to acknowledge this.</div>`;
+  if (!ME) return `<div class="due" style="color:var(--muted)">Type your name at the top to mark this as read.</div>`;
   return `<ol class="steps">` + S.map(([k, l, t, btn], i) => `<li class="${t ? 'on' : i === cur ? 'cur' : ''}"><span class="n">${t ? CHECK : i + 1}</span><div><b>${esc(l)}</b>${t ? `<small>${esc(fmt(t))}</small>` : i === cur ? btn : '<small>After the step above</small>'}</div></li>`).join('') + `</ol>`
     + (cur < 0 ? `<div class="done"><span class="hx">${CHECK}</span><span>All done · thank you</span></div>` : '');
 }
-/* admin view: who has acknowledged, who has only seen, who has not opened it */
+/* admin view: a funnel in step order — Read ≥ Acknowledged ≥ Announced in class — and who is still pending at each step */
+function repData(a){
+  const exp = expected(a), by = {};
+  LOG.filter(r => r.id === a.id).forEach(r => { const k = r.n.toLowerCase(); const o = by[k] || (by[k] = {n: r.n}); if (!o[r.k] || r.t < o[r.k]) o[r.k] = r.t; });
+  // each later step includes the earlier ones (an older entry may lack the earlier step)
+  Object.values(by).forEach(o => { if (o.x && !o.a) o.a = o.x; if (o.a && !o.s) o.s = o.a; });
+  const P = exp.map(s => Object.assign({d: s.d}, by[s.n.toLowerCase()] || {n: s.n}));
+  Object.values(by).forEach(o => { if (!exp.some(s => s.n.toLowerCase() === o.n.toLowerCase())) P.push(o); });   // read by someone outside the group
+  const steps = [['s', 'Read']]; if (a.ack || a.act) steps.push(['a', 'Acknowledged']); if (a.act) steps.push(['x', actL(a)]);
+  const last = steps[steps.length - 1][0];
+  const pend = [['nr', 'Not read', P.filter(o => !o.s)]];
+  if (a.ack || a.act) pend.push(['na', 'Read but not acknowledged', P.filter(o => o.s && !o.a)]);
+  if (a.act) pend.push(['nx', 'Acknowledged but not ' + actL(a).toLowerCase(), P.filter(o => o.a && !o.x)]);
+  return {exp, P, steps, last, pend, done: P.filter(o => o[last]).sort((x, y) => x[last] - y[last])};
+}
 function report(a){
-  const exp = expected(a), rows = LOG.filter(r => r.id === a.id), by = {};
-  rows.forEach(r => { const k = r.n.toLowerCase(); const o = by[k] || (by[k] = {n: r.n}); if (!o[r.k] || r.t < o[r.k]) o[r.k] = r.t; });
-  const full = need(a), P = Object.values(by);
-  const done = P.filter(o => o[full]).sort((x, y) => x[full] - y[full]);
-  const ackOnly = a.act ? P.filter(o => o.a && !o.x).sort((x, y) => x.a - y.a) : [];
-  const seenOnly = full === 's' ? [] : P.filter(o => o.s && !o.a && !o.x).sort((x, y) => x.s - y.s);
-  const not = exp.filter(s => !by[s.n.toLowerCase()]);
-  const tot = Math.max(exp.length, 1), end = dueEnd(a);
-  const A = Math.min(done.length, tot), S = Math.min(ackOnly.length + seenOnly.length, tot - A);
-  const views = [['done', a.act ? (a.actl || 'Action taken') : a.ack ? 'Acknowledged' : 'Read', done.length, 'var(--green)']];
-  if (a.act) views.push(['ack', 'Acknowledged only', ackOnly.length, 'var(--purple)']);
-  if (full !== 's') views.push(['seen', 'Read only', seenOnly.length, 'var(--gold)']);
-  views.push(['not', 'Not opened', not.length, 'var(--crimson)']);
-  const v = REPV[a.id] || 'not';
+  const D = repData(a), tot = Math.max(D.exp.length, 1), end = dueEnd(a);
+  const v = REPV[a.id] || (D.pend.find(p => p[2].length) || ['done'])[0];
   const li = (n, right, cls) => `<li><span class="av" style="background:${avc(n)}">${esc(initials(n))}</span><span>${esc(n)}</span><span class="${cls || ''}">${right}</span></li>`;
+  const funnel = D.steps.map(([k, l], i) => { const n = D.P.filter(o => o[k]).length; const c = ['var(--sky)', 'var(--purple)', 'var(--green)'][i];
+    return `<div class="fn" style="--c:${c}"><span class="fl">${i + 1}. ${esc(l)}</span><span class="fb"><i style="width:${Math.min(100, n / tot * 100)}%"></i></span><b>${n} / ${D.exp.length}</b></div>`; }).join('');
+  const tabs = D.pend.map(([k, l, L]) => [k, l, L.length, 'var(--crimson)']).concat([['done', 'Completed', D.done.length, 'var(--green)']]);
   let items = '';
-  if (v === 'done') items = done.map(o => { const late = end && o[full] > end; return li(o.n, esc(fmt(o[full])) + (late ? ' · late' : ''), late ? 'late' : ''); }).join('');
-  if (v === 'ack') items = ackOnly.map(o => li(o.n, esc(fmt(o.a)))).join('');
-  if (v === 'seen') items = seenOnly.map(o => li(o.n, esc(fmt(o.s)))).join('');
-  if (v === 'not') items = not.map(s => li(s.n, esc(s.d))).join('');
-  const pct = Math.round(A / tot * 100);
-  return `<div class="rep"><div class="rh">
-      <div class="ring" style="--a:${A / tot * 100}%;--b:${(A + S) / tot * 100}%"><div><span><b>${pct}%</b><small>DONE</small></span></div></div>
-      <div class="leg">${views.map(([k,l,n,c]) => `<button type="button" class="lg2" data-rv="${a.id}" data-k="${k}" aria-pressed="${v===k}" style="--c:${c}"><i></i>${esc(l)}<b>${n} / ${exp.length}</b></button>`).join('')}</div></div>
+  const P = D.pend.find(p => p[0] === v);
+  if (P) items = P[2].map(o => li(o.n, o.s && !o.a ? 'read ' + esc(fmt(o.s)) : o.a && !o.x ? 'ack ' + esc(fmt(o.a)) : esc(o.d || ''))).join('');
+  if (v === 'done') items = D.done.map(o => { const late = end && o[D.last] > end; return li(o.n, esc(fmt(o[D.last])) + (late ? ' · late' : ''), late ? 'late' : ''); }).join('');
+  const pendingTotal = D.pend.reduce((n, p) => n + p[2].length, 0);
+  return `<div class="rep"><div class="fnl">${funnel}</div>
+    <div class="tabs">${tabs.map(([k, l, n, c]) => `<button type="button" class="lg2" data-rv="${a.id}" data-k="${k}" aria-pressed="${v === k}" style="--c:${c}"><i></i>${esc(l)}<b>${n}</b></button>`).join('')}</div>
     <ul class="rl">${items || '<li>No one</li>'}</ul>
-    ${v !== 'done' && items ? `<div class="acts"><button class="btn tn" data-cpv="${a.id}" data-k="${v}">Copy these names for WhatsApp</button></div>` : ''}</div>`;
+    <div class="acts">${v !== 'done' && items ? `<button class="btn tn" data-cpv="${a.id}" data-k="${v}">Copy these names for WhatsApp</button>` : ''}
+    ${pendingTotal ? `<button class="btn tn" data-cpall="${a.id}">Copy all pending for WhatsApp</button>` : ''}</div></div>`;
+}
+/* WhatsApp text: a clear heading, then names step by step */
+function waText(a, keys){
+  const D = repData(a), groups = D.pend.filter(p => keys.includes(p[0]) && p[2].length);
+  const what = D.steps.map(s => s[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  let t = `*${a.title}*\n`;
+  t += keys.length > 1 ? `This announcement is not yet ${what} by the following members:\n` : `${groups.length ? groups[0][1] : 'Pending'} – following members:\n`;
+  groups.forEach(([k, l, L]) => { t += `\n*${l} (${L.length})*\n` + L.map((o, i) => `${i + 1}. ${o.n}`).join('\n') + '\n'; });
+  return t + `\nPlease open Announcements in the FIS Staff Hub and complete: ${D.steps.map(s => s[1]).join(' → ')}.`;
 }
 function ripple(e){
   const b = e.currentTarget, r = b.getBoundingClientRect(), s = Math.max(r.width, r.height), d = document.createElement('span');
@@ -438,23 +458,20 @@ function bind(){
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => form(LIST.find(a => a.id === b.dataset.edit)));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => del(b.dataset.del, b));
   document.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => { REPV[b.dataset.rv] = b.dataset.k; draw(); });
-  document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = () => {
-    const a = LIST.find(x => x.id === b.dataset.cpv), names = [...b.closest('.rep').querySelectorAll('.rl li')].map(li => '• ' + li.children[1].textContent);
-    const what = {not: 'Not opened yet', seen: 'Read but not acknowledged', ack: 'Acknowledged, action not marked'}[b.dataset.k] || 'Pending';
-    copy(`*${a.title}*\n${what} (${names.length}):\n${names.join('\n')}\n\nPlease open Announcements in the FIS Staff Hub and complete it.`, 'Names copied');
-  });
+  document.querySelectorAll('[data-cpv]').forEach(b => b.onclick = () => copy(waText(LIST.find(x => x.id === b.dataset.cpv), [b.dataset.k]), 'Names copied'));
+  document.querySelectorAll('[data-cpall]').forEach(b => b.onclick = () => copy(waText(LIST.find(x => x.id === b.dataset.cpall), ['nr', 'na', 'nx']), 'Pending list copied'));
+  document.querySelectorAll('[data-read]').forEach(b => b.onclick = () => mark(b.dataset.read, 's', b));
   document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => mark(b.dataset.act, 'x', b));
   document.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => openPdf(LIST.find(a => a.id === b.dataset.pdf)));
 }
 function copy(t, ok){ (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(ok)).catch(() => { const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); toast(ok); }); }
 function toggle(id){
   OPEN = OPEN === id ? '' : id; draw();
-  if (OPEN && ME && !(MINE[id] || {}).s) mark(id, 's');
 }
 async function mark(id, k, btn){
   if (!ME){ toast('Type your name at the top first'); $('#me').focus(); return; }
   if (btn) btn.disabled = true;
-  try { MINE[id] = await call('annMark', [id, ME, k]); if (PIN) LOG = await call('annReport', [PIN]); draw(); if (k !== 's') toast(k === 'x' ? 'Marked done · thank you' : 'Acknowledged · thank you'); }
+  try { MINE[id] = await call('annMark', [id, ME, k]); if (PIN) LOG = await call('annReport', [PIN]); draw(); toast(k === 'x' ? 'Marked done · thank you' : k === 'a' ? 'Acknowledged · thank you' : 'Marked as read · thank you'); }
   catch(e){ toast(e.message); if (btn) btn.disabled = false; }
 }
 async function del(id, btn){
