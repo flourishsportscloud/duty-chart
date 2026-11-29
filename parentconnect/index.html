@@ -837,6 +837,52 @@ function backupCSV(){
   const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\r\n');
   const b=new Blob(['﻿'+csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');
   a.href=u;a.download='parent-connect-backup-'+todayISO()+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},2000);toast(rows.length-1+' records saved to a CSV file')}
+
+/* ---------- Excel export (no library): minimal .xlsx writer ---------- */
+const CRCT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  const w16=v=>[v&255,(v>>>8)&255],w32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  files.forEach(([name,txt])=>{const nm=enc.encode(name),d=enc.encode(txt),c=crc32(d);
+    const lh=new Uint8Array([0x50,0x4b,3,4,20,0,0,8,0,0,0,0,0x21,0,...w32(c),...w32(d.length),...w32(d.length),...w16(nm.length),0,0]);
+    parts.push(lh,nm,d);
+    cd.push(new Uint8Array([0x50,0x4b,1,2,20,0,20,0,0,8,0,0,0,0,0x21,0,...w32(c),...w32(d.length),...w32(d.length),...w16(nm.length),0,0,0,0,0,0,0,0,0,0,0,0,...w32(off)]),nm);
+    off+=lh.length+nm.length+d.length});
+  const cdl=cd.reduce((s,x)=>s+x.length,0);
+  const end=new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...w16(files.length),...w16(files.length),...w32(cdl),...w32(off),0,0]);
+  const all=parts.concat(cd,[end]),out=new Uint8Array(all.reduce((s,x)=>s+x.length,0));let p=0;all.forEach(x=>{out.set(x,p);p+=x.length});return out}
+const xe=s=>String(s==null?'':s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const colL=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+function buildXlsx(head,rows,widths,sheet){
+  const cell=(v,r,c,st)=>{const ref=colL(c)+r;if(v==null||v==='')return st?'<c r="'+ref+'" s="'+st+'"/>':'';if(typeof v==='number')return'<c r="'+ref+'" s="'+(st||0)+'"><v>'+v+'</v></c>';return'<c r="'+ref+'" t="inlineStr" s="'+(st||3)+'"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'};
+  let sd='<row r="1" ht="30" customHeight="1">'+head.map((h,i)=>cell(h,1,i,2)).join('')+'</row>';
+  rows.forEach((r,ri)=>{sd+='<row r="'+(ri+2)+'">'+r.map((v,ci)=>cell(v,ri+2,ci,r.__d===ci?1:0)).join('')+'</row>'});
+  const sh='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+sd+'</sheetData><autoFilter ref="A1:'+colL(head.length-1)+(rows.length+1)+'"/></worksheet>';
+  const st='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3358"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  return zipStore([
+   ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+   ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xe(sheet)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+   ['xl/styles.xml',st],['xl/worksheets/sheet1.xml',sh]])}
+function feedbackRows(){
+  const dser=iso=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(iso||'');return m?Math.round(Date.UTC(+m[1],+m[2]-1,+m[3])/86400000)+25569:iso||''};
+  const who=x=>x?x.by+' ('+fmtT(x.at)+')':'';
+  const L=D.f.filter(inScope).slice().sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:(x.id<y.id?-1:1));
+  return L.map((r,i)=>{
+    const ak=akItems(r.id),last=k=>who(ak.filter(z=>z.role===k).pop()),rm=remItems(r.id),f=FU[r.id];
+    const row=[/^F\d+$/.test(r.id)?+r.id.slice(1):i+1,dser(r.d),r.n||'',r.c||'',r.g||'',r.dp||'',r.ct==='Unmarked'?'':r.ct||'',r.m||'',r.t||'',r.p||'',r.fu?'Yes':'',r.s||'',
+      last('teacher'),last('pl'),last('admin'),last('director'),
+      rm.map(x=>x.by+' ('+x.role+', '+fmtT(x.at)+'): '+x.text).join('\n'),
+      f?(f.st==='closed'?'Done':'Open')+' · '+(owner(r.id)||'')+' · till '+fmtD(f.due):''];
+    row.__d=1;return row})}
+const XHEAD=['S.No.','Date','Name','Class & Section','Group','Department','Category','Mode','Feedback/Query','Priority','Action Required','Remarks (sheet)','Acknowledged: Teacher','Acknowledged: PL','Acknowledged: Administration','Acknowledged: Director','Staff remarks (in app)','Follow-up'];
+const XW=[8,12,22,12,14,16,17,12,60,10,10,34,24,24,24,24,60,30];
+function feedbackXLSX(){
+  const rows=feedbackRows(),u8=buildXlsx(XHEAD,rows,XW,'Feedback Updated'),
+   b=new Blob([u8],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download='parent-connect-feedback-'+todayISO()+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},4000);toast(rows.length+' feedback entries saved to Excel')}
 function newVersionBanner(w){if(document.getElementById('nvb'))return;const d=document.createElement('div');d.id='nvb';d.className='nvb';d.innerHTML='<span>New version available</span><button class="btn sm pri" id="nvbb">Tap to refresh</button>';document.body.appendChild(d);document.getElementById('nvbb').onclick=()=>{try{w.postMessage('skip')}catch(e){}setTimeout(()=>location.reload(),600)}}
 if(window.GH)GH.registerSW(newVersionBanner);
 
@@ -990,7 +1036,7 @@ function ovwModal(id){
 }
 function menuModal(){
   const b=(a,l)=>'<button class="btn" style="width:100%;justify-content:flex-start;margin-bottom:8px" data-a="'+a+'">'+l+'</button>';
-  overlay('<div class="mod"><h2>More</h2><div class="mut" style="margin:-4px 0 12px;font-size:13px">Signed in as <b style="color:var(--navy)">'+esc(ME.name)+'</b><br>'+esc(roleLbl())+' · '+esc(scopeLabel())+'</div>'+b('add','+ Add feedback')+b('paste','Paste from Studybase')+(isDir()&&!ME.va?b('va','View as…'):'')+((ME.role==='director'||ME.role==='admin')&&!ME.va?b('backup','Download backup (CSV)'):'')+b('lvref','Refresh data from Drive')+b('switch','Change my role, subjects or classes')+(window.GH?b('signout','Sign out'):'')+'<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn" data-a="xo">Close</button></div></div>',true);
+  overlay('<div class="mod"><h2>More</h2><div class="mut" style="margin:-4px 0 12px;font-size:13px">Signed in as <b style="color:var(--navy)">'+esc(ME.name)+'</b><br>'+esc(roleLbl())+' · '+esc(scopeLabel())+'</div>'+b('add','+ Add feedback')+b('paste','Paste from Studybase')+(isDir()&&!ME.va?b('va','View as…'):'')+((ME.role==='director'||ME.role==='admin')&&!ME.va?b('backup','Download backup (CSV)'):'')+(ME.role!=='teacher'?b('xlsx','Download feedback (Excel)'):'')+b('lvref','Refresh data from Drive')+b('switch','Change my role, subjects or classes')+(window.GH?b('signout','Sign out'):'')+'<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn" data-a="xo">Close</button></div></div>',true);
 }
 function fuCard(id){
   const r=D.byId[id],v=FU[id],t=todayISO(),ct=checkedOn(id,t);
@@ -1437,6 +1483,7 @@ document.addEventListener('click',e=>{
     case'stedit':stActModal(v,t.dataset.id);break;
     case'stdel':{const key=stuKey(CLS,v),id=t.dataset.id;formModal('Delete this action?','<div class="mut">This cannot be undone.</div>','Delete',()=>{REM[key].items=REM[key].items.filter(z=>z.id!==id);saveREM(key)});break}
     case'backup':backupCSV();break;
+    case'xlsx':document.querySelectorAll('.ov').forEach(x=>x.remove());setTimeout(feedbackXLSX,50);break;
     case'lvretry':$('#app').innerHTML='<div class="loadbox"><div class="lbt">Loading the latest feedback…</div><div class="mut">First load can take up to 30 seconds. Please wait.</div></div>';liveSync(true).then(()=>render(true));break;
     case'enter':{const m=window._lg;m.name=$('#lgname').value.trim();
       if(!m.name){toast('Please enter your name');break}
