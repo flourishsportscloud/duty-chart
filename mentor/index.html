@@ -140,6 +140,8 @@ table.rt td{vertical-align:top}table.rt td.red{color:var(--bad);font-weight:700}
 .dband{display:flex;justify-content:space-between;align-items:center;background:var(--navy);color:#fff;border-radius:10px;padding:7px 12px;margin:14px 0 8px;font-size:13px}.dband b{font-size:14px}
 .dr{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}.dr .dn{flex:1;min-width:0;font-weight:700;color:var(--ink)}.dr small{color:var(--mut)}
 .rtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rtitle b{font-size:16px;color:var(--navy)}
+.rband{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:10px;padding:8px 12px;margin:16px 0 6px}.rband b{font-size:16px}.rband .rsec{background:#fff;color:var(--navy);border-radius:7px;padding:2px 9px;font-weight:800;font-size:14px}.rband .rnote{font-size:12px;opacity:.85;margin-left:auto}
+.rt th.lh{white-space:nowrap;text-transform:none;min-width:54px;background:#EEF1F7;color:var(--navy);font-size:11.5px;line-height:1.35;vertical-align:bottom}.rt th.lh b{font-size:13px}.rt th.lh i{font-style:normal;color:var(--mut);font-weight:600}
 .rgl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:14px 2px 6px}
 .dn2{padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.7;cursor:pointer}.dn2:first-of-type{border-top:0}.dn2 b{color:var(--ink)}.dn2 .sc{margin-right:6px}
 
@@ -660,7 +662,7 @@ function buildRep(k){if(k==='tst')k='card';
       const tl=ts.filter(t=>t.sec===sec&&t.subj===sb).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts).slice(-N),ord=asc?tl:tl.slice().reverse(),rows=[];
       for(let s=1;s<=nOf(sec);s++){let run=0,best=0,lows=0;tl.forEach(t=>{if(pctOf(t,s)==null)return;if(isLow(t,s)){run++;lows++;best=Math.max(best,run)}else run=0});if(lows&&best>=rule)rows.push({s,lows,best})}
       if(!rows.length)return;rows.sort((a,b)=>b.lows-a.lows||a.s-b.s);tot+=rows.length;
-      tables.push({h:sec+' · '+sb+' — '+rows.length+' student'+(rows.length===1?'':'s')+' below minimum · last '+tl.length+' tests',cols:['No.','Student'].concat(ord.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Low in']),
+      tables.push({meta:{sec,subj:sb,teacher:teacherOf(sec,sb)||'',note:rows.length+' student'+(rows.length===1?'':'s')+' below minimum · last '+tl.length+' tests'},h:sec+' · '+sb+' — '+rows.length+' student'+(rows.length===1?'':'s')+' below minimum · last '+tl.length+' tests',cols:['No.','Student'].concat(ord.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Low in']),
         rows:rows.map(r=>[String(r.s),nameOf(sec,r.s)].concat(ord.map(t=>{const v=t.m[r.s];return typeof v==='number'?[fmtN(v),isLow(t,r.s)?R_RED:'']:(v||'—')}),[[r.lows+' of '+tl.length+(r.best>=2?' · again':''),R_RED]])),none:''})})});
     return{title:'Poor-marks defaulters — marks below minimum',sub:sub+' · '+tot+' students · last '+(U.rlast==='all'?'all':N)+' tests · '+(asc?'oldest → newest':'newest → oldest')+' · red = below minimum',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nobody is below the minimum marks.'}]};
   }
@@ -669,7 +671,7 @@ function buildRep(k){if(k==='tst')k='card';
     secs.forEach(sec=>{[...new Set(ts.filter(t=>t.sec===sec).map(t=>t.subj))].sort().forEach(sb=>{
       const tl=ts.filter(t=>t.sec===sec&&t.subj===sb).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts),ord=asc?tl:tl.slice().reverse(),rows=[];
       for(let s=1;s<=nOf(sec);s++){let sum=0,mx=0;const cells=ord.map(t=>{const v=t.m[s];if(typeof v==='number'){sum+=v;mx+=+t.max;return[fmtN(v),isLow(t,s)?R_RED:'']}return v||'—'});rows.push([String(s),nameOf(sec,s)].concat(cells,[mx?fmtN(sum)+'/'+fmtN(mx):'—']))}
-      tables.push({h:sec+' · '+sb+' · '+(teacherOf(sec,sb)||'')+' — '+tl.length+' tests',cols:['No.','Student'].concat(ord.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Total']),rows,none:''})})});
+      tables.push({meta:{sec,subj:sb,teacher:teacherOf(sec,sb)||'',note:tl.length+' tests · marks'},h:sec+' · '+sb+' · '+(teacherOf(sec,sb)||'')+' — '+tl.length+' tests',cols:['No.','Student'].concat(ord.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Total']),rows,none:''})})});
     return{title:'Class report card — marks',sub:sub+' · marks (not percentage) · lesson and date on top · '+(asc?'oldest → newest':'newest → oldest')+' · red = below minimum',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests in this view. Choose a section above.'}]};
   }
   if(false){
@@ -683,8 +685,9 @@ function buildRep(k){if(k==='tst')k='card';
 const cellT=c=>Array.isArray(c)?c[0]:c;
 function repHTML(R){
   let h='<div class="card rcard"><div class="rhead"><h3>'+esc(R.title)+'</h3><div class="small muted">'+esc(R.sub)+'</div></div>';
-  R.tables.forEach(t=>{if(t.h)h+='<h4 style="margin-top:12px">'+esc(t.h)+'</h4>';
-    h+=t.rows.length?'<div class="tw"><table class="rt"><tr>'+t.cols.map(c=>'<th>'+esc(c).replace(/ \| /g,'<br>')+'</th>').join('')+'</tr>'+t.rows.map(r=>'<tr>'+r.map(c=>Array.isArray(c)?'<td class="'+c[1]+'">'+esc(c[0])+'</td>':'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>':'<div class="empty" style="padding:14px">'+esc(t.none||'Nothing to show.')+'</div>'});
+  R.tables.forEach(t=>{if(t.meta)h+='<div class="rband"><span class="rsec">'+esc(t.meta.sec)+'</span><b>'+esc(t.meta.subj)+'</b><span class="rnote">'+esc(t.meta.teacher)+(t.meta.teacher?' · ':'')+esc(t.meta.note)+'</span></div>';else if(t.h)h+='<h4 style="margin-top:12px">'+esc(t.h)+'</h4>';
+    const th=c=>{const p=c.split(' | ');return p.length>1?'<th class="lh"><b>'+esc(p[0])+'</b><br>'+esc(p[1])+(p[2]?'<br><i>'+esc(p[2])+'</i>':'')+'</th>':'<th>'+esc(c)+'</th>'};
+    h+=t.rows.length?'<div class="tw"><table class="rt"><tr>'+t.cols.map(th).join('')+'</tr>'+t.rows.map(r=>'<tr>'+r.map(c=>Array.isArray(c)?'<td class="'+c[1]+'">'+esc(c[0])+'</td>':'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table></div>':'<div class="empty" style="padding:14px">'+esc(t.none||'Nothing to show.')+'</div>'});
   return h+'</div>';
 }
 function repTSV(R){return R.title+'\t'+R.sub+'\n'+R.tables.map(t=>(t.h?t.h+'\n':'')+t.cols.map(c=>c.replace(/ \| /g,' ')).join('\t')+'\n'+t.rows.map(r=>r.map(cellT).join('\t')).join('\n')).join('\n\n')}
@@ -692,7 +695,12 @@ function repWA(R){
   if(R.wa==='def'){const g={};R.list.forEach(x=>(g[x.e.sec]=g[x.e.sec]||[]).push(x));
     let t='*Defaulters · '+fD(today())+'*\n';
     Object.keys(g).sort(secSort).forEach(sec=>{t+='\n*Class '+sec+'*\n';g[sec].forEach((x,i)=>{t+=(i+1)+'. '+nameOf(sec,x.s)+' – '+x.e.subj+' '+x.e.item+' '+lessonLabel(x.e)+' – '+CODES[x.c].n+' since '+fD(isoD(new Date(x.since)))+'\n'})});return t}
-  return '*'+R.title+'*\n'+R.sub+'\n\n'+R.tables.map(t=>(t.h?'*'+t.h+'*\n':'')+t.rows.map(r=>r.map(cellT).join(' | ')).join('\n')).join('\n\n');
+  const head='*'+R.title+'*\n_'+R.sub+'_\n';
+  return head+'\n'+R.tables.map(t=>{
+    if(t.meta&&t.cols.some(c=>c.includes(' | '))){const tc=t.cols.map((c,i)=>({c,i})).filter(x=>x.c.includes(' | '));
+      let o='*'+t.meta.sec+' · '+t.meta.subj+'*'+(t.meta.teacher?' ('+t.meta.teacher+')':'')+'\n_'+t.meta.note+'_\n'+tc.map((x,k)=>'T'+(k+1)+' = '+x.c.split(' | ').join(' · ')).join('\n')+'\n';
+      o+=t.rows.map(r=>{const nm=r[1]!=null?cellT(r[1]):'';return r[0]+'. '+nm+' – '+tc.map((x,k)=>'T'+(k+1)+' '+cellT(r[x.i])).join(', ')+(r.length>tc[tc.length-1].i+1?' | '+cellT(r[r.length-1]):'')}).join('\n');return o}
+    return (t.h?'*'+t.h+'*\n':'')+(t.cols.length?'_'+t.cols.map(c=>c.replace(/ \| /g,' ')).join(' | ')+'_\n':'')+t.rows.map(r=>r.map(cellT).join(' | ')).join('\n')}).join('\n\n');
 }
 function filterBar(){
   let h='<div class="card" style="padding:10px"><div class="frow"><span class="lab">Show</span><div class="fchips">'+scopeOpts().map(o=>'<button class="chip sm" data-act="scope" data-v="'+o[0]+'" aria-pressed="'+(scopeNow()===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div></div>';
