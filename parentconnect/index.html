@@ -1109,7 +1109,8 @@ function chipRow(label,key,opts,all){
 }
 function callsBlock(){
   const all=callList(),done=all.filter(callDone),open=all.filter(c=>!callDone(c)),sel=callTab==='done'?done:open;
-  let h='<div class="hint">Call requests and calls made to parents. A call is complete only when someone marks “Call done”.</div>';
+  const lc=D.c.reduce((m,r)=>r.d>m?r.d:m,'');
+  let h='<div class="hint2">Call requests and calls made to parents. Calls come from the In-House Calls sheet; latest call entry: <b>'+(lc?fmtD(lc):'none')+'</b>. A call is complete once someone marks “Call done”.</div>';
   h+='<div class="scroll" style="margin-bottom:14px"><button class="chip '+(callTab==='open'?'on':'')+'" data-a="ctab" data-v="open">To call<small>'+open.length+'</small></button><button class="chip '+(callTab==='done'?'on':'')+'" data-a="ctab" data-v="done">Done<small>'+done.length+'</small></button></div>';
   return h+(sel.length?sel.slice(0,shown).map(callCard).join('')+(sel.length>shown?'<div style="text-align:center;margin:14px 0"><button class="btn" data-a="more">Show more</button></div>':''):'<div class="empty card">No calls here.</div>');
 }
@@ -1145,10 +1146,11 @@ function vFeedback(){
 }
 
 /* ---------- follow-ups ---------- */
+let fuCls='';
 function vFollow(){
   const t=todayISO(),vis=Object.keys(FU).filter(fuVisible);
   if(fuSeg===''&&ME.role==='teacher')fuSeg=myKey();
-  const bySeg=s=>vis.filter(id=>s==='all'||!s||owner(id)===s);
+  const bySeg=s=>vis.filter(id=>(s==='all'||!s||owner(id)===s)&&(!fuCls||(D.byId[id]&&D.byId[id].c===fuCls)));
   const openIn=s=>bySeg(s).filter(id=>FU[id].st==='open');
   const pendIn=s=>openIn(s).filter(id=>FU[id].due>=t&&!checkedOn(id,t));
   const timesIn=s=>bySeg(s).reduce((a,id)=>a+(FU[id].checks||[]).length,0);
@@ -1156,17 +1158,19 @@ function vFollow(){
   const segc=(k,lbl)=>'<div class="segc '+((fuSeg||'all')===k?'on':'')+'" data-a="seg" data-v="'+esc(k)+'"><b>'+esc(lbl)+'</b><div class="r"><span>Open</span><span>'+openIn(k).length+'</span></div><div class="r"><span>Check today</span><span>'+pendIn(k).length+'</span></div><div class="r"><span>Times checked</span><span>'+timesIn(k)+'</span></div></div>';
   let h='';
   if(ME.role!=='teacher')h+='<div class="seg">'+segc('all','Everyone')+owners.map(o=>segc(o,o)).join('')+'</div>';
-  else h+='<div class="hint">Your follow-ups: <b>'+esc(fuSeg)+'</b>. Tap “Check today” each day you check the child.</div>';
+  else h+='<div class="sect">Follow-ups for '+esc(ME.name)+'</div>';
   const seg=fuSeg||'all',items=bySeg(seg);
   const open=items.filter(id=>FU[id].st==='open'),chk=open.filter(id=>FU[id].due>=t&&!checkedOn(id,t)),ended=open.filter(id=>FU[id].due<t),done=items.filter(id=>FU[id].st==='closed');
   const sugAll=fb().filter(r=>r.why.length&&!FU[r.id]&&(seg==='all'||ownerOf(r)===seg));
   const tabs=[['chk','Check today',chk.length],['open','All open',open.length],['over','Ended',ended.length],['done','Done',done.length],['sug','Needs follow-up',sugAll.length]];
-  h+='<div class="scroll" style="margin-bottom:14px">'+tabs.map(x=>'<button class="chip '+(fuTab===x[0]?'on':'')+'" data-a="fut" data-v="'+x[0]+'">'+x[1]+'<small>'+x[2]+'</small></button>').join('')+'</div>';
+  const cls=[...new Set(vis.map(id=>D.byId[id]&&D.byId[id].c).filter(Boolean))].sort((x,y)=>crank(x)-crank(y));
+  if(cls.length>1)h+='<div class="sect">Class</div><div class="scroll" style="margin-bottom:6px"><button class="chip '+(!fuCls?'on':'')+'" data-a="fcls" data-v="">All</button>'+cls.map(c=>'<button class="chip '+(fuCls===c?'on':'')+'" data-a="fcls" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  h+='<div class="sect">Show</div><div class="scroll" style="margin-bottom:10px">'+tabs.map(x=>'<button class="chip '+(fuTab===x[0]?'on':'')+'" data-a="fut" data-v="'+x[0]+'">'+x[1]+'<small>'+x[2]+'</small></button>').join('')+'</div>';
   if(fuTab==='sug'){
     h+=dateBar()+'<div class="hint">Picked automatically (high priority, concern, complaint, learning concern or action required) and sent to the right group. Tap “Follow up” and choose for how many days.</div>';
     h+=sugAll.length?sugAll.slice(0,shown).map(fbCard).join('')+(sugAll.length>shown?'<div style="text-align:center;margin:14px 0"><button class="btn" data-a="more">Show more</button></div>':''):'<div class="empty card">Nothing needs a follow-up in this period.</div>';
   }else{
-    if(fuTab==='chk')h+='<div class="hint">Children to check today. Tap “Check today” after you check. A follow-up keeps running for all the days you chose.</div>';
+    if(fuTab==='chk')h+='<div class="hint2">Children you need to check today. Tap “Check today” once you have checked.</div>';
     const sel=fuTab==='chk'?chk:fuTab==='open'?open:fuTab==='over'?ended:done;
     sel.sort((a,b)=>(FU[a].due||'')<(FU[b].due||'')?-1:1);
     h+=sel.length?sel.map(fuCard).join(''):'<div class="empty card">No follow-ups here. Start one from the Feedback tab.</div>';
@@ -1407,6 +1411,7 @@ document.addEventListener('click',e=>{
     case'ovw':ovwModal(id);break;
     case'menu':menuModal();break;
     case'fopen':FOPEN=!FOPEN;render(true);break;
+    case'fcls':fuCls=v||'';render(true);break;
     case'copen':COPEN=!COPEN;render(true);break;
     case'remadd':remAdd(id);break;case'remedit':remEdit(id,t.dataset.r);break;case'remdel':remDel(id,t.dataset.r);break;
     case'add':document.querySelectorAll('.ov').forEach(x=>x.remove());addModal();break;
