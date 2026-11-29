@@ -3,7 +3,7 @@
 (function (w, d) {
   'use strict';
   if (w.FIS && w.FIS._v) return;
-  var FIS = w.FIS = { _v: 3, pending: 0 };
+  var FIS = w.FIS = { _v: 4, pending: 0 };
   var lastTouch = 0, overlays = 0, ownsHistory = false, bar;
   var OVERLAY = '.sheet,.modal,.dlg,.drawer,.overlay,.sheet-bg,[role=dialog]';
   function ls(f) { try { return f(); } catch (e) { return undefined; } }
@@ -81,14 +81,42 @@
     var r = e && e.reason, m = r && (r.message || r) || 'rejection'; if (/Failed to fetch|NetworkError|Load failed/i.test(String(m))) { logErr('net', m); return; }
     friendly('promise', m, '');
   });
+  /* ---- storage limit: saved copies of server data that are safe to drop (each app downloads them again) ---- */
+  var quotaShown = false;
+  function isQuota(e) { return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
+  function isCache(k) {
+    if (/^cd_c\d+$/.test(k) || k === 'cd_boot') return true;                     /* Class Desk class copies */
+    if (/^fis-cc-(v2|base|ver)$/.test(k)) {                                      /* Co-curricular copy: only when nothing is waiting to send */
+      if (/\/cocurricular\//.test(location.pathname)) return false;
+      return ls(function () { return localStorage.getItem('fis-cc-dirty') !== '1'; }) === true;
+    }
+    return false;
+  }
+  function freeCaches(keep) {
+    var list = [], i, k, n = 0;
+    ls(function () { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && k !== keep && isCache(k)) list.push([k, (localStorage.getItem(k) || '').length]); } });
+    list.sort(function (a, b) { return b[1] - a[1]; });
+    list.forEach(function (x) { ls(function () { localStorage.removeItem(x[0]); n++; }); });
+    if (n) logErr('quota', 'freed ' + n + ' saved copies', keep);
+    return n > 0;
+  }
+  /* on open: if storage is nearly at the limit, drop the saved copies before any app hits the wall */
+  ls(function () { var t = 0, i, k; for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); t += k.length + (localStorage.getItem(k) || '').length; } if (t > 4200000) freeCaches(''); });
   var sProto = w.Storage && Storage.prototype, oSet = sProto && sProto.setItem, oRem = sProto && sProto.removeItem;
   var SESSION_KEY = /tok|token|(^|[-_])me$|key$|_me$/i;
   if (sProto) {
     sProto.setItem = function (k, v) {
       try { oSet.call(this, k, v); }
       catch (e) {
-        if (e && (e.name === 'QuotaExceededError' || e.code === 22)) note('err', 'Phone storage is full. Free some space, or changes cannot be kept on this phone.', 'quota', 12000);
-        throw e;
+        if (!isQuota(e)) throw e;
+        /* The browser gives all FIS apps together about 5 MB (not the phone's free space).
+           First drop saved copies that can be downloaded again, then try once more. Only warn if it still fails. */
+        var ok = false;
+        if (this === w.localStorage && freeCaches(k)) { try { oSet.call(this, k, v); ok = true; } catch (e2) {} }
+        if (!ok) {
+          if (!quotaShown) { quotaShown = true; note('err', 'This app could not keep an offline copy (browser limit, not phone space). Stay online until it shows Saved.', 'quota', 10000); }
+          throw e;
+        }
       }
       if (this === w.localStorage && SESSION_KEY.test(k) && String(v).length < 2048) idb('put', k, String(v));
     };
