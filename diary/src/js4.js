@@ -196,7 +196,7 @@ const CELL = {
 function kidProfile(k){
   const card = el("div","card"); const nm = (ROSTER[k.c][k.s] || [])[k.i] || "";
   const h = el("div","cardh"); const h2 = el("h2", null, title(nm)); h2.appendChild(el("small", null, "Class " + k.c + " " + k.s + " · Roll " + (k.i + 1))); h.appendChild(h2);
-  h.appendChild(btn("btn ghost sm", "Close", () => { kid = null; render(true); })); card.appendChild(h);
+  h.appendChild(btn("btn ghost sm", "‹ Back", () => closeLayer("kid", () => { kid = null; render(true); }))); card.appendChild(h);
   const pad = el("div","pad");
   const per = el("div","seg"); [[7,"Last 7 days"],[30,"Last 30 days"]].forEach(([n,l]) => per.appendChild(btn(kper === n ? "on" : "", l, () => { kper = n; render(true); }))); pad.appendChild(per);
   const days = []; for (let b = 0; b < kper; b++) { const dt = shiftDate(date, -b); if (docs[docId(k.c, dt)] && secDone(k.c, k.s, dt)) days.push(dt); }
@@ -248,7 +248,7 @@ function lookupCard(){
   if (kq.length >= 2 && !kid) {
     const ms = kidMatches(kq), names = el("div","names");
     if (!ms.length) pad.appendChild(el("div","small muted", "No student found."));
-    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; render(true); }); b.appendChild(el("small", null, x.c + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
+    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; pushNav({v:view, layer:"kid"}); render(true); window.scrollTo(0, 0); }); b.appendChild(el("small", null, x.c + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
     pad.appendChild(names);
   }
   card.appendChild(pad);
@@ -269,7 +269,7 @@ function renderDash(){
   R.forEach(r => {
     if (r.grp !== grp) { box.appendChild(el("div","eyebrow", r.grp)); tiles = el("div","tiles"); box.appendChild(tiles); grp = r.grp; }
     const kids = new Set(r.rows.map(x => x.c + x.s + x.i)).size;
-    const t = btn("tile" + (drep === r.k ? " on" : "") + (r.rows.length ? "" : " zero"), "", () => { drep = drep === r.k ? null : r.k; render(); setTimeout(() => { const x = $("rep"); if (x) x.scrollIntoView({behavior:"smooth", block:"start"}); }, 30); }, r.l);
+    const t = btn("tile" + (drep === r.k ? " on" : "") + (r.rows.length ? "" : " zero"), "", () => { if (drep === r.k) return closeLayer("rep", () => { drep = null; render(); }); const had = !!drep; drep = r.k; if (!had) pushNav({v:view, layer:"rep"}); render(); setTimeout(() => { const x = $("rep"); if (x) x.scrollIntoView({behavior:"smooth", block:"start"}); }, 30); }, r.l);
     t.style.setProperty("--c", getComputedStyle(document.documentElement).getPropertyValue("--" + ({bad:"bad",warn:"warn",plum:"plum",sky:"sky",ok:"ok",navy:"navy",mute:"faint"}[r.tone] || "navy")));
     t.appendChild(el("b", null, String(r.rows.length))); t.appendChild(el("span", null, r.l));
     t.appendChild(el("small", null, r.note || (!r.rows.length ? "None" : dper === "day" || r.k === "nsub" ? "Tap to open" : kids + " child" + (kids === 1 ? "" : "ren"))));
@@ -281,7 +281,7 @@ function reportPanel(r){
   const card = el("div","card rep"); card.id = "rep";
   const [from, to] = dashRange();
   const h = el("div","cardh"); const h2 = el("h2", null, r.l); h2.appendChild(el("small", null, (from === to ? nice(to) : nice(from) + " – " + nice(to)) + " · " + r.rows.length + " entr" + (r.rows.length === 1 ? "y" : "ies"))); h.appendChild(h2);
-  h.appendChild(btn("btn ghost sm", "Close", () => { drep = null; render(); }));
+  h.appendChild(btn("btn ghost sm", "‹ Back", () => closeLayer("rep", () => { drep = null; render(); })));
   card.appendChild(h);
   const rows = r.rows.slice().sort((a,b) => (a.dt < b.dt ? 1 : a.dt > b.dt ? -1 : 0) || a.c - b.c || a.s.localeCompare(b.s) || a.i - b.i);
   const act = el("div","row"); act.style.padding = "10px 14px"; act.style.borderBottom = "1px solid var(--line2)";

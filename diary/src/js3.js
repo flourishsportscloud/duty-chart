@@ -46,15 +46,15 @@ function rangeItems(seg, from, to, c0, s0){
 let noRemarkOp = false;
 function remarkOp(it, op){
   const id = aid(it.c, it.s, it.i, it.dt), before = rawLog(it.c, it.s, it.i, it.dt);
-  const tmp = Object.assign({id:"tmp" + Date.now(), at:Date.now(), by: canAdmin() ? "admin" : "pl", who: me.name, cats: it.cats}, op);
+  const tmp = Object.assign({id:"tmp" + now(), at:now(), by: canAdmin() ? "admin" : "pl", who: me.name, cats: it.cats}, op);
   let next = before.slice();
   if (["ack","act","note","fu"].includes(op.t)) next.push(tmp);
   else next = next.map(e => {
     if (e.id !== op.id) return e;
     const c = Object.assign({}, e);
-    if (op.t === "edit") { c.a = op.a; c.ed = Date.now(); }
-    if (op.t === "del") c.x = Date.now();
-    if (op.t === "done") { c.done = Date.now(); c.dw = me.name; }
+    if (op.t === "edit") { c.a = op.a; c.ed = now(); }
+    if (op.t === "del") c.x = now();
+    if (op.t === "done") { c.done = now(); c.dw = me.name; }
     if (op.t === "undo") { delete c.done; delete c.dw; }
     return c;
   });
@@ -66,11 +66,21 @@ function remarkOp(it, op){
     if (!["ack","act","note"].includes(op.t)) throw new Error("Follow-ups, edit and delete start working once the server update is installed.");
     return api("addLog", [token, it.dt, it.c, it.s, it.i + 1, it.nm, op.a || "Noted", it.cats, by]);
   };
-  (noRemarkOp ? legacy() : api("remarkOp", [token, it.dt, it.c, it.s, it.i + 1, it.nm, Object.assign({cats: it.cats}, op)])
-    .catch(e => { if (/^Unknown action\.$/.test(e.message) && ["ack","act","note"].includes(op.t)) { noRemarkOp = true; return legacy(); } throw e; }))
-    .then(r => { acts[id] = {log: r.log}; })
-    .catch(e => { acts[id] = {log: before}; toast(e.message); })
-    .finally(() => { aBusy[id]--; if (!aBusy[id]) delete aBusy[id]; render(true); });
+  /* one id per tap: if the reply is lost and the tap is sent again, the server keeps it only once */
+  const cid = "c" + now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const send = () => noRemarkOp ? legacy() : api("remarkOp", [token, it.dt, it.c, it.s, it.i + 1, it.nm, Object.assign({cats: it.cats, cid}, op)])
+    .catch(e => { if (/^Unknown action\.$/.test(e.message) && ["ack","act","note"].includes(op.t)) { noRemarkOp = true; return legacy(); } throw e; });
+  const netErr = e => /reach the server|answer properly/i.test(e.message || "");
+  opsPending++; updateSync();
+  (async () => {
+    for (let n = 0; ; n++) {
+      try { return await send(); }
+      catch(e){ if (!netErr(e) || n >= 6) throw e; saveErr = e.message; updateSync(); await new Promise(r => setTimeout(r, Math.min(30000, 2000 * Math.pow(2, n)))); }
+    }
+  })()
+    .then(r => { acts[id] = {log: r.log}; saveErr = ""; })
+    .catch(e => { acts[id] = {log: before}; toast(netErr(e) ? "Not saved – no connection. Please tap again when you are online." : e.message); })
+    .finally(() => { opsPending--; aBusy[id]--; if (!aBusy[id]) delete aBusy[id]; updateSync(); softRender(); });
 }
 
 /* ---------- the card ---------- */
@@ -176,10 +186,10 @@ function panel(it, p, id){
     r.appendChild(btn("btn ghost", "Cancel", () => { panelOpen[id] = null; render(true); }));
     box.appendChild(r);
   } else if (p === "fu") {
-    box.appendChild(el("div","lab", "Record a follow-up now · " + hm(Date.now())));
+    box.appendChild(el("div","lab", "Record a follow-up now · " + hm(now())));
     const ta = el("textarea"); ta.id = "fp-" + id; ta.placeholder = "Remark (optional) – e.g. spoke to mother, book handed over"; box.appendChild(ta);
     const r2 = el("div","row"); r2.style.marginTop = "8px";
-    r2.appendChild(btn("btn", "Record follow-up", () => { const v = ta.value.trim(); panelOpen[id] = null; remarkOp(it, {t:"fu", due: Date.now(), a: v}); toast("Follow-up recorded at " + hm(Date.now())); }));
+    r2.appendChild(btn("btn", "Record follow-up", () => { const v = ta.value.trim(); panelOpen[id] = null; remarkOp(it, {t:"fu", due: now(), a: v}); toast("Follow-up recorded at " + hm(now())); }));
     r2.appendChild(btn("btn ghost", "Cancel", () => { panelOpen[id] = null; render(true); }));
     box.appendChild(r2);
   }
@@ -202,12 +212,12 @@ function allFollowUps(){
 }
 function fuStrip(){ return null; }
 function fuStripOld(filter){
-  const due = allFollowUps().filter(f => !f.e.done && f.e.due <= Date.now() + 36e5 && (!filter || filter(f)));
+  const due = allFollowUps().filter(f => !f.e.done && f.e.due <= now() + 36e5 && (!filter || filter(f)));
   if (!due.length) return null;
   const box = el("div","fus");
   const h = el("h3"); h.textContent = "Follow-ups due · " + due.length; box.appendChild(h);
   due.slice(0, 6).forEach(f => {
-    const r = el("div","it"); const late = f.e.due <= Date.now();
+    const r = el("div","it"); const late = f.e.due <= now();
     const t = el("div"); t.appendChild(el("b", null, title(f.nm) + " · " + f.c + f.s));
     t.appendChild(el("span","due" + (late ? " late" : ""), until(f.e.due)));
     if (f.e.a) { t.appendChild(el("br")); t.appendChild(document.createTextNode(f.e.a)); }

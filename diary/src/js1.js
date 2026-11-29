@@ -46,7 +46,14 @@ function toast(t){ const e = $("toast"); e.textContent = t; e.hidden = false; cl
 async function copyText(t, ok){ try { await navigator.clipboard.writeText(t); toast(ok || "Copied"); } catch(e){ toast("Copy is blocked here. Long-press to select."); } }
 
 /* ---------- dates & times ---------- */
-function todayStr(){ const d = new Date(), p = n => String(n).padStart(2,"0"); return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()); }
+/* server clock: phones with a wrong date or time must not mark the wrong day */
+let clockOff = 0;
+const now = () => Date.now() + clockOff;
+function todayStr(){
+  const d = new Date(now()), p = n => String(n).padStart(2,"0");
+  try { const t = d.toLocaleDateString("en-CA", {timeZone:"Asia/Kolkata"}); if (/^\d{4}-\d\d-\d\d$/.test(t)) return t; } catch(e){}
+  return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate());
+}
 function shiftDate(s, n){ const [y,m,d] = s.split("-").map(Number); const t = new Date(Date.UTC(y, m-1, d + n)), p = x => String(x).padStart(2,"0"); return t.getUTCFullYear() + "-" + p(t.getUTCMonth()+1) + "-" + p(t.getUTCDate()); }
 function dayGap(a, b){ return Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5); }
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -55,14 +62,14 @@ function nice(s){ const [y,m,d] = s.split("-").map(Number); const w = new Date(D
 function hm(ms){ const d = new Date(ms); let h = d.getHours(); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + ":" + String(d.getMinutes()).padStart(2,"0") + " " + ap; }
 function fmtT(ms){ if (!ms) return "time not recorded"; const d = new Date(ms); const ds = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); return (ds === todayStr() ? "Today" : d.getDate() + " " + MON[d.getMonth()]) + ", " + hm(ms); }
 function gap(from, to){ if (!from || !to) return ""; const m = Math.max(0, Math.round((to - from) / 60000)); return m < 1 ? "within a minute" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m/60) + " h " + (m%60 ? (m%60) + " min" : "") : Math.floor(m/1440) + " d " + Math.floor((m%1440)/60) + " h"; }
-function until(ms){ const m = Math.round((ms - Date.now()) / 60000), a = Math.abs(m); const t = a < 60 ? a + " min" : a < 1440 ? Math.floor(a/60) + " h" + (a%60 ? " " + (a%60) + " min" : "") : Math.floor(a/1440) + " d"; return m >= 0 ? "in " + t : t + " overdue"; }
+function until(ms){ const m = Math.round((ms - now()) / 60000), a = Math.abs(m); const t = a < 60 ? a + " min" : a < 1440 ? Math.floor(a/60) + " h" + (a%60 ? " " + (a%60) + " min" : "") : Math.floor(a/1440) + " d"; return m >= 0 ? "in " + t : t + " overdue"; }
 
 let date = todayStr();
 let cls = 1, sec = "A";
 let docs = {};            // "date_cls" -> {date, cls, m:{}}
 let acts = {};            // "date_1A9" -> {log:[...]}
 let smsRec = {};          // "1A9_def" -> {sentOn, sentAt, remark, by}
-const timers = {}, writing = {}, dirtyKeys = {}, aBusy = {};
+const timers = {}, writing = {}, aBusy = {};
 const openRem = new Set();
 
 function docId(c, dt){ return (dt || date) + "_" + c; }
@@ -73,54 +80,191 @@ function mark(c, s, i, dt){ const d = docs[docId(c, dt)]; return (d && d.m[key(s
 function firstName(n){ return n.trim().split(/\s+/)[0].toUpperCase(); }
 function title(n){ return n.trim().split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
 
-/* ---------- saving marks ---------- */
-function scheduleSave(c, k){
-  const id = docId(c); (dirtyKeys[id] = dirtyKeys[id] || new Set()).add(k);
-  setStatus("Saving…"); clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 500);
+/* ---------- saving marks ----------
+   Every change is kept in a per-class "pending" list until the server confirms it. The list is also kept
+   on the phone (localStorage), so a reload, a closed app or a lost connection never loses a mark.
+   Only the boxes that changed are sent; the server merges them box by box. */
+const PEND_KEY = "diary-pending-v1", CACHE_KEY = "diary-cache-v1";
+const pend = {};          // docId -> {k -> Set(fields)} not yet sent
+const inflight = {};      // docId -> {k -> Set(fields)} being sent now
+const lastWrite = {};     // docId -> time our last save finished (older server copies are ignored)
+let caps = {}, opsPending = 0, retryN = 0, retryT = null, storeWarned = false, saveErr = "";
+function pendCount(){ let n = opsPending; [pend, inflight].forEach(P => Object.keys(P).forEach(id => { n += Object.keys(P[id]).length; })); return n; }
+function patchOf(id, k, fields){
+  const m = (docs[id] && docs[id].m[k]) || {};
+  if (k.charAt(0) === "_") return m.k ? m : null;
+  const o = {__p:1}; fields.forEach(f => { o[f] = f === "r" ? (m.r || "") : (m[f] || 0); });
+  if (m.t) o.t = m.t;
+  return o;
+}
+function persistPend(){
+  const out = {};
+  [inflight, pend].forEach(P => Object.keys(P).forEach(id => {
+    const d = docs[id]; if (!d) return;
+    Object.keys(P[id]).forEach(k => { const o = out[id] = out[id] || {date:d.date, cls:d.cls, set:{}}; const f = Array.from(P[id][k]); o.set[k] = {f, v: patchOf(id, k, f)}; });
+  }));
+  try { if (Object.keys(out).length) localStorage.setItem(PEND_KEY, JSON.stringify(out)); else localStorage.removeItem(PEND_KEY); storeWarned = false; }
+  catch(e){ if (!storeWarned) { storeWarned = true; banner("Phone storage is full, so unsent marks are kept only while this page stays open. Keep the app open until it says Saved."); } }
+}
+function restorePend(){
+  let o = null; try { o = JSON.parse(localStorage.getItem(PEND_KEY) || "null"); } catch(e){}
+  if (!o) return;
+  Object.keys(o).forEach(id => {
+    const x = o[id]; if (!x || !x.set) return;
+    const d = docs[id] = docs[id] || {date:x.date, cls:Number(x.cls), m:{}};
+    Object.keys(x.set).forEach(k => {
+      const it = x.set[k], v = it.v, f = it.f || [];
+      if (k.charAt(0) === "_") { if (v) d.m[k] = v; }
+      else {
+        const m = Object.assign({}, d.m[k] || {}), t = Object.assign({}, m.t || {}, (v && v.t) || {});
+        f.forEach(fl => { const val = v ? v[fl] : 0; if (val) m[fl] = val; else { delete m[fl]; delete t[fl]; } });
+        m.t = t; if (!Object.keys(t).length) delete m.t;
+        if (["a","d","e","s","b","v","y","p","r"].some(fl => m[fl])) d.m[k] = m; else delete d.m[k];
+      }
+      const P = pend[id] = pend[id] || {}; P[k] = new Set(f.length ? f : ["_"]);
+    });
+  });
+}
+function scheduleSave(c, k, fields){
+  const id = docId(c), P = pend[id] = pend[id] || {};
+  const s = P[k] = P[k] || new Set(); (fields || ["a","d","e","s","b","v","y","p","r"]).forEach(f => s.add(f));
+  persistPend(); updateSync();
+  clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 600);
 }
 async function flush(id){
-  if (!me) return;
-  const keys = dirtyKeys[id]; if (!keys || !keys.size) return;
-  if (writing[id]) { timers[id] = setTimeout(() => flush(id), 400); return; }
-  writing[id] = true;
-  const sent = Array.from(keys); keys.clear();
+  if (!me || !token) return;
+  const P = pend[id]; if (!P || !Object.keys(P).length) return;
+  if (writing[id]) { clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 400); return; }
+  writing[id] = true; inflight[id] = P; pend[id] = {};
   const d = docs[id], set = {}, del = [];
-  sent.forEach(k => { if (d.m[k]) set[k] = d.m[k]; else del.push(k); });
-  try { await api("saveMarks", [token, d.date, d.cls, set, del]); setStatus("Saved for everyone · " + hm(Date.now())); }
-  catch(e){ sent.forEach(k => keys.add(k)); setStatus("Not saved yet. Will retry."); toast(e.message); }
-  finally { writing[id] = false; }
+  Object.keys(P).forEach(k => {
+    const f = Array.from(P[k]);
+    if (caps.patch || k.charAt(0) === "_") { const v = patchOf(id, k, f); if (v) set[k] = v; }
+    else if (d.m[k]) set[k] = d.m[k]; else del.push(k);
+  });
+  updateSync();
+  try {
+    await api("saveMarks", [token, d.date, d.cls, set, del]);
+    lastWrite[id] = Date.now(); retryN = 0; saveErr = ""; delete inflight[id];
+    persistPend(); updateSync();
+  } catch(e){
+    // put the unsent boxes back (newer edits made meanwhile are already in pend)
+    const back = inflight[id]; delete inflight[id];
+    const Q = pend[id] = pend[id] || {};
+    Object.keys(back).forEach(k => { const s = Q[k] = Q[k] || new Set(); back[k].forEach(f => s.add(f)); });
+    saveErr = e.message; persistPend(); updateSync(); scheduleRetry();
+  } finally { writing[id] = false; }
+  if (pend[id] && Object.keys(pend[id]).length) { clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 300); }
 }
-function retryDirty(){ Object.keys(dirtyKeys).forEach(id => { if (dirtyKeys[id].size && !writing[id]) flush(id); }); }
-let statusText = "";
+function scheduleRetry(){
+  clearTimeout(retryT);
+  const wait = Math.min(60000, 2000 * Math.pow(2, retryN++)) + Math.random() * 1000;   // 2 s, 4 s, 8 s … up to 1 min
+  retryT = setTimeout(retryDirty, wait);
+}
+function retryDirty(){ Object.keys(pend).forEach(id => { if (Object.keys(pend[id]).length && !writing[id]) flush(id); }); }
+window.addEventListener("online", () => { retryN = 0; retryDirty(); updateSync(); refresh(); });
+window.addEventListener("offline", updateSync);
+window.addEventListener("beforeunload", e => { if (pendCount()) { persistPend(); e.preventDefault(); e.returnValue = "Some marks are not saved yet."; return e.returnValue; } });
+window.addEventListener("pagehide", persistPend);
+
+/* one status chip for the whole app: Saved · Saving · Offline · N changes pending · Save failed – retrying */
+let statusText = "", lastSyncAt = 0;
+function syncText(){
+  const n = pendCount(), off = navigator.onLine === false;
+  if (n && off) return ["Offline · " + n + " change" + (n > 1 ? "s" : "") + " pending", "bad"];
+  if (off) return ["Offline", "bad"];
+  if (n && saveErr) return ["Save failed – retrying · " + n + " pending", "bad"];
+  if (Object.keys(inflight).length || opsPending) return ["Saving…", "busy"];
+  if (n) return [n + " change" + (n > 1 ? "s" : "") + " pending", "busy"];
+  if (lastSyncAt) return ["Saved · " + hm(lastSyncAt), "ok"];
+  return ["", ""];
+}
+function updateSync(){
+  const [t, k] = syncText(), e = $("sync");
+  if (e) { e.textContent = t; e.className = "sync " + k; e.hidden = !t; }
+  setStatus(t);
+}
 function setStatus(t){ statusText = t; const s = $("cmStatus"); if (s) s.textContent = t; }
-function applyState(s){
+
+/* last good copy kept on the phone: the app opens at once, and still opens when the network is down */
+function saveCache(){
+  if (!me) return;
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({me, roster:ROSTER, rosterVer, caps, users})); } catch(e){}
+}
+function loadCache(){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); if (!c || !c.me) return false;
+    me = c.me; caps = c.caps || {}; users = c.users || [];
+    if (c.roster) { const r = EMPTY_ROSTER(); Object.keys(c.roster).forEach(x => { if (r[x]) r[x] = c.roster[x]; }); ROSTER = r; rosterVer = c.rosterVer || ""; }
+    return true;
+  } catch(e){ return false; }
+}
+
+/* ---------- live data from the server ---------- */
+let syncFor = "", syncSince = 0, lastTouch = 0, renderHeld = false;
+["pointerdown","touchstart","keydown","wheel"].forEach(ev => window.addEventListener(ev, () => { lastTouch = Date.now(); }, {passive:true, capture:true}));
+function busyUser(){
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(date|checkbox|radio|button)$/.test(a.type)))) return true;
+  if (Date.now() - lastTouch < 4000) return true;
+  if (!$("sheet").hidden) return true;
+  if (openRem.size || Object.keys(panelOpen || {}).some(k => panelOpen[k])) return true;
+  return false;
+}
+function softRender(){
+  // another person's change arrived: redraw, but never under the user's finger or while typing
+  if (busyUser()) { if (!renderHeld) { renderHeld = true; setTimeout(function tryAgain(){ if (busyUser()) return setTimeout(tryAgain, 1000); renderHeld = false; render(); }, 1000); } return; }
+  render();
+}
+function applyState(s, reqAt){
   if (!s) return;
+  if (s.now) clockOff = s.now - Date.now();
   me = s.me || null; users = s.users || [];
+  if (s.caps) caps = s.caps;
+  if (!me) { if (token) { setToken(""); try { localStorage.removeItem(CACHE_KEY); } catch(e){} banner("Please log in again.", true); } ready = true; render(); return; }
   if (me && !myCls(cls)) { cls = myClasses()[0]; sec = sections(cls)[0]; }
-  if (!me) { if (token) { setToken(""); banner("Please log in again.", true); } ready = true; render(); return; }
+  let changed = !s.delta;
   if (s.roster) {
     const r = EMPTY_ROSTER(); Object.keys(s.roster).forEach(c => { if (r[c]) r[c] = s.roster[c]; });
-    ROSTER = r; rosterVer = s.rosterVer || "";
+    ROSTER = r; rosterVer = s.rosterVer || ""; changed = true;
     if (!myCls(cls)) cls = myClasses()[0]; if (!myCls(pcls)) pcls = myClasses()[0];
     if (!ROSTER[cls][sec]) sec = sections(cls)[0]; if (!ROSTER[pcls][psec]) psec = sections(pcls)[0];
   }
   Object.keys(s.docs || {}).forEach(id => {
-    if (writing[id]) return;
+    if (writing[id] || (reqAt && lastWrite[id] > reqAt)) return;        // our own newer save wins over an older server copy
     const v = s.docs[id], m = JSON.parse(JSON.stringify(v.m || {})), loc = docs[id];
-    if (loc && dirtyKeys[id]) dirtyKeys[id].forEach(k => { if (loc.m[k]) m[k] = loc.m[k]; else delete m[k]; });
+    [pend[id], inflight[id]].forEach(P => { if (loc && P) Object.keys(P).forEach(k => { if (loc.m[k]) m[k] = loc.m[k]; else delete m[k]; }); });
+    if (!loc || JSON.stringify(loc.m) !== JSON.stringify(m)) changed = true;
     docs[id] = {date:v.date, cls:v.cls, m};
   });
-  Object.keys(s.acts || {}).forEach(id => { if (aBusy[id]) return; acts[id] = {log: s.acts[id].log || []}; });
-  smsRec = s.sms || {};
-  ready = true;
-  if (!statusText || /^Live/.test(statusText)) setStatus("Live · updated " + hm(Date.now()));
-  render();
+  Object.keys(s.acts || {}).forEach(id => {
+    if (aBusy[id]) return;
+    const l = s.acts[id].log || [];
+    if (!acts[id] || JSON.stringify(acts[id].log) !== JSON.stringify(l)) changed = true;
+    acts[id] = {log: l};
+  });
+  if (s.sms && JSON.stringify(s.sms) !== JSON.stringify(smsRec)) { smsRec = s.sms; changed = true; }
+  const first = !ready; ready = true; lastSyncAt = now();
+  saveCache(); updateSync();
+  if (first || changed) { if (first) render(); else softRender(); }
 }
-async function refresh(){
+async function refresh(full){
   if (!token || refreshing) return;
   refreshing = true;
-  try { applyState(await api("state", [token, date, rosterVer])); }
-  catch(e){ setStatus("Can't reach the server. Retrying."); if (!ready) { ready = true; render(); } }
+  const reqAt = Date.now();
+  // after the first full load, ask only for what changed (with a 90 s overlap so nothing slips between two saves)
+  const since = !full && syncFor === date && syncSince ? new Date(syncSince - 90000).toISOString() : "";
+  try {
+    const s = await api("state", [token, date, rosterVer, since]);
+    if (s && s.now && s.me) { syncFor = s.delta || !since ? date : syncFor; syncSince = s.now; }
+    applyState(s, reqAt);
+    if (banner.offline) { banner.offline = false; banner(""); }
+  }
+  catch(e){
+    updateSync();
+    const first = !ready; ready = true;
+    if (me && !lastSyncAt && !banner.offline) { banner.offline = true; banner("No connection. Showing the copy saved on this phone; your marks will be sent when the connection returns.", true); }
+    if (first) render();
+  }
   finally { refreshing = false; }
 }
 
@@ -131,18 +275,18 @@ function subKey(s){ return "_" + s; }
 function subOf(c, s, dt){ const d = docs[docId(c, dt)]; return (d && d.m[subKey(s)]) || null; }
 function hasMarks(c, s, dt){ const d = docs[docId(c, dt)]; return !!d && Object.keys(d.m).some(k => k.indexOf(s + "-") === 0); }
 function secDone(c, s, dt){ return !!subOf(c, s, dt) || hasMarks(c, s, dt); }
-function submitSec(c, s){ const d = getDoc(c), k = subKey(s); d.m[k] = {k:1, at:Date.now(), u:(me && me.name) || ""}; scheduleSave(c, k); }
+function submitSec(c, s){ const d = getDoc(c), k = subKey(s); d.m[k] = {k:1, at:now(), u:(me && me.name) || ""}; scheduleSave(c, k, ["_"]); }
 function setMark(c, s, i, patch){
   const d = getDoc(c), k = key(s,i), prev = d.m[k] || {};
   const cur = Object.assign({}, prev, patch);
-  const tm = Object.assign({}, prev.t || {}), now = Date.now();
-  MF.forEach(f => { if (f in patch) { if (cur[f]) tm[f] = now; else delete tm[f]; } });
-  if ("r" in patch) { if (cur.r && cur.r.trim()) { if (!(prev.r && prev.r.trim())) tm.r = now; } else delete tm.r; }
+  const tm = Object.assign({}, prev.t || {}), tNow = now();
+  MF.forEach(f => { if (f in patch) { if (cur[f]) tm[f] = tNow; else delete tm[f]; } });
+  if ("r" in patch) { if (cur.r && cur.r.trim()) { if (!(prev.r && prev.r.trim())) tm.r = tNow; } else delete tm.r; }
   MF.forEach(f => { if (!cur[f]) delete cur[f]; });
   if (!cur.r || !cur.r.trim()) delete cur.r;
   cur.t = tm; if (!Object.keys(tm).length) delete cur.t;
   if (MF.concat(["r"]).some(f => cur[f])) d.m[k] = cur; else delete d.m[k];
-  scheduleSave(c, k);
+  scheduleSave(c, k, Object.keys(patch).filter(f => f === "r" || MF.includes(f)));
 }
 
 /* categories used everywhere */
