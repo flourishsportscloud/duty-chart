@@ -870,10 +870,26 @@ function tstat(t){const r={k:0,A:0,NG:0,P:0,low:0};for(let s=1;s<=nOf(t.sec);s++
 function testChip(t){const r=tstat(t);return '<span class="small">wrote '+r.k+' · not given '+r.NG+' · absent '+r.A+' · <b class="'+(r.low?'red':'')+'">below min '+r.low+'</b>'+(r.P?' · unmarked '+r.P:'')+'</span>'}
 function entRow(e){const p=pendOf(e);return '<button class="entry" data-act="gofix" data-k="e" data-p="'+esc(e.p)+'" style="padding:9px 12px"><div class="eh"><b>'+e.sec+' · '+esc(e.subj)+' · '+esc(e.item)+' · '+esc(lessonLabel(e))+'</b>'+pendChip(e)+'</div><div class="small muted">'+fD(e.date)+' · checked by '+esc(e.by||teacherOf(e.sec,e.subj)||'—')+(p.n-p.P?' · '+esc(defNames(e)):'')+'</div></button>'}
 function tstRow(t){return '<button class="entry" data-act="gofix" data-k="t" data-p="'+esc(t.p)+'" style="padding:9px 12px"><div class="eh"><b>'+t.sec+' · '+esc(t.subj)+' · '+esc(lessonLabel(t))+' <span class="muted" style="font-weight:500">/'+t.max+'</span></b><span class="badge g">'+fD(t.date)+'</span></div><div style="margin-top:3px">'+testChip(t)+'</div></button>'}
-function recentBar(sec){
-  const w=dayAgo(7),all=entriesFor(sec).concat(testsFor(sec));
-  const L=all.filter(r=>r.date>=w||(r.k==='t'?tstat(r).P>0:pendOf(r).n-pendOf(r).P>0));
-  return '<div class="card" style="padding:10px 12px"><div class="eh"><h3 style="margin:0">Recent checking · '+sec+'</h3><span class="badge g">'+L.length+'</span></div><div class="small muted" style="margin:2px 0 4px">Newest date first. Each strip shows subject, item, lesson, date, the status counts and the defaulters’ names. Red edge = someone is still pending; green edge = all clear. A check stays here until its defaulters are cleared.</div></div>'+dateStrips(L,{act:'open'});
+function ckEff(){const cl=segClasses(U.seg).map(String),C=(U.ckc||[]).filter(x=>cl.includes(x)),classes=C.length?C:[String(U.cls)];
+  const all=(U.cks||[]).includes('*'),S=(U.cks||[]).filter(x=>x!=='*');
+  const letters=[...new Set(classes.reduce((a,c)=>a.concat(secsOf(+c)),[]))].sort();
+  return {classes,letters,secLetters:all?letters:(S.length?S.filter(x=>letters.includes(x)):(C.length?letters:[U.sec])),allSec:all}}
+function recentBar(){
+  const E=ckEff(),SA=U.cksub||[],IA=U.ckit||[],per=U.ckper||'7',cut=per==='all'?'':dayAgo(+per);
+  const secs=[];E.classes.forEach(c=>secsOf(+c).filter(l=>E.secLetters.includes(l)).forEach(l=>secs.push(c+l)));
+  const subs=[...new Set(E.classes.reduce((a,c)=>a.concat(subjectsFor(+c).map(x=>x.n)),[]))];
+  const chip=(act,g,v,on,l)=>'<button class="chip sm" data-act="'+act+'" data-g="'+g+'" data-v="'+esc(v)+'" aria-pressed="'+on+'">'+esc(l==null?v:l)+'</button>';
+  const row=(lab,body)=>'<div class="frow"><span class="lab">'+lab+'</span><div class="fchips">'+body+'</div></div>';
+  let f='<div class="card" style="padding:10px"><div class="eh"><h3 style="margin:0">What has been checked</h3></div><div class="small muted" style="margin:2px 0 6px">Pick one or many classes, sections, subjects and items. Nothing picked under Subject or Item means all.</div>';
+  f+=row('Class',segClasses(U.seg).map(c=>chip('ckt','ckc',String(c),E.classes.includes(String(c)),String(c))).join(''));
+  f+=row('Section',chip('ckt','cks','*',E.allSec,'All')+E.letters.map(l=>chip('ckt','cks',l,!E.allSec&&E.secLetters.includes(l),l)).join(''));
+  f+=row('Subject',chip('rclr','cksub','',!SA.length,'All')+subs.map(x=>chip('rtog','cksub',x,SA.includes(x))).join(''));
+  f+=row('Item',chip('rclr','ckit','',!IA.length,'All')+ITEMS.map(x=>chip('rtog','ckit',x,IA.includes(x),IT_SHORT[x]||x)).join(''));
+  f+=row('Period',[['7','7 days'],['30','30 days'],['all','From start']].map(o=>'<button class="chip sm" data-act="setk" data-k="ckper" data-v="'+o[0]+'" aria-pressed="'+(per===o[0])+'">'+o[1]+'</button>').join(''))+'</div>';
+  const L=docs('e').filter(e=>secs.includes(e.sec)&&(!SA.length||SA.includes(e.subj))&&(!IA.length||IA.includes(e.item))&&(!cut||e.date>=cut))
+    .concat(docs('t').filter(t=>secs.includes(t.sec)&&(!SA.length||SA.includes(t.subj))&&(!IA.length||IA.includes('Test Notebook'))&&(!cut||t.date>=cut)));
+  const bad=L.filter(r=>r.k==='t'?tstat(r).low>0:(tally(r).N+tally(r).I+tally(r).W)>0).length;
+  return f+'<div class="card" style="padding:10px 12px"><b>'+L.length+' records</b> · '+secs.length+' section'+(secs.length===1?'':'s')+' ('+secs.join(', ')+') · <span style="color:var(--bad);font-weight:700">'+bad+' with defaulters</span><div class="small muted">Newest date first. Red edge = defaulters, green = all clear. Tap a strip to open it.</div></div>'+dateStrips(L,{act:'gofix'});
 }
 function modeBar(kind){const o=[['date',kind==='prf'?'Date-wise results':'Date-wise pending'],['mix',kind==='prf'?'All recent':'All items'],['dept','Department'],['sec','Class · recent']];if(kind==='pen')o.push(['gap','Behind sister sections']);
   let h=chipRow('View',o,'dmode',U.dmode||'date');
@@ -1092,7 +1108,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind'];
+const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
@@ -1204,6 +1220,7 @@ document.addEventListener('click',ev=>{
     case'rtog':{const a=U[D.g]=U[D.g]||[];const i=a.indexOf(D.v);if(i<0)a.push(D.v);else a.splice(i,1);render();break}
     case'rclr':U[D.g]=[];render();break;
     case'pview':U.pview=D.v;render();break;
+    case'ckt':{const E=ckEff();let cur=D.g==='ckc'?E.classes.slice():(D.g==='cks'?(E.allSec?[]:E.secLetters.slice()):[]);if(D.g==='cks'&&D.v==='*')cur=['*'];else{cur=cur.filter(x=>x!=='*');const k=cur.indexOf(D.v);if(k<0)cur.push(D.v);else if(cur.length>1)cur.splice(k,1)}U[D.g]=cur;if(D.g==='ckc'&&!(U.cks||[]).includes('*'))U.cks=[];U.dlim=7;render();break}
     case'setk':U[D.k]=D.v;U.dlim=7;render();break;
     case'dmore':U.dlim=(U.dlim||7)+7;render();break;
     case'pcopy':{const t=perfCopy(D.v);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied · paste in Excel / Sheets'),()=>{U.ptxt=t;render()});break}
