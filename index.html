@@ -402,6 +402,21 @@ details.tm.left summary{color:var(--muted)}
 .tmr{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid var(--line)}
 .tmr .tn{flex:1;min-width:0}.tmr .tn b{display:block;font-size:.88rem}.tmr .tn small{display:block;font-size:.72rem;color:var(--muted)}
 .tmr select{font:inherit;font-size:.74rem;max-width:44%;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--chip);color:var(--ink)}
+.tvw{margin:0 0 10px}
+.dmf{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.dmf::-webkit-scrollbar{display:none}
+.dmc{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:.76rem;font-weight:600;white-space:nowrap}
+.dmc[aria-pressed="true"]{background:var(--navy,#1F2D5A);border-color:var(--navy,#1F2D5A);color:#fff}
+.dml{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 10px;font-size:.72rem}.dml small{color:var(--muted);flex-basis:100%;margin-top:2px}
+.dmt{border:1px solid var(--line);border-radius:12px;background:var(--surface);margin:0 0 10px;overflow:hidden}
+.dmt h3{display:flex;align-items:baseline;gap:8px;margin:0;padding:9px 12px;font-size:.9rem;background:var(--chip);text-transform:none;letter-spacing:0}.dmt h3 small{text-transform:none;letter-spacing:0}.dmt h3 span{flex:1}.dmt h3 small{font-size:.72rem;color:var(--muted);font-weight:600}
+.dmr{display:flex;gap:10px;padding:8px 12px;border-top:1px solid var(--line);align-items:flex-start}.dmr.nd{opacity:.6}
+.dmn{flex:0 0 38%;min-width:0}.dmn b{display:block;font-size:.84rem;line-height:1.2}.dmn small{display:block;font-size:.68rem;color:var(--muted);line-height:1.25;margin-top:1px}
+.dmd{flex:1;display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.dc{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:2px 7px 2px 3px;font-size:.72rem;line-height:1.3;background:color-mix(in srgb,var(--c) 11%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.dc i{font-style:normal;font-weight:800;font-size:.62rem;color:#fff;background:var(--c);border-radius:4px;padding:0 4px}.dc i+i{margin-left:-2px}
+.dc small{color:var(--muted);font-size:.66rem}
+.dz{font-size:.72rem;color:var(--muted)}
+@supports not (background:color-mix(in srgb,red 10%,white)){.dc{background:var(--chip);border-color:var(--line)}}
 details.ntfd{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 details.ntfd summary{cursor:pointer;padding:10px 12px;font-weight:700;font-size:.88rem;display:flex;align-items:center;gap:6px}
 details.ntfd .ntf{margin:0;padding:0 10px 10px}details.ntfd .ntf h3{display:none}
@@ -903,7 +918,7 @@ const TABS = window.__B.tabs;
   TABS.forEach(t => { (t.cards || []).forEach(c => { if (!c.bus) c.p = fix(c.p); }); (t.cols || []).forEach(col => col.groups.forEach(g => g.p = fix(g.p))); });
 })();
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 const SEP = /(\s*[–\-\/,&+]\s*)/;
 
@@ -1092,7 +1107,48 @@ try { NTAB = sessionStorage.getItem('dutyNTab') || 'leave'; } catch(e){}
 const TEAMS = [['Pre Primary Teacher','Pre-primary Teachers'],['Primary Teacher','Primary Teachers'],['Secondary Teacher','Secondary Teachers'],['Hindi Teacher','Hindi Teachers'],['Computer Teacher','Computer Teachers'],
   ['CM','Class Managers'],['Primary Manager','Primary Managers','Managers'],['Floor Manager','Floor Managers','Managers'],['PL','Program Leaders'],['Activity','Co-curricular'],['Operations','Operations'],['Admin','Administration'],['Support Staff','Support Staff']];
 let TEAM_OPEN = '';
+let TEAM_VIEW = 'duty', DMAP_CAT = '';
+try { TEAM_VIEW = sessionStorage.getItem('dutyTeamView') || 'duty'; DMAP_CAT = sessionStorage.getItem('dutyMapCat') || ''; } catch(e){}
+/* who stands where: every name on the chart (Morning, Departure, Stayback & Sports, Extra) matched to the staff list */
+const SHIFT_CODE = {'Morning':['M','var(--gate)'],'Departure':['D','var(--time)'],'Stayback & Sports':['S','var(--stay)'],'Extra':['X','var(--floor)']};
+function dutyMap(){
+  const map = new Map(), unk = new Map();
+  const add = (raw, shift, duty) => { if (typeof raw !== 'string') return; let a = raw.split('|').map(x => x.trim()); let tag = '';
+    if (/^\d+\s*-\s*\d+$/.test(a[0])) { tag = a[0]; a = a.slice(1); } else tag = a[1] || '';
+    const n = a[0]; if (!n) return; const r = resolve(n); const e = {s: shift, t: duty, tag};
+    if (r && !r.left) { (map.get(r[0]) || map.set(r[0], []).get(r[0])).push(e); }
+    else { const k = n + (r && r.left ? ' (left)' : ''); (unk.get(k) || unk.set(k, []).get(k)).push(e); } };
+  TABS.forEach(t => { if (t.checkin) return;
+    if (t.extra) (t.cols || []).forEach(col => col.groups.forEach(g => (g.p || []).forEach(x => add(x, 'Extra', col.h + ' – ' + g.t))));
+    else (t.cards || []).forEach(cd => (cd.p || []).forEach(x => add(x, t.label, cd.t))); });
+  return {map, unk};
+}
+function dutyChartHTML(){
+  const {map, unk} = dutyMap();
+  const live = STAFF_LIST.filter(x => !x.left);
+  const badge = sh => { const [c, col] = SHIFT_CODE[sh] || ['•', 'var(--muted)']; return `<i style="background:${col}">${c}</i>`; };
+  /* same place in more than one shift → one chip with both letters (M D Floor Free Staff) */
+  const chips = ds => { const g = []; ds.forEach(e => { const k = e.t.replace(/^(Morning|Departure) – /, '') + '|' + e.tag; const f = g.find(x => x.k === k); if (f) { if (!f.s.includes(e.s)) f.s.push(e.s); } else g.push({k, t: e.t.replace(/^(Morning|Departure) – /, ''), tag: e.tag, s: [e.s]}); });
+    return g.map(x => `<span class="dc" style="--c:${(SHIFT_CODE[x.s[0]] || [, 'var(--muted)'])[1]}">${x.s.map(badge).join('')}${esc(x.t)}${x.tag ? `<small>${esc(x.tag)}</small>` : ''}</span>`).join(''); };
+  const sub = x => { const c = clsOf(x[0]), a = segsOf(x[0]).map(z => z.a); return [x[1], c ? 'CT ' + c : '', a.join(', ')].filter(Boolean).join(' · '); };
+  const cats = TEAMS.filter(([k]) => live.some(x => x[2] === k));
+  const show = DMAP_CAT && cats.some(c => c[0] === DMAP_CAT) ? cats.filter(c => c[0] === DMAP_CAT) : cats;
+  const withD = live.filter(x => map.has(x[0])).length;
+  let h = `<div class="dmf">${[['', 'All'], ...cats.map(([k, l]) => [k, l])].map(([k, l]) => `<button type="button" class="dmc" data-dcat="${esc(k)}" aria-pressed="${k === (show.length === 1 ? show[0][0] : '')}">${esc(l)}</button>`).join('')}</div>
+    <p class="dml"><span class="dc" style="--c:var(--gate)"><i>M</i>Morning 7:30</span><span class="dc" style="--c:var(--time)"><i>D</i>Departure 3:00</span><span class="dc" style="--c:var(--stay)"><i>S</i>Stayback & Sports</span><span class="dc" style="--c:var(--floor)"><i>X</i>Extra</span> <small>${withD} of ${live.length} staff have a chart duty</small></p>`;
+  h += show.map(([k, l]) => { const ms = live.filter(x => x[2] === k).sort((a, b) => (map.has(b[0]) - map.has(a[0])) || a[0].localeCompare(b[0]));
+    const nd = ms.filter(x => map.has(x[0])).length;
+    return `<section class="dmt"><h3><span>${esc(l)}</span><small>${nd}/${ms.length} on duty</small></h3>` + ms.map(x => { const ds = map.get(x[0]) || [];
+      return `<div class="dmr${ds.length ? '' : ' nd'}"><div class="dmn"><b>${esc(x[0])}</b><small>${esc(sub(x))}</small></div><div class="dmd">${ds.length ? chips(ds) : '<span class="dz">No chart duty</span>'}</div></div>`; }).join('') + `</section>`; }).join('');
+  if (!DMAP_CAT && unk.size) h += `<section class="dmt unk"><h3><span>On the chart, not matched to one staff member</span><small>${unk.size}</small></h3><p class="hint" style="margin:6px 12px">Guards, outside staff, or a short name that fits two people (write the full name on the chart).</p>` +
+    [...unk].sort((a, b) => a[0].localeCompare(b[0])).map(([n, ds]) => `<div class="dmr"><div class="dmn"><b>${esc(n)}</b><small>${esc(STAFF_LIST.filter(s => sameName(n, s[0]) && !s.left).map(s => s[0]).join(' / ') || 'not on staff list')}</small></div><div class="dmd">${chips(ds)}</div></div>`).join('') + `</section>`;
+  return h;
+}
 function teamHTML(){
+  const tv = `<div class="ptabs tvw"><button type="button" class="ptab" data-tv="duty" aria-selected="${TEAM_VIEW === 'duty'}">Duty chart</button><button type="button" class="ptab" data-tv="list" aria-selected="${TEAM_VIEW !== 'duty'}">Team list</button></div>`;
+  return tv + (TEAM_VIEW === 'duty' ? dutyChartHTML() : teamListHTML());
+}
+function teamListHTML(){
   const can = CAN_EDIT && isAdmin();
   const opts = cur => TEAMS.map(([k, l, sec]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('') + `<option value="_left"${cur === '_left' ? ' selected' : ''}>Left the school</option>`;
   const row = (x, cur, sub) => `<div class="tmr"><span class="tn"><b>${esc(x[0])}</b><small>${esc(sub || ((x[2] === 'Primary Manager' && /floor manager/i.test(x[1]) ? 'Primary Manager' : x[1]) + (clsOf(x[0]) ? ' · CT ' + clsOf(x[0]) : '')))}</small></span>${can ? `<select data-mv="${esc(x[0])}" aria-label="Team of ${esc(x[0])}">${opts(cur)}</select>` : ''}</div>`;
@@ -1214,6 +1270,8 @@ function renderNotice(){
   $('#notice').querySelectorAll('[data-unna]').forEach(b => b.onclick = e => { e.stopPropagation(); setNA(b.dataset.unna, false, b.dataset.nk || 'na'); });
   $('#notice').querySelectorAll('[data-qnew]').forEach(b => b.onclick = () => openQA({mode: b.dataset.qnew}));
   $('#notice').querySelectorAll('[data-qa]').forEach(r => r.onclick = () => { const [m,i] = r.dataset.qa.split(':'); openQA({mode: m, idx: +i}); });
+  $('#notice').querySelectorAll('[data-tv]').forEach(b => b.onclick = () => { TEAM_VIEW = b.dataset.tv; try { sessionStorage.setItem('dutyTeamView', TEAM_VIEW); } catch(e){} renderNotice(); });
+  $('#notice').querySelectorAll('[data-dcat]').forEach(b => b.onclick = () => { DMAP_CAT = b.dataset.dcat === DMAP_CAT ? '' : b.dataset.dcat; try { sessionStorage.setItem('dutyMapCat', DMAP_CAT); } catch(e){} renderNotice(); });
   $('#notice').querySelectorAll('details.tm').forEach(dt => dt.addEventListener('toggle', () => { if (dt.open) TEAM_OPEN = dt.dataset.tk || ''; }));
   $('#notice').querySelectorAll('[data-mv]').forEach(sel => sel.onchange = () => {
     if (!ART){ toast('Enter the edit PIN to save'); return; }
@@ -1394,7 +1452,7 @@ function relevant(F, shift, act){
 }
 function openQA(o){
   const d = dayData();
-  QA = {mode: o.mode || 'adj', idx: o.idx ?? -1, shift: o.shift || '', simple: !!o.simple};
+  QA = {mode: o.mode || 'adj', idx: o.idx != null ? o.idx : -1, shift: o.shift || '', simple: !!o.simple};
   const cur = QA.idx >= 0 ? (QA.mode === 'adj' ? d.adj[QA.idx] : d.cover[QA.idx]) : null;
   const f = cur ? (cur.f || '') : (o.f || '');
   $('#qC').value = (QA.mode === 'adj' || QA.mode === 'act') && cur ? cur.c || '' : (o.c || '');
@@ -1832,7 +1890,7 @@ $('#ed').addEventListener('click', e => {
   if (del){ readEditor(); const [k,i] = del.dataset.del.split(':'); ED[k].splice(+i,1); drawEditor(); return; }
   const add = e.target.closest('[data-add]');
   if (add){ readEditor(); const t = add.dataset.add, k = t === 'act' ? 'adj' : t; ED[k].push(t==='leave'?{n:'',k:'Secondary Teacher'}:t==='act'?{a:ACTS[0].a}:{}); drawEditor();
-    const rows = document.querySelectorAll(t === 'act' ? '#edAct .erow' : t === 'adj' ? '#edAdj .erow' : `#ed .erow[data-k="${k}"]`); rows[rows.length-1]?.querySelector('input')?.focus(); }
+    const rows = document.querySelectorAll(t === 'act' ? '#edAct .erow' : t === 'adj' ? '#edAdj .erow' : `#ed .erow[data-k="${k}"]`); { const lr = rows[rows.length-1], li = lr && lr.querySelector('input'); if (li) li.focus(); } }
 });
 $('#edClose').onclick = closeEditor;
 $('#pickQ').addEventListener('input', drawPicker);
