@@ -84,6 +84,22 @@ function publicState(ctx,me,to,have){
 }
 
 const API={
+  // ---- student records for Teacher Preparation & Checking (certificates, library, awards) ----
+  scaps(ctx){return {students:1}},
+  sroster(ctx,token){needUser(ctx,token);return sRoster_()},
+  spull(ctx,token,since){needUser(ctx,token);since=Number(since)||0;const rev=sRev_();if(since>=rev)return {rev:rev,docs:[]};return {rev:rev,docs:sRead_((p,r)=>r>since)}},
+  sop(ctx,token,path,op,payload){
+    const me=needUser(ctx,token),who=me.name,now=ctx.now;path=String(path||"");if(!S_PATH.test(path))fail("Bad record.");
+    const cur=(sRead_(p=>p===path)[0]||{}).j||{};let items=Array.isArray(cur.items)?cur.items:[];
+    if(op==="put"){if(path.indexOf("s/cfg/")!==0||!payload||typeof payload!=="object"||Array.isArray(payload))fail("Bad record.");const o=payload;o.by=who;o.at=now;return {rev:sWrite_(path,o,who),j:o}}
+    if(path.indexOf("s/cfg/")===0)fail("Bad record.");
+    const stamp=e=>{e=sClean_(e);if(!/^[a-z0-9]{6,16}$/.test(String(e.id||"")))fail("Bad record.");return e};
+    if(op==="add"||op==="addm"){(op==="add"?[payload]:(Array.isArray(payload)?payload.slice(0,60):[])).forEach(e=>{e=stamp(e);if(items.some(x=>x.id===e.id))return;e.by=who;e.at=now;items.push(e)})}
+    else if(op==="upd"){const e=stamp(payload),x=items.filter(y=>y.id===e.id)[0];if(!x)fail("This entry is no longer there. Refresh and try again.");Object.keys(e).forEach(k=>{if(k!=="id"&&k!=="by"&&k!=="at")x[k]=e[k]});x.uby=who;x.uat=now}
+    else if(op==="del"){const id=String((payload||{}).id||"");items=items.filter(x=>x.id!==id)}
+    else fail("Bad request.");
+    const o={items:items};const rev=sWrite_(path,o,who);ctx.log(who,"student record "+op,path,"");return {rev:rev,j:o};
+  },
   state(ctx,token,to,have){return publicState(ctx,readToken(ctx.H,ctx.secret,ctx.DB,token,ctx.now),to,have)},
 
   // first-time setup: the person types their name, picks a role and sets their own password
@@ -372,12 +388,32 @@ const H_={
   unb64:s=>Utilities.newBlob(Utilities.base64DecodeWebSafe(s+"===".slice((s.length+3)%4))).getDataAsString("UTF-8"),
   salt:()=>Utilities.getUuid().replace(/-/g,""),
 };
+/* ===== Student records for Teacher Preparation & Checking: kept in the SDocs tab of the "Academic Preparation Data" sheet ===== */
+const S_BOOK="1UIOtQ9kxKb8Dj7jZ7ROIdhGw20Vh1Tc5BvSQcw1wkKE";      // Academic Preparation Data
+const S_ROSTER="1YJFmyT1jLnEl6o3UyddLs_C3kPoDw2U0ihqZouW9k4M";    // Mentor Student Record Data - Roster tab (Class | Section | Name)
+const S_PATH=/^s\/(?:(?:cert|award)\/(?:[1-9]|1[01])[ABC]|lib\/(?:[1-9]|1[01])[ABC]\/\d{4}-\d\d|cfg\/[a-z0-9-]{2,20})$/;
+const S_HEAD=["key","rev","updated","by","json1","json2"],S_CHUNK=45000;
+function sSheet_(){const ss=SpreadsheetApp.openById(S_BOOK);let sh=ss.getSheetByName("SDocs");if(!sh){sh=ss.insertSheet("SDocs");sh.getRange(1,1,1,S_HEAD.length).setValues([S_HEAD]).setFontWeight("bold");sh.setFrozenRows(1)}return sh}
+function sRev_(next){const p=PropertiesService.getScriptProperties();let r=Number(p.getProperty("srev")||0);if(next){r++;p.setProperty("srev",String(r))}return r}
+function sRead_(test){const sh=sSheet_(),n=sh.getLastRow()-1;if(n<1)return [];
+  return sh.getRange(2,1,n,S_HEAD.length).getValues().filter(v=>test(String(v[0]),Number(v[1]))).map(v=>{let j=null;try{j=JSON.parse(String(v[4])+String(v[5]))}catch(e){}return j?{p:String(v[0]),j:j}:null}).filter(Boolean)}
+function sWrite_(path,obj,who){const json=JSON.stringify(obj);if(json.length>S_CHUNK*2)fail("This list is too large to save.");
+  const sh=sSheet_(),n=sh.getLastRow()-1,rev=sRev_(true),row=[path,rev,new Date().toISOString(),who,json.slice(0,S_CHUNK),json.slice(S_CHUNK)];
+  let r=0;if(n>0){const keys=sh.getRange(2,1,n,1).getValues();for(let i=0;i<keys.length;i++)if(String(keys[i][0])===path){r=i+2;break}}
+  sh.getRange(r||n+2,1,1,row.length).setNumberFormat("@").setValues([row]);return rev}
+function sClean_(e){const o={};Object.keys(e||{}).slice(0,14).forEach(k=>{if(!/^[a-z]{1,4}$/.test(k))return;const v=e[k];if(typeof v==="number"&&isFinite(v))o[k]=v;else if(typeof v==="string")o[k]=v.slice(0,200)});return o}
+function sRoster_(){const cache=CacheService.getScriptCache(),hit=cache.get("sroster");if(hit){try{return JSON.parse(hit)}catch(e){}}
+  const sh=SpreadsheetApp.openById(S_ROSTER).getSheetByName("Roster");if(!sh||sh.getLastRow()<2)fail("The student list is not available yet. Ask the Director.");
+  const out={};sh.getRange(2,1,sh.getLastRow()-1,3).getValues().forEach(r=>{const c=String(r[0]).trim(),x=String(r[1]).trim().toUpperCase(),n=String(r[2]).trim();if(c&&x&&n)(out[c+x]=out[c+x]||[]).push(n)});
+  try{cache.put("sroster",JSON.stringify(out),600)}catch(e){}return out}
+// Run once from the editor to check that this project can reach the two sheets.
+function checkStudentRecords(){sSheet_();return "Sections in the student list: "+Object.keys(sRoster_()).length}
 function doPost(e){
   let out;
   const lock=LockService.getScriptLock();
   try{
     const req=JSON.parse(e.postData.contents||"{}");
-    const readOnly=req.fn==="state";
+    const readOnly=req.fn==="state"||req.fn==="scaps"||req.fn==="sroster"||req.fn==="spull";
     if(!readOnly)lock.waitLock(20000);
     const DB=loadDB_(),dirty={},logs=[];
     const now=Date.now();
