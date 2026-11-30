@@ -413,6 +413,7 @@ function route(silent){
         if(sub==='check')return vCheck(cls,h.slice(3));
         if(sub==='record')return vRecord(cls,h[3],h[4]);
         if(sub==='sr')return vSR(cls,h[3]);
+        if(sub==='day')return vDay(cls,h[3]);
         if(sub==='tasks')return vTasks(cls,h[3]||'class');
         if(sub==='students')return vStudents(cls,h[3]);
         if(sub==='student')return vStudent(cls,h[3]);
@@ -445,7 +446,7 @@ A.exitview=function(){S.viewAs=null;go('#/home')};
 
 /* ---------------- class hub ---------------- */
 var GROUPS=[
- ['Today',[['check','CH','Check','Books, notebooks, tests','i1'],['sr','SR','Student record','Late and uniform','i2'],['diary','DI','Diary','Diary and remarks','i3',1],['dcr','DC','DCR','Handed out and collected','i4',1]]],
+ ['Today',[['day','DS','Day summary','Arrival, departure, late','i5'],['check','CH','Check','Books, notebooks, tests','i1'],['sr','SR','Student record','Late and uniform','i2'],['diary','DI','Diary','Diary and remarks','i3',1],['dcr','DC','DCR','Handed out and collected','i4',1]]],
  ['Records and reports',[['record','CR','Class record','Lesson-wise and tests','i1'],['dash','DB','Dashboard','Status, defaulters, marks','i5'],['students','ST','Students','Each child’s record','i3'],['rep','RP','Reports','Print, Excel, WhatsApp','i6']]],
  ['Teaching',[['tpc','CP','Checking and preparation','Lessons and checking','i4',1],['tasks/class','CT','Class tasks','Daily class jobs','i2'],['tasks/mentor','MT','Mentor tasks','Mentor to-do list','i5'],['res','RS','Resources','PPT, PDF, videos','i6',1]]],
  ['Care and recognition',[['lib','LB','Library','Book issue record','i3',1],['aw','AW','Awards','Child awards','i2',1],['cert','WC','Weekly certificates','Best of the week','i5',1],['pc','PC','Parent connect','Parent feedback','i4',1]]]
@@ -843,6 +844,48 @@ A.rpexcel=function(){var t=ST.lastT;if(!t)return;copyText([t.cols.join('\t')].co
 A.rpwa=function(){var t=ST.lastT;if(!t)return;var v=dvState();
   var txt='*'+t.title+'* · '+dshort(today())+'\n'+t.rows.slice(0,120).map(function(r){return r.map(function(x){return String(x)}).join(' | ')}).join('\n');
   copyText(txt);};
+
+/* ---------------- day summary (arrival, departure, late, early, stayback) ---------------- */
+ST.ds=ST.ds||{};
+var DS_OUT={EARLY:'Left early',VEH:'By bus / van',PARENT:'Parent pick-up',PICKUP:'Parent pick-up',PICK:'Parent pick-up',WALK:'Walked home'};
+function dsT(s){return s?String(s).replace(/\s*(am|pm)$/i,function(m){return' '+m.trim().toLowerCase()}):''}
+function vDay(cls,sec){
+  setNav(true);ST.cur='page';
+  var ss=secs(cls),d=ST.vars.dsd||today();sec=sec||'';
+  setHdr('Day summary','Class '+cls+' · arrival and departure',true);
+  var key=cls+'|'+d,c=ST.ds[key],my=ST.rt;
+  var head='<div class="card row"><button class="btn gh sm" data-a="dsday" data-n="-1">‹</button><div class="sp c"><input class="inp" type="date" value="'+d+'" data-c="dsdate" style="text-align:center"></div><button class="btn gh sm" data-a="dsday" data-n="1">›</button></div>';
+  if(ss.length>1)head=secChips2(cls,sec,'day')+head;
+  var draw=function(){
+    var r=ST.ds[key];if(!r)return;
+    if(r.err){app(head+'<div class="card"><b class="red">Could not load the day summary.</b><p class="sm">'+esc(r.err)+'</p><button class="btn" data-a="dsreload">Try again</button></div>');return}
+    var ks=(r.kids||[]).filter(function(k){return!sec||k.s===sec});
+    if(r.empty||!ks.length){app(head+'<div class="card mut sm">Nothing has been recorded for '+dshort(d)+' yet. Arrival and departure come from the Student Entry Exit app (vehicle attendance, Front Office entry and exit).</div>');return}
+    var P=0,L=0,A=0,N=0,E=0,SB=0,U=0,pick=0;
+    ks.forEach(function(k){if(k.st==='P')P++;else if(k.st==='L'){P++;L++}else if(k.st==='A')A++;else N++;if(k.o==='EARLY')E++;if(k.o==='PARENT'||k.o==='PICKUP'||k.o==='PICK')pick++;if(k.sb===1)SB++;if(k.u&&k.u.length)U++});
+    var left=ks.filter(function(k){return(k.st==='P'||k.st==='L')&&k.o!=='EARLY'&&k.o!=='PARENT'&&k.o!=='PICKUP'&&k.o!=='PICK'&&k.sb!==1}).length;
+    var h=head+'<div class="sum"><div><b>'+P+'</b><span>Present</span></div><div><b>'+L+'</b><span>Late arrivals</span></div><div><b>'+A+'</b><span>Absent</span></div><div><b>'+N+'</b><span>Not marked</span></div></div><div style="height:8px"></div>';
+    h+='<div class="sum"><div><b>'+E+'</b><span>Left early</span></div><div><b>'+pick+'</b><span>Parent pick-up</span></div><div><b>'+SB+'</b><span>Stay back</span></div><div><b>'+U+'</b><span>Uniform defaulters</span></div></div><div style="height:8px"></div>';
+    h+='<div class="note info">Expected to leave at normal dismissal: <b>'+left+'</b> of '+P+' present (not counting early leavers, parent pick-up and stay back).</div>';
+    var blk=function(t,list,fn){if(!list.length)return'';return'<div class="sec">'+t+' · '+list.length+'</div><div class="card lst">'+list.map(function(k){return'<div><span class="sp">'+esc(k.n)+(ss.length>1&&!sec?' <span class="xs mut">'+esc(k.s)+'</span>':'')+'</span><span class="xs mut">'+fn(k)+'</span></div>'}).join('')+'</div>'};
+    h+=blk('Late arrivals',ks.filter(function(k){return k.st==='L'}),function(k){return esc(dsT(k.i)||'late')});
+    h+=blk('Absent',ks.filter(function(k){return k.st==='A'}),function(k){return k.v?esc(k.v):''});
+    h+=blk('Left early',ks.filter(function(k){return k.o==='EARLY'}),function(k){return esc(dsT(k.ot))});
+    h+=blk('Parent pick-up',ks.filter(function(k){return k.o==='PARENT'||k.o==='PICKUP'||k.o==='PICK'}),function(k){return esc(dsT(k.ot))});
+    h+=blk('Stay back',ks.filter(function(k){return k.sb===1}),function(k){return''});
+    h+=blk('Uniform defaulters',ks.filter(function(k){return k.u&&k.u.length}),function(k){return esc(k.u.join(', '))});
+    h+=blk('Not marked yet',ks.filter(function(k){return !k.st}),function(k){return k.v?esc(k.v):''});
+    if(r.at)h+='<p class="xs mut c" style="margin-top:14px">Updated '+esc(r.at)+'. Source: Student Entry Exit.</p>';
+    app(h);
+  };
+  if(c&&c.t&&Date.now()-c.t<45000){draw();return}
+  app(head+'<div class="spin">Loading day summary…</div>');
+  apiT('daySummary',[cls,d],20000).then(function(v){v.t=Date.now();ST.ds[key]=v;if(my===ST.rt)draw()},function(e){ST.ds[key]={err:e.message,t:0};if(my===ST.rt)draw()});
+}
+function secChips2(cls,cur,sub){return'<div class="chips"><button class="chip'+(!cur?' on':'')+'" data-a="go" data-h="#/c/'+cls+'/'+sub+'">All</button>'+secs(cls).map(function(s){return'<button class="chip'+(s===cur?' on':'')+'" data-a="go" data-h="#/c/'+cls+'/'+sub+'/'+s+'">Section '+s+'</button>'}).join('')+'</div>'}
+CH.dsdate=function(el){if(el.value){ST.vars.dsd=el.value;route()}};
+A.dsday=function(el){ST.vars.dsd=addDays(ST.vars.dsd||today(),parseInt(el.getAttribute('data-n'),10));route()};
+A.dsreload=function(){ST.ds={};route()};
 
 /* ===== mentors, setup, profile, login, boot ===== */
 function vMe(){
