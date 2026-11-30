@@ -1133,7 +1133,8 @@ function bulkBar(box,all){ [...box.childNodes].forEach(n=>{ if(n.nodeType===3&&n
 
 /* ---------- direct upload of PDF / PPT (shown only when the saving script supports it) ---------- */
 let CAN_UP=false, UP_MAX=15;
-async function checkCaps(){ try{ const c=await call('caps'); CAN_UP=!!(c&&c.upload); CAN_STU=!!(c&&c.students); UP_MAX=(c&&c.maxMb)||15; if((CAN_UP||CAN_STU)&&!window.mBusy&&!picking&&!editing) render(); }catch(e){ CAN_UP=false; } }
+async function scall(fn,args){ let r,j; try{ r=await fetch(DIARY_URL,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:args||[]})}); j=await r.json(); }catch(e){ const x=new Error('No connection to the school sheet.'); x.net=true; throw x; } if(!j.ok){ const x=new Error(j.err||'Could not save.'); x.server=true; throw x; } return j.v; }
+async function checkCaps(){ const was=CAN_UP||CAN_STU; try{ const c=await call('caps'); CAN_UP=!!(c&&c.upload); UP_MAX=(c&&c.maxMb)||15; }catch(e){ CAN_UP=false; } try{ const d=await scall('scaps'); CAN_STU=!!(d&&d.students); }catch(e){ if(e.server) CAN_STU=false; } if((CAN_UP||CAN_STU)&&!was&&!window.mBusy&&!picking&&!editing) render(); }
 function upBtn(target,accept){ if(!CAN_UP) return el('span',{hidden:''}); const inp=el('input',{type:'file',accept,class:'upf'}), st=el('span',{class:'note'},'Or upload the file from this phone or computer (up to '+UP_MAX+' MB)');
   inp.addEventListener('change',async()=>{ const f=inp.files&&inp.files[0]; if(!f) return; if(f.size>UP_MAX*1048576&&!/^image\//.test(f.type)){ toast('This file is larger than '+UP_MAX+' MB.',1); inp.value=''; return; }
     st.textContent='Uploading '+f.name+' …'; inp.disabled=true;
@@ -1155,10 +1156,10 @@ const sItems=p=>Array.isArray((SD[p]||{}).items)?SD[p].items:[];
 const sMine=x=>canDash()||isMe(String(x.by||''));
 const sDay=()=>/^\d{4}-\d\d-\d\d$/.test(stuDate)?stuDate:TODAY;
 function sTake(v){ (v.docs||[]).forEach(d=>{ SD[d.p]=d.j; }); if(v.rev) SREV=v.rev; }
-async function stuLoad(){ if(stuLoading) return; stuLoading=true; stuErr=''; try{ if(!ROSTER) ROSTER=await call('roster',[TOKEN]); sTake(await call('spull',[0,TOKEN])); }catch(e){ stuErr=e.message||'Could not load.'; } stuLoading=false; if(STU[seg]) render(); }
-async function stuPull(){ if(!CAN_STU||!ROSTER||document.hidden||stuBusyOp) return; try{ const v=await call('spull',[SREV,TOKEN]); if((v.docs||[]).length){ sTake(v); if(STU[seg]&&!stuForm&&!certCatsEdit) render(); } }catch(e){} }
+async function stuLoad(){ if(stuLoading) return; stuLoading=true; stuErr=''; try{ if(!ROSTER) ROSTER=await scall('sroster',[TOKEN]); sTake(await scall('spull',[TOKEN,0])); }catch(e){ stuErr=e.message||'Could not load.'; } stuLoading=false; if(STU[seg]) render(); }
+async function stuPull(){ if(!CAN_STU||!ROSTER||document.hidden||stuBusyOp) return; try{ const v=await scall('spull',[TOKEN,SREV]); if((v.docs||[]).length){ sTake(v); if(STU[seg]&&!stuForm&&!certCatsEdit) render(); } }catch(e){} }
 let sopChain=Promise.resolve(), sopN=0;
-function sop(path,op,payload,msg){ sopN++; stuBusyOp=true; const run=async()=>{ let ok=false; for(let k=0;k<3&&!ok;k++){ try{ const v=await call('sop',[path,op,payload,TOKEN]); SD[path]=v.j; ok=true; if(msg) toast(msg); }catch(e){ if(e.server||k===2){ toast((e.message||'Could not save.')+' Please try again.',1); break; } await new Promise(r=>setTimeout(r,1500*(k+1))); } } sopN--; stuBusyOp=sopN>0; render(); return ok; }; sopChain=sopChain.then(run,run); return sopChain; }
+function sop(path,op,payload,msg){ sopN++; stuBusyOp=true; const run=async()=>{ let ok=false; for(let k=0;k<3&&!ok;k++){ try{ const v=await scall('sop',[TOKEN,path,op,payload]); SD[path]=v.j; ok=true; if(msg) toast(msg); }catch(e){ if(e.server||k===2){ toast((e.message||'Could not save.')+' Please try again.',1); break; } await new Promise(r=>setTimeout(r,1500*(k+1))); } } sopN--; stuBusyOp=sopN>0; render(); return ok; }; sopChain=sopChain.then(run,run); return sopChain; }
 const poll0=poll; poll=async function(){ await poll0(); if(STU[seg]) stuPull(); };
 function stuDateRow(label){ const f=el('input',{type:'date',value:sDay(),max:'2099-12-31',class:'sdate'}); f.addEventListener('change',()=>{ stuDate=f.value; }); return el('div',{class:'frow'},el('span',{class:'flab',text:'Date'}),el('div',{class:'toolr'},f,el('span',{class:'note',text:label}))); }
 function renderStu(){
