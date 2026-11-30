@@ -197,6 +197,7 @@ tr.cr.on td{background:#eef3fb}
 .ths{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.th{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid #dfe5f1;cursor:zoom-in}
 .lightbox{background:#fff;border-radius:14px;padding:12px;max-width:92vw;max-height:92vh;display:flex;flex-direction:column;gap:10px;align-items:center}.lightbox img{max-width:86vw;max-height:78vh;border-radius:8px}
 input[type=file]{padding:8px}
+.sbr{margin:8px 0 2px;padding:7px 10px;border-radius:9px;font-size:12.5px}.sbr.ok{background:#e8f5ec;color:#1d6b37}.sbr.due{background:#fff3df;color:#8a5a00}.sbn{margin-top:3px;color:#333}
 </style>
 </head>
 <body>
@@ -669,6 +670,30 @@ const fmtS=s=>{const d=dOf(s);return d.getDate()+' '+MON[d.getMonth()]};
 const fmtDY=s=>{if(!s)return'';const d=dOf(s);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
 const fmtT=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]+', '+(d.getHours()%12||12)+':'+pad(d.getMinutes())+(d.getHours()<12?' am':' pm')};
 const todayISO=()=>isoOf(new Date());
+const tmS=ms=>{const d=new Date(ms);return (d.getHours()%12||12)+':'+pad(d.getMinutes())+(d.getHours()<12?' am':' pm')};
+const postT=r=>fmtD(r.d)+(r.at?', '+tmS(r.at):'')+(r.edited?' · edited':'');
+const canEditFb=r=>!!r.add&&(r.by===ME.name||ME.role==='director'||ME.role==='admin');
+/* Studybase response: kept inside the acknowledgement record so it syncs with no server change */
+const sbOf=id=>ACK[id]&&ACK[id].sb||null;
+const locIn=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+function sbWait(r,at){
+  if(r.at){const m=Math.max(0,Math.round((at-r.at)/6e4));return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' days'}
+  const n=diffDays(r.d,locIn(at).slice(0,10));return n<=0?'same day':n===1?'next day':n+' days'}
+function sbStrip(r){
+  if(r.m!=='Studybase')return'';const x=sbOf(r.id);
+  return x?'<div class="sbr ok"><b>Studybase response</b> ✓ '+esc(x.by)+' · '+fmtT(x.at)+' · after '+esc(sbWait(r,x.at))+(x.note?'<div class="sbn">'+esc(x.note)+'</div>':'')+'</div>'
+    :'<div class="sbr due"><b>Studybase response due</b> · query posted '+esc(postT(r))+' · waiting '+(r.at?waitTxt(r.at):ago(r.d).replace(/^today$/,'since today'))+'</div>';
+}
+function sbModal(id){
+  const r=D.byId[id];if(!r)return;const x=sbOf(id);
+  formModal('Studybase response: '+(r.n||''),'<div class="mut" style="font-size:12.5px;margin-bottom:6px">Query posted '+esc(postT(r))+'</div>'
+   +lab('When was the response given on Studybase?','<input type="datetime-local" name="w" value="'+locIn(x?x.at:Date.now())+'">')
+   +lab('What was replied (optional)','<textarea name="note" rows="3" placeholder="e.g. Fee receipt shared, called parent">'+esc(x&&x.note||'')+'</textarea>')
+   +(x?lab('Status',sel('st',[['done','Responded'],['clear','Not responded yet (clear)']],'done')):''),x?'Save':'Mark responded',v=>{
+    if(v.st==='clear'){if(ACK[id])delete ACK[id].sb;saveACK(id);toast('Response cleared');render(true);return}
+    const at=v.w?new Date(v.w).getTime():Date.now();if(!isFinite(at)){toast('Choose date and time');return false}
+    ACK[id]=ACK[id]||{items:[]};ACK[id].sb={at,by:x?x.by:ME.name,note:(v.note||'').trim(),saved:Date.now(),editedBy:x?ME.name:''};saveACK(id);toast('Studybase response saved');render(true)});
+}
 const ago=s=>{const n=diffDays(s,todayISO());return n<=0?'today':n===1?'yesterday':n+' days ago'};
 const GROUPS=['Pre-Primary','Class 1-2','Class 3-5','Class 6-7','Class 8-9','Class 10-11'];
 const SUBJECTS=['Maths','Hindi','English','Science','SST','Computer','Sanskrit','French/German','Co-curricular','Class Teacher'];
@@ -702,7 +727,7 @@ let D={f:[],c:[],h:[],byId:{},cById:{}},ME=LS.get('pc2_me'),REAL=null,FU=LS.get(
 let rqMode='req',rqSeg='',SEEN=new Set(Object.keys(LS.get('pc2_cq')||{})),SEENI=0;
 let FOPEN=false,hv='cases',CM='',calA=null,STK='',prevView='fb',RO={};
 let view='ov',shown=30,fuTab='chk',callTab='open',fuSeg='',showStaff=false;
-let F={per:'7',from:'',to:'',cl:[],c:[],dp:'',ct:'',m:'',p:'',q:'',cs:'',ak:'',rb:''};
+let F={per:'7',from:'',to:'',cl:[],c:[],dp:'',ct:'',m:'',p:'',q:'',cs:'',ak:'',rb:'',sb:''};
 
 const cbase=c=>{const m=(c||'').match(/^(PG|Nur|LKG|UKG|\d+)/);return m?m[1]:'—'};
 function crank(c){const b=['PG','Nur','LKG','UKG'];const m=c.match(/^(PG|Nur|LKG|UKG)(?: ?([A-D]))?$/);if(m)return b.indexOf(m[1])*10+(m[2]?m[2].charCodeAt(0)-64:0);const n=c.match(/^(\d+)([A-D])?$/);return n?100+(+n[1])*10+(n[2]?n[2].charCodeAt(0)-64:0):999}
@@ -758,7 +783,7 @@ const saveFU=id=>save('followups',FU,'pc2_fu',id),saveCS=id=>save('calls',CS,'pc
 function grpOf(c){const b=cbase(c);if(['PG','Nur','LKG','UKG'].includes(b))return'Pre-Primary';const n=+b;return!n?'':n<=2?'Class 1-2':n<=5?'Class 3-5':n<=7?'Class 6-7':n<=9?'Class 8-9':n<=11?'Class 10-11':''}
 function mergeCalls(){D.c=D.c.filter(x=>!x.app);Object.keys(CQ).forEach(k=>{const q=CQ[k];if(!q)return;D.c.push({id:'Q'+k,d:q.d,n:q.n,c:q.c,g:grpOf(q.c),dp:q.reason,t:q.t,rq:q.rqBy+' ('+q.role+')',rqBy:q.rqBy,mk:'',by:'',st:'',rm:'',app:1,urg:q.urg,due:q.due,at:q.at,imgs:q.imgs||[],cb:cbase(q.c),fb:q.fb})});D.cById={};D.c.forEach(c=>D.cById[c.id]=c)}
 function onCQ(m){const first=!SEENI;Object.keys(m).forEach(k=>{if(!SEEN.has(k)){SEEN.add(k);if(!first&&ME&&m[k].rqBy!==ME.name&&ME.role!=='teacher')toast('New call request: '+m[k].n+' ('+m[k].c+')'+(m[k].urg==='Urgent'?' · URGENT':'')+' · by '+m[k].rqBy,7000)}});SEENI=1;mergeCalls()}
-function mergeAdded(){D.f=D.f.filter(r=>!r.add);Object.keys(ADD).forEach(k=>{const a=ADD[k];if(!a)return;const r={id:'X'+k,d:a.d,n:a.n,c:a.c,g:grpOf(a.c),dp:a.dp,ct:a.ct,m:a.m,t:a.t,imgs:a.imgs||[],rc:a.rc||'',p:a.p,fu:a.p==='High'?1:0,ar:0,s:'',sub:a.sub?[a.sub]:[],weak:0,open:0,by:a.by,add:1};r.why=reasons(r);r.cb=cbase(r.c);if(r.m==='Other')r.m='Desk';r.cs=caseOf(r);D.f.push(r)});D.byId={};D.f.forEach(r=>D.byId[r.id]=r);applyRT()}
+function mergeAdded(){D.f=D.f.filter(r=>!r.add);Object.keys(ADD).forEach(k=>{const a=ADD[k];if(!a)return;const r={id:'X'+k,d:a.d,n:a.n,c:a.c,g:grpOf(a.c),dp:a.dp,ct:a.ct,m:a.m,t:a.t,imgs:a.imgs||[],rc:a.rc||'',p:a.p,fu:a.p==='High'?1:0,ar:0,s:'',sub:a.sub?[a.sub]:[],weak:0,open:0,by:a.by,add:1,at:a.at,edited:a.edited};r.why=reasons(r);r.cb=cbase(r.c);if(r.m==='Other')r.m='Desk';r.cs=caseOf(r);D.f.push(r)});D.byId={};D.f.forEach(r=>D.byId[r.id]=r);applyRT()}
 
 /* ---- live data from Google Drive (read-only) ---- */
 let SNAP={fb:[],calls:[],changes:[],diary:[]},LIVE={st:'idle',at:0,n:0,msg:'',busy:0};
@@ -971,6 +996,8 @@ function fb(ign){
     if(!ign.includes('m')&&F.m&&r.m!==F.m)return false;
     if(!ign.includes('p')&&F.p&&r.p!==F.p)return false;
     if(!ign.includes('cs')&&F.cs&&!r.cs.includes(F.cs))return false;
+    if(!ign.includes('m')&&F.sb==='due'&&!(r.m==='Studybase'&&!sbOf(r.id)))return false;
+    if(!ign.includes('m')&&F.sb==='done'&&!(r.m==='Studybase'&&sbOf(r.id)))return false;
     if(F.ak==='wait'&&akItems(r.id).some(x=>x.role===akRole()))return false;
     if(F.ak==='done'&&!akItems(r.id).some(x=>x.role===akRole()))return false;
     if(q&&!(r.n+' '+r.t+' '+r.c+' '+r.m+' '+(r.s||'')).toLowerCase().includes(q))return false;
@@ -1039,20 +1066,20 @@ const waitTxt=ms=>{const m=Math.max(0,Math.round((Date.now()-ms)/6e4));return m<
 /* ---------- cards ---------- */
 function akMini(r){
   const it=akItems(r.id),slots=['teacher','pl','admin'].concat(it.some(x=>x.role==='director')?['director']:[]);
-  return'<div class="akm">'+slots.map(k=>{const x=it.filter(z=>z.role===k);return x.length?'<span class="a ok">'+AK[k]+' ✓ <i>'+esc(x[x.length-1].by.split(' ')[0])+'</i></span>':'<span class="a w">'+AK[k]+' waiting</span>'}).join('')+'</div>';
+  return'<div class="akm">'+slots.map(k=>{const x=it.filter(z=>z.role===k);return x.length?'<span class="a ok">'+AK[k]+' ✓ <i>'+esc(x[x.length-1].by.split(' ')[0])+'</i> · '+fmtT(x[x.length-1].at)+'</span>':'<span class="a w">'+AK[k]+' waiting</span>'}).join('')+'</div>';
 }
 function fbCard(r){
   const nr=remItems(r.id).length;
-  return'<div class="fc '+esc(r.p)+'"><div class="hd"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b><span class="st nu">'+esc(r.c)+'</span>'+srcP(r.m)+'<span class="dt">'+fmtD(r.d)+'</span></div>'
-  +'<div class="tx" data-a="open" data-id="'+r.id+'">'+esc(r.t)+'</div>'+imgsH(r)+akMini(r)
-  +'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button></div>'+thread(r.id)+'</div>';
+  return'<div class="fc '+esc(r.p)+'"><div class="hd"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b><span class="st nu">'+esc(r.c)+'</span>'+srcP(r.m)+'<span class="dt">'+esc(postT(r))+'</span></div>'
+  +'<div class="tx" data-a="open" data-id="'+r.id+'">'+esc(r.t)+'</div>'+imgsH(r)+akMini(r)+sbStrip(r)
+  +'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button>'+(r.m==='Studybase'?'<button class="btn sm '+(sbOf(r.id)?'':'navy')+'" data-a="sbresp" data-id="'+r.id+'">'+(sbOf(r.id)?'SB response ✓':'SB response')+'</button>':'')+(canEditFb(r)?'<button class="btn sm" data-a="fbedit" data-id="'+r.id+'">Edit</button>':'')+'</div>'+thread(r.id)+'</div>';
 }
 function ovwModal(id){
   const r=D.byId[id],v=FU[id];
   const kv=(k,x)=>'<div><div class="k">'+k+'</div><div class="vv">'+x+'</div></div>';
-  overlay('<div class="mod"><h2>Details</h2><div class="mut" style="margin-bottom:8px"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b> · '+esc(r.c)+' · '+fmtD(r.d)+', '+ago(r.d)+'</div>'
+  overlay('<div class="mod"><h2>Details</h2><div class="mut" style="margin-bottom:8px"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b> · '+esc(r.c)+' · Posted '+esc(postT(r))+' ('+ago(r.d)+')</div>'
    +'<h3 style="margin:12px 0 6px;font-size:14px;color:var(--navy)">Acknowledgement</h3>'+akStrip(r)
-   +'<div class="kv" style="margin-top:12px">'+kv('Type',esc(r.ct))+kv('Priority',priP(r.p)||'—')+kv('Department',esc(r.dp))+kv('Source',esc(srcName(r.m)))+kv('Goes to',esc(v?owner(id):ownerOf(r)))+kv('Follow-up',v?fuPill(id):(r.why.length?'<span class="st warn">Needed</span>':'Not needed'))+'</div>'
+   +'<div class="kv" style="margin-top:12px">'+kv('Type',esc(r.ct))+kv('Priority',priP(r.p)||'—')+kv('Department',esc(r.dp))+kv('Source',esc(srcName(r.m)))+(r.m==='Studybase'?kv('Studybase response',sbOf(r.id)?'Done '+esc(fmtT(sbOf(r.id).at))+' by '+esc(sbOf(r.id).by):'<span class="st warn">Due</span>'):'')+kv('Goes to',esc(v?owner(id):ownerOf(r)))+kv('Follow-up',v?fuPill(id):(r.why.length?'<span class="st warn">Needed</span>':'Not needed'))+'</div>'
    +(r.why.length&&!v?'<div class="mut" style="font-size:12.5px;margin-top:6px">'+esc(r.why.join(', '))+'</div>':'')
    +'<div class="row" style="margin-top:14px">'+(v?'<button class="btn sm" data-a="open" data-id="'+id+'">Open follow-up</button>':'<button class="btn sm '+(r.why.length?'pri':'')+'" data-a="fup" data-id="'+id+'">Follow up</button>')+(isCase(r)?'<button class="btn sm" data-a="actrec" data-id="'+id+'">Record action</button>':'')+'<button class="btn sm" data-a="mvreq" data-id="'+id+'">'+(RT[id]&&RT[id].ct==='Request'?'Request: '+esc(RT[id].rc):'Move to Requests')+'</button><span class="sp"></span><button class="btn" data-a="xo">Close</button></div></div>',true);
 }
@@ -1185,8 +1212,8 @@ function callsBlock(){
 function srcSeg(){
   const c=Object.fromEntries(tally(fb(['m']),r=>r.m)),tot=Object.values(c).reduce((a,b)=>a+b,0),cl=callList(),po=cl.filter(x=>!callDone(x)).length,pd=cl.filter(callDone).length;
   const b=(v,l,n,on,a,extra)=>'<button class="'+(on?'on':'')+'" data-a="'+(a||'flt')+'" '+(a?'':'data-k="m" ')+'data-v="'+v+'"><b>'+l+'</b><small>'+n+'</small></button>';
-  const mk=F.m==='made';
-  return'<div class="srcseg">'+b('','All sources',tot,!F.m)+b('Studybase','Studybase',c.Studybase||0,F.m==='Studybase')+b('Call','Calls received',c.Call||0,F.m==='Call')+b('Diary','Diary remarks',c.Diary||0,F.m==='Diary')+b('Desk','Front office desk',c.Desk||0,F.m==='Desk')+b('Internal','Internal',c.Internal||0,F.m==='Internal')+b('open','Call requests',po,mk&&callTab==='open','mseg')+b('done','Calls made',pd,mk&&callTab==='done','mseg')+'</div>';
+  const mk=F.m==='made',sbA=fb(['m']).filter(r=>r.m==='Studybase'),sbDue=sbA.filter(r=>!sbOf(r.id)).length,sbDone=sbA.length-sbDue;
+  return'<div class="srcseg">'+b('','All sources',tot,!F.m)+b('Studybase','Studybase',c.Studybase||0,F.m==='Studybase'&&!F.sb)+b('due','SB response due',sbDue,F.sb==='due','sbf')+b('done','SB responded',sbDone,F.sb==='done','sbf')+b('Call','Calls received',c.Call||0,F.m==='Call')+b('Diary','Diary remarks',c.Diary||0,F.m==='Diary')+b('Desk','Front office desk',c.Desk||0,F.m==='Desk')+b('Internal','Internal',c.Internal||0,F.m==='Internal')+b('open','Call requests',po,mk&&callTab==='open','mseg')+b('done','Calls made',pd,mk&&callTab==='done','mseg')+'</div>';
 }
 function listHTML(L){
   const t=todayISO(),y=addDays(t,-1),cnt={};L.forEach(r=>cnt[r.d]=(cnt[r.d]||0)+1);
@@ -1413,7 +1440,7 @@ function secPicker(sel,allc){const by={};allc.forEach(c=>{(by[cbase(c)]=by[cbase
   return'<label class="lbl">My classes and sections <span class="mut">(tap a class for all its sections)</span></label><div class="secgrid">'+Object.keys(by).sort((x,y)=>crank(by[x][0])-crank(by[y][0])).map(b=>{const L=by[b],all=L.every(c=>sel.includes(c));return'<div class="secrow"><button class="chip bs '+(all?'on':'')+'" data-a="lgb" data-v="'+b+'">'+(isNaN(b)?b:'Class '+b)+'</button>'+L.map(c=>'<button class="chip '+(sel.includes(c)?'on':'')+'" data-a="lgc" data-v="'+c+'">'+esc(c.replace(b,'').trim()||b)+'</button>').join('')+'</div>'}).join('')+'</div>'}
 function scopeLabel(){if(ME.alloc&&!ME.va)return allocTxt();if(ME.scope&&ME.scope.length)return scopeTxt(ME.scope);if(ME.role==='coord')return ME.groups.join(', ');if(ME.role==='teacher')return(ME.subs&&ME.subs.length?ME.subs.join(', '):ME.subject)+(ME.classes.length?' · '+(ME.classes.length>6?ME.classes.length+' sections':ME.classes.join(', ')):'');return ME.role==='director'?'Whole school':'All departments'}
 const TITLES={ov:['Home','Cases by category. Latest first'],fb:['Feedback','Studybase · Diary · Call · FO'],fu:['Follow-ups','Daily checks. Who follows which child'],rq:['Requests','Books, notebooks, call to teacher, transport and co-curricular changes'],ca:['Calls','Call requests, calls made and calls received'],st:['Student','All feedback, calls and changes in one place'],cl:['Class Record','Every child, the Parent Insight card, all feedback and what the teacher did']};
-const newF=()=>({per:'7',from:'',to:'',cl:[],c:[],dp:'',ct:'',m:'',p:'',q:'',cs:'',ak:'',rb:''});
+const newF=()=>({per:'7',from:'',to:'',cl:[],c:[],dp:'',ct:'',m:'',p:'',q:'',cs:'',ak:'',rb:'',sb:''});
 function callBanner(p){
   if(ME.role==='teacher'||!p.length||view==='ca')return'';
   const u=p.filter(c=>c.urg==='Urgent').length,old=p.filter(c=>c.at).sort((a,b)=>a.at-b.at)[0];
@@ -1449,11 +1476,12 @@ document.addEventListener('click',e=>{
     case'calday':if(!calA){F.per='pick';F.from=F.to=v;calA=v}else{F.per='pick';F.from=calA<v?calA:v;F.to=calA<v?v:calA;calA=null}reset();render(true);break;
     case'cl':if(v===''){F.cl=[];F.c=[]}else if(view==='ov'){F.cl=[v==='Enquiries'?'—':v];F.c=[];toF()}else{tog(F.cl,v);if(!F.cl.includes(v))F.c=F.c.filter(s=>cbase(s)!==v)}reset();render();if(view==='fb'&&t.closest('.bar'))window.scrollTo(0,0);break;
     case'sec':if(v==='')F.c=[];else{tog(F.c,v);if(!F.cl.includes(cbase(v)))F.cl.push(cbase(v))}reset();render();break;
+    case'sbf':F.m='Studybase';F.sb=v;toF();reset();render();break;
     case'clr':F=Object.assign(newF(),{per:F.per,from:F.from,to:F.to});reset();render();break;
     case'case':F.cs=v;view='fb';reset();render();window.scrollTo(0,0);break;
     case'go':if(view!=='st')prevView=view;view=v;reset();if(v==='cl')clInit();if(v==='fu'&&ME.role==='teacher')fuSeg=myKey();render();window.scrollTo(0,0);break;
     case'fu':view='fu';fuTab=v;reset();render();window.scrollTo(0,0);break;
-    case'flt':{const k=t.dataset.k;if(k==='cl'){F.cl=[v==='Enquiries'?'—':v];F.c=[]}else F[k]=v;toF();reset();render();window.scrollTo(0,0);break}
+    case'flt':{const k=t.dataset.k;if(k==='m')F.sb='';if(k==='cl'){F.cl=[v==='Enquiries'?'—':v];F.c=[]}else F[k]=v;toF();reset();render();window.scrollTo(0,0);break}
     case'hv':hv=v;render(true);break;
     case'ack':ackDo(id);break;
     case'reqcall':reqCallModal(id);break;
@@ -1482,6 +1510,8 @@ document.addEventListener('click',e=>{
     case'copen':COPEN=!COPEN;if(COPEN)syncCM();render(true);break;
     case'remadd':remAdd(id);break;case'remedit':remEdit(id,t.dataset.r);break;case'remdel':remDel(id,t.dataset.r);break;
     case'add':document.querySelectorAll('.ov').forEach(x=>x.remove());addModal();break;
+    case'fbedit':{const k=String(t.dataset.id||'').replace(/^X/,'');if(ADD[k]&&canEditFb(D.byId['X'+k]||{}))addModal({edit:k});break}
+    case'sbresp':sbModal(t.dataset.id);break;
     case'paste':document.querySelectorAll('.ov').forEach(x=>x.remove());pasteModal();break;
     case'newreq':addModal({ct:'Request'});break;
     case'clsel':CLS=v;CST='';view='cl';loadIns(v);shown=30;render();window.scrollTo(0,0);break;
@@ -1742,7 +1772,7 @@ function pasteModal(){
   const cls=[...new Set(D.f.map(r=>r.c).filter(c=>c&&c!=='—'))].sort((a,b)=>crank(a)-crank(b));
   const srcs=[['Studybase','Studybase'],['Call','Call received'],['Desk','Front office desk'],['Diary','Diary remark']].concat(ME.role!=='teacher'?[['Internal','Internal (in-house / in-person)']]:[]);
   formModal('Paste many feedback',lab('Source (required)',sel('m',[['','Select source']].concat(srcs),''))
-    +'<div class="row"><div style="flex:1">'+lab('Class if the rows have none',sel('c',[['','Not set']].concat(cls.map(x=>[x,x])),''))+'</div><div style="flex:1">'+lab('Date if the rows have none','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
+    +'<div class="row"><div style="flex:1">'+lab('Class if the rows have none',sel('c',[['','Not set']].concat(cls.map(x=>[x,x])),''))+'</div><div style="flex:1">'+lab('Date if the rows have none','<input type="date" name="d" value="'+esc(A.d||todayISO())+'">')+'</div></div>'
     +lab('Paste rows from Studybase or a sheet','<textarea name="t" rows="8" placeholder="One feedback per line. Columns can be: date, student name, class, feedback (tab or | separated)"></textarea>')
     +'<div class="mut" style="font-size:12.5px;margin-top:8px">You will see a check list before anything is added.</div>','Check rows',v=>{
       if(!v.m){toast('Select the source first');return false}
@@ -1754,21 +1784,22 @@ function pasteModal(){
 }
 /* ===== Add feedback (all sources, request category, images) ===== */
 function addModal(pre){
-  pre=pre||{};
+  pre=pre||{};const A=pre.edit?(ADD[pre.edit]||{}):{};
   const stu=[...new Set(D.f.filter(inScope).map(r=>r.n).filter(Boolean))].sort(),cls=[...new Set(D.f.map(r=>r.c).filter(c=>c&&c!=='—'))].sort((a,b)=>crank(a)-crank(b)),deps=tally(D.f,r=>r.dp).map(x=>x[0]),cts=[...new Set(tally(D.f,r=>r.ct).map(x=>x[0]).concat(['Request']))];
   const srcs=[['','Select source'],['Studybase','Studybase'],['Call','Call received'],['Diary','Diary remark'],['Desk','Front office desk']].concat(ME.role!=='teacher'?[['Internal','Internal (in-house / in-person)']]:[]);
-  formModal(pre.ct==='Request'?'New request':'Add feedback',lab('Student name','<input name="n" list="dl" placeholder="Start typing a name" autocomplete="off"><datalist id="dl">'+stu.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist>')+lab('Class and section',sel('c',cls,cls[0]))
-  +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,pre.m||''))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
-  +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',cts,pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],'Low'))+'</div></div>'
-  +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',deps,'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),''))+'</div></div>'
-  +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),''))
-  +lab('Feedback','<textarea name="t" rows="4" placeholder="What did the parent say, or what was written in the diary?"></textarea>')
+  formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',lab('Student name','<input name="n" value="'+esc(A.n||'')+'" list="dl" placeholder="Start typing a name" autocomplete="off"><datalist id="dl">'+stu.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist>')+lab('Class and section',sel('c',cls,A.c||cls[0]))
+  +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||''))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
+  +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',cts,A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
+  +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',deps,A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
+  +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),A.rc||''))
+  +lab('Feedback','<textarea name="t" rows="4" placeholder="What did the parent say, or what was written in the diary?">'+esc(A.t||'')+'</textarea>')
   +lab('Attach image (optional, up to 3)','<input type="file" id="addimg" accept="image/*" multiple>')
-  +'<div class="mut" style="font-size:12.5px;margin-top:10px">Saved with date and time by '+esc(ME.name)+'. Many rows at once? Use "Paste from Studybase".</div>','Add',v=>{
+  +'<div class="mut" style="font-size:12.5px;margin-top:10px">'+(pre.edit?'Edits keep the original posting time and show "edited".':'Saved with date and time by '+esc(ME.name)+'. Many rows at once? Use "Paste from Studybase".')+'</div>',pre.edit?'Save':'Add',v=>{
     if(!v.m){toast('Select the source first');return false}
     if(!v.n.trim()||!v.t.trim()){toast('Student name and feedback are required');return false}
-    const files=[...(document.getElementById('addimg').files||[])].slice(0,3),id=Date.now().toString(36);
+    const files=[...(document.getElementById('addimg').files||[])].slice(0,3),id=pre.edit||Date.now().toString(36);
     const rec={d:v.d||todayISO(),n:v.n.trim(),c:v.c,dp:v.dp,ct:v.ct,m:v.m,t:v.t.trim(),p:v.p,sub:v.sub,rc:v.ct==='Request'?v.rc:'',by:ME.name,role:roleLbl(),at:Date.now(),imgs:[]};
+    if(pre.edit){rec.by=A.by||ME.name;rec.role=A.role||rec.role;rec.at=A.at||rec.at;rec.imgs=(A.imgs||[]).slice();rec.edited=Date.now();rec.editedBy=ME.name}
     toast(files.length?'Uploading image and saving…':'Feedback added');
     (async()=>{for(const f of files){const i=await putImg(f);if(i)rec.imgs.push(i)}ADD[id]=rec;mergeAdded();saveADD(id);if(files.length)toast('Feedback added');render(true)})();
   });
