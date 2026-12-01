@@ -66,7 +66,7 @@ function doPost(e){
     let data=null;
     switch(req.fn){
       case "ping":data={name:who.name,role:who.role};break;
-      case "data":data=getData(!!a[0]);break;
+      case "data":data=getData(!!a[0],!!a[1]);break;
       case "insightIndex":data=insightIndex();break;
       case "insight":data=insightFile(a[0]);break;
       case "sync":data=sync(a[0]);break;
@@ -107,10 +107,11 @@ function buildData(){
   const d=LV.diff(a,b,{fb:[],calls:[],changes:[],diary:[]});
   return{at:Date.now(),fb:d.fb,calls:d.calls,changes:d.changes,diary:d.diary};
 }
-function cachePut(key,str){
+function cachePut(key,str,ttl){
   const c=CacheService.getScriptCache(),n=Math.ceil(str.length/30000),o={};
   for(let i=0;i<n;i++)o[key+"_"+i]=str.slice(i*30000,(i+1)*30000);
-  o[key+"_n"]=String(n);c.putAll(o,DATA_TTL);
+  o[key+"_n"]=String(n);
+  try{c.putAll(o,ttl||DATA_TTL)}catch(e){try{c.remove(key+"_n")}catch(x){}}   /* too big for the cache: serve uncached, never fail the request */
 }
 function cacheGet(key){
   const c=CacheService.getScriptCache(),n=Number(c.get(key+"_n")||0);if(!n)return null;
@@ -118,14 +119,17 @@ function cacheGet(key){
   const m=c.getAll(ks);let s="";for(let i=0;i<n;i++){if(m[key+"_"+i]==null)return null;s+=m[key+"_"+i]}
   return s;
 }
-function getData(force){
+function warmData(){getData(true)}   /* optional: run from a time trigger every few minutes to keep the cache warm */
+function getData(force,fast){
   const c=CacheService.getScriptCache();let s=cacheGet("pcdata");
+  /* fast: nobody should wait for a slow sheet read; hand back the last good copy (marked stale) and let the app fetch the fresh one right after */
+  if(!s&&fast){const st=cacheGet("pcstale");if(st){const d=JSON.parse(st);d.stale=1;return d}}
   if(s&&force){const at=Number(c.get("pcdata_at")||0);if(Date.now()-at<30000)force=false}
   if(s&&!force)return JSON.parse(s);
   const lock=LockService.getScriptLock();lock.waitLock(60000);
   try{
     s=cacheGet("pcdata");if(s&&!force)return JSON.parse(s);
-    const d=buildData();cachePut("pcdata",JSON.stringify(d));c.put("pcdata_at",String(Date.now()),DATA_TTL);return d;
+    const d=buildData(),js=JSON.stringify(d);cachePut("pcdata",js);cachePut("pcstale",js,21600);c.put("pcdata_at",String(Date.now()),DATA_TTL);return d;
   }finally{lock.releaseLock()}
 }
 
@@ -153,8 +157,14 @@ function sync(ver){
   if(ver===cur)return{same:true};
   const sh=sheet("Docs"), n=sh.getLastRow()-1, res={ver:cur,rows:{}};
   if(n<1)return res;
-  const head=rowsOf(sh,2,n);
-  head.forEach((h,i)=>{if(Number(h[2])<=ver)return;res.rows[String(h[0])]=readDoc(sh,i+2)});
+  const head=rowsOf(sh,2,n), todo=[];
+  head.forEach((h,i)=>{if(Number(h[2])>ver)todo.push(i)});
+  if(!todo.length)return res;
+  const w=sh.getLastColumn();
+  if(todo.length<=6||w<4){todo.forEach(i=>{res.rows[String(head[i][0])]=readDoc(sh,i+2)});return res}
+  /* many changed rows (every fresh phone): read the whole sheet in ONE call instead of one call per row */
+  const all=sh.getRange(2,4,n,w-3).getValues();
+  todo.forEach(i=>{let v=null;try{v=JSON.parse(all[i].join(""))}catch(e){}res.rows[String(head[i][0])]=v});
   return res;
 }
 function getDoc(col,id){
