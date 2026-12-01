@@ -486,6 +486,7 @@ GH.gate=function(){
   return new Promise(async function(done){
     var app=document.getElementById('app');
     if(GH.tok){
+      if(GH.who&&GH.who.name){call('ping',[],GH.tok).then(function(me){GH.who={name:me.name,role:me.role};ls(W,GH.who)}).catch(function(e){if(e&&e.auth){ld(K);location.reload()}});return done()}
       try{var me=await call('ping',[],GH.tok);GH.who={name:me.name,role:me.role};ls(W,GH.who);return done()}
       catch(e){if(!e.auth&&GH.who.name)return done();GH.tok='';ld(K)}
     }
@@ -582,6 +583,10 @@ async function flush(){
     STAT.state='ok';stat()
   }finally{flushing=false}}
 GH.flush=flush;
+var dkey=function(){return 'docs_'+String(GH.who.name||'').trim().toLowerCase()};
+var sdt=null;function saveDocs(){clearTimeout(sdt);sdt=setTimeout(function(){try{GH.cset(dkey(),{C:C,VER:VER})}catch(e){}},1500)}
+async function restoreDocs(){try{var s=await GH.cget(dkey());if(s&&s.C&&s.VER){C=s.C;VER=s.VER;Object.keys(C).forEach(function(c){Object.keys(C[c]||{}).forEach(function(id){var k=c+'/'+id;if(!Q[k]&&C[c][id])BASE[k]=J(C[c][id])})});
+  subs.forEach(function(x){try{x.cb(snap(x.col))}catch(e){}});return true}}catch(e){}return false}
 async function restoreQ(){try{var s=await GH.cget('queue');if(s&&s.Q){Object.keys(s.Q).forEach(function(k){Q[k]=s.Q[k];QV[k]=1;if(s.BASE&&s.BASE[k]!=null)BASE[k]=s.BASE[k];(C[Q[k].c]=C[Q[k].c]||{})[Q[k].id]=CL(Q[k].v)});stat();if(Object.keys(Q).length)flush()}}catch(e){}}
 function queueSet(c,id,v){var k=c+'/'+id;Q[k]={c:c,id:id,v:CL(v)};QV[k]=(QV[k]||0)+1;(C[c]=C[c]||{})[id]=v;stat();persistQ();flush()}
 function snap(col){var m=C[col]||{};return{docs:Object.keys(m).filter(function(i){return m[i]}).map(function(i){return{id:i,data:function(){return m[i]}}})}}
@@ -593,13 +598,13 @@ async function pull(){
       if(Q[k])return;                                   /* unsent local change: keep it, never replace with the server copy */
       (C[c]=C[c]||{})[id]=r.rows[k];BASE[k]=J(r.rows[k]);ch[c]=1})}
     subs.forEach(function(s){if(!first||ch[s.col])s.cb(snap(s.col))});
-    first=true;
+    first=true;if(!r.same||Object.keys(ch).length)saveDocs();
   }catch(e){subs.forEach(function(s){s.err&&s.err(e)})}
   finally{busy=false}
 }
 function nextPull(){setTimeout(function(){if(!document.hidden)pull();nextPull()},20000+Math.random()*10000)}
 GH.qlen=function(){return Object.keys(Q).length};
-function start(){if(started)return;started=true;restoreQ().then(pull);nextPull();
+function start(){if(started)return;started=true;restoreQ().then(restoreDocs).then(pull);nextPull();
   document.addEventListener('visibilitychange',function(){if(!document.hidden){pull();flush()}});
   window.addEventListener('online',function(){tries=0;flush();pull()});window.addEventListener('offline',function(){STAT.state='offline';stat()})}
 window.addEventListener('beforeunload',function(e){if(Object.keys(Q).length){e.preventDefault();e.returnValue=''}});
@@ -763,12 +768,11 @@ async function boot(){
     D.h=h.map(x=>({id:x[0],d:x[1],n:x[2],c:x[3],g:x[4],dp:x[5],ty:x[6],fr:x[7],to:x[8],st:x[9]}));D.h.forEach(r=>r.cb=cbase(r.c));
     D.last=D.f.reduce((m,r)=>r.d>m?r.d:m,'');CM=D.last.slice(0,7);mergeAdded();mergeCalls();
   }catch(e){$('#app').innerHTML='<div class="empty">Could not load the data files. Please reopen the app.</div>';return}
-  if(window.GH){$('#app').innerHTML='<div class="loadbox"><div class="lbt">Loading the latest feedback…</div><div class="mut">First load can take up to 30 seconds. Please wait.</div></div>';const cd=await GH.cget('data');if(cd){await liveSync(false,cd);liveSync()}else await liveSync()}if(!(window.GH&&LIVE.st==='err'&&!D.f.length))render();setTimeout(()=>{if(ME_WAIT){ME_WAIT=false;render()}},6000);initDB();if(!window.GH)liveSync();setInterval(()=>{if(!document.hidden)liveSync(false,null,true)},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(LIVE.at||0)>20000)liveSync(false,null,true)});
+  if(window.GH){HOLD=true;initDB();$('#app').innerHTML='<div class="loadbox"><div class="lbt">Loading the latest feedback…</div><div class="mut">First load can take up to 30 seconds. Please wait.</div></div>';const cd=await GH.cget('data');try{if(cd){await liveSync(false,cd);liveSync()}else await liveSync(false,null,false,true)}finally{HOLD=false}}if(!(window.GH&&LIVE.st==='err'&&!D.f.length))render();setTimeout(()=>{if(ME_WAIT){ME_WAIT=false;render()}},6000);if(!window.GH){initDB();liveSync()}setInterval(()=>{if(!document.hidden)liveSync(false,null,true)},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(LIVE.at||0)>20000)liveSync(false,null,true)});
 }
 async function initDB(){
   try{if(!(window.claude&&claude.use)){ME_WAIT=false;render();return}DB=await claude.use('db')}catch(e){DB=null}
   if(!DB){SYNC='local';paintSync();ME_WAIT=false;render();return}
-  await restoreMe();ME_WAIT=false;render(true);
   const watch=(name,store,key,cb)=>{try{DB.collection(name).onSnapshot(snap=>{
     const m={};const take=d=>{const v=typeof d.data==='function'?d.data():d.data;if(v)m[d.id]=v};
     const docs=snap.docs||[];if(docs.length)docs.forEach(take);else if(typeof snap.forEach==='function')snap.forEach(take);
@@ -776,6 +780,7 @@ async function initDB(){
   },()=>{SYNC='local';paintSync()})}catch(e){SYNC='local';paintSync()}};
   if(window.GH)GH.onStat(paintSync);
   watch('followups',FU,'pc2_fu');watch('calls',CS,'pc2_cs');watch('remarks',REM,'pc2_rm');watch('added',ADD,'pc2_ad',mergeAdded);watch('acks',ACK,'pc2_ak');watch('callreq',CQ,'pc2_cq',onCQ);watch('retag',RT,'pc2_rt',applyRT);
+  await restoreMe();ME_WAIT=false;render(true);
 }
 async function save(coll,store,key,id){
   lsSet(key,store);
@@ -798,11 +803,11 @@ function findZip(o,d){if(typeof o==='string'){if(o.startsWith('UEsD'))return o;c
   if(o&&typeof o==='object'&&(d||0)<7){for(const k of Object.keys(o)){const r=findZip(o[k],(d||0)+1);if(r)return r}}return null}
 function b64u8(b){const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
 const lvMsg=c=>({needs_reauth:'reconnect Drive',server_not_connected:'not connected',selection_required:'choose Drive',not_in_manifest:'not allowed',approval_required:'needs approval',blocked_by_policy:'blocked',consent_required:'not allowed',not_granted:'not available',capability_disabled:'not available',capability_removed:'not available'}[c]||'could not read');
-async function liveSync(manual,pre,force){
+async function liveSync(manual,pre,force,fast){
   if(LIVE.busy)return;LIVE.busy=1;
   try{
     let df,a={status:'fulfilled'},b={status:'fulfilled'};
-    if(window.GH){LIVE.st='load';paintLive();df=pre||await GH.api('data',[!!(manual||force)]);if(!pre)GH.cset('data',df)}else{
+    if(window.GH){LIVE.st='load';paintLive();df=pre||await GH.api('data',[!!(manual||force),!!fast]);if(!pre)GH.cset('data',df)}else{
     let mcp=null;try{mcp=window.claude&&claude.use?await claude.use('mcp'):null}catch(e){}
     if(!mcp||!window.PCLive){LIVE.st='na';LIVE.msg='not available here';return}
     LIVE.st='load';paintLive();
@@ -823,7 +828,7 @@ async function liveSync(manual,pre,force){
     if(a.status==='rejected'||b.status==='rejected'){LIVE.msg=''}
     D.last=D.f.reduce((m,r)=>r.d>m?r.d:m,'');if(!CM)CM=D.last.slice(0,7);mergeAdded();mergeCalls();
     if(changed||D.liveFirst!==1)softRender();
-    D.liveFirst=1;if(manual)toast(n?n+' new record'+(n>1?'s':'')+' from the sheets':'Up to date with the sheets');
+    D.liveFirst=1;if(df&&df.stale)setTimeout(()=>liveSync(false,null,false),60);if(manual)toast(n?n+' new record'+(n>1?'s':'')+' from the sheets':'Up to date with the sheets');
   }catch(e){LIVE.st='err';LIVE.msg=window.GH?String(e&&e.message||'not connected').slice(0,60):lvMsg(e&&e.code);console.warn('live failed',e);if(window.GH&&!D.f.length&&!document.querySelector('.shell'))$('#app').innerHTML='<div class="loadbox"><div class="lbt">Could not load the feedback</div><div class="mut">'+esc(LIVE.msg)+'</div><button class="btn pri" data-a="lvretry">Try again</button> <button class="btn" data-a="signout">Sign out</button></div>'}
   finally{LIVE.busy=0;paintLive()}
 }
@@ -843,7 +848,8 @@ function paintSync(){const e=$('#sync');if(!e)return;
 let lastTouch=0,RQ=0;
 ['touchstart','touchmove','pointerdown','keydown','wheel'].forEach(ev=>document.addEventListener(ev,()=>{lastTouch=Date.now()},{passive:true,capture:true}));
 const busyUI=()=>{const ae=document.activeElement;return(ae&&/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName))||document.querySelector('.ov')||Date.now()-lastTouch<4000};
-function softRender(){if(!ME||view==='login')return;if(busyUI()){RQ=1;return}RQ=0;render(true)}
+var HOLD=false;
+function softRender(){if(HOLD||!ME||view==='login')return;if(busyUI()){RQ=1;return}RQ=0;render(true)}
 setInterval(()=>{if(RQ&&!document.hidden&&!busyUI()){RQ=0;render(true)}},1000);
 /* global errors: friendly message, never a blank screen */
 const ERRS=[];let _le=0;
@@ -1508,7 +1514,7 @@ function callBanner(p){
   const u=p.filter(c=>c.urg==='Urgent').length,old=p.filter(c=>c.at).sort((a,b)=>a.at-b.at)[0];
   return'<div class="callban" data-a="go" data-v="ca"><b>'+p.length+' call'+(p.length>1?'s':'')+' waiting</b>'+(u?' · <span style="color:#b3123f">'+u+' urgent</span>':'')+(old?' · oldest request waiting '+waitTxt(old.at):'')+'<span class="sp"></span><span class="btn sm navy">Open calls</span></div>';
 }
-function render(keep){try{render0(keep)}finally{try{syncHistory();paintSync()}catch(e){}}}
+function render(keep){if(HOLD)return;try{render0(keep)}finally{try{syncHistory();paintSync()}catch(e){}}}
 function render0(keep){
   const y=window.scrollY;
   if(!ME&&ME_WAIT){$('#app').innerHTML='<div class="empty">Opening Parent Connect…</div>';return}
