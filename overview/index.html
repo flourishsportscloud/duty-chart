@@ -706,20 +706,23 @@ function dcrWrite(row,s,rm){
     r.log=r.log||[];r.log.push({at:Date.now(),by:me,act,src:'Coordinator Overview',s:sid,i:iid});if(r.log.length>250)r.log.splice(0,r.log.length-250);
     return dcall('set',['dcr_rounds',rid,r]).then(()=>{DRN[rid]=r;adaptDcr();render();lmsg('Saved in DCR · '+me)})
   }).catch(e=>{lmsg('Could not save: '+e.message);livePoll()})}
-function liveCache(){try{localStorage.setItem('ov3_cache',JSON.stringify({v:DVER,r:DRN,d:DIR,t:Date.now()}))}catch(e){}}
+function liveCache(){const lim=addD(iso(new Date()),-21);const r={};Object.keys(DRN).forEach(k=>{const x=DRN[k];if(x&&(x.date||'')>=lim)r[k]=x});
+  try{localStorage.setItem('ov3_cache',JSON.stringify({v:DVER,r,d:DIR,t:Date.now()}))}catch(e){try{localStorage.setItem('ov3_cache',JSON.stringify({v:DVER,r:{},d:{stu:{},ct:DIR.ct||{},me:DIR.me},t:Date.now()}))}catch(x){}}}
 function livePoll(){
   if(LIVE_BUSY||!DTOK)return;LIVE_BUSY=true;
-  dcall('sync',[DVER,addD(iso(new Date()),-60)]).then(r=>{
+  dcall('sync',[DVER,addD(iso(new Date()),-21)]).then(r=>{
     if(r&&!r.same){Object.keys(r.rows||{}).forEach(k=>{const i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1),v=r.rows[k];if(col!=='dcr_rounds')return;if(v===null)delete DRN[id];else DRN[id]=v});DVER=r.ver;liveCache()}
     adaptDcr();LIVE_OK=true;LIVE_BUSY=false;$('#modeBadge').textContent='LIVE DATA';render()},
-  e=>{LIVE_BUSY=false;if(e.auth){DTOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}liveLogin('Please log in again.')}else lmsg('Offline — showing last data')})}
+  e=>{LIVE_BUSY=false;if(e.auth){DTOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}liveLogin('Please log in again.')}else if(!LIVE_OK){clearInterval(window.__ld);$('#main').innerHTML='<div class="card empty">Could not load live data ('+esc(e.message||'')+').<br><button class="btn" onclick="liveStart()">Try again</button></div>'}else lmsg('Offline — showing last data')})}
 function liveStart(){
-  $('#main').innerHTML='<div class="card empty"><b>Loading live data from the DCR Desk…</b><br>The first load can take up to a minute. It is quick afterwards.</div>';
-  try{const c=JSON.parse(localStorage.getItem('ov3_cache')||'null');if(c&&c.r&&c.d&&Date.now()-c.t<864e5){DRN=c.r;DIR=c.d;DVER=c.v;adaptDcr();LIVE_OK=true;render()}}catch(e){}
+  const t0=Date.now();clearInterval(window.__ld);
+  const ld=()=>{if(LIVE_OK){clearInterval(window.__ld);return}const m=$('#main');if(m)m.innerHTML='<div class="card empty"><b>Loading live data from the DCR Desk… '+Math.round((Date.now()-t0)/1000)+'s</b><br>First load can take up to a minute. Please wait, do not close.</div>'};
+  ld();window.__ld=setInterval(ld,1000);
+  try{const c=JSON.parse(localStorage.getItem('ov3_cache')||'null');if(c&&c.r&&c.d&&c.d.stu&&Object.keys(c.d.stu).length&&Date.now()-c.t<864e5){DRN=c.r;DIR=c.d;DVER=c.v;adaptDcr();LIVE_OK=true;render()}}catch(e){}
   if(!DTOK){liveLogin();return}
+  const fail=e=>{if(e.auth){DTOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}liveLogin('Please log in again.')}else if(!LIVE_OK){clearInterval(window.__ld);$('#main').innerHTML='<div class="card empty">Could not reach the DCR server ('+esc(e.message||'')+').<br><button class="btn" onclick="liveStart()">Try again</button></div>'}else lmsg('Offline — showing last data')};
   dcall('directory').then(d=>{DIR={stu:d.stu||{},ct:d.ct||{},me:d.me||null};if(!S.user&&DIR.me){S.user=DIR.me.name;lsSet('fis_ov_user',S.user)}
-    if(DIR.me)DIR.me.name=DIR.me.name;livePoll();setInterval(()=>{if(!document.hidden)livePoll()},15000)},
-    e=>{if(e.auth){DTOK='';liveLogin('Please log in again.')}else $('#main').innerHTML='<div class="card empty">Could not reach the DCR server. Check the connection.</div>'})}
+    livePoll();if(!window.__lp)window.__lp=setInterval(()=>{if(!document.hidden)livePoll()},15000)},fail)}
 
 /* ===== MODULE: Master Overview (distribution + collection, every section) ===== */
 function roundTitles(cls,sec){
