@@ -712,7 +712,7 @@ function livePoll(){
   if(LIVE_BUSY||!DTOK)return;LIVE_BUSY=true;
   dcall('sync',[DVER,addD(iso(new Date()),-21)]).then(r=>{
     if(r&&!r.same){Object.keys(r.rows||{}).forEach(k=>{const i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1),v=r.rows[k];if(col!=='dcr_rounds')return;if(v===null)delete DRN[id];else DRN[id]=v});DVER=r.ver;liveCache()}
-    adaptDcr();LIVE_OK=true;LIVE_BUSY=false;$('#modeBadge').textContent='LIVE DATA';render()},
+    adaptDcr();LIVE_OK=true;LIVE_BUSY=false;if(!window.__cd){window.__cd=1;setTimeout(cdStart,300)}$('#modeBadge').textContent='LIVE DATA';render()},
   e=>{LIVE_BUSY=false;if(e.auth){DTOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}liveLogin('Please log in again.')}else if(!LIVE_OK){clearInterval(window.__ld);$('#main').innerHTML='<div class="card empty">Could not load live data ('+esc(e.message||'')+').<br><button class="btn" onclick="liveStart()">Try again</button></div>'}else lmsg('Offline — showing last data')})}
 function liveStart(){
   try{localStorage.removeItem('ov_cache')}catch(e){}
@@ -776,6 +776,49 @@ function mCard(){
   return h}
 
 render();
+/* ===== LIVE: Class Desk (checking, incomplete work, tests) ===== */
+const CD_API='https://script.google.com/macros/s/AKfycbw1CgnApZRZSv8hMi9FoFRZxQ6Xj2xM6rplczU_uLMquF3asH8mTr2qw3DHfzilMAvulA/exec';
+let CDTOK='',CDX={},CDV={},CDMAP={},CD_OK=false;
+try{CDTOK=JSON.parse(localStorage.getItem('cd_tok')||'""')||''}catch(e){}
+function cdraw(fn,args,ms){const p=fetch(CD_API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({fn,args:args||[]})}).then(r=>r.json());
+  const t=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Class Desk is slow')),ms||90000));
+  return Promise.race([p,t]).then(j=>{if(!j||!j.ok){const e=new Error(j&&j.err||'Server error');e.server=true;throw e}return j.v})}
+const cdcall=(fn,args,ms)=>cdraw(fn,[CDTOK].concat(args||[]),ms);
+function cdLogin(msg){openModal('Connect Class Desk',`<div class="sub">Checking, incomplete work and test marks come from the Class Desk. Same name and password as Class Desk. ${msg?'<b style="color:var(--bad)">'+esc(msg)+'</b>':''}</div>
+  <div class="f"><div class="w"><label>Your name</label><input id="cn" value="${esc(S.user||'')}"></div><div class="w"><label>Password</label><input id="cp" type="password"></div></div>
+  <div class="bar" style="margin-top:12px"><button class="btn" onclick="cdDoLogin()">Connect</button></div>`)}
+function cdDoLogin(){const n=$('#cn').value.trim(),p=$('#cp').value;if(!n||!p)return;
+  cdraw('login',[n,p]).then(r=>{CDTOK=r.token;try{localStorage.setItem('cd_tok',JSON.stringify(CDTOK))}catch(e){}closeModal();cdStart()},e=>cdLogin(e.message))}
+const CDSUBJ={ENG1:'English',ENG2:'English',ENG:'English',HIN1:'Hindi',HIN2:'Hindi',SCI:'Science',SST:'S.St',MATH:'Maths',GK:'GK',FL:'Foreign Language',CMP:'Computer'};
+const CDITEM={book:'Book',nb:'Notebook',tnb:'Notebook',mcon:'Notebook',mhw:'Notebook',mprac:'Notebook',asg:'Assignment',test:'Test'};
+function cdApply(cls,key,val){const x=CDX[cls]||(CDX[cls]={rounds:{},marks:{}}),p=key.split('|');
+  if(p[0]==='r'){if(val){try{x.rounds[p[1]]=JSON.parse(val)}catch(e){}}else delete x.rounds[p[1]]}
+  else if(p[0]==='m'){const m=x.marks[p[1]]||(x.marks[p[1]]={});if(val!=='')m[p[2]]=val;else delete m[p[2]]}}
+function cdPull(cls){return cdcall('pull',[cls,CDV[cls]||0,6000],90000).then(r=>{(r.ops||[]).forEach(o=>cdApply(cls,o[1],o[2]));CDV[cls]=r.ver;if(r.more)return cdPull(cls)})}
+function cdAdapt(){
+  const chk=[],pen=[],tst=[],teach={},taught={};
+  Object.keys(CDX).forEach(cls=>{const x=CDX[cls];Object.keys(x.rounds).forEach(rid=>{const r=x.rounds[rid];if(!r)return;
+    const sj=CDSUBJ[r.j]||r.j,ty=CDITEM[r.i]||'Notebook',mk=x.marks[rid]||{},sids=Object.keys(mk),sec=r.s;
+    if(!sids.length&&!r.l)return;
+    const id='cd'+rid,ck=sids.length?r.d:'';let ab=0;
+    teach[sj+'|'+cls+sec]=r.by||teach[sj+'|'+cls+sec]||'';taught[cls+'|'+sj]=Math.max(taught[cls+'|'+sj]||0,lnum(r.l));
+    chk.push({id,cls:String(cls),sec,subject:sj,type:ty,lesson:r.l||'',teacher:r.by||'',received:r.d,due:r.d,checkedOn:ck,abs:0,by:'Teacher'});
+    const rec=chk[chk.length-1],tm={};
+    sids.forEach(csid=>{const v=mk[csid],sid=CDMAP[csid];if(!sid)return;
+      if(r.i==='test'){tm[sid]=v==='A'||v===''||isNaN(parseFloat(v))?null:parseFloat(v);if(v==='A')ab++}
+      else{if(v==='A')ab++;if(v==='N'||v==='IC')pen.push({id:'cdp'+rid+csid,date:r.d,sid,subject:sj,lesson:r.l||'',type:ty,checkId:id,teacher:r.by||'',status:'Open',code:v})}});
+    rec.abs=ab;
+    if(r.i==='test'&&r.x>0&&sids.length)tst.push({id:'cdt'+rid,cls:String(cls),sec,subject:sj,lesson:r.l||'',date:r.d,checkedOn:r.d,max:+r.x,marks:tm,checkId:id})})});
+  D.checking=chk;D.pending=pen;D.tests=tst;Object.assign(D.teachers,teach);D.taught=taught;
+  CD_OK=true;reindex();render()}
+function cdStart(){
+  if(!CDTOK){cdLogin();return}
+  lmsg('Class Desk: loading…');
+  cdcall('boot',[],90000).then(b=>{CDMAP={};(b.roster||[]).forEach(r=>{CDMAP[r[2]]='C'+r[0]+'-'+r[1]+'-'+r[3]});
+    const cl=(String(b.user&&b.user.classes)==='*'||(b.user&&b.user.role==='admin'))?CLS.map(Number):String(b.user.classes).split(',').map(Number);
+    let done=0;return Promise.all(cl.map(c=>cdPull(c).then(()=>{done++;lmsg('Class Desk '+done+'/'+cl.length);cdAdapt()}).catch(()=>{})))
+  }).then(()=>{cdAdapt();lmsg('Class Desk loaded')}).catch(e=>{if(e.server&&/log in/i.test(e.message)){CDTOK='';try{localStorage.removeItem('cd_tok')}catch(x){}cdLogin('Please log in again.')}else lmsg('Class Desk: '+e.message)})}
+
 if(!DEMO)liveStart();
 </script>
 </body>
