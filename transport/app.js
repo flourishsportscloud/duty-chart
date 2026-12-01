@@ -201,7 +201,7 @@ const GAS=(()=>{
 })();
 
 /* ---------- state ---------- */
-const S={date:todayStr(),view:(v=>['duty','late','unif','early','sb','day','dep','dash','school','alloc'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
+const S={date:todayStr(),view:(v=>['duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
 let unsubs=[];
 function subscribeDate(){
   unsubs.forEach(u=>u&&u());unsubs=[];
@@ -237,14 +237,14 @@ function modeLabel(k){return k.walk?modeOf(k):VBY[k.v].l}
 const PL_NAMES=["Poonam Ma'am (PL)","Garima Ma'am (PL)","Renu Harsh Ma'am (PL)"];
 const PM_NAMES=["Sanjana Ma'am (PM)","Neetu Ma'am (PM)","Divyanshi Ma'am (PM)","Diksha Ma'am (PM)"];
 const CM_NAMES=["Mansi Ma'am (CM)","Rashami Ma'am (CM)","Pooja Ma'am (CM)","Upendra Sir (CM)","Saba Ma'am (CM)"];
-function meTeacher(){const n=(window.FIS_ME||'').trim();return n?n+' (Teacher)':''}
-function fillSbBy(){$('sbBy').innerHTML=byOpts(LS.get('sbBy',ALLBY),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]])}
+function meTeacher(){const n=(window.FIS_ME||'').trim();return n?n+' (Staff)':''}
+function fillSbBy(){$('sbBy').innerHTML=byOpts(LS.get('sbBy','__ME'),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]])}
 function fillStaffSelects(){
   const opts=(cur)=>'<option'+(cur===ALL_V?' selected':'')+'>'+ALL_V+'</option><optgroup label="Vehicle duty staff">'+STAFF.map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>'+
     (S.managers.length?'<optgroup label="Managers – all vehicles">'+S.managers.map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'');
   $('dutyStaff').innerHTML=opts(LS.get('staff',STAFF[0]));
   $('depStaff').innerHTML=opts(LS.get('depStaff',LS.get('staff',STAFF[0])));
-  $('gateBy').innerHTML=byOpts(LS.get('gateBy',ALLBY),[['Front Office',FO_NAMES],['Managers',mgrNames()]]);
+  $('gateBy').innerHTML=byOpts(LS.get('gateBy','__ME'),[['Front Office',FO_NAMES],['Managers',mgrNames()]]);
 }
 
 /* ===== shared: class names, marked-by, class picker, class strips ===== */
@@ -256,7 +256,12 @@ function fmtDL(d){return new Date(d+'T00:00').toLocaleDateString('en-IN',{weekda
 const byName=(a,b)=>a.name.localeCompare(b.name);
 const ALLBY='__ALL';
 function mgrNames(){return S.managers.map(m=>m+' (Manager)')}
-function byOpts(cur,groups){return '<option value="'+ALLBY+'"'+(cur===ALLBY?' selected':'')+'>All</option>'+groups.map(g=>g[1].length?'<optgroup label="'+g[0]+'">'+g[1].map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'').join('')}
+function byOpts(cur,groups){const me=(window.FIS_ME||'').trim();const base=x=>String(x).split(' (')[0].trim().toLowerCase();
+  const all=groups.flatMap(g=>g[1]);let mine=me?all.find(x=>base(x)===me.toLowerCase()):null;
+  if(me&&!mine){mine=me+' (Staff)';groups=[['You – signed in',[mine]]].concat(groups)}
+  if(cur==='__ME')cur=mine||ALLBY;
+  if(cur&&cur!==ALLBY&&!groups.some(g=>g[1].includes(cur)))groups=groups.concat([['Earlier choice',[cur]]]);
+  return '<option value="'+ALLBY+'"'+(cur===ALLBY?' selected':'')+'>All (view only)</option>'+groups.map(g=>g[1].length?'<optgroup label="'+g[0]+'">'+g[1].map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'').join('')}
 function needBy(id){if($(id).value!==ALLBY)return false;toast('Choose your name in "Marked by" to mark');return true}
 function byShort(b){return String(b||'').replace(/ \((Front Office|Gate|PL|PM|Manager)\)/,'')}
 function cpGet(key){S.cp=S.cp||{};if(!S.cp[key])S.cp[key]=(LS.get('cp_'+key,[])||[]).filter(c=>CLASSES.includes(c));return S.cp[key]}
@@ -324,7 +329,7 @@ function vehStats(v){
 
 /* ---------- views ---------- */
 function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  ['ss','duty','late','unif','early','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
+  ['ss','duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
 render()}
 
 let RB=0,RP=false,lastTouch=0;
@@ -336,6 +341,8 @@ function render(){
   if(S.view==='ss')renderSS();
   if(S.view==='late')renderLate();
   if(S.view==='early')renderEarly();
+  if(S.view==='lunch')renderLunch();
+  if(S.view==='rem')renderRem();
   if(S.view==='day')renderDay();
   if(S.view==='unif')renderUnif();
   if(S.view==='dash')renderDash();
@@ -344,6 +351,7 @@ function render(){
   if(S.view==='alloc')renderAlloc();
   if(modalVeh)renderModal();
   if(gatePick)renderFO();
+  if(fuPick)renderFuPop();
 }
 
 /* DUTY */
@@ -415,7 +423,7 @@ function renderFO(){const _lh=gatePick?lateHist(gatePick):[];window._lateRec=_lh
     '<h3>Report an Error</h3>'+((g.errs||[]).length?(g.errs||[]).map((e,i)=>'<div class="nrow"><span class="no">'+(i+1)+'</span>'+nrow(esc(e.type),dots([esc(e.ph),esc(e.time),e.rem?'<b>'+esc(e.rem)+'</b>':'','by '+esc(byShort(e.by))]),'<button class="btn ghost sm" data-gerrdel="'+i+'">×</button>')+'</div>').join(''):'')+
     '<div class="row"><select id="gErrPh"><option>Arrival</option><option'+(new Date().getHours()>=12?' selected':'')+'>Departure</option></select><select id="gErrT" style="flex:1;min-width:180px">'+FO_ERR.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></div>'+
     '<div class="row" style="margin-top:8px"><input type="text" id="gErrRem" placeholder="What was the case? (remark)" style="flex:1"><button class="btn ghost" id="gErrAdd">Add Error</button></div>'+
-    (window._lateRec||'')+'<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc(foBy||$('gateBy').value)+'</b>'+(g.by?' · last marked by '+esc(g.by):'')+'</p></div></div>';
+    (window._lateRec||'')+['LATE','EARLY'].map(sg=>lastFuHtml(k.id,sg)).filter(Boolean).map(x=>'<p style="margin:6px 0 0;font-size:13px">'+x+'</p>').join('')+'<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc(foBy||$('gateBy').value)+'</b>'+(g.by?' · last marked by '+esc(g.by):'')+'</p></div></div>';
 }
 let gDraft=null;let foBy=null;
 const FO_ERR=['Wrong marking in vehicle','Marked present – child absent','Marked absent – child present','Came with parent – not marked','Left with parent – not informed','Sent in wrong vehicle','Stay back marked wrongly','Late entry not marked','Other'];
@@ -475,9 +483,11 @@ function sbHow(k){const st=kidStatus(k.id);const g=st.g||{};const o=g.out&&g.out
   if(o==='SB')return '<span class="tag t-SB">Stay back – Front Office</span>';
   return ''}
 const SBV={true:['Staying','SB'],false:['Not staying','U'],A:['Absent','A'],D:['Doubt','LATE']};
+function sbRem(id){return (((S.sb[seg(KID[id].cls)]||{}).rems)||{})[id]}
+function sbRemHtml(k){const r=sbRem(k.id);return '<div class="sbrem">'+(r?'<span>💬 <b>'+esc(r.t)+'</b> <i>– '+esc(byShort(r.by||''))+' '+esc(r.time||'')+'</i></span>':'')+'<button class="sbo sm" data-sbrem="'+k.id+'">'+(r?'Edit remark':'+ Remark')+'</button></div>'}
 function sbRow(k){const dv=sbDraftOf(k.id),v=sbVal(k.id);const b=(val,code,lbl,c)=>'<button class="sbo'+(v===val?' on '+c:'')+'" data-sbv="'+k.id+'|'+code+'">'+lbl+'</button>';
   return nrow(esc(k.name),dots([esc(modeLabel(k)),S.sbReg[k.id]?'Regular list':'Today only',sbHow(k),dv!==undefined?'<b style="color:var(--late)">not saved</b>':''])+
-    '<div class="sbopts">'+b(true,'S','Staying','s')+b(false,'N','Not staying','n')+b('A','A','Absent','a')+b('D','D','Doubt','d')+'</div>',
+    '<div class="sbopts">'+b(true,'S','Staying','s')+b(false,'N','Not staying','n')+b('A','A','Absent','a')+b('D','D','Doubt','d')+'</div>'+sbRemHtml(k),
     v===undefined?'<span class="sbdash">–</span>':'<span class="tag t-'+SBV[v][1]+'">'+SBV[v][0]+'</span>')}
 function renderSB(){
   if(document.activeElement!==$('sbBy'))fillSbBy();
@@ -504,7 +514,7 @@ function renderSBSum(){
   list.forEach(c=>{const ks=sbCands(c);if(!ks.length)return;const g={s:[],d:[],n:[],a:[],u:[]};
     ks.forEach(k=>{const v=sbDay(k.id);const fo=((S.gate[k.id]||{}).out||{}).type==='SB';(v==='D'&&!fo?g.d:v===true||(v===undefined&&fo)?g.s:v===false?g.n:v==='A'?g.a:g.u).push(k)});
     Object.keys(T).forEach(x=>T[x]+=g[x].length);const d=S.sb[seg(c)];
-    const ln=(arr,t,cc)=>arr.length?'<div class="sumline"><span class="tag t-'+cc+'">'+t+' · '+arr.length+'</span><ol>'+arr.map(k=>'<li><b>'+esc(k.name)+'</b><i>'+dots([esc(modeLabel(k)),sbHow(k)])+'</i></li>').join('')+'</ol></div>':'';
+    const ln=(arr,t,cc)=>arr.length?'<div class="sumline"><span class="tag t-'+cc+'">'+t+' · '+arr.length+'</span><ol>'+arr.map(k=>'<li><b>'+esc(k.name)+'</b><i>'+dots([esc(modeLabel(k)),sbHow(k),sbRem(k.id)?'💬 '+esc(sbRem(k.id).t)+' – '+esc(byShort(sbRem(k.id).by||'')):''])+'</i></li>').join('')+'</ol></div>':'';
     h+='<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+g.s.length+' staying</small></div>'+ln(g.s,'Staying','SB')+ln(g.d,'Doubt – confirm with parent','LATE')+ln(g.n,'Not staying','U')+ln(g.a,'Absent','A')+ln(g.u,'Not marked','U')+(d&&d.by?'<p class="muted" style="margin:6px 6px 0">Marked by '+esc(byShort(d.by))+' '+esc(d.time||'')+'</p>':'')});
   $('sbSumH').innerHTML=catHead('Stay Back Summary',T.s,'SB')+'<div class="sbcount"><span class="tag t-SB">Staying '+T.s+'</span><span class="tag t-LATE">Doubt '+T.d+'</span><span class="tag t-U">Not staying '+T.n+'</span><span class="tag t-A">Absent '+T.a+'</span><span class="tag t-U">– Not marked '+T.u+'</span></div>';
   $('sbSum').innerHTML=h||'<p class="muted empty">Nothing to show.</p>';
@@ -532,7 +542,7 @@ function ssVal(id){const d=ssDraftOf(id);return d!==undefined?d:ssDayVal(id)}
 const SSV={P:['Attended','P'],N:['Not attended','A'],A:['Absent','U']};
 function ssWhy(m){return m.src==='poor'?(m.pp===false?'<span class="tag t-U">Improved – not in latest poor list</span>':'<span class="tag t-A">Poor performer'+(m.run?' · '+m.run+' low in a row':'')+'</span>'):'<span class="tag t-GOWALK">Added by '+esc(byShort(m.by||'PL'))+'</span>'}
 function renderSS(){
-  if(document.activeElement!==$('ssBy'))$('ssBy').innerHTML=byOpts(LS.get('ssBy',ALLBY),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
+  if(document.activeElement!==$('ssBy'))$('ssBy').innerHTML=byOpts(LS.get('ssBy','__ME'),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
   const ae=document.activeElement;if(!(ae&&$('ssCp').contains(ae)&&ae.classList.contains('cpq')))$('ssCp').innerHTML=cpHtml('ss',SS_GRADES());
   const mode=$('ssMode').value,view=$('ssBy').value===ALLBY;const P=S.ssPull||{};const meta=S.ssList._meta||{};
   ssLoadTests();const rs=SSR.st;const un=SSR.unm||[];
@@ -665,10 +675,10 @@ function morningNames(list){
 
 async function saveSBClass(sg,by){const dr=(S.sbDraft||{})[sg];if(!dr)return;const ids=Object.keys(dr);if(!ids.length)return;const c=KID[ids[0]].cls;const cur=S.sb[sg]||{};const kids=Object.assign({},cur.kids||{});
   ids.forEach(id=>{kids[id]=dr[id]});
-  await store.set('att/'+S.date+'/sb/'+sg,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()});delete S.sbDraft[sg];toast(clsName(c)+' stay back saved')}
+  await store.set('att/'+S.date+'/sb/'+sg,Object.assign({},cur,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()}));delete S.sbDraft[sg];toast(clsName(c)+' stay back saved')}
 async function setDaySB(id,val,by){const c=KID[id].cls;const p='att/'+S.date+'/sb/'+seg(c);const cur=S.sb[seg(c)]||{};const kids=Object.assign({},cur.kids||{});
   kids[id]=val;
-  await store.set(p,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()});}
+  await store.set(p,Object.assign({},cur,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()}));}
 
 /* DASHBOARD */
 function renderDash(){
@@ -1085,7 +1095,7 @@ function schoolRows(){const c=$('schCls').value,m=$('schMode').value,f=$('schSt'
 const MG={key:'',data:{},loading:false};
 async function loadMonthGate(){const dates=periodDates('month').filter(d=>d!==S.date);const key=dates.join(',')+'#'+(S.recTick||0);if(MG.key===key||MG.loading)return;
   MG.loading=true;MG.key=key;const data={};if(store.prefetch)await store.prefetch(dates);await Promise.all(dates.map(async d=>{data[d]=await store.getCol('att/'+d+'/gate')}));
-  MG.data=data;MG.loading=false;if(['late','unif','early','day'].includes(S.view))render()}
+  MG.data=data;MG.loading=false;if(['late','unif','early','lunch','day'].includes(S.view))render()}
 function monthGate(){loadMonthGate();const out=Object.assign({},MG.data);out[S.date]=S.gate;return out}
 function lateHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>{const g=(m[d]||{})[id];return g&&g.in&&g.in.type==='LATE'}).map(d=>({d,t:m[d][id].in.time}))}
 function unifHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>{const g=(m[d]||{})[id];return g&&g.unif&&g.unif.items&&g.unif.items.length}).map(d=>({d,u:m[d][id].unif}))}
@@ -1093,49 +1103,143 @@ const UNIF=[['ID','ID Forget'],['UNIFORM','Wrong Uniform'],['SHOES','Wrong Shoes
 function histTag(n,word){return n?'<span class="tag '+(n>=3?'t-A':'t-LATE')+'">'+n+'× '+word+' this month</span>':''}
 function gateRows(key,test){return Object.values(KID).filter(k=>cpHas(key,k.cls)&&test(S.gate[k.id]||{})).map(k=>({k,g:S.gate[k.id]}))}
 function findRes(q,rowFn){if(q.length<2)return '';const r=Object.values(KID).filter(k=>k.name.toLowerCase().includes(q)).sort(byName).slice(0,25);return r.length?r.map(rowFn).join(''):'<p class="muted">No student found.</p>'}
+/* ===== FOLLOW-UP: remark · call to parent · what the parent said (late comers, uniform defaulters, early leavers) ===== */
+const FUSEG={LATE:'Late comer',UNIF:'Uniform defaulter',EARLY:'Early leaver'},FUTAG={LATE:'LATE',UNIF:'A',EARLY:'EARLY'};
+const FUCALL=[['DONE','Call done'],['NOANS','No answer'],['PENDING','Call pending'],['NA','No call needed']];const FUCL=Object.fromEntries(FUCALL);
+const FUC_CLS={DONE:'P',NOANS:'LATE',PENDING:'A',NA:'U'};
+function fuOf(g,seg){return ((g||{}).fu||{})[seg]||null}
+function segHit(g,seg){return seg==='LATE'?!!(g&&g.in&&g.in.type==='LATE'):seg==='EARLY'?!!(g&&g.out&&g.out.type==='EARLY'):!!(g&&g.unif&&(g.unif.items||[]).length)}
+function segDet(g,seg){return seg==='LATE'?'Came '+(g.in.time||''):seg==='EARLY'?'Left '+(g.out.time||''):unifTxt(g.unif)}
+function segRem(g,seg){return seg==='UNIF'?((g.unif||{}).rem||''):(g.rem||'')}
+// last 40 school days of gate records (about 7 weeks), for history and the Remarks dashboard
+const HG={key:'',data:{},loading:false,tick:0};
+function histDates(){const out=[];const x=new Date(S.date+'T00:00');while(out.length<40){x.setDate(x.getDate()-1);if(x.getDay()!==0)out.push(ymd(x))}return out}
+async function loadHistGate(){const dates=histDates();const key=dates[0]+'#'+(S.recTick||0)+'#'+Math.floor(Date.now()/20000);if(HG.key===key||HG.loading)return;   // re-read every 20 s from the synced copy (no extra download)
+  HG.loading=true;HG.key=key;const data={};try{if(store.prefetch)await store.prefetch(dates);await Promise.all(dates.map(async d=>{data[d]=await store.getCol('att/'+d+'/gate')}))}catch(e){HG.key=''}
+  HG.data=data;HG.loading=false;HG.tick++;if(['late','unif','early','rem'].includes(S.view)||fuPick)render()}
+function histGate(){loadHistGate();const out=Object.assign({},HG.data);out[S.date]=S.gate;return out}
+function fuHist(id,seg){const m=histGate();return Object.keys(m).sort().reverse().filter(d=>segHit((m[d]||{})[id],seg)).map(d=>{const g=m[d][id];return {d,det:segDet(g,seg),rem:segRem(g,seg),fu:fuOf(g,seg)}})}
+function fuLine(fu,short){if(!fu)return '';const a=[];if(fu.call)a.push('<span class="tag t-'+FUC_CLS[fu.call]+'">'+esc(FUCL[fu.call]||fu.call)+'</span>');
+  if(fu.rem)a.push('📝 '+esc(fu.rem));if(fu.parent)a.push('Parent: <b>'+esc(fu.parent)+'</b>');if(!short&&fu.by)a.push('by '+esc(byShort(fu.by))+(fu.time?' '+esc(fu.time):''));return a.join(' · ')}
+// shown when the same child comes up again: what happened last time
+function lastFuHtml(id,seg){const h=fuHist(id,seg).filter(x=>x.d!==S.date);if(!h.length)return '';const L=h[0];
+  return '<span class="fulast"><b>Last '+esc(FUSEG[seg].toLowerCase())+': '+esc(fmtD(L.d).replace(/^\w+, /,''))+'</b> ('+esc(L.det)+(L.rem?' – '+esc(L.rem):'')+')'+(L.fu?' · '+fuLine(L.fu,true):' · <i>no follow-up recorded</i>')+(h.length>1?' · '+h.length+'× in 7 weeks':'')+'</span>'}
+function fuBtn(seg,id,d){const g=(d&&d!==S.date?((HG.data[d]||{})[id]):S.gate[id])||{};const f=fuOf(g,seg);return '<button class="btn ghost sm fub" data-fu="'+seg+'|'+id+'|'+(d||S.date)+'">'+(f?'✎ Follow-up':'📞 Follow-up')+'</button>'}
+let fuPick=null,fuDraft=null;
+function fuDoc(d,id){return (d===S.date?S.gate[id]:((HG.data[d]||{})[id]))||{}}
+function renderFuPop(){if(!fuPick)return;const [seg,id,d]=fuPick;const k=KID[id];if(!k){fuPick=null;return}const g=fuDoc(d,id);const f=fuOf(g,seg)||{};
+  if(!fuDraft)fuDraft={call:f.call||'',rem:f.rem||'',parent:f.parent||''};
+  const ae=document.activeElement;if(ae&&$('modalRoot').contains(ae)&&ae.tagName==='INPUT')return;
+  const h=fuHist(id,seg).filter(x=>x.d!==d);
+  $('modalRoot').innerHTML='<div class="modal"><div class="card" style="max-width:560px;width:100%"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+esc(k.name)+'</h2><button class="btn ghost sm" id="fuClose">Close</button></div>'+
+    '<p class="muted" style="margin:4px 0 8px">'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</p>'+
+    '<p style="margin:0 0 10px"><span class="tag t-'+FUTAG[seg]+'">'+esc(FUSEG[seg])+'</span> '+esc(fmtD(d))+(segHit(g,seg)?' · '+esc(segDet(g,seg))+(segRem(g,seg)?' · '+esc(segRem(g,seg)):''):'')+'</p>'+
+    '<h3 style="margin:6px 0">Earlier ('+h.length+'× in the last 7 weeks)</h3>'+(h.length?'<div class="fuhist">'+h.slice(0,8).map((x,i)=>'<div class="fuh'+(i?'':' last')+'"><b>'+(i?'':'Last time · ')+esc(fmtD(x.d))+'</b> – '+esc(x.det)+(x.rem?' · '+esc(x.rem):'')+'<br>'+(x.fu?fuLine(x.fu):'<i class="muted">No follow-up recorded</i>')+'</div>').join('')+'</div>':'<p class="muted" style="margin:0">First time in the last 7 weeks.</p>')+
+    '<h3 style="margin:12px 0 6px">Call to parent</h3><div class="sbopts c4l">'+FUCALL.map(c=>'<button class="sbo'+(fuDraft.call===c[0]?' on l':'')+'" data-fucall="'+c[0]+'">'+c[1]+'</button>').join('')+'</div>'+
+    '<label class="f" style="margin-top:10px">What the parent said</label><input type="text" id="fuPar" value="'+esc(fuDraft.parent)+'" style="width:100%" placeholder="e.g. will send in proper uniform from tomorrow">'+
+    '<label class="f" style="margin-top:10px">Remark</label><input type="text" id="fuRem" value="'+esc(fuDraft.rem)+'" style="width:100%" placeholder="Action taken / note">'+
+    '<div class="row" style="margin-top:12px"><button class="btn" id="fuSave" style="flex:1">Save follow-up</button></div>'+
+    '<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc(meTeacher()||'—')+'</b>'+(f.by?' · last saved by '+esc(byShort(f.by))+' '+esc(f.time||''):'')+'</p></div></div>'}
+async function saveFu(){const [seg,id,d]=fuPick;const g=JSON.parse(JSON.stringify(fuDoc(d,id)));const dr=fuDraft||{};
+  dr.rem=($('fuRem')||{}).value!==undefined?$('fuRem').value.trim():dr.rem;dr.parent=($('fuPar')||{}).value!==undefined?$('fuPar').value.trim():dr.parent;
+  g.fu=Object.assign({},g.fu||{});if(!dr.call&&!dr.rem&&!dr.parent)delete g.fu[seg];else g.fu[seg]={call:dr.call||'',rem:dr.rem||'',parent:dr.parent||'',by:meTeacher()||'',time:nowT(),date:todayStr()};
+  if(!Object.keys(g.fu).length)delete g.fu;g.ts=Date.now();
+  await store.set('att/'+d+'/gate/'+id,g);if(d!==S.date){(HG.data[d]=HG.data[d]||{})[id]=g;MG.data[d]&&(MG.data[d][id]=g)}
+  toast(KID[id].name+' – follow-up saved');fuPick=null;fuDraft=null;$('modalRoot').innerHTML='';render()}
+/* Remarks dashboard */
+function remRows(){const per=LS.get('remPer','month');const m=histGate();const today=S.date;
+  const ds=per==='day'?[today]:per==='week'?weekDates(today).filter(d=>d<=today):per==='month'?periodDates('month').filter(d=>d<=today):Object.keys(m).concat([today]);
+  const segF=LS.get('remSeg','ALL'),callF=LS.get('remCall','ALL');const q=(($('remQ')||{}).value||'').trim().toLowerCase();
+  const out=[];[...new Set(ds)].sort().reverse().forEach(d=>{const gc=m[d]||{};Object.keys(gc).forEach(id=>{const k=KID[id];if(!k||!cpHas('rem',k.cls))return;if(q&&!k.name.toLowerCase().includes(q))return;
+    ['LATE','UNIF','EARLY'].forEach(seg=>{if(segF!=='ALL'&&segF!==seg)return;const g=gc[id];if(!segHit(g,seg))return;const f=fuOf(g,seg);const cs=f&&f.call?f.call:'NONE';
+      if(callF==='OPEN'&&!(cs==='NONE'||cs==='PENDING'||cs==='NOANS'))return;if(callF!=='ALL'&&callF!=='OPEN'&&cs!==callF)return;
+      out.push({d,k,g,seg,f,n:fuHist(id,seg).filter(x=>x.d<=d).length})})})});
+  return out}
+function renderRem(){const per=LS.get('remPer','month'),segF=LS.get('remSeg','ALL'),callF=LS.get('remCall','ALL');
+  const chip=(key,v,cur,l)=>'<button class="sbo sm'+(cur===v?' on l':'')+'" data-remf="'+key+'|'+v+'">'+l+'</button>';
+  $('remF').innerHTML='<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+[['day','Today'],['week','This week'],['month','This month'],['all','7 weeks']].map(x=>chip('remPer',x[0],per,x[1])).join('')+'</div>'+
+    '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+[['ALL','All'],['LATE','Late comers'],['UNIF','Uniform'],['EARLY','Early leavers']].map(x=>chip('remSeg',x[0],segF,x[1])).join('')+'</div>'+
+    '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+[['ALL','Any call'],['OPEN','Call to do'],['DONE','Call done'],['NOANS','No answer'],['NA','No call needed'],['NONE','No follow-up yet']].map(x=>chip('remCall',x[0],callF,x[1])).join('')+'</div>';
+  cpRender('remCp','rem');
+  const rows=remRows();const c={tot:rows.length,done:0,open:0,none:0,rep:0};rows.forEach(r=>{const cs=r.f&&r.f.call;if(cs==='DONE'||cs==='NA')c.done++;else c.open++;if(!r.f)c.none++;if(r.n>1)c.rep++});
+  $('remSum').innerHTML='<div class="kpis"><div class="kpi"><span>Entries</span><b>'+c.tot+'</b></div><div class="kpi"><span>Call done / not needed</span><b>'+c.done+'</b></div><div class="kpi"><span>Call to do</span><b style="color:var(--a)">'+c.open+'</b></div><div class="kpi"><span>No follow-up yet</span><b>'+c.none+'</b></div><div class="kpi"><span>Repeat children</span><b style="color:var(--late)">'+c.rep+'</b></div></div>'+(HG.loading?'<p class="muted">Loading earlier days…</p>':'');
+  let last='';$('remList').innerHTML=rows.length?rows.map(r=>{const hd=r.d!==last?'<div class="cathead"><span>'+esc(fmtDL(r.d))+'</span></div>':'';last=r.d;
+    return hd+'<div class="nrow">'+nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">'+esc(clsName(r.k.cls))+'</span>','<span class="tag t-'+FUTAG[r.seg]+'">'+esc(FUSEG[r.seg])+'</span> '+esc(segDet(r.g,r.seg))+(segRem(r.g,r.seg)?' · '+esc(segRem(r.g,r.seg)):'')+(r.n>1?' · <b style="color:var(--late)">'+r.n+(r.n===2?'nd':r.n===3?'rd':'th')+' time</b>':'')+'<br>'+(r.f?fuLine(r.f):'<i class="muted">No follow-up yet</i>'),fuBtn(r.seg,r.k.id,r.d))+'</div>'}).join(''):'<p class="muted">Nothing for these filters.</p>'}
+function remText(){const rows=remRows();return '*Follow-up – Late comers, Uniform, Early leavers*\n'+rows.map(r=>fmtD(r.d)+' · '+r.k.name+' ('+r.k.cls+') · '+FUSEG[r.seg]+' – '+segDet(r.g,r.seg)+(r.n>1?' · '+r.n+'× ':'')+'\n   '+(r.f?[r.f.call?FUCL[r.f.call]:'',r.f.rem,r.f.parent?'Parent: '+r.f.parent:''].filter(Boolean).join(' · '):'No follow-up yet')).join('\n')}
 function renderLate(){
-  const cur=LS.get('lateBy',ALLBY);
-  if(document.activeElement!==$('lateBy'))$('lateBy').innerHTML=byOpts(cur,[['Gate',LATE_NAMES],['Front Office',FO_NAMES],['Teacher (you – logged in)',meTeacher()?[meTeacher()]:[]],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['CM – Class Managers',CM_NAMES],['Managers',mgrNames()]]);
+  const cur=LS.get('lateBy','__ME');
+  if(document.activeElement!==$('lateBy'))$('lateBy').innerHTML=byOpts(cur,[['Gate',LATE_NAMES],['Front Office',FO_NAMES],['You – signed in',meTeacher()?[meTeacher()]:[]],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['CM – Class Managers',CM_NAMES],['Managers',mgrNames()]]);
   $('lateCut').textContent=hm12(S.lateAfter);
   const q=($('lateQ').value||'').trim().toLowerCase();
-  $('lateRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);const h=lateHist(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="late" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">Late: '+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+(x.t?' '+esc(x.t):'')).join(' · ')+'</span>':'')+'</div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="tag t-'+(st.IN==='W'?'U':st.IN)+'">'+esc(LBL[st.IN]||st.IN)+'</span>'+histTag(h.length,'late')+'</div></div>'});
+  $('lateRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);const h=lateHist(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="late" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">Late: '+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+(x.t?' '+esc(x.t):'')).join(' · ')+'</span>':'')+lastFuHtml(k.id,'LATE')+'</div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="tag t-'+(st.IN==='W'?'U':st.IN)+'">'+esc(LBL[st.IN]||st.IN)+'</span>'+histTag(h.length,'late')+'</div></div>'});
   cpRender('lateCp','late');
   const rows=gateRows('late',g=>g.in&&g.in.type==='LATE');
-  $('lateToday').innerHTML=catHead('Late Comers – '+fmtDL(S.date),rows.length,'LATE')+strips(rows,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'+histTag(lateHist(r.k.id).length,'late')),{attr:r=>' data-pick="'+r.k.id+'" data-foby="late"',empty:'No late comers in the selected classes.'});
+  $('lateToday').innerHTML=catHead('Late Comers – '+fmtDL(S.date),rows.length,'LATE')+strips(rows,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):''])+(fuOf(r.g,'LATE')?'<div class="ful">'+fuLine(fuOf(r.g,'LATE'))+'</div>':lastFuHtml(r.k.id,'LATE')),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'+histTag(lateHist(r.k.id).length,'late')+fuBtn('LATE',r.k.id)),{attr:r=>' data-pick="'+r.k.id+'" data-foby="late"',empty:'No late comers in the selected classes.'});
 }
+/* ===== LUNCH BOXES ===== */
+function lunchOf(id){return (S.gate[id]||{}).lunch||null}
+function lunchState(L){return !L?'':L.del?'DEL':'WAIT'}
+async function lunchSet(id,fn){const path='att/'+S.date+'/gate/'+id;const g=Object.assign({},S.gate[id]||{});const L=fn(Object.assign({},g.lunch||{}));
+  if(L)g.lunch=L;else delete g.lunch;g.ts=Date.now();
+  if(!Object.keys(g).some(k=>k!=='ts'))await store.del(path);else await store.set(path,g)}
+function lunchApprCur(){return LS.get('lunchAppr','N')}
+function renderLunch(){
+  if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
+  const ap=lunchApprCur();
+  $('lunchAppr').innerHTML='<button class="sbo'+(ap==='N'?' on l':'')+'" data-lappr="N">Without approval</button><button class="sbo'+(ap==='Y'?' on s':'')+'" data-lappr="Y">Approved</button>';
+  const q=($('lunchQ').value||'').trim().toLowerCase();
+  $('lunchRes').innerHTML=findRes(q,k=>{const L=lunchOf(k.id);return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span></div>'+
+    (L?'<span class="tag t-'+(L.del?'P':'LATE')+'">'+(L.del?'Delivered '+esc(L.del.time):'Received '+esc(L.recv.time))+'</span>':'<button class="btn sm" data-lrecv="'+k.id+'">Lunch received</button>')+'</div>'});
+  const ae=document.activeElement;if(!(ae&&$('lunchCp').contains(ae)&&ae.classList.contains('cpq')))$('lunchCp').innerHTML=cpHtml('lunch');
+  const f=LS.get('lunchF','');const all=gateRows('lunch',g=>!!g.lunch);
+  const cnt={WAIT:all.filter(r=>!r.g.lunch.del).length,DEL:all.filter(r=>r.g.lunch.del).length,Y:all.filter(r=>r.g.lunch.appr).length,N:all.filter(r=>!r.g.lunch.appr).length};
+  $('lunchF').innerHTML=[['','All',all.length],['WAIT','To deliver',cnt.WAIT],['DEL','Delivered',cnt.DEL],['Y','Approved',cnt.Y],['N','Without approval',cnt.N]].map(x=>'<button class="cpc'+(f===x[0]?' on':'')+'" data-lfilt="'+x[0]+'">'+x[1]+' · '+x[2]+'</button>').join('');
+  const rows=all.filter(r=>{const L=r.g.lunch;return !f||(f==='WAIT'&&!L.del)||(f==='DEL'&&L.del)||(f==='Y'&&L.appr)||(f==='N'&&!L.appr)});
+  const view=$('lunchBy').value===ALLBY;
+  $('lunchToday').innerHTML=catHead('Lunch Boxes – '+fmtDL(S.date),all.length,'SB')+'<div class="sbcount"><span class="tag t-LATE">To deliver '+cnt.WAIT+'</span><span class="tag t-P">Delivered '+cnt.DEL+'</span><span class="tag t-SB">Approved '+cnt.Y+'</span><span class="tag t-U">Without approval '+cnt.N+'</span></div>'+
+    strips(rows,r=>{const L=r.g.lunch;
+      return nrow(esc(r.k.name),dots(['Received '+esc(L.recv.time)+' · '+esc(byShort(L.recv.by)),L.del?'Delivered '+esc(L.del.time)+' · '+esc(byShort(L.del.by)):'',esc(modeLabel(r.k))])+(L.rem?'<br>💬 <b>'+esc(L.rem)+'</b>'+(L.remBy?' <i>– '+esc(byShort(L.remBy))+'</i>':''):'')+
+        (view?'':'<div class="sbopts c4l">'+(L.del?'<button class="sbo on s" data-ldel="'+r.k.id+'">Delivered ✓</button>':'<button class="sbo" data-ldel="'+r.k.id+'">Lunch delivered</button>')+
+        '<button class="sbo'+(L.appr?' on s':'')+'" data-lap="'+r.k.id+'">'+(L.appr?'Approved ✓':'Approve')+'</button><button class="sbo" data-lrem="'+r.k.id+'">'+(L.rem?'Edit remark':'+ Remark')+'</button><button class="sbo" data-lundo="'+r.k.id+'">Remove</button></div>'),
+        '<span class="tag t-'+(L.del?'P':'LATE')+'">'+(L.del?'Delivered':'To deliver')+'</span><span class="tag t-'+(L.appr?'SB':'U')+'">'+(L.appr?'Approved':'Without approval')+'</span>')},
+      {empty:'No lunch boxes'+(f?' in this view':'')+' today.'});
+}
+function lunchText(){const rows=gateRows('lunch',g=>!!g.lunch);let t='*FIS Lunch Boxes – '+fmtDL(S.date)+'*\n';const by={};rows.forEach(r=>(by[r.k.cls]=by[r.k.cls]||[]).push(r));
+  CLASSES.filter(c=>by[c]).forEach(c=>{t+='\n*'+clsName(c)+'*\n';by[c].sort((a,b)=>a.k.name.localeCompare(b.k.name)).forEach((r,i)=>{const L=r.g.lunch;t+=(i+1)+'. '+r.k.name+' – received '+L.recv.time+(L.del?', delivered '+L.del.time:', *not delivered yet*')+(L.appr?' (approved)':' (without approval)')+(L.rem?' – '+L.rem:'')+'\n'})});
+  return t+'\nTotal: '+rows.length}
 function renderEarly(){
-  const cur=LS.get('earlyBy',ALLBY);
+  const cur=LS.get('earlyBy','__ME');
   if(document.activeElement!==$('earlyBy'))$('earlyBy').innerHTML=byOpts(cur,[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
   const q=($('earlyQ').value||'').trim().toLowerCase();
-  $('earlyRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="early" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span></div><span class="tag t-'+(st.OUT||'U')+'">'+esc(st.OUT?LBL[st.OUT]:(st.IN==='A'?'Absent':'—'))+'</span></div>'});
+  $('earlyRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="early" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+lastFuHtml(k.id,'EARLY')+'</div><span class="tag t-'+(st.OUT||'U')+'">'+esc(st.OUT?LBL[st.OUT]:(st.IN==='A'?'Absent':'—'))+'</span></div>'});
   cpRender('earlyCp','early');
   const rows=gateRows('early',g=>g.out&&g.out.type==='EARLY');
-  $('earlyToday').innerHTML=catHead('Early Leavers – '+fmtDL(S.date),rows.length,'EARLY')+strips(rows,r=>nrow(esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{attr:r=>' data-pick="'+r.k.id+'" data-foby="early"',empty:'No early leavers in the selected classes.'});
+  $('earlyToday').innerHTML=catHead('Early Leavers – '+fmtDL(S.date),rows.length,'EARLY')+strips(rows,r=>nrow(esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):''])+(fuOf(r.g,'EARLY')?'<div class="ful">'+fuLine(fuOf(r.g,'EARLY'))+'</div>':lastFuHtml(r.k.id,'EARLY')),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'+fuBtn('EARLY',r.k.id)),{attr:r=>' data-pick="'+r.k.id+'" data-foby="early"',empty:'No early leavers in the selected classes.'});
 }
 function unifTxt(u){return (u.items||[]).map(i=>UNIFL[i]||i).join(', ')}
 function renderUnif(){
-  const me=meTeacher();let cur=LS.get('unifBy',null);if(!cur)cur=me||ALLBY;
-  if(document.activeElement!==$('unifBy'))$('unifBy').innerHTML=byOpts(cur,[['Teacher (you – logged in)',me?[me]:[]],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['CM – Class Managers',CM_NAMES],['Gate',LATE_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]]);
+  const me=meTeacher();let cur=LS.get('unifBy',null);if(!cur)cur=me||'__ME';
+  if(document.activeElement!==$('unifBy'))$('unifBy').innerHTML=byOpts(cur,[['You – signed in',me?[me]:[]],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['CM – Class Managers',CM_NAMES],['Gate',LATE_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]]);
   const q=($('unifQ').value||'').trim().toLowerCase();
   const hl=h=>h.length?'<span class="hl">'+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+': '+esc(unifTxt(x.u))).join(' · ')+'</span>':'';
-  $('unifRes').innerHTML=findRes(q,k=>{const h=unifHist(k.id);return '<div class="kid" data-unif="'+k.id+'" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">'+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+': '+esc(unifTxt(x.u))).join(' · ')+'</span>':'')+'</div><div>'+histTag(h.length,'defaulter')+'</div></div>'});
+  $('unifRes').innerHTML=findRes(q,k=>{const h=unifHist(k.id);return '<div class="kid" data-unif="'+k.id+'" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">'+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+': '+esc(unifTxt(x.u))).join(' · ')+'</span>':'')+lastFuHtml(k.id,'UNIF')+'</div><div>'+histTag(h.length,'defaulter')+'</div></div>'});
   cpRender('unifCp','unif');
   const rows=gateRows('unif',g=>g.unif&&(g.unif.items||[]).length);
   const cnt={};rows.forEach(r=>r.g.unif.items.forEach(i=>cnt[i]=(cnt[i]||0)+1));
   $('unifToday').innerHTML=catHead('Uniform Defaulters – '+fmtDL(S.date),rows.length,'A')+(rows.length?'<div class="sbcount">'+UNIF.filter(u=>cnt[u[0]]).map(u=>'<span class="tag t-LATE">'+u[1]+' '+cnt[u[0]]+'</span>').join('')+'</div>':'')+
-    strips(rows,r=>{const u=r.g.unif;return nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(u))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(u.rem),u.by?(u.first?'<b>Logged by '+esc(u.first.by)+'</b> '+esc(u.first.time||'')+' · edited by <b>'+esc(u.by)+'</b>':'<b>Logged by '+esc(u.by)+'</b>')+(u.time?' '+esc(u.time):'')+(u.login&&u.by.indexOf(u.login)<0?' (login: '+esc(u.login)+')':''):'']),histTag(unifHist(r.k.id).length,'defaulter'))},{attr:r=>' data-unif="'+r.k.id+'"',empty:'No uniform defaulters in the selected classes.'});
+    strips(rows,r=>{const u=r.g.unif;return nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(u))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(u.rem),u.by?(u.first?'<b>Logged by '+esc(u.first.by)+'</b> '+esc(u.first.time||'')+' · edited by <b>'+esc(u.by)+'</b>':'<b>Logged by '+esc(u.by)+'</b>')+(u.time?' '+esc(u.time):'')+(u.login&&u.by.indexOf(u.login)<0?' (login: '+esc(u.login)+')':''):''])+(fuOf(r.g,'UNIF')?'<div class="ful">'+fuLine(fuOf(r.g,'UNIF'))+'</div>':lastFuHtml(r.k.id,'UNIF')),histTag(unifHist(r.k.id).length,'defaulter')+fuBtn('UNIF',r.k.id))},{attr:r=>' data-unif="'+r.k.id+'"',empty:'No uniform defaulters in the selected classes.'});
 }
 let unifPick=null,unifDraft=null;
 function renderUnifPop(){const k=KID[unifPick];const g=S.gate[unifPick]||{};const u=g.unif||{};if(!unifDraft)unifDraft=new Set(u.items||[]);const h=unifHist(unifPick).filter(x=>x.d!==S.date);
   $('modalRoot').innerHTML='<div class="modal"><div class="card" style="max-width:520px;width:100%"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+esc(k.name)+'</h2><button class="btn ghost sm" id="unifClose">Close</button></div><p class="muted" style="margin:4px 0 10px">'+esc(k.cls)+' · '+esc(modeLabel(k))+' · '+esc(fmtD(S.date))+'</p>'+
     '<label class="f">Uniform defects (tick all that apply)</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">'+UNIF.map(x=>'<button class="tg '+(unifDraft.has(x[0])?'A':'U')+'" data-uitem="'+x[0]+'" style="width:100%">'+(unifDraft.has(x[0])?'✓ ':'')+x[1]+'</button>').join('')+'</div>'+
     '<label class="f" style="margin-top:10px">Remark</label><input type="text" id="unifRem" value="'+esc(u.rem||'')+'" style="width:100%" placeholder="Optional">'+
-    (h.length?'<p style="margin:10px 0 0;color:var(--late);font-size:13px"><b>Earlier this month ('+h.length+'×):</b> '+h.map(x=>esc(fmtD(x.d))+' – '+esc(unifTxt(x.u))).join('; ')+'</p>':'<p class="muted" style="margin:10px 0 0">No uniform record earlier this month.</p>')+
+    (h.length?'<p style="margin:10px 0 0;color:var(--late);font-size:13px"><b>Earlier this month ('+h.length+'×):</b> '+h.map(x=>esc(fmtD(x.d))+' – '+esc(unifTxt(x.u))).join('; ')+'</p>':'<p class="muted" style="margin:10px 0 0">No uniform record earlier this month.</p>')+(lastFuHtml(unifPick,'UNIF')?'<p style="margin:6px 0 0;font-size:13px">'+lastFuHtml(unifPick,'UNIF')+'</p>':'')+
     '<div class="row" style="margin-top:12px"><button class="btn" id="unifSave" style="flex:1">Save</button>'+(u.items&&u.items.length?'<button class="btn ghost" id="unifClear">Remove record</button>':'')+'</div>'+
     '<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc($('unifBy').value)+'</b>'+(u.by?' · last marked by '+esc(u.by)+' '+esc(u.time||''):'')+'</p></div></div>';}
 async function saveUnif(items){const path='att/'+S.date+'/gate/'+unifPick;const g=Object.assign({},S.gate[unifPick]||{});
   if(items.length){const pu=g.unif||{};const by=$('unifBy').value;const first=pu.first||(pu.by&&pu.by!==by?{by:pu.by,time:pu.time||''}:null);g.unif={items,by,login:window.FIS_ME||'',time:nowT(),rem:($('unifRem')||{}).value||''};if(first)g.unif.first=first}else delete g.unif;g.ts=Date.now();
-  if(!g.in&&!g.out&&!g.unif)await store.del(path);else await store.set(path,g);
+  if(!Object.keys(g).some(x=>x!=='ts'))await store.del(path);else await store.set(path,g);
   toast(KID[unifPick].name+(items.length?' – uniform defaulter saved':' – record removed'));unifPick=null;unifDraft=null;$('modalRoot').innerHTML='';render()}
 function renderSchool(){
   const dk=Object.values(KID).filter(k=>sbDoubt(k.id)).sort((a,b)=>CLASSES.indexOf(a.cls)-CLASSES.indexOf(b.cls)||a.name.localeCompare(b.name));
@@ -1155,17 +1259,18 @@ function renderSchool(){
 /* DAY SUMMARY */
 function dayData(){const ks=Object.values(KID).filter(k=>cpHas('day',k.cls));const G=k=>S.gate[k.id]||{};
   return {late:ks.filter(k=>G(k).in&&G(k).in.type==='LATE').map(k=>({k,g:G(k)})),early:ks.filter(k=>G(k).out&&G(k).out.type==='EARLY').map(k=>({k,g:G(k)})),
-    sb:ks.filter(k=>{const s=kidStatus(k.id);return s.present&&s.OUT==='SB'&&!sbDoubt(k.id)}).map(k=>({k,g:G(k)})),doubt:ks.filter(k=>sbDoubt(k.id)).map(k=>({k,g:G(k)})),ss:ks.filter(k=>ssDayVal(k.id)==='P').map(k=>({k,g:G(k)})),unif:ks.filter(k=>G(k).unif&&(G(k).unif.items||[]).length).map(k=>({k,g:G(k)}))}}
+    sb:ks.filter(k=>{const s=kidStatus(k.id);return s.present&&s.OUT==='SB'&&!sbDoubt(k.id)}).map(k=>({k,g:G(k)})),doubt:ks.filter(k=>sbDoubt(k.id)).map(k=>({k,g:G(k)})),ss:ks.filter(k=>ssDayVal(k.id)==='P').map(k=>({k,g:G(k)})),unif:ks.filter(k=>G(k).unif&&(G(k).unif.items||[]).length).map(k=>({k,g:G(k)})),lunch:ks.filter(k=>G(k).lunch).map(k=>({k,g:G(k)}))}}
 function sbSrc(k){const v=sbDay(k.id);const d=S.sb[seg(k.cls)]||{};if(((S.gate[k.id]||{}).out||{}).type==='SB')return 'Front Office';if(v===true)return 'Marked by '+byShort(d.by||'PL');if(v==='D')return 'Doubt – to confirm';return 'Regular list – not marked yet'}
 function renderDay(){
   $('dayH').textContent='Day Summary – '+fmtDL(S.date);cpRender('dayCp','day');const D=dayData();
-  const kp=[['Late Comers',D.late.length,'LATE'],['Early Leavers',D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Stay Back Doubt',D.doubt.length,'LATE'],['Errors',errRows([S.date]).length,'A'],['Uniform Defaulters',D.unif.length,'A']];
+  const kp=[['Late Comers',D.late.length,'LATE'],['Early Leavers',D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Stay Back Doubt',D.doubt.length,'LATE'],['Errors',errRows([S.date]).length,'A'],['Uniform Defaulters',D.unif.length,'A'],['Lunch Boxes',D.lunch.length,'SB']];
   $('dayBody').innerHTML='<div class="daykp">'+kp.map(x=>'<div class="c-'+x[2]+'"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+'</div>'+
     '<div class="card">'+catHead('Late Comers',D.late.length,'LATE')+strips(D.late,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'),{empty:'No late comers.'})+'</div>'+
     '<div class="card">'+catHead('Early Leavers',D.early.length,'EARLY')+strips(D.early,r=>nrow(esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{empty:'No early leavers.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back',D.sb.length,'SB')+strips(D.sb,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(sbSrc(r.k))]),''),{empty:'No stay back students.'})+'</div>'+
     '<div class="card">'+errHtml(errRows([S.date]).filter(r=>!r.k||cpHas('day',r.k.cls)),'day','Errors of the Day')+'</div>'+
     '<div class="card">'+catHead('Stay Back Doubt – confirm with parent',D.doubt.length,'LATE')+strips(D.doubt,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Marked by '+esc(byShort((S.sb[seg(r.k.cls)]||{}).by||''))]),''),{empty:'No doubt cases.'})+'</div>'+
+    '<div class="card">'+catHead('Lunch Boxes',D.lunch.length,'SB')+strips(D.lunch,r=>{const L=r.g.lunch;return nrow(esc(r.k.name),dots(['Received '+esc(L.recv.time),L.del?'Delivered '+esc(L.del.time):'<b style="color:var(--late)">Not delivered yet</b>',L.appr?'Approved':'Without approval',esc(L.rem||'')]),'')},{empty:'No lunch boxes today.'})+'</div>'+
     '<div class="card">'+catHead('Uniform Defaulters',D.unif.length,'A')+strips(D.unif,r=>nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(r.g.unif))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(r.g.unif.rem),r.g.unif.by?'Logged by '+esc(r.g.unif.by)+(r.g.unif.time?' '+esc(r.g.unif.time):''):'']),''),{empty:'No uniform defaulters.'})+'</div>';
 }
 function dayText(){const D=dayData();const a=cpGet('day');let t='*FIS Day Summary – '+fmtDL(S.date)+'*'+(a.length?'\nClasses: '+a.map(secLbl).join(', '):'')+'\n';
@@ -1175,6 +1280,7 @@ function dayText(){const D=dayData();const a=cpGet('day');let t='*FIS Day Summar
   blk('Early Leavers',D.early,r=>' – '+(r.g.out.time||'')+(r.g.rem?' – '+r.g.rem:'')+' ('+modeLabel(r.k)+')');
   blk('Stay Back',D.sb,r=>' ('+modeLabel(r.k)+')');
   blk('Stay Back Doubt',D.doubt,r=>' ('+modeLabel(r.k)+')');
+  blk('Lunch Boxes',D.lunch,r=>' – '+(r.g.lunch.del?'delivered '+r.g.lunch.del.time:'not delivered')+(r.g.lunch.appr?' (approved)':' (without approval)'));
   blk('Uniform Defaulters',D.unif,r=>' – '+unifTxt(r.g.unif));
   return t}
 function schoolText(){const rows=schoolRows();const d=new Date(S.date+'T00:00');
@@ -1235,6 +1341,12 @@ document.addEventListener('click',async e=>{
     await store.set('att/'+S.date+'/out/'+v.k,{marks:sortObj(depDraft),going:go,by:markBy('depStaff',v.k),time:nowT(),submitted:true,ts:Date.now()});toast(v.l+' departure saved');S.depVeh=null;depDraft=null;render();return}
   if(t.dataset.open){S.openVeh=t.dataset.open;draft=null;mDraft=null;render();window.scrollTo(0,0);return}
   if(t.id==='backV'){S.openVeh=null;draft=null;mDraft=null;render();return}
+  if(t.dataset.fu){HG.key='';fuPick=t.dataset.fu.split('|');fuDraft=null;$('modalRoot').innerHTML='';renderFuPop();return}
+  if(t.dataset.fucall){const dr=fuDraft||{};dr.rem=$('fuRem').value;dr.parent=$('fuPar').value;dr.call=dr.call===t.dataset.fucall?'':t.dataset.fucall;fuDraft=dr;renderFuPop();return}
+  if(t.id==='fuSave'){await saveFu();return}
+  if(t.id==='fuClose'){fuPick=null;fuDraft=null;$('modalRoot').innerHTML='';return}
+  if(t.dataset.remf){const [k,v]=t.dataset.remf.split('|');LS.set(k,v);render();return}
+  if(t.id==='remCopy'){waSend(remText());return}
   if(t.dataset.unif){if(needBy('unifBy'))return;unifPick=t.dataset.unif;unifDraft=null;renderUnifPop();return}
   if(t.dataset.uitem){unifDraft.has(t.dataset.uitem)?unifDraft.delete(t.dataset.uitem):unifDraft.add(t.dataset.uitem);const r=$('unifRem').value;renderUnifPop();$('unifRem').value=r;return}
   if(t.id==='unifClose'){unifPick=null;unifDraft=null;$('modalRoot').innerHTML='';return}
@@ -1265,8 +1377,9 @@ document.addEventListener('click',async e=>{
   if(t.dataset.gerrdel!==undefined){const g=S.gate[gatePick]||{};const errs=(g.errs||[]).slice();errs.splice(+t.dataset.gerrdel,1);await store.set('att/'+S.date+'/gate/'+gatePick,Object.assign({},g,{errs,ts:Date.now()}));toast('Error removed');renderFO();return}
   if(t.id==='gSave'){const g=S.gate[gatePick]||{};const d=gDraft||{in:g.in&&g.in.type||null,out:g.out&&g.out.type||null};
     const path='att/'+S.date+'/gate/'+gatePick;
-    if(!d.in&&!d.out){if(g.unif)await store.set(path,{unif:g.unif,ts:Date.now()});else await store.del(path)}
-    else{const body={by:foBy||$('gateBy').value,rem:$('gRem').value.trim(),ts:Date.now()};if(g.unif)body.unif=g.unif;
+    const keep={};Object.keys(g).forEach(k=>{if(!['in','out','by','rem','ts'].includes(k))keep[k]=g[k]});
+    if(!d.in&&!d.out){if(Object.keys(keep).length)await store.set(path,Object.assign(keep,{ts:Date.now()}));else await store.del(path)}
+    else{const body=Object.assign(keep,{by:foBy||$('gateBy').value,rem:$('gRem').value.trim(),ts:Date.now()});
       if(d.in)body.in={type:d.in,time:hm12($('gInT').value||nowHM())};
       if(d.out)body.out={type:d.out,time:hm12($('gOutT').value||nowHM())};
       await store.set(path,body)}
@@ -1276,6 +1389,17 @@ document.addEventListener('click',async e=>{
   if(t.dataset.cpall!==undefined){cpSet(t.dataset.cpall,[]);return}
   if(t.dataset.cpg){const [key,g]=t.dataset.cpg.split('|');const secs=CLASSES.filter(c=>c.split(' - ')[0]===g);const a=new Set(cpGet(key));const all=secs.every(c=>a.has(c));secs.forEach(c=>all?a.delete(c):a.add(c));cpSet(key,[...a]);return}
   if(t.dataset.cps){const [key,c]=t.dataset.cps.split('|');const a=new Set(cpGet(key));a.has(c)?a.delete(c):a.add(c);cpSet(key,[...a]);return}
+  if(t.dataset.lappr){LS.set('lunchAppr',t.dataset.lappr);render();return}
+  if(t.dataset.lfilt!==undefined){LS.set('lunchF',t.dataset.lfilt);render();return}
+  if(t.id==='lunchCopy'){await copyTxt(lunchText());return}
+  if(t.dataset.lrecv){if(needBy('lunchBy'))return;const id=t.dataset.lrecv,by=$('lunchBy').value;await lunchSet(id,L=>({recv:{time:nowT(),by},del:null,appr:lunchApprCur()==='Y',rem:L.rem||'',remBy:L.remBy||''}));toast(KID[id].name+' – lunch received');$('lunchQ').value='';render();return}
+  if(t.dataset.ldel){if(needBy('lunchBy'))return;const id=t.dataset.ldel,by=$('lunchBy').value;await lunchSet(id,L=>Object.assign(L,{del:L.del?null:{time:nowT(),by}}));toast(KID[id].name+(lunchOf(id).del?' – lunch delivered':' – delivery undone'));render();return}
+  if(t.dataset.lap){if(needBy('lunchBy'))return;const id=t.dataset.lap,by=$('lunchBy').value;await lunchSet(id,L=>Object.assign(L,{appr:!L.appr,apprBy:by}));render();return}
+  if(t.dataset.lrem){if(needBy('lunchBy'))return;const id=t.dataset.lrem;const L0=lunchOf(id)||{};const txt=prompt('Remark for '+KID[id].name+' (leave empty to remove)',L0.rem||'');if(txt===null)return;await lunchSet(id,L=>Object.assign(L,{rem:txt.trim(),remBy:$('lunchBy').value}));render();return}
+  if(t.dataset.lundo){if(needBy('lunchBy'))return;const id=t.dataset.lundo;if(!confirm('Remove the lunch entry of '+KID[id].name+'?'))return;await lunchSet(id,()=>null);toast('Lunch entry removed');render();return}
+  if(t.dataset.sbrem){if(needBy('sbBy'))return;const id=t.dataset.sbrem;const r=sbRem(id);const txt=prompt('Remark for '+KID[id].name+' (leave empty to remove)',r?r.t:'');if(txt===null)return;
+    const c=KID[id].cls,sg=seg(c),cur=S.sb[sg]||{cls:c,kids:{}};const rems=Object.assign({},cur.rems||{});if(txt.trim())rems[id]={t:txt.trim(),by:$('sbBy').value,time:nowT()};else delete rems[id];
+    await store.set('att/'+S.date+'/sb/'+sg,Object.assign({},cur,{cls:c,rems,ts:Date.now()}));toast(txt.trim()?'Remark saved':'Remark removed');render();return}
   if(t.dataset.sbv){if(needBy('sbBy'))return;const [id,code]=t.dataset.sbv.split('|');const v=code==='S'?true:code==='N'?false:code==='D'?'D':'A';const sg=seg(KID[id].cls);S.sbDraft=S.sbDraft||{};const d=S.sbDraft[sg]=S.sbDraft[sg]||{};
     if(d[id]===v||(!(id in d)&&sbDay(id)===v))delete d[id];else if(sbDay(id)===v)delete d[id];else d[id]=v;if(!Object.keys(d).length)delete S.sbDraft[sg];render();return}
   if(t.dataset.sball){if(needBy('sbBy'))return;const c=t.dataset.sball,sg=seg(c);S.sbDraft=S.sbDraft||{};const d=S.sbDraft[sg]=S.sbDraft[sg]||{};sbCands(c).forEach(k=>{if(sbVal(k.id)===undefined)d[k.id]=true});if(!Object.keys(d).length)delete S.sbDraft[sg];render();return}
@@ -1325,6 +1449,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='sbBy'){LS.set('sbBy',t.value);render()}
   if(t.id==='lateBy'){LS.set('lateBy',t.value)}
   if(t.id==='earlyBy'){LS.set('earlyBy',t.value)}
+  if(t.id==='lunchBy'){LS.set('lunchBy',t.value);render()}
   if(t.id==='ssBy'){LS.set('ssBy',t.value);render()}
   if(t.id==='ssMode'){render()}
   if(t.id==='ssRun'){const run=+t.value||2;await store.set('config/ss-_meta',Object.assign({},S.ssList._meta||{},{run,by:$('ssBy').value,ts:Date.now()}));SSR.runUsed=null;S.ssSynced='';render();ssAutoSync();return}
@@ -1345,17 +1470,19 @@ document.addEventListener('change',async e=>{
   if(t.dataset.alloc){const map=Object.assign({},S.alloc);const v=VBY[t.dataset.alloc];if(t.value===defaultStaff(v))delete map[v.k];else map[v.k]=t.value;await store.set('config/alloc',{map,ts:Date.now()});toast(v.l+' → '+t.value)}
 });
 $('unifQ').addEventListener('input',()=>{clearTimeout(window._uq);window._uq=setTimeout(renderUnif,200)});
+$('lunchQ').addEventListener('input',()=>{clearTimeout(window._lq);window._lq=setTimeout(renderLunch,200)});
 $('earlyQ').addEventListener('input',()=>{clearTimeout(window._eq);window._eq=setTimeout(renderEarly,200)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.cpq){S.cpQ=S.cpQ||{};S.cpQ[t.dataset.cpq]=t.value;const b=t.parentElement.querySelector('[data-cpbox]');if(b)b.innerHTML=cpSecs(t.dataset.cpq)}});
 document.addEventListener('toggle',e=>{const t=e.target;if(t.dataset&&t.dataset.cpd){S.cpOpen=S.cpOpen||{};S.cpOpen[t.dataset.cpd]=t.open}},true);
 $('lateQ').addEventListener('input',()=>{clearTimeout(window._lq);window._lq=setTimeout(renderLate,200)});
+$('remQ').addEventListener('input',()=>{clearTimeout(window._rq);window._rq=setTimeout(renderRem,250)});
 $('schQ').addEventListener('input',()=>{clearTimeout(window._sq);window._sq=setTimeout(renderSchool,250)});
 
 /* ---------- phone Back button: closes the card, then the vehicle, then the previous tab; never jumps out ---------- */
 const NAV={stack:[],lastBack:0,nav:false,ready:false};
 function navPush(){try{history.pushState({fis:1},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}}
 function closeTop(){const m=$('modalRoot');
-  if(m&&m.firstElementChild){const b=m.querySelector('#gx,#mx,#unifClose,.x');if(b)b.click();else{m.innerHTML='';gatePick=null;gDraft=null;modalVeh=null;unifPick=null;unifDraft=null;render()}return true}
+  if(m&&m.firstElementChild){const b=m.querySelector('#gx,#mx,#unifClose,#fuClose,.x');if(b)b.click();else{m.innerHTML='';gatePick=null;gDraft=null;modalVeh=null;unifPick=null;unifDraft=null;fuPick=null;fuDraft=null;render()}return true}
   if(S.view==='duty'&&S.openVeh&&$('backV')){$('backV').click();return true}
   if(S.view==='dep'&&S.depVeh&&$('depBack')){$('depBack').click();return true}
   if(NAV.stack.length){NAV.nav=true;try{setView(NAV.stack.pop())}finally{NAV.nav=false}window.scrollTo(0,0);return true}
