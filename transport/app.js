@@ -7,12 +7,12 @@ addEventListener('unhandledrejection',e=>onAppError('promise: '+(e.reason&&e.rea
 
 const VEH = window.FIS_R.veh;
 const WALK = window.FIS_R.walk;
-const STAFF = ["Juhi Ma'am","Priyanka S Ma'am","Mansi Ma'am","Komal Ma'am","Bhagyashree Ma'am","Ram Sir","Chandan Sir","Rashmi Ma'am","Renuka Ma'am","Vijay Sir","Yashika Ma'am","Saurabh & Anoop","Unallocated"];
+const STAFF = ["Juhi Ma'am","Priyanka S Ma'am","Mansi Ma'am","Komal Ma'am","Sonika Ma'am","Ram Sir","Chandan Sir","Rashmi Ma'am","Renuka Ma'am","Vijay Sir","Yashika Ma'am","Saurabh & Anoop","Harsh Yadav Sir"];
 const RANGES=[[1,3,0],[4,6,1],[7,9,2],[10,12,3],[13,15,4],[16,18,5],[19,22,6],[23,26,7],[27,30,8],[31,34,9],[35,38,10]];
 function defaultStaff(v){
   if(v.t==='Auto') return "Saurabh & Anoop";
-  if(v.t==='Pre-Primary') return "Unallocated";
-  const n=+v.k.replace(/\D/g,''); const r=RANGES.find(r=>n>=r[0]&&n<=r[1]); return r?STAFF[r[2]]:"Unallocated";
+  if(v.t==='Pre-Primary') return "Harsh Yadav Sir";
+  const n=+v.k.replace(/\D/g,''); const r=RANGES.find(r=>n>=r[0]&&n<=r[1]); return r?STAFF[r[2]]:"Harsh Yadav Sir";
 }
 // Students who have left (TC): hidden everywhere. Default list used until the Settings list is first saved.
 const LEFT_DEFAULT={'B9-21':{name:'Medhansh Singh Dev',cls:'Sixth - A',v:'B9',note:'TC'}};
