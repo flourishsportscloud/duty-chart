@@ -438,6 +438,7 @@ function vHome(){
     var cs=mine.filter(function(c){return grp(c)===g});if(!cs.length)return;
     h+='<div class="sec">'+grpName(g)+'</div><div class="grid">'+cs.map(function(c){return'<button class="ct g'+g+'" data-a="cls" data-v="'+c+'"><b>'+c+'</b><span>Class</span><em>'+esc(CMS[c]||'')+'</em></button>'}).join('')+'</div>';
   });
+  h+=oappsHtml();
   if(!window.__homeNote)h+='<p class="xs mut c" style="margin-top:18px">Marks and records are saved with your name and the time.</p>';
   app(h);
 }
@@ -887,6 +888,46 @@ CH.dsdate=function(el){if(el.value){ST.vars.dsd=el.value;route()}};
 A.dsday=function(el){ST.vars.dsd=addDays(ST.vars.dsd||today(),parseInt(el.getAttribute('data-n'),10));route()};
 A.dsreload=function(){ST.ds={};route()};
 
+/* ---------------- other FIS apps: one login ----------------
+   Staff sign in here with their Diary password. While the password is still in memory,
+   we sign in to the other apps in the background and save their tokens on this phone
+   (all FIS apps share one site, so they find them). The password is never stored. */
+var OAPPS=[
+ ['PC','Parent Connect','Parent feedback','../parentconnect/','g1'],
+ ['MD','Maintenance','Repair complaints','../dmr/','g2'],
+ ['LF','Lost and Found','Complaints, found items','../lostfound/','g3'],
+ ['SP','Store and Purchase','Stock and orders','../stock/?v=20261126a','g1'],
+ ['SS','Support Staff','Guards, cleaners, helpers','../support/?v=20261201a','g2'],
+ ['OP','Operations','Tasks and events','../events/?v=20261126a','g3']
+];
+function oappsHtml(){
+  return '<div class="sec">Other FIS apps</div><div class="grid">'+OAPPS.map(function(a){return'<button class="ct '+a[4]+'" data-a="oapp" data-v="'+a[3]+'"><b>'+a[0]+'</b><span>'+esc(a[1])+'</span><em>'+esc(a[2])+'</em></button>'}).join('')+'</div>';
+}
+A.oapp=function(el){location.href=el.getAttribute('data-v')};
+var SSO_API={
+ pc:'https://script.google.com/macros/s/AKfycbz7s2dv7a3mtqyvLodOfr-X6aiALC3QsdEqhkDxqgl826kFHKjsKYGvCxFGjlNhqqcMfw/exec',
+ ev:'https://script.google.com/macros/s/AKfycbw4OG5V07zPUjbFvfZr7-9YpcAG6W7cSJ6cJ84nY_chPehLlH0Tezv-jVsV95eExJv4/exec',
+ lf:'https://script.google.com/macros/s/AKfycbwGqI1jcIxT8PoDtP6IhZuQuNhKWAURmZM6Iz9bo-GkdOhFCiPs5JuxZSeFs-Jxt8sD/exec',
+ sp:'https://script.google.com/macros/s/AKfycbypsYMvyOE9gr1AscFaT9MWLotLamAhUktCfLOox7e9rTyraSaR8iTo30PmHtllMIxI/exec'
+};
+function ssoCall(u,fn,args){
+  return fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args,token:'',code:''})})
+   .then(function(r){return r.json()}).then(function(j){if(!j||j.ok===false||j.error)throw new Error('x');return j.data!==undefined?j.data:j.v});
+}
+function ssoSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function ssoSeed(name,pw){
+  if(!name)return;
+  ssoSet('dmr-name',name);ssoSet('fis_me',name);
+  var jobs=[];
+  if(pw){
+    jobs.push(ssoCall(SSO_API.pc,'login',[name,pw]).then(function(r){ssoSet('pc_tok',JSON.stringify(r.token));ssoSet('pc_who',JSON.stringify({name:r.name,role:r.role}))}));
+    jobs.push(ssoCall(SSO_API.ev,'login',[name,pw]).then(function(r){ssoSet('fisEvTok',r.token);ssoSet('fisEvName',r.name||name)}));
+  }
+  jobs.push(ssoCall(SSO_API.lf,'openJoin',[name]).then(function(r){if(r&&r.token){ssoSet('lf-token',r.token);ssoSet('lf-name',name)}}));
+  jobs.push(ssoCall(SSO_API.sp,'openJoin',[name]).then(function(r){if(r&&r.token){ssoSet('fis-sp-token',r.token);ssoSet('fis-sp-name',name)}}));
+  jobs.forEach(function(p){p.catch(function(){})});
+}
+
 /* ===== mentors, setup, profile, login, boot ===== */
 function vMe(){
   setHdr('Profile',S.user.name,false);setNav(true);ST.cur='page';
@@ -962,7 +1003,7 @@ function showLogin(msg){$('login').className='on';$('lerr').textContent=msg||'';
 A.login=function(){
   var u=$('lu').value.trim(),p=$('lp').value;if(!u||!p){$('lerr').textContent='Please type your first name and password.';return}
   $('lerr').textContent='Checking…';
-  api('login',[u,p]).then(function(r){S.token=r.token;lsSet('cd_tok',r.token);$('lp').value='';loadBoot(true)},function(e){$('lerr').textContent=e.message})
+  api('login',[u,p]).then(function(r){S.token=r.token;lsSet('cd_tok',r.token);var pw0=p;$('lp').value='';loadBoot(true).then(function(){try{ssoSeed(S.user&&S.user.name,pw0)}catch(e){}pw0=''})},function(e){$('lerr').textContent=e.message})
 };
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&$('login').className==='on')A.login()});
 function useBoot(b,offline){
