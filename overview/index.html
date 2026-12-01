@@ -59,7 +59,7 @@ td.n{text-align:center;font-weight:700}
  <div style="flex:1"></div><button class="btn" data-a="sms">SMS text</button></div>
 <div class="chips" id="chips"></div>
 <div id="part" style="padding:10px 14px 0;max-width:980px;margin:0 auto"></div>
-<main id="app"><div class="empty">Loading…</div></main>
+<main id="app"><div class="empty">Loading live data…<br><small>The first load can take up to a minute. It is quick afterwards.</small></div></main>
 <script>
 (function(){
 'use strict';
@@ -94,13 +94,14 @@ function login(){
 }
 function start(){
  if(!TOK){login();return}
- call('directory').then(function(d){S.stu=d.stu||{};S.ct=d.ct||{};S.me={n:d.me&&d.me.name||'',r:d.me&&d.me.role||''};$('#who').textContent=S.me.n+(S.me.r?' · '+S.me.r:'');poll(true)},
+ try{var c=JSON.parse(localStorage.getItem('ov_cache')||'null');if(c&&c.r&&Date.now()-c.t<864e5){S.rounds=c.r;S.ver=c.v}}catch(e){}
+ call('directory').then(function(d){S.stu=d.stu||{};S.ct=d.ct||{};S.me={n:d.me&&d.me.name||'',r:d.me&&d.me.role||''};$('#who').textContent=S.me.n+(S.me.r?' · '+S.me.r:'');if(S.ver)render();poll(true)},
   function(e){if(e.auth){TOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}login()}else{$('#app').innerHTML='<div class="empty">Could not reach the server. Check the connection.</div>'}});
 }
 function poll(first){
  if(S.busy)return;S.busy=true;
  call('sync',[S.ver,addDays(iso(new Date()),-60)]).then(function(r){
-  if(r&&!r.same){Object.keys(r.rows||{}).forEach(function(k){var i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1),v=r.rows[k];if(col!=='dcr_rounds')return;if(v===null)delete S.rounds[id];else S.rounds[id]=v});S.ver=r.ver}
+  if(r&&!r.same){Object.keys(r.rows||{}).forEach(function(k){var i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1),v=r.rows[k];if(col!=='dcr_rounds')return;if(v===null)delete S.rounds[id];else S.rounds[id]=v});S.ver=r.ver;try{localStorage.setItem('ov_cache',JSON.stringify({v:S.ver,r:S.rounds,t:Date.now()}))}catch(e){}}
   S.err='';$('#sync').textContent='Live · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});S.busy=false;render()},
  function(e){S.busy=false;if(e.auth){TOK='';login();return}$('#sync').textContent='Offline';if(first)render()});
 }
@@ -109,7 +110,8 @@ setInterval(function(){if(TOK&&!document.hidden)poll()},12000);
 /* ---------- model ---------- */
 function clsNum(r){var m=/(\d+)/.exec(r.cls||r.key||'');return m?parseInt(m[1],10):0}
 function inTab(r){var n=clsNum(r);if(S.tab==='primary')return n>=1&&n<=5;if(S.tab==='secondary')return n>=6&&n<=11;return n>=1&&n<=11}
-function secName(r){return 'Class '+clsNum(r)+' – '+(r.sec||'')}
+var KL={weekly:'Weekly',daily:'Daily',other:'Other',leave:'Leave kit'};
+function secName(r){return 'Class '+clsNum(r)+' – '+(r.sec||'')+(r.kind&&KL[r.kind]?' · '+KL[r.kind]:'')+(r.kind==='leave'&&r.stu&&r.stu[0]?' ('+r.stu[0][1]+')':'')}
 function cell(r,sid,iid){var x=r.m&&r.m[sid]&&r.m[sid][iid]||{};return{d:x.d||'G',dr:x.dr||'',c:x.c||'R',cr:x.cr||'',ac:x.ac||null}}
 function roster(r){return r.kind==='leave'?(r.stu||[]):(S.stu[r.key]||[])}
 function sidOf(r,roll){return r.key+'-'+roll}
