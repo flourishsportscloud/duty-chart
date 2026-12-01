@@ -21,6 +21,7 @@ header{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;pa
 .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line)}
 .bar .dt{display:flex;align-items:center;gap:6px;font-weight:700}
 .bar .dt button{border:1px solid var(--line);background:#fff;border-radius:8px;width:34px;height:34px}
+.seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}.seg button{flex:1;border:0;background:none;padding:9px;border-radius:9px;font-weight:700;color:var(--navy)}.seg button.on{background:var(--navy);color:#fff}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);scrollbar-width:none}
 .chips button{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-weight:600;font-size:12.5px}
 .chips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -57,6 +58,7 @@ td.n{text-align:center;font-weight:700}
 <div class="bar"><div class="dt"><button data-a="prev" aria-label="Previous day">‹</button><span id="dlab"></span><button data-a="next" aria-label="Next day">›</button><button data-a="today" style="width:auto;padding:0 10px;font-size:12px">Today</button></div>
  <div style="flex:1"></div><button class="btn" data-a="sms">SMS text</button></div>
 <div class="chips" id="chips"></div>
+<div id="part" style="padding:10px 14px 0;max-width:980px;margin:0 auto"></div>
 <main id="app"><div class="empty">Loading…</div></main>
 <script>
 (function(){
@@ -64,7 +66,7 @@ td.n{text-align:center;font-weight:700}
 var API='https://script.google.com/macros/s/AKfycbws-Cjw6IkVAhqWJQbpYr77R8_Ni2rTf0VzUFOIomnXFywwKAH-2Zjz2kx6bE82nDOU/exec';
 var TYPE={B:'Book',N:'Notebook',A:'Assignment'};
 var TOK='';try{TOK=localStorage.getItem('dcr_tok')||''}catch(e){}
-var S={tab:'master',date:iso(new Date()),cls:'all',sec:'all',rounds:{},stu:{},ct:{},me:{n:'',r:''},ver:0,busy:false,err:''};
+var S={part:'student',sub:'dcr',tab:'master',date:iso(new Date()),cls:'all',sec:'all',rounds:{},stu:{},ct:{},me:{n:'',r:''},ver:0,busy:false,err:''};
 var $=function(s){return document.querySelector(s)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function pad(n){return n<10?'0'+n:''+n}
@@ -212,29 +214,40 @@ function renderRound(a){
  var c=counts(a),h='<div class="card" id="c_'+esc(a.r.id)+'"><div class="ctop"><div><h2>'+esc(secName(a.r))+'</h2><div class="sub">'+a.total+' children · '+a.absent.length+' absent'+(a.absent.length?': '+esc(a.absent.join(', ')):'')+'</div></div><div class="btns"><span class="pill '+(c.d?'r':'g')+'">'+c.d+' not received</span><span class="pill '+(c.c?'r':'g')+'">'+c.c+' not submitted</span><button class="btn" data-r="'+reg(function(){copyImg($('#c_'+a.r.id))})+'">Copy image</button></div></div>';
  a.cats.forEach(function(k){h+=renderCat(a,k)});return h+'</div>';
 }
+function namesLine(k){return k.bad.map(function(b){return esc(b.raw)+(b.st==='a'?' (action taken)':'')}).join(', ')}
 function renderMaster(list){
- var rows='',td=0,tc=0;list.forEach(function(a){var c=counts(a);td+=c.d;tc+=c.c;
-  rows+='<tr><td><b>'+esc(secName(a.r))+'</b><div class="sub">'+a.absent.length+' absent</div></td><td class="n">'+a.distCount+'</td><td class="n">'+a.collCount+'</td><td class="n"><span class="pill '+(c.d?'r':'g')+'">'+c.d+'</span></td><td class="n"><span class="pill '+(c.c?'r':'g')+'">'+c.c+'</span></td></tr>'});
- return '<div class="card"><div class="ctop"><div><h2>Master overview · '+esc(fd(S.date))+'</h2><div class="sub">Distribution and collection defaulters, all sections</div></div><div class="btns"><span class="pill '+(td?'r':'g')+'">'+td+' not received</span><span class="pill '+(tc?'r':'g')+'">'+tc+' not submitted</span></div></div><table style="margin-top:8px"><tr><th>Section</th><th>Dist.</th><th>Coll.</th><th>Not recv.</th><th>Not subm.</th></tr>'+rows+'</table><div class="note">Dist./Coll. = items distributed / collected in that section’s round today.</div></div>';
+ var rows='',td=0,tc=0,det='';
+ list.forEach(function(a){var c=counts(a);td+=c.d;tc+=c.c;
+  rows+='<tr><td><b>'+esc(secName(a.r))+'</b><div class="sub">'+a.total+' children · '+a.absent.length+' absent</div></td><td class="n"><span class="pill '+(c.d?'r':'g')+'">'+c.d+'</span></td><td class="n"><span class="pill '+(c.c?'r':'g')+'">'+c.c+'</span></td></tr>';
+  var d='';a.cats.forEach(function(k){if(!k.bad.length)return;d+='<div style="margin:4px 0"><b>'+(k.ph==='dist'?'Not received':'Not submitted')+' · '+esc(itemTitle(k.it))+'</b> <span class="sub">('+k.got+' ok, '+k.bad.length+' not)</span><div>'+namesLine(k)+'</div></div>'});
+  det+='<div class="card" style="padding:10px 12px"><b style="color:#1F2D5A">'+esc(secName(a.r))+'</b>'+(a.absent.length?'<div class="sub">Absent: '+esc(a.absent.join(', '))+'</div>':'')+(d||'<div class="sub">No defaulters</div>')+'</div>'});
+ var head='<div class="card" id="mst"><div class="ctop"><div><h2>Master overview · '+esc(fd(S.date))+'</h2><div class="sub">Distribution and collection defaulters, every section</div></div><div class="btns"><span class="pill '+(td?'r':'g')+'">'+td+' not received</span><span class="pill '+(tc?'r':'g')+'">'+tc+' not submitted</span><button class="btn" data-r="'+reg(function(){copyImg($('#mst'))})+'">Copy image</button></div></div><table style="margin-top:8px"><tr><th>Section</th><th>Not received</th><th>Not submitted</th></tr>'+rows+'</table></div>';
+ return head+'<div id="mstd">'+det+'</div>';
 }
 function render(){
  REG={};regN=0;
  $('#tabs').innerHTML=[['master','Master'],['primary','Primary 1–5'],['secondary','Middle + Secondary 6–11']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('');
  $('#dlab').textContent=fd(S.date);
+ var SUBS=S.part==='student'?[['dcr','DCR'],['inc','Incomplete work'],['perf','Performance'],['diary','Diary']]:[['chk','Checking'],['due','Due checking'],['prep','Preparation']];
+ if(!SUBS.some(function(x){return x[0]===S.sub}))S.sub=SUBS[0][0];
+ $('#part').innerHTML='<div class="seg">'+[['student','Students'],['teacher','Teachers']].map(function(x){return '<button data-p="'+x[0]+'" class="'+(S.part===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div><div class="chips" style="padding:8px 0 0;border:0">'+SUBS.map(function(x){return '<button data-u="'+x[0]+'" class="'+(S.sub===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
  var nums=S.tab==='primary'?[1,2,3,4,5]:S.tab==='secondary'?[6,7,8,9,10,11]:[1,2,3,4,5,6,7,8,9,10,11];
  var h='<button data-c="all" class="'+(S.cls==='all'?'on':'')+'">All classes</button>'+nums.map(function(n){return '<button data-c="'+n+'" class="'+(S.cls==String(n)?'on':'')+'">'+n+'</button>'}).join('');
  if(S.cls!=='all')h+='<span style="flex:none;width:12px"></span>'+['all','A','B','C','D'].map(function(x){return '<button data-s="'+x+'" class="'+(S.sec===x?'on':'')+'">'+(x==='all'?'All sections':x)+'</button>'}).join('');
  $('#chips').innerHTML=h;
  var list=roundsFor(S.date);
+ if(S.part==='teacher'||S.sub!=='dcr'){$('#app').innerHTML='<div class="card empty"><b>'+esc((SUBS.filter(function(x){return x[0]===S.sub})[0]||[])[1])+'</b><br>Not connected yet. This segment is being built and will show real data from the teacher apps.</div>';return}
  var out=S.tab==='master'?renderMaster(list):'';
  if(S.tab!=='master'||S.cls!=='all'||S.sec!=='all')list.forEach(function(a){out+=renderRound(a)});
  if(!list.length)out+='<div class="card empty">Nothing distributed or collected on '+esc(fd(S.date))+' for this selection.<br><small>Rounds appear here as soon as they are created in the DCR Desk.</small></div>';
  $('#app').innerHTML=out;
 }
 document.addEventListener('click',function(e){
- var t=e.target.closest('[data-r],[data-t],[data-c],[data-s],[data-a]');if(!t)return;
+ var t=e.target.closest('[data-r],[data-t],[data-c],[data-s],[data-a],[data-p],[data-u]');if(!t)return;
  if(t.dataset.r){var f=REG[t.dataset.r];f&&f();return}
- if(t.dataset.t){S.tab=t.dataset.t;S.cls='all';S.sec='all'}
+ if(t.dataset.p){S.part=t.dataset.p}
+ else if(t.dataset.u){S.sub=t.dataset.u}
+ else if(t.dataset.t){S.tab=t.dataset.t;S.cls='all';S.sec='all'}
  else if(t.dataset.c){S.cls=t.dataset.c;S.sec='all'}
  else if(t.dataset.s){S.sec=t.dataset.s}
  else if(t.dataset.a){var a=t.dataset.a;if(a==='prev')S.date=prevSchool(S.date);else if(a==='next')S.date=nextSchool(S.date);else if(a==='today')S.date=iso(new Date());else if(a==='sms'){editSms();return}}
