@@ -8,7 +8,7 @@
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const FB_ID="1DAx096q0BtPAEsBI2AAtxYtGyEmHEXqFaLpghy_rhSA", DR_ID="1S7VX3L-TYGNfi5_dd3HyktdH1u7o-9gb_uXTMV8mpwI";
 const INSIGHT_FOLDER="18E5lzm0RMhPP5hTqMBzmDHr8gEHATiZV";
-const TOKEN_DAYS=120, CHUNK=40000, DATA_TTL=120, ID_RE=/^[\w\-.: ]{1,100}$/;
+const TOKEN_DAYS=120, CHUNK=40000, DATA_TTL=60, ID_RE=/^[\w\-.: ]{1,100}$/;
 const COLS={followups:1,calls:1,remarks:1,added:1,acks:1,callreq:1,retag:1,profiles:1};
 
 function SS(){
@@ -120,7 +120,7 @@ function cacheGet(key){
 }
 function getData(force){
   const c=CacheService.getScriptCache();let s=cacheGet("pcdata");
-  if(s&&force){const at=Number(c.get("pcdata_at")||0);if(Date.now()-at<60000)force=false}
+  if(s&&force){const at=Number(c.get("pcdata_at")||0);if(Date.now()-at<30000)force=false}
   if(s&&!force)return JSON.parse(s);
   const lock=LockService.getScriptLock();lock.waitLock(60000);
   try{
