@@ -73,6 +73,7 @@ function doPost(e){
       case "get":data=getDoc(a[0],a[1]);break;
       case "set":data=setDoc(a[0],a[1],a[2],who);break;
       case "del":data=delDoc(a[0],a[1],who);break;
+      case "clientlog":data=clientLog(a[0],who);break;
       default:throw new Error("unknown call");
     }
     return out({ok:true,data:data});
@@ -171,6 +172,27 @@ function getDoc(col,id){
   if(!okKey(col,id))throw new Error("bad key");
   const sh=sheet("Docs"), r=findRow(sh,col+"/"+id);return r?readDoc(sh,r):null;
 }
+/* audit trail: who, when (server time), old and new value of every shared record; error log from phones */
+function logSheet(name,head){
+  const ss=SS();let sh=ss.getSheetByName(name);
+  if(!sh){sh=ss.insertSheet(name);sh.getRange(1,1,1,head.length).setValues([head]);sh.setFrozenRows(1)}
+  return sh;
+}
+function auditRow(key,who,oldV,newV){
+  try{
+    const sh=logSheet("Audit",["when","who","record","old","new"]);
+    const clip=v=>{const t=v==null?"":JSON.stringify(v);return t.length>3000?t.slice(0,3000)+"…":t};
+    sh.appendRow([new Date(),who&&who.name||"",key,clip(oldV),clip(newV)]);
+  }catch(e){}
+}
+function clientLog(o,who){
+  try{
+    const sh=logSheet("Errors",["when","who","message","where","agent"]);
+    o=o||{};sh.appendRow([new Date(),who&&who.name||"",String(o.m||"").slice(0,400),String(o.w||"").slice(0,200),String(o.u||"").slice(0,200)]);
+    if(sh.getLastRow()>3000)sh.deleteRows(2,500);
+  }catch(e){}
+  return true;
+}
 function setDoc(col,id,obj,who){
   if(!okKey(col,id))throw new Error("bad key");
   if(obj===null||typeof obj!=="object"||Array.isArray(obj))throw new Error("bad data");
@@ -178,7 +200,11 @@ function setDoc(col,id,obj,who){
   const chunks=[];for(let i=0;i<j.length;i+=CHUNK)chunks.push(j.slice(i,i+CHUNK));
   const lock=LockService.getScriptLock();lock.waitLock(25000);
   try{
-    const sh=sheet("Docs"), key=col+"/"+id, v=bump();let r=findRow(sh,key);
+    const sh=sheet("Docs"), key=col+"/"+id;let r=findRow(sh,key);
+    const oldV=r?readDoc(sh,r):null;
+    if(oldV!==null&&JSON.stringify(oldV)===j)return true;      /* identical save (double tap, retry): nothing to write */
+    const v=bump();
+    auditRow(key,who,oldV,obj);
     const need=3+chunks.length;if(sh.getMaxColumns()<need)sh.insertColumnsAfter(sh.getMaxColumns(),need-sh.getMaxColumns());
     if(!r){r=sh.getLastRow()+1}else sh.getRange(r,4,1,Math.max(1,sh.getMaxColumns()-3)).clearContent();
     sh.getRange(r,1,1,3).setValues([[key,"",v]]);
@@ -191,6 +217,7 @@ function delDoc(col,id,who){
   const lock=LockService.getScriptLock();lock.waitLock(25000);
   try{
     const sh=sheet("Docs"), r=findRow(sh,col+"/"+id);if(!r)return true;
+    auditRow(col+"/"+id,who,readDoc(sh,r),null);               /* the old value stays in the Audit tab */
     sh.getRange(r,4,1,Math.max(1,sh.getMaxColumns()-3)).clearContent();
     sh.getRange(r,2,1,2).setValues([["",bump()]]);sh.getRange(r,4).setValue("null");
   }finally{lock.releaseLock()}
