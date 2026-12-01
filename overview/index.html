@@ -79,7 +79,25 @@ function fd(s){var d=new Date(s+'T12:00:00');return DOW[d.getDay()]+' '+d.getDat
 function toast(t){var e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(function(){e.remove()},2200)}
 
 /* ---------- server ---------- */
+var DEMO=/[?&]demo=1/.test(location.search);
+function demoInit(){
+ var today=iso(new Date()),n=0;S.me={n:'Demo Coordinator',r:'Demo'};$('#who').textContent='DEMO DATA · not real';
+ var b=document.createElement('div');b.style.cssText='background:#FFF4DD;color:#8A5A06;text-align:center;font-weight:700;padding:6px;font-size:12.5px';b.textContent='DEMO DATA · made-up names · changes here are not saved anywhere';document.body.insertBefore(b,document.body.firstChild);
+ for(var c=1;c<=11;c++){['A','B'].forEach(function(sec,si){
+  var key='C'+c+'-'+sec,ros=[];for(var i=1;i<=30+c%5;i++)ros.push([i,'Student '+c+sec+'-'+i]);S.stu[key]=ros;
+  var subj=c<=5?['English','Maths','EVS']:['English','Maths','Science'];
+  var items=[{id:'b1',n:subj[0],t:'B',cd:today},{id:'n1',n:subj[1],t:'N',cd:today},{id:'a1',n:subj[2],t:'A',cd:today}];
+  var m={};function set(roll,iid,o){var sid=key+'-'+roll;m[sid]=m[sid]||{};m[sid][iid]=Object.assign(m[sid][iid]||{},o)}
+  set(3,'b1',{d:'N',dr:'Absent'});set(7,'b1',{d:'N',dr:'Absent'});set(5+si,'b1',{d:'N',dr:'Book not available'});
+  if(c%2)set(11,'n1',{c:'M',cr:'Forgot at home'});set(14,'n1',{c:'M',cr:'Not done'});set(20,'a1',{c:'IC',cr:''});
+  if(c%3===0)set(9,'a1',{c:'M',cr:'Not submitted'});
+  if(c===6&&sec==='A'){set(2,'b1',{d:'N',dr:'Not brought'});set(8,'n1',{c:'M',cr:'Pending'});m[key+'-8'].n1.ac={by:'Demo Teacher',at:Date.now(),t:'Parent informed, will bring tomorrow'}}
+  var id='demo'+(n++);S.rounds[id]={id:id,cls:'C'+c,sec:sec,key:key,kind:'weekly',date:today,collect:today,items:items,m:m,log:[]};
+ })}
+ S.ver=1;$('#sync').textContent='Demo';render();
+}
 function call(fn,args){
+ if(DEMO){return new Promise(function(res){var id=args&&args[1];if(fn==='get')res(S.rounds[id]);else if(fn==='set'){S.rounds[id]=args[2];res(true)}else res(null)})}
  return fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,code:TOK,args:args||[]})})
  .then(function(r){return r.json()}).then(function(j){if(!j||j.ok===false){var e=new Error(j&&j.error||'Request failed');e.auth=!!(j&&j.auth);throw e}return j.data});
 }
@@ -93,6 +111,7 @@ function login(){
  $('#lg').onclick=go;$('#lp').onkeydown=function(e){if(e.key==='Enter')go()};
 }
 function start(){
+ if(DEMO){demoInit();return}
  if(!TOK){login();return}
  try{var c=JSON.parse(localStorage.getItem('ov_cache')||'null');if(c&&c.r&&Date.now()-c.t<864e5){S.rounds=c.r;S.ver=c.v}}catch(e){}
  call('directory').then(function(d){S.stu=d.stu||{};S.ct=d.ct||{};S.me={n:d.me&&d.me.name||'',r:d.me&&d.me.role||''};$('#who').textContent=S.me.n+(S.me.r?' · '+S.me.r:'');if(S.ver)render();poll(true)},
@@ -105,7 +124,7 @@ function poll(first){
   S.err='';$('#sync').textContent='Live · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});S.busy=false;render()},
  function(e){S.busy=false;if(e.auth){TOK='';login();return}$('#sync').textContent='Offline';if(first)render()});
 }
-setInterval(function(){if(TOK&&!document.hidden)poll()},12000);
+setInterval(function(){if(!DEMO&&TOK&&!document.hidden)poll()},12000);
 
 /* ---------- model ---------- */
 function clsNum(r){var m=/(\d+)/.exec(r.cls||r.key||'');return m?parseInt(m[1],10):0}
