@@ -66,7 +66,7 @@ td.n{text-align:center;font-weight:700}
 var API='https://script.google.com/macros/s/AKfycbws-Cjw6IkVAhqWJQbpYr77R8_Ni2rTf0VzUFOIomnXFywwKAH-2Zjz2kx6bE82nDOU/exec';
 var TYPE={B:'Book',N:'Notebook',A:'Assignment'};
 var TOK='';try{TOK=localStorage.getItem('dcr_tok')||''}catch(e){}
-var S={part:'student',sub:'dcr',tab:'master',date:iso(new Date()),cls:'all',sec:'all',rounds:{},stu:{},ct:{},me:{n:'',r:''},ver:0,busy:false,err:''};
+var S={samp:null,part:'student',sub:'dcr',tab:'master',date:iso(new Date()),cls:'all',sec:'all',rounds:{},stu:{},ct:{},me:{n:'',r:''},ver:0,busy:false,err:''};
 var $=function(s){return document.querySelector(s)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function pad(n){return n<10?'0'+n:''+n}
@@ -224,11 +224,31 @@ function renderMaster(list){
  var head='<div class="card" id="mst"><div class="ctop"><div><h2>Master overview · '+esc(fd(S.date))+'</h2><div class="sub">Distribution and collection defaulters, every section</div></div><div class="btns"><span class="pill '+(td?'r':'g')+'">'+td+' not received</span><span class="pill '+(tc?'r':'g')+'">'+tc+' not submitted</span><button class="btn" data-r="'+reg(function(){copyImg($('#mst'))})+'">Copy image</button></div></div><table style="margin-top:8px"><tr><th>Section</th><th>Not received</th><th>Not submitted</th></tr>'+rows+'</table></div>';
  return head+'<div id="mstd">'+det+'</div>';
 }
+
+/* ---------- SAMPLE design only: Daily Report Card (labelled sample data, not real) ---------- */
+var SAMPLE=[
+ {n:'Sample Teacher A',dept:'English',cls:'6A · 6B · 6C',due:[['6A','Notebook – English','Lesson 4','2 days'],['6B','Assignment – English','Lesson 4','1 day']],prep:['Lesson 5 not prepared (starts Thu)'],ment:['Mentor record for 6A not updated'],dcr:[]},
+ {n:'Sample Teacher B',dept:'Maths',cls:'7A (class teacher)',due:[['7A','Book – Maths','Lesson 8','3 days']],prep:[],ment:[],dcr:['Not received · Book – Maths: Student 1, Student 4','Not submitted · Notebook – English: Student 7']},
+ {n:'Sample Teacher C',dept:'Science',cls:'8A · 8B',due:[],prep:[],ment:[],dcr:[]}];
+function reportCard(t){
+ var n=t.due.length+t.prep.length+t.ment.length+t.dcr.length;
+ var h='<div class="card" id="rc"><div class="ctop"><div><h2>'+esc(t.n)+'</h2><div class="sub">'+esc(t.dept)+' · '+esc(t.cls)+' · '+esc(fd(S.date))+'</div></div><div class="btns"><span class="pill '+(n?'r':'g')+'">'+(n?n+' issues':'All clear')+'</span><button class="btn" data-r="'+reg(function(){copyImg($('#rc'))})+'">Copy image</button><button class="btn" data-r="'+reg(function(){copyTxt(t.n+', '+fd(S.date)+': '+(n?n+' pending – '+t.due.map(function(d){return d[0]+' '+d[1]+' '+d[2]+' ('+d[3]+')'}).concat(t.prep,t.ment,t.dcr).join('; '):'all clear'))})+'">Copy text</button></div></div>';
+ function sec(title,items){return '<div class="cat"><h3>'+title+'</h3>'+(items.length?items.map(function(i){return '<div class="row r"><div class="nm"><b>'+i+'</b></div></div>'}).join(''):'<div class="row g"><div class="nm"><b>Nothing pending</b></div></div>')+'</div>'}
+ h+=sec('Due checking',t.due.map(function(d){return esc(d[0]+' · '+d[1]+' · '+d[2]+' · due '+d[3])}));
+ h+=sec('Preparation',t.prep.map(esc));h+=sec('Mentor tasks not done',t.ment.map(esc));
+ if(/class teacher/.test(t.cls))h+=sec('Class teacher · DCR defaulters',t.dcr.map(esc));
+ return h+'</div>';
+}
+function renderSample(){
+ var h='<div class="card" style="background:#FFF9E8;border-color:#F2D9A4"><b>SAMPLE DESIGN · not real data.</b><div class="sub">This only shows how the Daily Report Card will look. Names and numbers below are made up. Real data will replace them.</div></div><div class="chips" style="padding:0 0 8px;border:0">'+SAMPLE.map(function(t,i){return '<button data-k="'+i+'" class="'+(S.samp===i?'on':'')+'">'+esc(t.dept)+' · '+esc(t.n.replace('Sample ',''))+'</button>'}).join('')+'</div>';
+ if(S.samp===null)return h+'<div class="card empty">Tap a teacher to see the day’s issues.</div>';
+ return h+reportCard(SAMPLE[S.samp]);
+}
 function render(){
  REG={};regN=0;
  $('#tabs').innerHTML=[['master','Master'],['primary','Primary 1–5'],['secondary','Middle + Secondary 6–11']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(S.tab===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('');
  $('#dlab').textContent=fd(S.date);
- var SUBS=S.part==='student'?[['dcr','DCR'],['inc','Incomplete work'],['perf','Performance'],['diary','Diary']]:[['chk','Checking'],['due','Due checking'],['prep','Preparation']];
+ var SUBS=S.part==='student'?[['dcr','DCR'],['inc','Incomplete work'],['perf','Performance'],['diary','Diary']]:[['card','Daily Report Card (sample)'],['chk','Checking'],['due','Due checking'],['prep','Preparation']];
  if(!SUBS.some(function(x){return x[0]===S.sub}))S.sub=SUBS[0][0];
  $('#part').innerHTML='<div class="seg">'+[['student','Students'],['teacher','Teachers']].map(function(x){return '<button data-p="'+x[0]+'" class="'+(S.part===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div><div class="chips" style="padding:8px 0 0;border:0">'+SUBS.map(function(x){return '<button data-u="'+x[0]+'" class="'+(S.sub===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
  var nums=S.tab==='primary'?[1,2,3,4,5]:S.tab==='secondary'?[6,7,8,9,10,11]:[1,2,3,4,5,6,7,8,9,10,11];
@@ -236,6 +256,7 @@ function render(){
  if(S.cls!=='all')h+='<span style="flex:none;width:12px"></span>'+['all','A','B','C','D'].map(function(x){return '<button data-s="'+x+'" class="'+(S.sec===x?'on':'')+'">'+(x==='all'?'All sections':x)+'</button>'}).join('');
  $('#chips').innerHTML=h;
  var list=roundsFor(S.date);
+ if(S.part==='teacher'&&S.sub==='card'){$('#app').innerHTML=renderSample();return}
  if(S.part==='teacher'||S.sub!=='dcr'){$('#app').innerHTML='<div class="card empty"><b>'+esc((SUBS.filter(function(x){return x[0]===S.sub})[0]||[])[1])+'</b><br>Not connected yet. This segment is being built and will show real data from the teacher apps.</div>';return}
  var out=S.tab==='master'?renderMaster(list):'';
  if(S.tab!=='master'||S.cls!=='all'||S.sec!=='all')list.forEach(function(a){out+=renderRound(a)});
@@ -243,9 +264,10 @@ function render(){
  $('#app').innerHTML=out;
 }
 document.addEventListener('click',function(e){
- var t=e.target.closest('[data-r],[data-t],[data-c],[data-s],[data-a],[data-p],[data-u]');if(!t)return;
+ var t=e.target.closest('[data-r],[data-t],[data-c],[data-s],[data-a],[data-p],[data-u],[data-k]');if(!t)return;
  if(t.dataset.r){var f=REG[t.dataset.r];f&&f();return}
- if(t.dataset.p){S.part=t.dataset.p}
+ if(t.dataset.k){S.samp=+t.dataset.k}
+ else if(t.dataset.p){S.part=t.dataset.p}
  else if(t.dataset.u){S.sub=t.dataset.u}
  else if(t.dataset.t){S.tab=t.dataset.t;S.cls='all';S.sec='all'}
  else if(t.dataset.c){S.cls=t.dataset.c;S.sec='all'}
