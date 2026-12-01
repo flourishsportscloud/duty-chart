@@ -541,7 +541,9 @@ function mergeO(b,l,s){var o={},ks={};Object.keys(l).concat(Object.keys(s)).forE
   Object.keys(ks).forEach(function(k){
     if(J(l[k])===J(bb[k])){if(k in s)o[k]=s[k]}
     else o[k]=(Array.isArray(l[k])||isO(l[k]))&&k in s?merge(bb[k],l[k],s[k]):l[k]});return o}
+function ni(a){return Array.isArray(a)&&a.length&&a.every(function(x){return isO(x)&&x.id==null&&x.by&&x.role&&typeof x.at==='number'})?a.map(function(x){var o={id:x.role+'|'+x.by+'|'+x.at};Object.keys(x).forEach(function(k){o[k]=x[k]});return o}):a}
 function merge(b,l,s){
+  b=ni(b);l=ni(l);s=ni(s);
   if(s==null)return l;if(l==null)return s;
   if(Array.isArray(l)&&Array.isArray(s)&&allId(l)&&allId(s)&&allId(b||[]))return mergeArr(b||[],l,s);
   if(isO(l)&&isO(s))return mergeO(b,l,s);
@@ -770,13 +772,15 @@ async function boot(){
   }catch(e){$('#app').innerHTML='<div class="empty">Could not load the data files. Please reopen the app.</div>';return}
   if(window.GH){HOLD=true;initDB();$('#app').innerHTML='<div class="loadbox"><div class="lbt">Loading the latest feedback…</div><div class="mut">First load can take up to 30 seconds. Please wait.</div></div>';const cd=await GH.cget('data');try{if(cd){await liveSync(false,cd);liveSync()}else await liveSync(false,null,false,true)}finally{HOLD=false}}if(!(window.GH&&LIVE.st==='err'&&!D.f.length))render();setTimeout(()=>{if(ME_WAIT){ME_WAIT=false;render()}},6000);if(!window.GH){initDB();liveSync()}setInterval(()=>{if(!document.hidden)liveSync(false,null,true)},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(LIVE.at||0)>20000)liveSync(false,null,true)});
 }
+function ackLost(m,store){const o=[];if(!ME)return o;Object.keys(m).forEach(id=>{const lo=store[id]&&store[id].items;if(!lo)return;const sv=(m[id]&&m[id].items)||[];lo.forEach(x=>{if(x&&x.by===ME.name&&!sv.some(y=>y.role===x.role&&y.by===x.by&&y.at===x.at))o.push([id,x])})});return o}
 async function initDB(){
   try{if(!(window.claude&&claude.use)){ME_WAIT=false;render();return}DB=await claude.use('db')}catch(e){DB=null}
   if(!DB){SYNC='local';paintSync();ME_WAIT=false;render();return}
   const watch=(name,store,key,cb)=>{try{DB.collection(name).onSnapshot(snap=>{
     const m={};const take=d=>{const v=typeof d.data==='function'?d.data():d.data;if(v)m[d.id]=v};
     const docs=snap.docs||[];if(docs.length)docs.forEach(take);else if(typeof snap.forEach==='function')snap.forEach(take);
-    Object.assign(store,m);lsSet(key,store);SYNC='shared';paintSync();cb&&cb(m);softRender();
+    const lost=name==='acks'?ackLost(m,store):[];
+    Object.assign(store,m);lost.forEach(([i,x])=>{ACK[i]=ACK[i]||{items:[]};ACK[i].items=ACK[i].items||[];ACK[i].items.push(x)});lsSet(key,store);SYNC='shared';paintSync();cb&&cb(m);softRender();lost.forEach(([i])=>saveACK(i));
   },()=>{SYNC='local';paintSync()})}catch(e){SYNC='local';paintSync()}};
   if(window.GH)GH.onStat(paintSync);
   watch('followups',FU,'pc2_fu');watch('calls',CS,'pc2_cs');watch('remarks',REM,'pc2_rm');watch('added',ADD,'pc2_ad',mergeAdded);watch('acks',ACK,'pc2_ak');watch('callreq',CQ,'pc2_cq',onCQ);watch('retag',RT,'pc2_rt',applyRT);
@@ -1076,7 +1080,7 @@ function akStrip(r){
   return'<div class="ak">'+slots.map(k=>{const x=it.filter(z=>z.role===k);if(x.length){const l=x[x.length-1];return'<span class="a ok"><b>'+AK[k]+'</b> ✓ '+esc(l.by)+' · '+fmtT(l.at)+(x.length>1?' +'+(x.length-1):'')+'</span>'}return'<span class="a w"><b>'+AK[k]+'</b> waiting · '+ago(r.d)+'</span>'}).join('')+'</div>';
 }
 function akBtn(r){const mine=akItems(r.id).some(x=>x.by===ME.name&&x.role===akRole());return mine?'<span class="st ok">You acknowledged</span>':'<button class="btn sm navy" data-a="ack" data-id="'+r.id+'">Acknowledge</button>'}
-function ackDo(id){ACK[id]=ACK[id]||{items:[]};ACK[id].items.push({role:akRole(),by:ME.name,at:Date.now()});saveACK(id);toast('Acknowledged by '+ME.name+' as '+AK[akRole()]);render(true);if(document.querySelector('.drawer'))openDrawer(id)}
+function ackDo(id){ACK[id]=ACK[id]||{items:[]};{const t=Date.now(),ro=akRole();ACK[id].items.push({id:ro+'|'+ME.name+'|'+t,role:ro,by:ME.name,at:t})}saveACK(id);toast('Acknowledged by '+ME.name+' as '+AK[akRole()]);render(true);if(document.querySelector('.drawer'))openDrawer(id)}
 const waitTxt=ms=>{const m=Math.max(0,Math.round((Date.now()-ms)/6e4));return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' days'};
 
 /* ---------- cards ---------- */
