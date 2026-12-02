@@ -85,6 +85,7 @@
   var quotaShown = false;
   function isQuota(e) { return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
   function isCache(k) {
+    if (/^pc2_(fu|cs|rm|ak|cq|ad|rt)$/.test(k)) return true;                       /* Parent Connect copies of shared records (also kept in IndexedDB) */
     if (/^cd_c\d+$/.test(k) || k === 'cd_boot') return true;                     /* Class Desk class copies */
     if (/^fis-cc-(v2|base|ver)$/.test(k)) {                                      /* Co-curricular copy: only when nothing is waiting to send */
       if (/\/cocurricular\//.test(location.pathname)) return false;
@@ -114,7 +115,7 @@
         var ok = false;
         if (this === w.localStorage && freeCaches(k)) { try { oSet.call(this, k, v); ok = true; } catch (e2) {} }
         if (!ok) {
-          if (!quotaShown) { quotaShown = true; note('err', 'This app could not keep an offline copy (browser limit, not phone space). Stay online until it shows Saved.', 'quota', 10000); }
+          if (!quotaShown) { quotaShown = true; ls(function () { var z = [], i, kk; for (i = 0; i < localStorage.length; i++) { kk = localStorage.key(i); z.push([kk, (localStorage.getItem(kk) || '').length]); } z.sort(function (p, q) { return q[1] - p[1]; }); logErr('quota-full', z.slice(0, 6).map(function (x) { return x[0] + ':' + x[1]; }).join(' '), k); }); note('err', 'This app could not keep an offline copy (browser limit, not phone space). Stay online until it shows Saved.', 'quota', 10000); }
           throw e;
         }
       }
