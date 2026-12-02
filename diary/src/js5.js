@@ -109,7 +109,7 @@ function renderAuth(){
 
 /* ================= views & routing ================= */
 const VIEWS = {cm:"vCM", rem:"vRem", def:"vDef", dash:"vDash", set:"vSet"};
-function allowedView(v){ return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
+function allowedView(v){ if (CD && (v === "dash" || v === "set")) return false; return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
 function typingIn(box){ const a = document.activeElement; return a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "search" && a.type !== "date" && a.type !== "time")) && box.contains(a); }
 function render(force){
   const authed = !!me;
@@ -148,7 +148,7 @@ $("date").onchange = e => { if (!e.target.value) return; date = e.target.value; 
 function route(){
   const h = location.hash.replace("#","");
   const map = {cm:"cm", marking:"cm", rem:"rem", remarks:"rem", pl:"rem", "class":"rem", def:"def", defaulters:"def", fo:"def", central:"rem", sms:"def", dash:"dash", dashboard:"dash", set:"set", staff:"set", settings:"set"};
-  const m = /^class-(\d{1,2})$/.exec(h); if (m) { rsc.cls = new Set([Math.min(11, Math.max(1, +m[1]))]); view = "rem"; }
+  const m = /^class[-=](\d{1,2})$/.exec(h); if (m) { const c = Math.min(11, Math.max(1, +m[1])); rsc.cls = new Set([c]); if (CD) { cls = c; view = "cm"; history.replaceState(null, "", "#cm"); } else view = "rem"; }
   else view = map[h] || "cm";
   if (h === "sms") dseg = "sms";
   Object.keys(VIEWS).forEach(v => { $(VIEWS[v]).hidden = v !== view; });
@@ -171,7 +171,7 @@ const BUILD = "__BUILD__";
 (function(){
   const run = () => fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"}).then(r => r.text()).then(t => {
     const m = t.match(/const BUILD = "(\d+)"/);
-    if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
+    if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + (CD ? "&cd=1" : "") + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
   }).catch(() => {});
   run(); document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
 })();

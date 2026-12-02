@@ -20,6 +20,8 @@ const svg = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</s
 const API_URL = new URLSearchParams(location.search).get("api") || "https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 let token = ""; try { token = localStorage.getItem("diary-token") || ""; } catch(e){}
 let me = null, ready = false, authMode = "login", users = [], refreshing = false;
+/* Class Desk view (?cd=1): only Diary Record, Remarks and Defaulters */
+const CD = /[?&]cd=1\b/.test(location.search); if (CD) document.body.classList.add("cd");
 const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
 const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school

@@ -37,6 +37,7 @@ header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:30;border
 .hdate{border:0;border-radius:10px;padding:7px 8px;font-weight:600;font-size:13.5px;background:rgba(255,255,255,.96);color:var(--navy2);max-width:142px}
 nav{display:flex;gap:6px;overflow-x:auto;padding:10px 0 11px;max-width:980px;margin:0 auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
+body.cd .ttl a,body.cd #bReport,body.cd nav button[data-v="dash"],body.cd nav button[data-v="set"]{display:none!important}
 nav button{flex:none;display:flex;align-items:center;gap:6px;font-family:var(--head);font-weight:600;font-size:14.5px;color:#DCE1F0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:7px 11px}
 nav button.on{background:var(--gold);color:var(--navy2);border-color:var(--gold)}
 nav button em{font-style:normal;font-family:var(--body);font-size:11px;font-weight:800;min-width:19px;height:19px;line-height:19px;border-radius:10px;text-align:center;padding:0 5px;background:var(--rose);color:#fff}
@@ -247,7 +248,7 @@ tr:last-child td{border-bottom:0}
     <input type="date" id="date" class="hdate" aria-label="Report date">
   </div>
   <nav id="nav" aria-label="Sections" hidden>
-    <button data-v="cm" type="button">CM</button>
+    <button data-v="cm" type="button">Diary Record - CM</button>
     <button data-v="rem" type="button">Remarks</button>
     <button data-v="def" type="button">Defaulters</button>
     <button data-v="dash" type="button">Dashboard</button>
@@ -307,6 +308,8 @@ const svg = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</s
 const API_URL = new URLSearchParams(location.search).get("api") || "https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 let token = ""; try { token = localStorage.getItem("diary-token") || ""; } catch(e){}
 let me = null, ready = false, authMode = "login", users = [], refreshing = false;
+/* Class Desk view (?cd=1): only Diary Record, Remarks and Defaulters */
+const CD = /[?&]cd=1\b/.test(location.search); if (CD) document.body.classList.add("cd");
 const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
 const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school
@@ -1362,7 +1365,7 @@ function renderAuth(){
 
 /* ================= views & routing ================= */
 const VIEWS = {cm:"vCM", rem:"vRem", def:"vDef", dash:"vDash", set:"vSet"};
-function allowedView(v){ return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
+function allowedView(v){ if (CD && (v === "dash" || v === "set")) return false; return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
 function typingIn(box){ const a = document.activeElement; return a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "search" && a.type !== "date" && a.type !== "time")) && box.contains(a); }
 function render(force){
   const authed = !!me;
@@ -1401,7 +1404,7 @@ $("date").onchange = e => { if (!e.target.value) return; date = e.target.value; 
 function route(){
   const h = location.hash.replace("#","");
   const map = {cm:"cm", marking:"cm", rem:"rem", remarks:"rem", pl:"rem", "class":"rem", def:"def", defaulters:"def", fo:"def", central:"rem", sms:"def", dash:"dash", dashboard:"dash", set:"set", staff:"set", settings:"set"};
-  const m = /^class-(\d{1,2})$/.exec(h); if (m) { rsc.cls = new Set([Math.min(11, Math.max(1, +m[1]))]); view = "rem"; }
+  const m = /^class[-=](\d{1,2})$/.exec(h); if (m) { const c = Math.min(11, Math.max(1, +m[1])); rsc.cls = new Set([c]); if (CD) { cls = c; view = "cm"; history.replaceState(null, "", "#cm"); } else view = "rem"; }
   else view = map[h] || "cm";
   if (h === "sms") dseg = "sms";
   Object.keys(VIEWS).forEach(v => { $(VIEWS[v]).hidden = v !== view; });
@@ -1420,11 +1423,11 @@ setInterval(() => { if (document.visibilityState === "visible" && me && view !==
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } });
 
 /* ---------- auto-update: if a newer page is published, reload into it ---------- */
-const BUILD = "202612020301";
+const BUILD = "202612020523";
 (function(){
   const run = () => fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"}).then(r => r.text()).then(t => {
     const m = t.match(/const BUILD = "(\d+)"/);
-    if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
+    if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + (CD ? "&cd=1" : "") + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
   }).catch(() => {});
   run(); document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
 })();
