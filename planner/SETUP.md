@@ -1,7 +1,7 @@
 # Activity Planner — one-time setup
 
 The planner page (`planner/`) is ready. It needs a small server so every staff member sees the same plan and only the Director can change it.
-Until the server is connected the page opens "Offline – showing last saved copy" (view only).
+Server connected 2 Dec 2026 (sheet "Activity Planner Data", Apps Script web app, school account).
 
 Staff sign in with the **same name and password as the Diary app** (checked against the Diary API, no new passwords).
 **Everyone** who signs in can view the plan. Only the **Diary admin (Director)** and names listed in `EDITORS` in `Code.gs` can change it.
