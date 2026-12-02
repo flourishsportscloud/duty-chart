@@ -140,19 +140,19 @@ function getData(force,fast,have){
     if(have&&at===have)return{same:1,at:at};
     const s=cacheGet("pcdata");if(s)return reply(JSON.parse(s),false);
   }
-  const lock=LockService.getScriptLock();
-  if(!lock.tryLock(500)){                                    // someone is already rebuilding: hand back the last good copy at once
+  /* the rebuild must never hold the lock that saves use: a flag in the cache says "someone is rebuilding" */
+  const building=Number(c.get("pcbld")||0)>now-60000;
+  if(building){
     const st=cacheGet("pcstale")||cacheGet("pcdata");
     if(st)return reply(JSON.parse(st),true);
-    lock.waitLock(60000);                                    // nothing cached anywhere yet: only now wait
+    for(let i=0;i<40;i++){Utilities.sleep(1000);at=Number(c.get("pcdata_at")||0);if(at){const s=cacheGet("pcdata");if(s)return reply(JSON.parse(s),false)}if(!(Number(c.get("pcbld")||0)>Date.now()-60000))break}
   }
+  c.put("pcbld",String(now),90);
   try{
-    at=Number(c.get("pcdata_at")||0);
-    if(at&&(!force||Date.now()-at<30000)){const s=cacheGet("pcdata");if(s)return reply(JSON.parse(s),false)}
     const d=buildData(),js=JSON.stringify(d);
     cachePut("pcdata",js);cachePut("pcstale",js,21600);c.put("pcdata_at",String(d.at),DATA_TTL);
     return reply(d,false);
-  }finally{try{lock.releaseLock()}catch(e){}}
+  }finally{try{c.remove("pcbld")}catch(e){}}
 }
 
 /* ---------- Parent Insight charts (PDF files in the Drive folder) ---------- */

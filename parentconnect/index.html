@@ -553,6 +553,11 @@ function notify(c){subs.forEach(function(s){if(s.col===c)s.cb(snap(c))})}
 function backoff(){clearTimeout(ft);ft=setTimeout(flush,Math.min(60000,1500*Math.pow(2,Math.min(tries,6))))}
 async function sendOne(k){
   var e=Q[k],ver=QV[k],c=e.c,id=e.id,merged=null,fin=null;
+  if(c==='callreq'&&BASE[k]==null){                      /* brand-new call request (unique id, nobody else edits it yet): one round trip, no read-back */
+    await GH.api('set',[c,id,Q[k].v]);
+    BASE[k]=J(Q[k].v);
+    if(QV[k]===ver){delete Q[k];(C[c]=C[c]||{})[id]=CL(e.v);notify(c)}
+    persistQ();return}
   for(var n=0;n<4;n++){
     var sv=await GH.api('get',[c,id]);
     var b=BASE[k]!=null?JSON.parse(BASE[k]):null;
@@ -582,7 +587,7 @@ async function flush(){
       try{STAT.state='saving';stat();await sendOne(k);tries=0}
       catch(e){tries++;STAT.state='retry';stat();backoff();return}
     }
-    STAT.state='ok';stat()
+    STAT.state='ok';stat();setTimeout(pull,400)
   }finally{flushing=false}}
 GH.flush=flush;
 var dkey=function(){return 'docs_'+String(GH.who.name||'').trim().toLowerCase()};
@@ -604,11 +609,16 @@ async function pull(){
   }catch(e){subs.forEach(function(s){s.err&&s.err(e)})}
   finally{busy=false}
 }
-function nextPull(){setTimeout(function(){if(!document.hidden)pull();nextPull()},20000+Math.random()*10000)}
+function nextPull(){setTimeout(function(){if(!document.hidden)pull();nextPull()},8000+Math.random()*4000)}
 GH.qlen=function(){return Object.keys(Q).length};
 function start(){if(started)return;started=true;restoreQ().then(restoreDocs).then(pull);nextPull();
   document.addEventListener('visibilitychange',function(){if(!document.hidden){pull();flush()}});
   window.addEventListener('online',function(){tries=0;flush();pull()});window.addEventListener('offline',function(){STAT.state='offline';stat()})}
+/* phone locked or app switched right after saving: send new call requests with keepalive so they still get through */
+function beacon(){try{Object.keys(Q).forEach(function(k){var e=Q[k];if(e.c!=='callreq'||BASE[k]!=null)return;
+  var b=JSON.stringify({fn:'set',args:[e.c,e.id,e.v],code:GH.tok||''});if(b.length>60000)return;
+  fetch(API,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:b}).catch(function(){})})}catch(x){}}
+document.addEventListener('visibilitychange',function(){if(document.hidden)beacon()});window.addEventListener('pagehide',beacon);
 window.addEventListener('beforeunload',function(e){if(Object.keys(Q).length){e.preventDefault();e.returnValue=''}});
 var DB={
   collection:function(name){
