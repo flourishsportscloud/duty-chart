@@ -613,7 +613,7 @@ function dataGaps(){
   return g.sort((a,b)=>(a.sev==='bad'?0:1)-(b.sev==='bad'?0:1))}
 function mHealth(){
   const g=dataGaps();
-  const srcRows=[['DCR (live)',LIVE_OK?'ok '+D.dcr.length+' open items, '+Object.keys(DRN).length+' rounds':'not loaded'],['Diary & Remarks',DY_OK?'ok '+D.diary.length+' child-days':'not connected (log in to Diary)'],['Teacher Prep & Checking — Seniors 6–11',TPCST.mid],['Teacher Prep & Checking — Primary 1–5',TPCST.pri],['Mentor Student Performance Record',MNST]];
+  const srcRows=[['DCR (live)',LIVE_OK?'ok '+D.dcr.length+' open items, '+Object.keys(DRN).length+' rounds':'not loaded'],['Diary & Remarks',DY_OK?'ok '+D.diary.length+' child-days':'not connected (log in to Diary)'],['Teacher Prep & Checking — Seniors 6–11',TPCST.mid],['Teacher Prep & Checking — Primary 1–5',TPCST.pri],['Mentor Student Performance Record',MNST],['Arrival & Departure (Day Summary)',TDST]];
   let h=`<div class="card"><h2>Source status</h2><div class="tw"><table><tr><th>Source app</th><th>Status</th></tr>${srcRows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div><div class="card"><h2>Data Health — what is missing or out of date</h2><div class="sub">Computed from every connected app, so gaps are visible instead of silently missing. Fix at the source app, or add the record here.</div>
    <div class="kpis"><div class="kpi red" style="cursor:default"><b>${g.filter(x=>x.sev==='bad').length}</b><span>No data at all</span></div><div class="kpi amber" style="cursor:default"><b>${g.filter(x=>x.sev==='warn').length}</b><span>Partial / stale</span></div></div>
    <div class="tw"><table><tr><th style="width:90px">Severity</th><th>Area</th><th>What is missing</th></tr>${g.map(x=>`<tr><td>${chip(x.sev==='bad'?'No data':'Check',x.sev==='bad'?'bad':'amber')}</td><td><b>${esc(x.area)}</b></td><td>${esc(x.msg)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Nothing missing.</td></tr>'}</table></div></div>`;
@@ -699,7 +699,7 @@ function adaptDcr(){
         if(row){row.status='Open';dcr.push(row);if(c.ac)ist['dcr:'+row.id]={s:'action',remark:c.ac.t||'',next:'',by:c.ac.by||'',at:new Date(c.ac.at||Date.now()).toISOString()}}
         else if(c.rb&&!absD&&!absC){const ph=c.rb.ph||'dist';const rw=Object.assign({id:r.id+'|'+sid+'|'+it.id+'|'+(ph==='dist'?'D':'C'),date:ph==='dist'?r.date:cd,issue:ph==='dist'?'Not received':'Not submitted',ph,status:'Cleared'},base);dcr.push(rw);ist['dcr:'+rw.id]={s:'recv',remark:'',next:'',by:c.rb.by||'',at:new Date(c.rb.at||Date.now()).toISOString()}}
       })})});
-  D.students=stu;D.dcr=dcr;D.day=day;
+  D.students=stu;D.dcr=dcr;D.day=day.concat(typeof TDAY!=='undefined'?TDAY:[]);
   Object.keys(D.istat).forEach(k=>{if(k.startsWith('dcr:'))delete D.istat[k]});Object.assign(D.istat,ist);
   const t=iso(new Date());D.meta.upd.students=t;D.meta.upd.dcr=t;D.meta.upd.day=t;D.meta.mode='live'}
 function dcrWrite(row,s,rm){
@@ -845,7 +845,7 @@ function dyAdapt(st){
       rows.push({id:'Y'+k+key,date:d.date,sid:'C'+cls+'-'+m[1]+'-'+m[2],brought:v.a!==3,signed:v.s!==2,pfb:'',trem:v.b===2?'Negative':''})})});
   D.diary=rows;DYSMS=st.sms||{};DY_OK=true;reindex();render()}
 function dyPoll(){if(!DYTOK)return;
-  dycall('state',[DYTOK,iso(new Date()),'']).then(st=>{dyAdapt(st);if(!window.__tp){window.__tp=1;tpcStart();setTimeout(mnStart,2000)}},e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
+  dycall('state',[DYTOK,iso(new Date()),'']).then(st=>{dyAdapt(st);if(!window.__tp){window.__tp=1;tpcStart();setTimeout(mnStart,2000);setTimeout(tdStart,4000)}},e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
 function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
 
 /* ===== LIVE: Teacher Preparation & Checking (read from the live TPC apps, Seniors and Primary) ===== */
@@ -897,6 +897,26 @@ function mnAdapt(o){
   o.t.forEach(d=>{const marks={};Object.keys(d.m||{}).forEach(roll=>{const v=d.m[roll];marks[sidOf(d.sec,roll)]=v==='A'||v===''||isNaN(parseFloat(v))?null:parseFloat(v)});
     if(d.max>0)tst.push({id:'mt'+(i++),cls:d.sec.slice(0,-1),sec:d.sec.slice(-1),subject:deptOf(d.subj),lesson:d.ls?'L-'+d.ls:'',date:d.date,checkedOn:d.date,max:+d.max,marks,checkId:''})});
   D.pending=pen;D.tests=tst;MN_OK=true;MNST='ok '+o.e.length+' checks, '+o.t.length+' tests';reindex();render()}
+
+/* ===== LIVE: Arrival & Departure (Student Entry Exit) -> Day Summary ===== */
+let TDAY=[],TD_OK=false,TDST='waiting';
+function tdStart(){
+  const f=document.createElement('iframe');f.src='../transport/?ov=1';f.style.cssText='position:fixed;left:-9999px;top:0;width:480px;height:800px;border:0;visibility:hidden';document.body.appendChild(f);
+  let n=0;const t=setInterval(()=>{n++;try{const w=f.contentWindow;
+    const c=w.eval('Object.keys(S.gate||{}).length');
+    if(c>0||n>45){clearInterval(t);
+      const js=w.eval("JSON.stringify({date:S.date,rows:Object.keys(S.gate||{}).map(function(id){var g=S.gate[id],k=KID[id];if(!k)return null;return{n:k.name,c:shortCls(k.cls),i:g.in&&g.in.type,tm:(g.in&&g.in.time)||'',o:g.out&&g.out.type,u:(g.unif&&g.unif.items)||[]}}).filter(Boolean)})");
+      tdAdapt(JSON.parse(js));f.remove()}}catch(e){if(n>45){clearInterval(t);TDST='error: '+e.message;try{f.remove()}catch(x){}}}},2000)}
+function tdAdapt(o){
+  const idx={};D.students.forEach(s=>{idx[s.cls+s.sec+'|'+s.name.toLowerCase().replace(/\s+/g,' ').trim()]=s.id});
+  const rows=[];let miss=0,i=0;
+  o.rows.forEach(r=>{const sid=idx[String(r.c)+'|'+String(r.n).toLowerCase().replace(/\s+/g,' ').trim()];
+    const types=[];if(r.i==='LATE')types.push(['Late comer',r.tm,'']);if(r.u&&r.u.length)types.push(['Uniform defaulter','',r.u.join(', ')]);if(r.o==='EARLY')types.push(['Early leaver','','']);if(r.o==='SB')types.push(['Stayback','','']);
+    if(!types.length)return;if(!sid){miss++;return}
+    types.forEach(t=>rows.push({id:'Td'+(i++),date:o.date,sid,type:t[0],time:t[1],note:t[2]}))});
+  TDAY=rows;TD_OK=true;TDST='ok '+rows.length+' entries for '+o.date+(miss?' ('+miss+' names not matched to class lists)':'');
+  mergeDay();render()}
+function mergeDay(){const keep=D.day.filter(x=>x.type==='Absent');D.day=keep.concat(TDAY)}
 
 if(!DEMO)liveStart();
 </script>
