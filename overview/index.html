@@ -161,8 +161,8 @@ const MTASK=[['Attendance Register','Daily'],['Record Register','Daily'],['Updat
 const DAYT=['Late comer','Uniform defaulter','Early leaver','Stayback','Absent'];
 const DAYCOL={'Late comer':'amber','Uniform defaulter':'violet','Early leaver':'blue','Stayback':'teal','Absent':'grey'};
 const CATN={day:'Arrival / Departure',diary:'Diary',work:'Checking — incomplete work',dcr:'DCR',perf:'Test performance'};
-const MODS=[['master','Master Overview'],['round','Class Round'],['dcr','DCR'],['work','Incomplete Work'],['perf','Performance'],['diary','Diary'],['day','Day Summary'],['card','Daily Report Card'],['check','Checking Compare'],['due','Due Checking'],['dues','Preparation & Mentor'],['health','Data Health'],['setup','Connect & Setup']];
-const PARTS=[['master','Master',['master']],['stu','Students',['round','dcr','work','perf','diary','day']],['tea','Teachers',['card','check','due','dues']],['more','More',['health','setup']]];
+const MODS=[['master','Master Overview'],['round','Class Round'],['dcr','DCR'],['perf','Mentor Student Performance'],['diary','Diary & Remarks'],['work','Incomplete Work'],['day','Day Summary'],['card','Daily Report Card'],['check','Teacher Prep & Checking'],['due','Due Checking'],['dues','Preparation & Mentor'],['health','Data Health'],['setup','Connect & Setup']];
+const PARTS=[['master','Master',['master']],['stu','Students',['round','dcr','perf','diary','work','day']],['tea','Teachers',['card','check','due','dues']],['more','More',['health','setup']]];
 const MENT={'6A':'Shailesh','6B':'Ishita','6C':'Monika','7A':'Swati','7B':'Yavnika','7C':'Jyotsna','8A':'Pallavi','8B':'Shreya','8C':'Ritika'};
 
 /* ===== demo data ===== */
@@ -282,7 +282,8 @@ const issLine=(i,full)=>{const x=D.istat[i.ref];
 function renderBar(){
   $('#modeBadge').textContent=D.meta.mode==='demo'?'DEMO DATA':'LIVE DATA';
   const mk=(arr,key,all)=>`<button class="${(arr.length===all.length||(!arr.length&&key==='dp'))?'on':''}" onclick="tgl('${key}','*')">All</button>`+all.map(c=>`<button class="${arr.includes(c)&&!(key==='dp'&&!arr.length)&&arr.length!==all.length?'on':''}" onclick="tgl('${key}','${c}')">${c}</button>`).join('');
-  $('#segCls').innerHTML=mk(S.cl,'cl',CLS);$('#segSec').innerHTML=mk(S.sc,'sc',SEC);$('#segDep').innerHTML=mk(S.dp,'dp',SUBJ);
+  const pr=CLS.filter(c=>+c<=5),se=CLS.filter(c=>+c>=6),same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+  $('#segCls').innerHTML=`<button class="${same(S.cl,pr)?'on':''}" onclick="S.cl=[...CLS.filter(c=>+c<=5)];render()">Primary 1–5</button><button class="${same(S.cl,se)?'on':''}" onclick="S.cl=[...CLS.filter(c=>+c>=6)];render()">Secondary 6–11</button>`+mk(S.cl,'cl',CLS);$('#segSec').innerHTML=mk(S.sc,'sc',SEC);$('#segDep').innerHTML=mk(S.dp,'dp',SUBJ);
   $('#dt').value=S.date;$('#who').value=S.user;
   const pt=PARTS.find(p=>p[2].includes(S.mod))||PARTS[0];S.part=pt[0];
   $('#nav').innerHTML='<span class="seg" style="margin-right:14px;align-self:center">'+PARTS.map(p=>`<button class="${pt[0]===p[0]?'on':''}" onclick="setMod('${p[2][0]}')">${p[1]}</button>`).join('')+'</span>'+(pt[2].length>1?pt[2].filter(k=>k==='setup'||!D.meta.hidden.includes(k)).map(k=>{const m=MODS.find(x=>x[0]===k);return `<button class="${S.mod===k?'on':''}" onclick="setMod('${k}')">${m[1]}</button>`}).join(''):'')}
@@ -712,7 +713,7 @@ function livePoll(){
   if(LIVE_BUSY||!DTOK)return;LIVE_BUSY=true;
   dcall('sync',[DVER,addD(iso(new Date()),-21)]).then(r=>{
     if(r&&!r.same){Object.keys(r.rows||{}).forEach(k=>{const i=k.indexOf('/'),col=k.slice(0,i),id=k.slice(i+1),v=r.rows[k];if(col!=='dcr_rounds')return;if(v===null)delete DRN[id];else DRN[id]=v});DVER=r.ver;liveCache()}
-    adaptDcr();LIVE_OK=true;LIVE_BUSY=false;if(!window.__cd){window.__cd=1;setTimeout(cdStart,300)}$('#modeBadge').textContent='LIVE DATA';render()},
+    adaptDcr();LIVE_OK=true;LIVE_BUSY=false;if(!window.__dy){window.__dy=1;setTimeout(dyStart,300)}$('#modeBadge').textContent='LIVE DATA';render()},
   e=>{LIVE_BUSY=false;if(e.auth){DTOK='';try{localStorage.removeItem('dcr_tok')}catch(x){}liveLogin('Please log in again.')}else if(!LIVE_OK){clearInterval(window.__ld);$('#main').innerHTML='<div class="card empty">Could not load live data ('+esc(e.message||'')+').<br><button class="btn" onclick="liveStart()">Try again</button></div>'}else lmsg('Offline — showing last data')})}
 function liveStart(){
   try{localStorage.removeItem('ov_cache')}catch(e){}
@@ -818,6 +819,26 @@ function cdStart(){
     const cl=(String(b.user&&b.user.classes)==='*'||(b.user&&b.user.role==='admin'))?CLS.map(Number):String(b.user.classes).split(',').map(Number);
     let done=0;return Promise.all(cl.map(c=>cdPull(c).then(()=>{done++;lmsg('Class Desk '+done+'/'+cl.length);cdAdapt()}).catch(()=>{})))
   }).then(()=>{cdAdapt();lmsg('Class Desk loaded')}).catch(e=>{if(e.server&&/log in/i.test(e.message)){CDTOK='';try{localStorage.removeItem('cd_tok')}catch(x){}cdLogin('Please log in again.')}else lmsg('Class Desk: '+e.message)})}
+
+/* ===== LIVE: Diary & Remarks app (diary not brought, parent sign, behaviour) ===== */
+const DY_API='https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec';
+let DYTOK=lsGet('diary-token')||'',DY_OK=false,DYSMS={};
+function dycall(fn,args){return fetch(DY_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:args||[]})}).then(r=>r.json()).then(j=>{if(!j||!j.ok){const e=new Error(j&&j.err||'Diary error');e.auth=/log in/i.test(e.message);throw e}return j.v})}
+function dyLogin(msg){openModal('Connect Diary & Remarks',`<div class="sub">Diary data comes from the Diary &amp; Remarks app. Same name and password as that app. ${msg?'<b style="color:var(--bad)">'+esc(msg)+'</b>':''}</div>
+  <div class="f"><div class="w"><label>Your name</label><input id="dn" value="${esc(S.user||'')}"></div><div class="w"><label>Password</label><input id="dp" type="password"></div></div>
+  <div class="bar" style="margin-top:12px"><button class="btn" onclick="dyDoLogin()">Connect</button></div>`)}
+function dyDoLogin(){const n=$('#dn').value.trim(),p=$('#dp').value;if(!n||!p)return;
+  dycall('login',[n,p]).then(r=>{DYTOK=r.token;lsSet('diary-token',DYTOK);closeModal();dyStart()},e=>dyLogin(e.message))}
+function dyAdapt(st){
+  const rows=[];
+  Object.keys(st.docs||{}).forEach(k=>{const d=st.docs[k],cls=String(d.cls);
+    Object.keys(d.m||{}).forEach(key=>{const m=/^([A-Z])-(\d+)$/.exec(key);if(!m)return;const v=d.m[key];if(!v||typeof v!=='object')return;
+      if(v.a===1||v.a==null)return; /* absent or not marked: breaks a run, never a flag */
+      rows.push({id:'Y'+k+key,date:d.date,sid:'C'+cls+'-'+m[1]+'-'+m[2],brought:v.a!==3,signed:v.s!==2,pfb:'',trem:v.b===2?'Negative':''})})});
+  D.diary=rows;DYSMS=st.sms||{};DY_OK=true;reindex();render()}
+function dyPoll(){if(!DYTOK)return;
+  dycall('state',[DYTOK,iso(new Date()),'']).then(dyAdapt,e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
+function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
 
 if(!DEMO)liveStart();
 </script>
