@@ -1,3 +1,4 @@
+const DL=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#\/?/,''));const g=k=>h.get(k)||q.get(k);return {v:g('view'),emb:g('embed')==='1',cl:String(g('class')||'').trim()}})();   // deep link from Class Desk, read before the app rewrites the address
 /* ---------- safety net: friendly message + server log for any unexpected error ---------- */
 let ERRN=0;function onAppError(m){if(ERRN++>20)return;try{console.error(m)}catch(e){}
   try{if(ERRN<4&&!window.FIS&&typeof toast==='function')toast('Something went wrong on this screen. Your entries are safe – try again.')}catch(e){}
@@ -1480,7 +1481,7 @@ $('schQ').addEventListener('input',()=>{clearTimeout(window._sq);window._sq=setT
 
 /* ---------- phone Back button: closes the card, then the vehicle, then the previous tab; never jumps out ---------- */
 const NAV={stack:[],lastBack:0,nav:false,ready:false};
-function navPush(){try{history.pushState({fis:1},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}}
+function navPush(){if(DL.emb)return;try{history.pushState({fis:1},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}}
 function closeTop(){const m=$('modalRoot');
   if(m&&m.firstElementChild){const b=m.querySelector('#gx,#mx,#unifClose,#fuClose,.x');if(b)b.click();else{m.innerHTML='';gatePick=null;gDraft=null;modalVeh=null;unifPick=null;unifDraft=null;fuPick=null;fuDraft=null;render()}return true}
   if(S.view==='duty'&&S.openVeh&&$('backV')){$('backV').click();return true}
@@ -1508,5 +1509,16 @@ fillSbBy();
 function start(){subscribeConfig();subscribeDate();setView(S.view)}
 let started=false;
 DB=GAS;$('whoName').textContent=window.FIS_ME||'';start();
-try{history.replaceState({fis:0},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}navPush();NAV.ready=true;
+if(!DL.emb){try{history.replaceState({fis:0},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}navPush()}NAV.ready=true;
 setView(S.view);
+
+/* ===== Deep link / embed – used by Class Desk:  ../transport/?embed=1&view=day#class=6  (class may be 6, 6B, UKG, UKG-A) ===== */
+function dlClasses(cl){const m=String(cl||'').replace(/[\s.\-–]/g,'').match(/^(\d+|PG|Nur|Nursery|LKG|UKG)([A-Za-z]?)$/i);if(!m)return null;
+  const code=m[1].toLowerCase()==='nursery'?'nur':m[1].toLowerCase(),sec=m[2].toUpperCase();const g=GRADES.find(x=>String(ORD[x]||x).toLowerCase()===code);if(!g)return null;
+  const secs=CLASSES.filter(c=>c.split(' - ')[0]===g&&(!sec||c.split(' - ')[1]===sec));return secs.length?secs:null}
+(function(){
+  if(DL.emb){document.body.classList.add('embed');window.FIS_EMBED=1}
+  const secs=dlClasses(DL.cl);if(secs){S.cp=S.cp||{};S.cp.day=secs}   // only for this screen – the teacher's own saved filter is not changed
+  if(DL.v&&$('v-'+DL.v)){const keep=LS.get('view','school');setView(DL.v);if(DL.emb)LS.set('view',keep)}
+  if(DL.emb)window.addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.replace(/^#\/?/,''));const x=dlClasses(h.get('class'));if(x){S.cp=S.cp||{};S.cp.day=x;render()}});
+})();
