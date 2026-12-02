@@ -1,6 +1,6 @@
 /* FIS service worker: versioned shell cache, network first for pages and scripts, cache fallback offline.
    Never touches cross-origin requests (Google Apps Script data goes straight to the network). */
-var V = 'fis-shell-v6';
+var V = 'fis-shell-v7';
 self.addEventListener('install', function () { /* wait: new version activates when the user taps the banner */ });
 self.addEventListener('message', function (e) { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
