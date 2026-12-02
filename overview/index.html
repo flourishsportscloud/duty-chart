@@ -610,7 +610,8 @@ function dataGaps(){
   return g.sort((a,b)=>(a.sev==='bad'?0:1)-(b.sev==='bad'?0:1))}
 function mHealth(){
   const g=dataGaps();
-  let h=`<div class="card"><h2>Data Health — what is missing or out of date</h2><div class="sub">Computed from every connected app, so gaps are visible instead of silently missing. Fix at the source app, or add the record here.</div>
+  const srcRows=[['DCR (live)',LIVE_OK?'ok '+D.dcr.length+' open items, '+Object.keys(DRN).length+' rounds':'not loaded'],['Diary & Remarks',DY_OK?'ok '+D.diary.length+' child-days':'not connected (log in to Diary)'],['Teacher Prep & Checking — Seniors 6–11',TPCST.mid],['Teacher Prep & Checking — Primary 1–5',TPCST.pri]];
+  let h=`<div class="card"><h2>Source status</h2><div class="tw"><table><tr><th>Source app</th><th>Status</th></tr>${srcRows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div><div class="card"><h2>Data Health — what is missing or out of date</h2><div class="sub">Computed from every connected app, so gaps are visible instead of silently missing. Fix at the source app, or add the record here.</div>
    <div class="kpis"><div class="kpi red" style="cursor:default"><b>${g.filter(x=>x.sev==='bad').length}</b><span>No data at all</span></div><div class="kpi amber" style="cursor:default"><b>${g.filter(x=>x.sev==='warn').length}</b><span>Partial / stale</span></div></div>
    <div class="tw"><table><tr><th style="width:90px">Severity</th><th>Area</th><th>What is missing</th></tr>${g.map(x=>`<tr><td>${chip(x.sev==='bad'?'No data':'Check',x.sev==='bad'?'bad':'amber')}</td><td><b>${esc(x.area)}</b></td><td>${esc(x.msg)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Nothing missing.</td></tr>'}</table></div></div>`;
   h+=`<div class="card"><h2>Coverage — lessons with a checking record</h2><div class="sub">Records found ÷ lessons taught, across all sections. Zero means nothing has been checked or entered.</div><div class="tw"><table><tr><th>Department</th><th>Item</th>${CLS.map(c=>`<th>Class ${c}</th>`).join('')}</tr>`+
@@ -770,10 +771,12 @@ function mCard(){
   const rows=D.dcr.filter(r=>r.date<=S.date&&istate('dcr:'+r.id,r)!=='recv'&&sel.secs.some(s=>sec_(r)===s.cls+s.sec));
   const lines=rows.map(r=>(r.ph==='dist'?'Not received · ':'Not submitted · ')+r.item+' '+(r.lesson||r.subject)+' — '+sname(r.sid)+' ('+sec_(r)+')');
   const noc='<div class="sub" style="margin:4px 0 10px">Not connected yet — appears when the checking app is linked.</div>';
+  const fn=(sel.name||'').trim().toLowerCase(),f1=fn.split(/\s+/)[0];
+  const dueRows=D.checking.filter(c=>c.teacher&&(c.teacher.toLowerCase()===fn||c.teacher.toLowerCase()===f1)&&!(c.checkedOn&&c.checkedOn<=S.date)&&c.due<=S.date).sort((a,b)=>a.due.localeCompare(b.due));
   h+=`<div class="card" id="rc"><h2>${esc(sel.name)}</h2><div class="sub">Class teacher of ${sel.secs.map(s=>s.cls+s.sec).join(', ')} · ${fdw(S.date)}</div>
    <div class="secH"><h3>DCR — distribution & collection</h3><hr>${chip(rows.length+' children',rows.length?'red':'ok')}</div>
    ${rows.length?rows.map(r=>`<button class="sc ${istate('dcr:'+r.id,r)==='action'?'action':'open'}" onclick="issueModal('dcr:${esc(r.id)}')">${esc(sname(r.sid))} <small class="sub">${r.ph==='dist'?'Not received':'Not submitted'} · ${esc(r.item)} ${esc(r.lesson||r.subject)}</small></button>`).join(''):'<div class="sub">All clear.</div>'}
-   <div class="secH"><h3>Due checking</h3><hr></div>${noc}<div class="secH"><h3>Preparation</h3><hr></div>${noc}<div class="secH"><h3>Mentor tasks</h3><hr></div>${noc}
+   <div class="secH"><h3>Due checking</h3><hr>${chip(dueRows.length+' due',dueRows.length?'red':'ok')}</div>${!DEMO&&!TPC_OK?noc:(dueRows.length?dueRows.map(c=>`<div class="sub" style="margin:2px 0">${chip(c.cls+c.sec,'navy')} ${esc(c.subject)} · ${esc(c.type)} ${esc(c.lesson)} — due ${fd(c.due)}</div>`).join(''):'<div class="sub">Nothing due.</div>')}<div class="secH"><h3>Preparation</h3><hr></div>${noc}<div class="secH"><h3>Mentor tasks</h3><hr></div>${noc}
    <script type="text/plain" id="tx_rc">${esc(sel.name+' — '+fdw(S.date)+'\n'+(lines.join('\n')||'All clear'))}<\/script></div>
    <div class="bar"><button class="btn s" onclick="copyImg('rc')">Copy image for WhatsApp</button><button class="btn o s" onclick="copyTxt('rc')">Copy text</button><span class="sub" id="cpm_rc" style="margin:0"></span></div>`;
   return h}
@@ -843,13 +846,13 @@ function dyPoll(){if(!DYTOK)return;
 function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
 
 /* ===== LIVE: Teacher Preparation & Checking (read from the live TPC apps, Seniors and Primary) ===== */
-let TPCR={mid:null,pri:null},TPC_OK=false;
+let TPCR={mid:null,pri:null},TPC_OK=false,TPCST={mid:'waiting',pri:'waiting'};
 const TPC_SRC=[['mid','../tpc/'],['pri','../tpc-primary/']];
 function tpcFrame(k,url){return new Promise(res=>{const f=document.createElement('iframe');f.src=url+'?ov=1';f.style.cssText='position:fixed;left:-9999px;top:0;width:480px;height:800px;border:0;visibility:hidden';document.body.appendChild(f);
   let n=0;const t=setInterval(()=>{n++;let w;try{w=f.contentWindow;const ok=w.eval('typeof LOADED!=="undefined"&&LOADED===true');
     if(ok){clearInterval(t);const js=w.eval(`JSON.stringify(records().map(r=>({kind:r.kind,d:r.d,c:r.c,cs:r.cs,s:r.s,g:r.g,t:r.t,l:r.l,due:r.due,notIn:stat(r).notIn,els:r.els.map(e=>{const j=DOCS[r.dp]||{},sl=slotOf(r,e);return{n:e.name,due:e.due,st:getSt(e,r),at:j[sl+'_at']||0}})})))`);
-      TPCR[k]=JSON.parse(js);f.remove();res(true);return}}catch(e){}
-    if(n>90){clearInterval(t);try{f.remove()}catch(e){}res(false)}},1500)})}
+      TPCR[k]=JSON.parse(js);TPCST[k]='ok '+TPCR[k].length+' records';f.remove();res(true);return}}catch(e){}
+    if(n>90){clearInterval(t);TPCST[k]='did not load in time (not logged in to Diary, or the app is slow)';try{f.remove()}catch(e){}res(false)}},1500)})}
 function tpcAdapt(){
   const chk=[],teach={};let i=0;
   [TPCR.mid,TPCR.pri].forEach(a=>(a||[]).forEach(r=>{if(r.kind!=='check'||r.notIn)return;const sj=deptOf(r.g||r.s),sec=String(r.cs).replace(/^\d+/,'');teach[sj+'|'+r.c+r.cs.replace(/^\d+/,'')]=r.t||'';
@@ -857,7 +860,7 @@ function tpcAdapt(){
       chk.push({id:'tp'+(i++),cls:String(r.c),sec,subject:sj,type:ty,lesson:r.l||'',teacher:r.t||'',received:r.d,due:e.due,checkedOn:done?(e.at?iso(new Date(e.at)):r.d):'',abs:0,by:'Teacher',src:'TPC'})})}));
   D.checking=chk;Object.assign(D.teachers,teach);TPC_OK=true;reindex();render()}
 function tpcStart(){if(!lsGet('diary-token')){return}lmsg('Teacher Prep & Checking: loading…');
-  Promise.all(TPC_SRC.map(([k,u])=>tpcFrame(k,u))).then(r=>{if(r.some(Boolean)){tpcAdapt();lmsg('Checking loaded')}else lmsg('Checking: could not load (log in to Diary first)')})}
+  Promise.all(TPC_SRC.map(([k,u])=>tpcFrame(k,u).then(ok=>{if(ok)tpcAdapt();return ok}))).then(r=>{lmsg(r.some(Boolean)?'Checking loaded':'Checking: could not load (log in to Diary first)')})}
 
 if(!DEMO)liveStart();
 </script>
