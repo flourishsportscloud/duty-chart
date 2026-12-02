@@ -66,7 +66,7 @@ function doPost(e){
     let data=null;
     switch(req.fn){
       case "ping":data={name:who.name,role:who.role};break;
-      case "data":data=getData(!!a[0],!!a[1]);break;
+      case "data":data=getData(!!a[0],!!a[1],a[2]);break;
       case "insightIndex":data=insightIndex();break;
       case "insight":data=insightFile(a[0]);break;
       case "sync":data=sync(a[0]);break;
@@ -84,21 +84,27 @@ function doPost(e){
 }
 
 /* ---------- Feedback 2026 and Diary Report Data (read only) ---------- */
-function cellV(v,tz){
+function cellV(v,tz,memo){
   if(v instanceof Date){
+    const t=v.getTime(),hit=memo[t];if(hit!==undefined)return hit;
+    const r=cellD(v,tz);memo[t]=r;return r;
+  }
+  return(v===""||v===undefined)?null:v;
+}
+function cellD(v,tz){
+  {
     const y=Number(Utilities.formatDate(v,tz,"yyyy"));
     if(y<1950){const p=Utilities.formatDate(v,tz,"HH:mm:ss").split(":");return(Number(p[0])*3600+Number(p[1])*60+Number(p[2]))/86400}
     const q=Utilities.formatDate(v,tz,"yyyy-MM-dd").split("-");
     return Math.round(Date.UTC(Number(q[0]),Number(q[1])-1,Number(q[2]))/864e5)+25569;
   }
-  return(v===""||v===undefined)?null:v;
 }
 function readTabs(id,match){
-  const ss=SpreadsheetApp.openById(id),tz=ss.getSpreadsheetTimeZone(),o={};
+  const ss=SpreadsheetApp.openById(id),tz=ss.getSpreadsheetTimeZone(),o={},memo={};
   ss.getSheets().forEach(sh=>{
     const n=sh.getName();if(!match.some(w=>n.trim().toLowerCase().indexOf(w)===0))return;
     const vals=sh.getDataRange().getValues();
-    o[n]=vals.map(r=>{const a=[];for(let i=0;i<r.length;i++)a[i]=cellV(r[i],tz);return a});
+    o[n]=vals.map(r=>{const a=[];for(let i=0;i<r.length;i++)a[i]=cellV(r[i],tz,memo);return a});
   });
   return o;
 }
@@ -109,29 +115,44 @@ function buildData(){
   return{at:Date.now(),fb:d.fb,calls:d.calls,changes:d.changes,diary:d.diary};
 }
 function cachePut(key,str,ttl){
-  const c=CacheService.getScriptCache(),n=Math.ceil(str.length/30000),o={};
-  for(let i=0;i<n;i++)o[key+"_"+i]=str.slice(i*30000,(i+1)*30000);
+  const c=CacheService.getScriptCache();
+  const z=Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(str,"text/plain","d.txt")).getBytes());
+  const n=Math.ceil(z.length/90000),o={};
+  for(let i=0;i<n;i++)o[key+"_"+i]=z.slice(i*90000,(i+1)*90000);
   o[key+"_n"]=String(n);
-  try{c.putAll(o,ttl||DATA_TTL)}catch(e){try{c.remove(key+"_n")}catch(x){}}   /* too big for the cache: serve uncached, never fail the request */
+  try{c.putAll(o,ttl||DATA_TTL);return true}catch(e){return false}   /* too big for the cache: serve uncached, never fail the request */
 }
 function cacheGet(key){
-  const c=CacheService.getScriptCache(),n=Number(c.get(key+"_n")||0);if(!n)return null;
-  const ks=[];for(let i=0;i<n;i++)ks.push(key+"_"+i);
-  const m=c.getAll(ks);let s="";for(let i=0;i<n;i++){if(m[key+"_"+i]==null)return null;s+=m[key+"_"+i]}
-  return s;
+  try{
+    const c=CacheService.getScriptCache(),n=Number(c.get(key+"_n")||0);if(!n)return null;
+    const ks=[];for(let i=0;i<n;i++)ks.push(key+"_"+i);
+    const m=c.getAll(ks);let z="";for(let i=0;i<n;i++){if(m[key+"_"+i]==null)return null;z+=m[key+"_"+i]}
+    return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(z),"application/x-gzip")).getDataAsString();
+  }catch(e){return null}
 }
 function warmData(){getData(true)}   /* optional: run from a time trigger every few minutes to keep the cache warm */
-function getData(force,fast){
-  const c=CacheService.getScriptCache();let s=cacheGet("pcdata");
-  /* fast: nobody should wait for a slow sheet read; hand back the last good copy (marked stale) and let the app fetch the fresh one right after */
-  if(!s&&fast){const st=cacheGet("pcstale");if(st){const d=JSON.parse(st);d.stale=1;return d}}
-  if(s&&force){const at=Number(c.get("pcdata_at")||0);if(Date.now()-at<30000)force=false}
-  if(s&&!force)return JSON.parse(s);
-  const lock=LockService.getScriptLock();lock.waitLock(60000);
+function getData(force,fast,have){
+  const c=CacheService.getScriptCache(),now=Date.now();
+  have=Number(have)||0;
+  const reply=(d,stale)=>{if(have&&d.at===have)return{same:1,at:d.at};if(stale)d.stale=1;return d};
+  let at=Number(c.get("pcdata_at")||0);                     // build time of the fresh copy (exists only while fresh)
+  if(at&&(!force||now-at<30000)){
+    if(have&&at===have)return{same:1,at:at};
+    const s=cacheGet("pcdata");if(s)return reply(JSON.parse(s),false);
+  }
+  /* the rebuild must never hold the lock that saves use: a flag in the cache says "someone is rebuilding" */
+  const building=Number(c.get("pcbld")||0)>now-60000;
+  if(building){
+    const st=cacheGet("pcstale")||cacheGet("pcdata");
+    if(st)return reply(JSON.parse(st),true);
+    for(let i=0;i<40;i++){Utilities.sleep(1000);at=Number(c.get("pcdata_at")||0);if(at){const s=cacheGet("pcdata");if(s)return reply(JSON.parse(s),false)}if(!(Number(c.get("pcbld")||0)>Date.now()-60000))break}
+  }
+  c.put("pcbld",String(now),90);
   try{
-    s=cacheGet("pcdata");if(s&&!force)return JSON.parse(s);
-    const d=buildData(),js=JSON.stringify(d);cachePut("pcdata",js);cachePut("pcstale",js,21600);c.put("pcdata_at",String(Date.now()),DATA_TTL);return d;
-  }finally{lock.releaseLock()}
+    const d=buildData(),js=JSON.stringify(d);
+    cachePut("pcdata",js);cachePut("pcstale",js,21600);c.put("pcdata_at",String(d.at),DATA_TTL);
+    return reply(d,false);
+  }finally{try{c.remove("pcbld")}catch(e){}}
 }
 
 /* ---------- Parent Insight charts (PDF files in the Drive folder) ---------- */
