@@ -691,6 +691,7 @@ function renderDash(){
   if(dv==='rec'){renderDashRecords();return}
   if(dv==='latem'){renderLateMonthly();return}
   if(dv==='unifm'){renderUnifMonthly();return}
+  if(dv==='vday'){renderVehDay(list);return}
   if(dv==='vehw'){renderVehWise(list);return}
   if(dv==='berr'){renderBusErr(list);return}
   if(dv==='arr'){renderDashArr(list);return}
@@ -791,6 +792,28 @@ function vehWiseData(v){const vd=S.veh[v.k]||{},od=S.out[v.k]||{};const g={ABS:[
   Object.entries(vd.extra||{}).forEach(([x,e])=>{const m=(vd.marks||{})[x];g.TODAY.push({n:'+',name:e.name,cls:e.cls||'',t:m==='P'?'Present':m==='A'?'Absent':''});if(m==='P'){going++;if((od.marks||{})[x])boarded++}});
   return {vd,od,g,present,going,boarded,roll:v.kids.filter(k=>KID[v.k+'-'+k[0]]).length}}
 const VW_SEG=[['ABS','Absent','A'],['PEND','Not marked','U'],['LATE','Late Arrival','LATE'],['PD','Dropped by Parent','PD'],['EARLY','Leaving Early','EARLY'],['SB','Stayback','SB'],['SBD','Stayback doubt','LATE'],['PARENT','Parent Pick-up','GOWALK'],['TODAY','Today only','VEH']];
+/* Day View – one table, vehicle by vehicle: who came late, who left early, who is staying back */
+function vdList(list){const f=$('dashF').value,sf=$('dashS').value;return list.concat(!f&&!sf?WALK:[])}
+function vdRow(v){const d=vehWiseData(v);return {v,d,late:d.g.LATE,early:d.g.EARLY,sb:d.g.SB,sbd:d.g.SBD,abs:d.g.ABS.length,n:d.g.LATE.length+d.g.EARLY.length+d.g.SB.length+d.g.SBD.length}}
+function renderVehDay(list){
+  $('dashT').parentElement.classList.add('hide');$('dashNote').classList.add('hide');
+  const only=LS.get('vdOnly',true);const rows=vdList(list).map(vdRow);const T={late:0,early:0,sb:0,abs:0,veh:0};
+  rows.forEach(r=>{T.late+=r.late.length;T.early+=r.early.length;T.sb+=r.sb.length+r.sbd.length;T.abs+=r.abs;if(r.n)T.veh++});
+  const nm=(a,extra)=>a.length?a.map(x=>'<span class="vdn">'+esc(x.name)+' <span class="muted">'+esc(shortCls(x.cls))+(x.t?' · '+esc(x.t):'')+(extra||'')+'</span></span>').join(''):'<span class="muted">–</span>';
+  $('kpis').innerHTML=[['Came late',T.late,'var(--late)'],['Left early',T.early,'var(--early,#B4541E)'],['Staying back',T.sb,'var(--brand)'],['Absent',T.abs,'var(--a)'],['Vehicles with changes',T.veh,'var(--brand)']].map(k=>'<div class="kpi"><span>'+k[0]+'</span><b style="color:'+k[2]+'">'+k[1]+'</b></div>').join('');
+  const shown=rows.filter(r=>!only||r.n);
+  $('dashExtra').innerHTML='<div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><b>Day View – '+esc(fmtDL(S.date))+'</b>'+
+    '<button class="btn ghost sm" data-vdday="-1">◀ Previous day</button><input type="date" id="vdDate" value="'+esc(S.date)+'"><button class="btn ghost sm" data-vdday="1">Next day ▶</button>'+
+    '<label class="row" style="gap:4px;font-size:14px"><input type="checkbox" id="vdOnly"'+(only?' checked':'')+'> Only vehicles with late / early / stay back</label><button class="btn ghost sm" id="vdCopy">Copy (WhatsApp)</button></div>'+
+    '<div class="vdg"><div class="vdr vdh"><div>Vehicle</div><div>🕘 Came late</div><div>🏃 Left early</div><div>🏫 Staying back</div><div>Absent</div></div>'+
+    (shown.length?shown.map(r=>'<div class="vdr'+(r.n?'':' vd0')+'"><div class="vdv"><b>'+esc(r.v.l)+'</b> <span class="muted">'+esc(r.v.t==='Walk'?'':staffOf(r.v.k))+'</span><span class="vdab">Absent '+r.abs+'</span></div>'+
+      '<div class="vdc c-late"><i>🕘 Late</i>'+nm(r.late)+'</div><div class="vdc c-early"><i>🏃 Early</i>'+nm(r.early)+'</div><div class="vdc c-sb"><i>🏫 Stay back</i>'+nm(r.sb)+nm(r.sbd.length?r.sbd:[],' · doubt').replace('<span class="muted">–</span>','')+'</div><div class="vdc vdabs">'+(r.abs||'<span class="muted">0</span>')+'</div></div>').join(''):
+      '<p class="muted">No late comers, early leavers or stay back on this day.</p>')+'</div>'+
+    (only&&rows.length>shown.length?'<p class="muted" style="margin:8px 0 0">'+(rows.length-shown.length)+' vehicles had no late comer, early leaver or stay back.</p>':'');
+}
+function vehDayText(){const f=$('dashF').value,sf=$('dashS').value;const rows=vdList(VEH.filter(v=>(!f||v.t===f)&&(!sf||staffOf(v.k)===sf))).map(vdRow).filter(r=>r.n);
+  const L=a=>a.map(x=>x.name+' '+shortCls(x.cls)+(x.t?' ('+x.t+')':'')).join(', ');
+  return '*Day View – '+fmtD(S.date)+'*\n'+(rows.length?rows.map(r=>'\n*'+r.v.l+'*'+(r.late.length?'\nLate: '+L(r.late):'')+(r.early.length?'\nLeft early: '+L(r.early):'')+(r.sb.length?'\nStay back: '+L(r.sb):'')+(r.sbd.length?'\nStay back doubt: '+L(r.sbd):'')).join('\n'):'\nNo late comers, early leavers or stay back.')}
 function renderVehWise(list){
   $('dashT').parentElement.classList.add('hide');$('dashNote').classList.add('hide');
   let T={roll:0,present:0,abs:0,going:0,boarded:0};
@@ -1325,6 +1348,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='berrDayWa'||t.id==='berrDayCp'){const f=$('dashF').value;const m=busErrDayText(VEH.filter(v=>!f||v.t===f));if(t.id==='berrDayWa')await waSend(m);else await copyTxt(m);return}
   if(t.id==='berrCopy'){const f=$('dashF').value;const txt=busErrText(VEH.filter(v=>!f||v.t===f));try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='unifCopy'){const txt=unifMonthlyText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
+  if(t.id==='vdCopy'){const txt=vehDayText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
+  if(t.dataset.vdday){const x=new Date(S.date+'T00:00');x.setDate(x.getDate()+(+t.dataset.vdday));if(x.getDay()===0)x.setDate(x.getDate()+(+t.dataset.vdday));$('date').value=ymd(x);$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
   if(t.id==='vwCopy'){const txt=vehWiseText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='lateCopy'){const txt=lateMonthlyText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='recCopy'){const txt=recText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
@@ -1442,6 +1467,8 @@ document.addEventListener('change',async e=>{
   if(t.id==='depStaff'){LS.set('depStaff',t.value);S.depVeh=null;render()}
   if(['schCls','schMode','schSt'].includes(t.id))render();
   if(t.id==='dutyStaff'){LS.set('staff',t.value);S.openVeh=null;draft=null;render()}
+  if(t.id==='vdDate'){$('date').value=t.value;$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
+  if(t.id==='vdOnly'){LS.set('vdOnly',t.checked);render();return}
   if(t.id==='date'){mDraft=null;WK.key='';RG.key='';S.date=t.value||todayStr();S.openVeh=null;draft=null;S.sbDraft={};subscribeDate()}
   if(t.id==='sbMode'){render()}
   if(t.id==='exPick'&&t.value){const k=KID[t.value];const x='x'+Date.now().toString(36);mDraft.extra[x]={name:k.name,cls:k.cls,from:VBY[k.v].l,id:k.id};draft[x]='P';renderDutyVeh();return}
