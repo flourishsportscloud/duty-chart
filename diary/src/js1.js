@@ -20,14 +20,14 @@ const svg = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</s
 const API_URL = new URLSearchParams(location.search).get("api") || "https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 let token = ""; try { token = localStorage.getItem("diary-token") || ""; } catch(e){}
 let me = null, ready = false, authMode = "login", users = [], refreshing = false;
-const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
-const SIGNUP_ROLES = ["cm","cmh","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tp","ts","teacher","coach","pm","pl","admin"];
+const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
+const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school
-function myClasses(){ const r = me && me.role; const a = []; for (let c = 1; c <= 11; c++) if ((r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? c >= 6 : true) a.push(c); return a; }
+function myClasses(){ const r = me && me.role; const a = []; if (r === "tpp") return a; for (let c = 1; c <= 11; c++) if ((r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? c >= 6 : true) a.push(c); return a; }
 const myCls = c => myClasses().includes(Number(c));
 const limited = () => myClasses().length < 11;
-const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", ts:"TR", teacher:"TR", coach:"CO", pm:"PM", pl:"PL", admin:"FO"};
-const canMark = () => !!me;   // the CM (marking) tab is open to every role, limited to the role's classes
+const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", tpp:"TR", ts:"TR", teacher:"TR", coach:"CO", pm:"PM", pl:"PL", admin:"FO"};
+const canMark = () => !!me && myClasses().length > 0;   // the CM (marking) tab is open to every role, limited to the role's classes
 const canPL = () => !!me && (me.role === "pl" || me.role === "pm" || me.role === "admin");
 const canAdmin = () => !!me && me.role === "admin";
 function setToken(t){ token = t || ""; try { if (token) localStorage.setItem("diary-token", token); else localStorage.removeItem("diary-token"); } catch(e){} }
@@ -96,12 +96,12 @@ function setStatus(t){ statusText = t; const s = $("cmStatus"); if (s) s.textCon
 function applyState(s){
   if (!s) return;
   me = s.me || null; users = s.users || [];
-  if (me && !myCls(cls)) { cls = myClasses()[0]; sec = sections(cls)[0]; }
+  if (me && !myCls(cls)) { cls = myClasses()[0] || 1; sec = sections(cls)[0]; }
   if (!me) { if (token) { setToken(""); banner("Please log in again.", true); } ready = true; render(); return; }
   if (s.roster) {
     const r = EMPTY_ROSTER(); Object.keys(s.roster).forEach(c => { if (r[c]) r[c] = s.roster[c]; });
     ROSTER = r; rosterVer = s.rosterVer || "";
-    if (!myCls(cls)) cls = myClasses()[0]; if (!myCls(pcls)) pcls = myClasses()[0];
+    if (!myCls(cls)) cls = myClasses()[0] || 1; if (!myCls(pcls)) pcls = myClasses()[0] || 1;
     if (!ROSTER[cls][sec]) sec = sections(cls)[0]; if (!ROSTER[pcls][psec]) psec = sections(pcls)[0];
   }
   Object.keys(s.docs || {}).forEach(id => {

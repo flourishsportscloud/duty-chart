@@ -5,8 +5,8 @@
    - the first admin is approved automatically; every other login needs one approval from an admin
    - action and SMS times are stamped by the server, so nobody can back-date them
 */
-const ROLES=["cm","cmh","tp","ts","teacher","coach","pm","pl","admin"];
-function roleHasClass_(role,cls){return (role==="tp"||role==="pm")?cls<=5:role==="ts"?cls>=6:true}
+const ROLES=["cm","cmh","tp","tpp","ts","teacher","coach","pm","pl","admin"];
+function roleHasClass_(role,cls){return role==="tpp"?false:(role==="tp"||role==="pm")?cls<=5:role==="ts"?cls>=6:true}
 const CATS=["rem","def","nb","eng","sig","beh","tv","study","play"];
 const TOKEN_DAYS=120;
 const WINDOW_DAYS=35;       // state() sends this many days back from the date being viewed

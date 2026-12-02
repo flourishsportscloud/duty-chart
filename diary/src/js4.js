@@ -4,7 +4,7 @@ let view = "cm", pcls = 1, psec = "A";
 function mkScope(){ return {cls: new Set(), secs: new Set()}; }     // empty = all
 function inScope(sc, c, s){ return myCls(c) && (!sc.cls.size || sc.cls.has(c)) && (!sc.secs.size || sc.secs.has(s)); }
 function scopeLabel(sc){
-  const c = sc.cls.size ? "Class " + Array.from(sc.cls).sort((a,b) => a - b).join(", ") : limited() ? "Classes " + myClasses()[0] + "–" + myClasses().slice(-1)[0] : "Whole school";
+  const c = sc.cls.size ? "Class " + Array.from(sc.cls).sort((a,b) => a - b).join(", ") : !myClasses().length ? "Pre Primary (PG–UKG) — not in this app yet" : limited() ? "Classes " + myClasses()[0] + "–" + myClasses().slice(-1)[0] : "Whole school";
   const s = sc.secs.size ? " · Section " + Array.from(sc.secs).sort().join(" + ") : sc.cls.size ? " · all sections" : "";
   return c + s;
 }
