@@ -20,13 +20,13 @@ const svg = k => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + '</s
 const API_URL = new URLSearchParams(location.search).get("api") || "https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 let token = ""; try { token = localStorage.getItem("diary-token") || ""; } catch(e){}
 let me = null, ready = false, authMode = "login", users = [], refreshing = false;
-const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
-const SIGNUP_ROLES = ["cm","cmh","tp","ts","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tp","ts","teacher","pm","pl","admin"];
+const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
+const SIGNUP_ROLES = ["cm","cmh","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tp","ts","teacher","coach","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school
 function myClasses(){ const r = me && me.role; const a = []; for (let c = 1; c <= 11; c++) if ((r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? c >= 6 : true) a.push(c); return a; }
 const myCls = c => myClasses().includes(Number(c));
 const limited = () => myClasses().length < 11;
-const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", ts:"TR", teacher:"TR", pm:"PM", pl:"PL", admin:"FO"};
+const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", ts:"TR", teacher:"TR", coach:"CO", pm:"PM", pl:"PL", admin:"FO"};
 const canMark = () => !!me;   // the CM (marking) tab is open to every role, limited to the role's classes
 const canPL = () => !!me && (me.role === "pl" || me.role === "pm" || me.role === "admin");
 const canAdmin = () => !!me && me.role === "admin";

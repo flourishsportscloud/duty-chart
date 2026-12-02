@@ -5,7 +5,7 @@
    - the first admin is approved automatically; every other login needs one approval from an admin
    - action and SMS times are stamped by the server, so nobody can back-date them
 */
-const ROLES=["cm","cmh","tp","ts","teacher","pm","pl","admin"];
+const ROLES=["cm","cmh","tp","ts","teacher","coach","pm","pl","admin"];
 function roleHasClass_(role,cls){return (role==="tp"||role==="pm")?cls<=5:role==="ts"?cls>=6:true}
 const CATS=["rem","def","nb","eng","sig","beh","tv","study","play"];
 const TOKEN_DAYS=120;
