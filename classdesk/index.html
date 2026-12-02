@@ -157,7 +157,7 @@ function apiT(fn,args,ms){return api(fn,[S.token].concat(args||[]),ms).catch(fun
 
 /* ---- class data store (append-only ops folded into key/values + indexes) ---- */
 function D(cls){return S.data[cls]||(S.data[cls]={ver:0,loaded:false,kv:{}})}
-function IX(cls){return S.X[cls]||(S.X[cls]={rounds:{},marks:{},notes:{},srec:{},tasks:{}})}
+function IX(cls){return S.X[cls]||(S.X[cls]={rounds:{},marks:{},notes:{},srec:{},tasks:{},lb:{},aw:{},wc:{}})}
 function applyKV(cls,key,val){
   var d=D(cls);d.kv[key]=val;
   if(cls===0){cfgApply(key,val);return}
@@ -167,6 +167,9 @@ function applyKV(cls,key,val){
   else if(t==='n'){var n=x.notes[p[1]]||(x.notes[p[1]]={});if(val!=='')n[p[2]]=val;else delete n[p[2]]}
   else if(t==='s'){var sd=x.srec[p[1]]||(x.srec[p[1]]={});if(val)sd[p[2]]=jp(val,{});else delete sd[p[2]]}
   else if(t==='t'){if(val)x.tasks[p[1]]=jp(val,null);else delete x.tasks[p[1]]}
+  else if(t==='lb'){if(val)x.lb[p[1]]=jp(val,null);else delete x.lb[p[1]]}
+  else if(t==='aw'){if(val)x.aw[p[1]]=jp(val,null);else delete x.aw[p[1]]}
+  else if(t==='wc'){var wk=p[1]+'|'+p[2]+'|'+p[3];if(val)x.wc[wk]=jp(val,null);else delete x.wc[wk]}
 }
 function cfgApply(key,val){
   var p=key.split('|');
@@ -420,6 +423,9 @@ function route(silent){
         if(sub==='dash')return vDash(cls,h.slice(3));
         if(sub==='rep')return vRep(cls,h.slice(3));
         if(sub==='link')return vLink(cls,h[3]);
+        if(sub==='lib')return vLib(cls);
+        if(sub==='aw')return vAw(cls);
+        if(sub==='cert')return vCert(cls);
         vClass(cls);
       });
     }
@@ -450,12 +456,14 @@ var GROUPS=[
  ['Today',[['day','DS','Day summary','Arrival, departure, late','i5'],['check','CH','Check','Books, notebooks, tests','i1'],['sr','SR','Student record','Late and uniform','i2'],['diary','DI','Diary','Diary and remarks','i3',1],['dcr','DC','DCR','Handed out and collected','i4',1]]],
  ['Records and reports',[['record','CR','Class record','Lesson-wise and tests','i1'],['dash','DB','Dashboard','Status, defaulters, marks','i5'],['students','ST','Students','Each child’s record','i3'],['rep','RP','Reports','Print, Excel, WhatsApp','i6']]],
  ['Teaching',[['tpc','CP','Checking and preparation','Lessons and checking','i4',1],['tasks/class','CT','Class tasks','Daily class jobs','i2'],['tasks/mentor','MT','Mentor tasks','Mentor to-do list','i5'],['res','RS','Resources','PPT, PDF, videos','i6',1]]],
- ['Care and recognition',[['lib','LB','Library','Book issue record','i3',1],['aw','AW','Awards','Child awards','i2',1],['cert','WC','Weekly certificates','Best of the week','i5',1],['pc','PC','Parent connect','Parent feedback','i4',1]]]
+ ['Care and recognition',[['lib','LB','Library','Book issue record','i3'],['aw','AW','Awards','Child awards','i2'],['cert','WC','Weekly certificates','Best of the week','i5'],['pc','PC','Parent connect','Parent feedback','i4',1]]]
 ];
 function linkUrl(key,cls){
   var L=S.cfg.links||{};if(L[key])return L[key];
-  if(key==='diary')return'../diary/';
-  if(key==='tpc'||key==='res'||key==='lib'||key==='aw'||key==='cert')return isPrimary(cls)?'../tpc-primary/':'../tpc/';
+  if(key==='diary')return'../diary/#class-'+cls;
+  if(key==='pc')return'../parentconnect/';
+  if(key==='dcr')return'../dcr/';
+  if(key==='tpc'||key==='res')return isPrimary(cls)?'../tpc-primary/':'../tpc/';
   return'';
 }
 function vClass(cls){
@@ -474,7 +482,7 @@ function vClass(cls){
 }
 A.feat=function(el){
   var k=el.getAttribute('data-k'),cls=parseInt(el.getAttribute('data-cls'),10);
-  if(['diary','dcr','tpc','res','lib','aw','cert','pc'].indexOf(k)>=0){
+  if(['diary','dcr','tpc','res','pc'].indexOf(k)>=0){
     if(!linkUrl(k,cls)){openSheet('<h3>Not linked yet</h3><p class="sm">This app has not been linked to Class Desk yet. The Director can add its address in Setup › Links.</p><button class="btn bl" data-a="shut">OK</button>');return}
     return go('#/c/'+cls+'/link/'+k);
   }
@@ -483,8 +491,8 @@ A.feat=function(el){
 function vLink(cls,key){
   var u=linkUrl(key,cls),nm={diary:'Diary',dcr:'DCR',tpc:'Checking and preparation',res:'Resources',lib:'Library',aw:'Awards',cert:'Weekly certificates',pc:'Parent connect'}[key]||'App';
   setHdr(nm,'Class '+cls,true);setNav(false);ST.cur='none';
-  var sep=u.indexOf('#')>=0?'&':'#';
-  app('<div class="row" style="margin-bottom:8px"><span class="sp sm mut">This app opens inside Class Desk. Use the back arrow to return.</span><a class="btn gh sm" style="text-decoration:none" href="'+esc(u)+'" target="_blank">Open full page</a></div><iframe src="'+esc(u+sep+'class='+cls)+'" style="width:100%;height:calc(100vh - 130px);border:1px solid #e2e5ef;border-radius:12px;background:#fff"></iframe>');
+  var src=u.indexOf('#')>=0?u:u+'#class='+cls;
+  app('<div class="row" style="margin-bottom:8px"><span class="sp sm mut">This app opens inside Class Desk. Use the back arrow to return.</span><a class="btn gh sm" style="text-decoration:none" href="'+esc(u)+'" target="_blank">Open full page</a></div><iframe src="'+esc(src)+'" style="width:100%;height:calc(100vh - 130px);border:1px solid #e2e5ef;border-radius:12px;background:#fff"></iframe>');
 }
 
 /* ---------------- check flow ---------------- */
@@ -927,6 +935,79 @@ function ssoSeed(name,pw){
   jobs.push(ssoCall(SSO_API.sp,'openJoin',[name]).then(function(r){if(r&&r.token){ssoSet('fis-sp-token',r.token);ssoSet('fis-sp-name',name)}}));
   jobs.forEach(function(p){p.catch(function(){})});
 }
+
+/* ---------------- Library, Awards, Weekly certificates (built inside Class Desk) ----------------
+   Stored in the class data store: lb|id (book issue), aw|id (award), wc|week|category|section (certificate). */
+function lbIx(c){var x=IX(c);return x.lb||(x.lb={})}
+function awIx(c){var x=IX(c);return x.aw||(x.aw={})}
+function wcIx(c){var x=IX(c);return x.wc||(x.wc={})}
+function stuOpts(cls,sec,sel){return studs(cls,sec).map(function(s){return'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.n)+(s.r?' ('+esc(s.r)+')':'')+'</option>'}).join('')}
+function secPick(cls,key){var ss=secs(cls),cur=ST.vars[key]||ss[0]||'';ST.vars[key]=cur;
+  return'<div class="chips" id="'+key+'c">'+ss.map(function(s){return'<button class="chip'+(s===cur?' on':'')+'" data-a="secpick" data-k="'+key+'" data-v="'+s+'">Section '+s+'</button>'}).join('')+'</div>'}
+A.secpick=function(el){ST.vars[el.getAttribute('data-k')]=el.getAttribute('data-v');route()};
+
+/* ---- Library ---- */
+function vLib(cls){
+  setNav(true);ST.cur='page';setHdr('Library','Class '+cls+' · Book issue record',true);
+  var all=lbIx(cls),td=today(),out=[],back=[];
+  for(var id in all){var r=all[id];if(!r)continue;(r.r?back:out).push({id:id,r:r})}
+  out.sort(function(a,b){return a.r.du.localeCompare(b.r.du)});back.sort(function(a,b){return b.r.r.localeCompare(a.r.r)});
+  var od=out.filter(function(x){return x.r.du<td}).length,sec=ST.vars.lbs||secs(cls)[0]||'';ST.vars.lbs=sec;
+  var h='<div class="sum"><div><b>'+out.length+'</b><span>Books out</span></div><div><b>'+od+'</b><span>Overdue</span></div><div><b>'+back.length+'</b><span>Returned</span></div><div><b>'+Object.keys(all).length+'</b><span>Total issues</span></div></div>';
+  h+='<div class="card"><div class="b" style="margin-bottom:6px">Issue a book</div>'+secPick(cls,'lbs')+'<label class="l">Student</label><select class="inp" id="lbst">'+stuOpts(cls,sec)+'</select><label class="l">Book title</label><input class="inp" id="lbbk" placeholder="Name of the book"><div class="row"><div class="sp"><label class="l">Issue date</label><input class="inp" type="date" id="lbi" value="'+td+'"></div><div class="sp"><label class="l">Due date</label><input class="inp" type="date" id="lbd" value="'+addDays(td,7)+'"></div></div><button class="btn pk bl" data-a="lbadd" style="margin-top:10px">Issue book</button></div>';
+  h+='<div class="sec">Books out ('+out.length+')</div><div class="card lst">'+(out.map(function(x){var r=x.r,o=r.du<td;return'<div><span class="sp"><b>'+esc(r.n)+'</b> · '+esc(r.s2||'')+'<br><span class="sm">'+esc(r.b)+'</span><br><span class="xs '+(o?'red':'mut')+'">Issued '+dshort(r.i)+' · due '+dshort(r.du)+(o?' · OVERDUE':'')+'</span></span><button class="chip sm" data-a="lbret" data-id="'+x.id+'">Returned</button></div>'}).join('')||'<div class="mut sm">No book is out.</div>')+'</div>';
+  if(back.length)h+='<div class="sec">Returned recently</div><div class="card lst">'+back.slice(0,20).map(function(x){var r=x.r;return'<div><span class="sp"><b>'+esc(r.n)+'</b> · '+esc(r.b)+'<br><span class="xs mut">'+dshort(r.i)+' → returned '+dshort(r.r)+'</span></span><button class="chip sm" data-a="lbdel" data-id="'+x.id+'">Remove</button></div>'}).join('')+'</div>';
+  app(h);
+}
+A.lbadd=function(){var cls=curCls(),sid=$('lbst').value,bk=$('lbbk').value.trim(),s=S.byId[sid];
+  if(!s||!bk){toast('Please pick the student and write the book name.');return}
+  put(cls,'lb|'+uid(),JSON.stringify({s:sid,n:s.n,s2:cls+s.s,b:bk,i:$('lbi').value||today(),du:$('lbd').value||addDays(today(),7),r:'',by:S.user.name}));route();toast('Book issued.')};
+A.lbret=function(el){var cls=curCls(),id=el.getAttribute('data-id'),r=Object.assign({},lbIx(cls)[id]);r.r=today();r.by2=S.user.name;put(cls,'lb|'+id,JSON.stringify(r));route()};
+A.lbdel=function(el){var cls=curCls(),id=el.getAttribute('data-id');ask('Remove this record?','Remove',function(){put(cls,'lb|'+id,'');route()})};
+
+/* ---- Awards ---- */
+var AWT=['Academic excellence','Star of the week','Best behaviour','Discipline','Sports','Art and creativity','Music and dance','Leadership','Helpfulness','Other'];
+function vAw(cls){
+  setNav(true);ST.cur='page';setHdr('Awards','Class '+cls+' · Child awards',true);
+  var all=awIx(cls),list=[];for(var id in all){if(all[id])list.push({id:id,a:all[id]})}
+  list.sort(function(a,b){return b.a.d.localeCompare(a.a.d)||(b.a.t||0)-(a.a.t||0)});
+  var sec=ST.vars.aws||secs(cls)[0]||'';ST.vars.aws=sec;
+  var h='<div class="sum"><div><b>'+list.length+'</b><span>Awards given</span></div><div><b>'+list.filter(function(x){return x.a.d>=addDays(today(),-30)}).length+'</b><span>Last 30 days</span></div></div>';
+  h+='<div class="card"><div class="b" style="margin-bottom:6px">Give an award</div>'+secPick(cls,'aws')+'<label class="l">Student</label><select class="inp" id="awst">'+stuOpts(cls,sec)+'</select><label class="l">Award</label><select class="inp" id="awty">'+AWT.map(function(t){return'<option>'+t+'</option>'}).join('')+'</select><label class="l">Date</label><input class="inp" type="date" id="awd" value="'+today()+'"><label class="l">Reason (optional)</label><input class="inp" id="awx" placeholder="Why is the child getting this award?"><button class="btn pk bl" data-a="awadd" style="margin-top:10px">Save award</button></div>';
+  h+='<div class="sec">Awards ('+list.length+')</div><div class="card lst">'+(list.slice(0,60).map(function(x){var a=x.a;return'<div><span class="sp"><b>'+esc(a.n)+'</b> · '+esc(a.s2||'')+'<br><span class="sm">🏅 '+esc(a.k)+(a.x?' — '+esc(a.x):'')+'</span><br><span class="xs mut">'+dshort(a.d)+' · by '+esc(a.by||'')+'</span></span><button class="chip sm" data-a="awdel" data-id="'+x.id+'">Remove</button></div>'}).join('')||'<div class="mut sm">No award recorded yet.</div>')+'</div>';
+  app(h);
+}
+A.awadd=function(){var cls=curCls(),sid=$('awst').value,s=S.byId[sid];if(!s){toast('Please pick the student.');return}
+  put(cls,'aw|'+uid(),JSON.stringify({s:sid,n:s.n,s2:cls+s.s,k:$('awty').value,d:$('awd').value||today(),x:$('awx').value.trim(),by:S.user.name,t:Date.now()}));route();toast('Award saved.')};
+A.awdel=function(el){var cls=curCls(),id=el.getAttribute('data-id');ask('Remove this award?','Remove',function(){put(cls,'aw|'+id,'');route()})};
+
+/* ---- Weekly certificates ---- */
+var WCC=['Best student of the week','Most punctual','Most improved','Neatest notebook','Star helper','Reading champion'];
+function mondayOf(s){var d=new Date(s+'T12:00:00'),w=d.getDay();return addDays(s,w===0?-6:1-w)}
+function vCert(cls){
+  setNav(true);ST.cur='page';setHdr('Weekly certificates','Class '+cls+' · Best of the week',true);
+  var wk=ST.vars.wk||mondayOf(today());ST.vars.wk=wk;var all=wcIx(cls),ss=secs(cls),n=0;
+  var h='<div class="row" style="margin-bottom:8px"><button class="chip" data-a="wkmv" data-v="-7">‹ Previous</button><span class="sp c b">Week of '+dshort(wk)+' – '+dshort(addDays(wk,5))+'</span><button class="chip" data-a="wkmv" data-v="7">Next ›</button></div>';
+  WCC.forEach(function(cat,ci){
+    h+='<div class="card"><div class="b" style="margin-bottom:6px">'+esc(cat)+'</div>'+ss.map(function(sec){
+      var k=wk+'|'+ci+'|'+sec,cur=all[k],sel=cur?cur.s:'';if(cur)n++;
+      return'<div class="row" style="margin-bottom:6px"><span style="width:34px" class="b">'+cls+sec+'</span><select class="inp sp" data-i="wcsel" data-k="'+k+'"><option value="">— not chosen —</option>'+stuOpts(cls,sec,sel)+'</select></div>'}).join('')+'</div>';
+  });
+  h+='<button class="btn pk bl" data-a="wcprint" style="margin:6px 0 14px">Print certificates ('+n+')</button><p class="xs mut c">Choose a child in each box. It saves by itself with your name.</p>';
+  app(h);
+  var els=document.querySelectorAll('[data-i="wcsel"]');for(var i=0;i<els.length;i++)els[i].onchange=function(){var k=this.getAttribute('data-k'),cl=curCls();
+    if(!this.value){put(cl,'wc|'+k,'');route();return}var s=S.byId[this.value];put(cl,'wc|'+k,JSON.stringify({s:this.value,n:s.n,s2:cl+s.s,by:S.user.name}));toast('Saved.');route()};
+}
+A.wkmv=function(el){ST.vars.wk=addDays(ST.vars.wk||mondayOf(today()),parseInt(el.getAttribute('data-v'),10));route()};
+A.wcprint=function(){
+  var cls=curCls(),wk=ST.vars.wk||mondayOf(today()),all=wcIx(cls),pages=[];
+  WCC.forEach(function(cat,ci){secs(cls).forEach(function(sec){var c=all[wk+'|'+ci+'|'+sec];if(c)pages.push({cat:cat,n:c.n,c:cls+sec})})});
+  if(!pages.length){toast('Choose at least one child first.');return}
+  var w=window.open('','_blank');if(!w){toast('Please allow pop-ups to print.');return}
+  var css='@page{size:A4 landscape;margin:0}body{margin:0;font-family:Georgia,serif}.p{width:297mm;height:209mm;box-sizing:border-box;padding:14mm;page-break-after:always;position:relative;background:#fff}.b{border:3px double #1E3560;height:100%;box-sizing:border-box;padding:12mm;text-align:center;display:flex;flex-direction:column;justify-content:center}.s{color:#B0306A;letter-spacing:.3em;font:600 13px sans-serif;text-transform:uppercase}h1{color:#1E3560;font-size:44px;margin:10px 0 4px}h2{font-size:18px;color:#555;font-weight:400;margin:0 0 18px}.n{font-size:46px;color:#1E3560;border-bottom:1px solid #C9A24B;display:inline-block;padding:0 24px;margin:10px auto}p{font-size:18px;color:#333}.f{display:flex;justify-content:space-between;margin-top:36px;font:14px sans-serif;color:#555}';
+  w.document.write('<html><head><title>Weekly certificates</title><style>'+css+'</style></head><body>'+pages.map(function(p){return'<div class="p"><div class="b"><div class="s">Flourish International School · Bikaner</div><h1>Certificate of Appreciation</h1><h2>'+esc(p.cat)+'</h2><p>is proudly presented to</p><div><span class="n">'+esc(p.n)+'</span></div><p>of Class '+esc(p.c)+' for the week of '+dshort(wk)+' – '+dshort(addDays(wk,5))+'</p><div class="f"><span>Class Manager</span><span>Director</span></div></div></div>'}).join('')+'</body></html>');
+  w.document.close();setTimeout(function(){w.print()},400);
+};
 
 /* ===== mentors, setup, profile, login, boot ===== */
 function vMe(){
