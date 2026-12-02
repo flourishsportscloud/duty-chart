@@ -403,7 +403,9 @@ function saveForm(coll,id){const o={};FORMS[coll].forEach(([k,l,t])=>{const e=$(
 function delRow(coll,id){D[coll]=D[coll].filter(x=>x.id!==id);if(coll==='checking')D.pending.forEach(p=>{if(p.checkId===id)p.checkId=''});save(coll);closeModal();render()}
 
 /* ===== checking status helpers ===== */
-function lessonsOf(c,s,sj,ty){const N=taught(c,sj),out=[];
+function lessonsOf(c,s,sj,ty){
+  if(!DEMO&&TPC_OK){return D.checking.filter(r=>r.cls===c&&r.sec===s&&r.subject===sj&&r.type===ty).sort((a,b)=>a.due.localeCompare(b.due)).map((rec,i)=>{let st;if(rec.checkedOn&&rec.checkedOn<=S.date)st='ok';else if(rec.received>S.date)st='future';else st=rec.due<S.date?'over':'pend';return{L:i+1,rec,st}})}
+  const N=taught(c,sj),out=[];
   for(let L=1;L<=N;L++){const rec=CKI[c+s+'|'+sj+'|'+ty+'|'+L];let st;
     if(!rec)st='nodata';else if(rec.checkedOn&&rec.checkedOn<=S.date)st='ok';else if(rec.received>S.date)st='future';else st=rec.due<S.date?'over':'pend';
     out.push({L,rec,st})}return out}
@@ -837,8 +839,25 @@ function dyAdapt(st){
       rows.push({id:'Y'+k+key,date:d.date,sid:'C'+cls+'-'+m[1]+'-'+m[2],brought:v.a!==3,signed:v.s!==2,pfb:'',trem:v.b===2?'Negative':''})})});
   D.diary=rows;DYSMS=st.sms||{};DY_OK=true;reindex();render()}
 function dyPoll(){if(!DYTOK)return;
-  dycall('state',[DYTOK,iso(new Date()),'']).then(dyAdapt,e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
+  dycall('state',[DYTOK,iso(new Date()),'']).then(st=>{dyAdapt(st);if(!window.__tp){window.__tp=1;tpcStart()}},e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
 function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
+
+/* ===== LIVE: Teacher Preparation & Checking (read from the live TPC apps, Seniors and Primary) ===== */
+let TPCR={mid:null,pri:null},TPC_OK=false;
+const TPC_SRC=[['mid','../tpc/'],['pri','../tpc-primary/']];
+function tpcFrame(k,url){return new Promise(res=>{const f=document.createElement('iframe');f.src=url+'?ov=1';f.style.cssText='position:fixed;left:-9999px;top:0;width:480px;height:800px;border:0;visibility:hidden';document.body.appendChild(f);
+  let n=0;const t=setInterval(()=>{n++;let w;try{w=f.contentWindow;const ok=w.eval('typeof LOADED!=="undefined"&&LOADED===true');
+    if(ok){clearInterval(t);const js=w.eval(`JSON.stringify(records().map(r=>({kind:r.kind,d:r.d,c:r.c,cs:r.cs,s:r.s,g:r.g,t:r.t,l:r.l,due:r.due,notIn:stat(r).notIn,els:r.els.map(e=>{const j=DOCS[r.dp]||{},sl=slotOf(r,e);return{n:e.name,due:e.due,st:getSt(e,r),at:j[sl+'_at']||0}})})))`);
+      TPCR[k]=JSON.parse(js);f.remove();res(true);return}}catch(e){}
+    if(n>90){clearInterval(t);try{f.remove()}catch(e){}res(false)}},1500)})}
+function tpcAdapt(){
+  const chk=[],teach={};let i=0;
+  [TPCR.mid,TPCR.pri].forEach(a=>(a||[]).forEach(r=>{if(r.kind!=='check'||r.notIn)return;const sj=deptOf(r.g||r.s),sec=String(r.cs).replace(/^\d+/,'');teach[sj+'|'+r.c+r.cs.replace(/^\d+/,'')]=r.t||'';
+    r.els.forEach(e=>{if(e.st==='N')return;const ty=/test/i.test(e.n)?'Test':/book/i.test(e.n)?'Book':/assign/i.test(e.n)?'Assignment':'Notebook',done=e.st==='D';
+      chk.push({id:'tp'+(i++),cls:String(r.c),sec,subject:sj,type:ty,lesson:r.l||'',teacher:r.t||'',received:r.d,due:e.due,checkedOn:done?(e.at?iso(new Date(e.at)):r.d):'',abs:0,by:'Teacher',src:'TPC'})})}));
+  D.checking=chk;Object.assign(D.teachers,teach);TPC_OK=true;reindex();render()}
+function tpcStart(){if(!lsGet('diary-token')){return}lmsg('Teacher Prep & Checking: loading…');
+  Promise.all(TPC_SRC.map(([k,u])=>tpcFrame(k,u))).then(r=>{if(r.some(Boolean)){tpcAdapt();lmsg('Checking loaded')}else lmsg('Checking: could not load (log in to Diary first)')})}
 
 if(!DEMO)liveStart();
 </script>
