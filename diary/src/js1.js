@@ -22,13 +22,13 @@ let token = ""; try { token = localStorage.getItem("diary-token") || ""; } catch
 let me = null, ready = false, authMode = "login", users = [], refreshing = false;
 /* Class Desk view (?cd=1): only Diary Record, Remarks and Defaulters */
 const CD = /[?&]cd=1\b/.test(location.search); if (CD) document.body.classList.add("cd");
-const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
-const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","pm","pl","admin"];
+const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", manager:"Manager", coord:"Coordinator", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
+const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","manager","coord","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","manager","coord","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school
 function myClasses(){ const r = me && me.role; const a = []; if (r === "tpp") return a; for (let c = 1; c <= 11; c++) if ((r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? c >= 6 : true) a.push(c); return a; }
 const myCls = c => myClasses().includes(Number(c));
 const limited = () => myClasses().length < 11;
-const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", tpp:"TR", ts:"TR", teacher:"TR", coach:"CO", pm:"PM", pl:"PL", admin:"FO"};
+const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", tpp:"TR", ts:"TR", teacher:"TR", coach:"CO", manager:"MGR", coord:"CRD", pm:"PM", pl:"PL", admin:"FO"};
 const canMark = () => !!me && myClasses().length > 0;   // the CM (marking) tab is open to every role, limited to the role's classes
 const canPL = () => !!me && (me.role === "pl" || me.role === "pm" || me.role === "admin");
 const canAdmin = () => !!me && me.role === "admin";
