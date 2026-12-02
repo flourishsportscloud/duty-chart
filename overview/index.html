@@ -849,19 +849,32 @@ function dyPoll(){if(!DYTOK)return;
 function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
 
 /* ===== LIVE: Teacher Preparation & Checking (read from the live TPC apps, Seniors and Primary) ===== */
-let TPCR={mid:null,pri:null},TPC_OK=false,TPCST={mid:'waiting',pri:'waiting'};
+let TPCR={mid:null,pri:null},TPCM={mid:[],pri:[]},TPC_OK=false,TPCST={mid:'waiting',pri:'waiting'};
 const TPC_SRC=[['mid','../tpc/'],['pri','../tpc-primary/']];
 function tpcFrame(k,url){return new Promise(res=>{const f=document.createElement('iframe');f.src=url+'?ov=1';f.style.cssText='position:fixed;left:-9999px;top:0;width:480px;height:800px;border:0;visibility:hidden';document.body.appendChild(f);
   let n=0;const t=setInterval(()=>{n++;let w;try{w=f.contentWindow;const ok=w.eval('typeof LOADED!=="undefined"&&LOADED===true');
-    if(ok){clearInterval(t);const js=w.eval(`JSON.stringify(records().map(r=>({kind:r.kind,d:r.d,c:r.c,cs:r.cs,s:r.s,g:r.g,t:r.t,l:r.l,due:r.due,notIn:stat(r).notIn,els:r.els.map(e=>{const j=DOCS[r.dp]||{},sl=slotOf(r,e);return{n:e.name,due:e.due,st:getSt(e,r),at:j[sl+'_at']||0}})})))`);
-      TPCR[k]=JSON.parse(js);TPCST[k]='ok '+TPCR[k].length+' records';f.remove();res(true);return}}catch(e){}
+    if(ok){clearInterval(t);const js=w.eval(`JSON.stringify({recs:records().map(r=>({kind:r.kind,d:r.d,c:r.c,cs:r.cs,s:r.s,g:r.g,t:r.t,l:r.l,due:r.due,notIn:stat(r).notIn,els:r.els.map(e=>{const j=DOCS[r.dp]||{},sl=slotOf(r,e);return{n:e.name,due:e.due,st:getSt(e,r),at:j[sl+'_at']||0}})})),
+        mentor:(function(){const out=[];try{mTasks().forEach(t=>{if(t.k==='o')return;(t.s||M_ALL).forEach(cs=>{out.push({t:t.t,k:t.k,cs:cs,m:mentorOf(cs),st:mGet(t,cs,TODAY),due:mDue(t,TODAY),by:mBy(t,cs,TODAY)})})})}catch(e){}return out})(),today:TODAY})`);
+      const o=JSON.parse(js);TPCR[k]=o.recs;TPCM[k]=o.mentor;TPCST[k]='ok '+o.recs.length+' lesson records, '+o.mentor.length+' mentor-task cells';f.remove();res(true);return}}catch(e){}
     if(n>90){clearInterval(t);TPCST[k]='did not load in time (not logged in to Diary, or the app is slow)';try{f.remove()}catch(e){}res(false)}},1500)})}
 function tpcAdapt(){
   const chk=[],teach={};let i=0;
   [TPCR.mid,TPCR.pri].forEach(a=>(a||[]).forEach(r=>{if(r.kind!=='check'||r.notIn)return;const sj=deptOf(r.g||r.s),sec=String(r.cs).replace(/^\d+/,'');teach[sj+'|'+r.c+r.cs.replace(/^\d+/,'')]=r.t||'';
     r.els.forEach(e=>{if(e.st==='N')return;const ty=/test/i.test(e.n)?'Test':/book/i.test(e.n)?'Book':/assign/i.test(e.n)?'Assignment':'Notebook',done=e.st==='D';
       chk.push({id:'tp'+(i++),cls:String(r.c),sec,subject:sj,type:ty,lesson:r.l||'',teacher:r.t||'',received:r.d,due:e.due,checkedOn:done?(e.at?iso(new Date(e.at)):r.d):'',abs:0,by:'Teacher',src:'TPC'})})}));
-  D.checking=chk;Object.assign(D.teachers,teach);TPC_OK=true;reindex();render()}
+  D.checking=chk;Object.assign(D.teachers,teach);
+  const prep=[],lim=addD(iso(new Date()),-14);
+  [TPCR.mid,TPCR.pri].forEach(a=>(a||[]).forEach(r=>{if(r.kind!=='prep')return;const sj=deptOf(r.g||r.s),sec=String(r.cs).replace(/^\d+/,'');
+    r.els.forEach(e=>{if(e.st==='N')return;const done=e.st==='D';if(e.due<lim&&done)return;
+      prep.push({id:'pr'+(i++),cls:String(r.c),sec,subject:sj,teacher:r.t||'',lesson:r.l||'',item:e.n,due:e.due,doneOn:done?(e.at?iso(new Date(e.at)):e.due):''})})}));
+  D.prep=prep;
+  const men=[];MTASK.length=0;const seen={};
+  [TPCM.mid,TPCM.pri].forEach(a=>(a||[]).forEach(m=>{const c=m.cs.replace(/[A-Z]$/,''),sc=m.cs.replace(/^\d+/,''),fq=m.k==='w'?'Weekend':'Daily';
+    if(!seen[m.t]){seen[m.t]=1;MTASK.push([m.t,fq])}
+    D.mentors[c+sc]=m.m||D.mentors[c+sc];
+    men.push({id:'mt'+(i++),cls:c,sec:sc,task:m.t,freq:fq,date:m.due,doneOn:m.st==='D'?m.due:''})}));
+  D.mentor=men;
+  TPC_OK=true;reindex();render()}
 function tpcStart(){if(!lsGet('diary-token')){return}lmsg('Teacher Prep & Checking: loading…');
   Promise.all(TPC_SRC.map(([k,u])=>tpcFrame(k,u).then(ok=>{if(ok)tpcAdapt();return ok}))).then(r=>{lmsg(r.some(Boolean)?'Checking loaded':'Checking: could not load (log in to Diary first)')})}
 
