@@ -528,7 +528,7 @@ function mDay(){
   DAYT.slice(0,3).forEach(t=>scopeStudents().forEach(s=>{if([d1,d2,d3].every(d=>D.day.some(y=>y.sid===s.id&&y.type===t&&y.date===d)))rep.push({s,t})}));
   h+=`<div class="card"><h2>Flagged 3 school days in a row</h2><div class="sub">${fd(d3)} – ${fd(d1)} · these children need an SMS from admin.</div>`+
     (rep.length?rep.map(x=>`<div class="row"><span>${esc(x.s.name)} <span class="chip navy">${sec(x.s)}</span> ${chip(x.t,DAYCOL[x.t])}</span><button class="btn o s" onclick="openStu('${x.s.id}')">360°</button></div>`).join(''):'<div class="sub">No child is flagged three days running.</div>')+`</div>`;
-  return h}
+  return h+(typeof pcCard==='function'?pcCard():'')}
 
 /* ===== grouped date-wise lists (Incomplete Work + DCR) ===== */
 function grouped(coll,F,o){
@@ -613,7 +613,7 @@ function dataGaps(){
   return g.sort((a,b)=>(a.sev==='bad'?0:1)-(b.sev==='bad'?0:1))}
 function mHealth(){
   const g=dataGaps();
-  const srcRows=[['DCR (live)',LIVE_OK?'ok '+D.dcr.length+' open items, '+Object.keys(DRN).length+' rounds':'not loaded'],['Diary & Remarks',DY_OK?'ok '+D.diary.length+' child-days':'not connected (log in to Diary)'],['Teacher Prep & Checking — Seniors 6–11',TPCST.mid],['Teacher Prep & Checking — Primary 1–5',TPCST.pri],['Mentor Student Performance Record',MNST],['Arrival & Departure (Day Summary)',TDST]];
+  const srcRows=[['DCR (live)',LIVE_OK?'ok '+D.dcr.length+' open items, '+Object.keys(DRN).length+' rounds':'not loaded'],['Diary & Remarks',DY_OK?'ok '+D.diary.length+' child-days':'not connected (log in to Diary)'],['Teacher Prep & Checking — Seniors 6–11',TPCST.mid],['Teacher Prep & Checking — Primary 1–5',TPCST.pri],['Mentor Student Performance Record',MNST],['Arrival & Departure (Day Summary)',TDST],['Parent Connect (follow-ups & requests)',PCST]];
   let h=`<div class="card"><h2>Source status</h2><div class="tw"><table><tr><th>Source app</th><th>Status</th></tr>${srcRows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('')}</table></div></div><div class="card"><h2>Data Health — what is missing or out of date</h2><div class="sub">Computed from every connected app, so gaps are visible instead of silently missing. Fix at the source app, or add the record here.</div>
    <div class="kpis"><div class="kpi red" style="cursor:default"><b>${g.filter(x=>x.sev==='bad').length}</b><span>No data at all</span></div><div class="kpi amber" style="cursor:default"><b>${g.filter(x=>x.sev==='warn').length}</b><span>Partial / stale</span></div></div>
    <div class="tw"><table><tr><th style="width:90px">Severity</th><th>Area</th><th>What is missing</th></tr>${g.map(x=>`<tr><td>${chip(x.sev==='bad'?'No data':'Check',x.sev==='bad'?'bad':'amber')}</td><td><b>${esc(x.area)}</b></td><td>${esc(x.msg)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Nothing missing.</td></tr>'}</table></div></div>`;
@@ -845,7 +845,7 @@ function dyAdapt(st){
       rows.push({id:'Y'+k+key,date:d.date,sid:'C'+cls+'-'+m[1]+'-'+m[2],brought:v.a!==3,signed:v.s!==2,pfb:'',trem:v.b===2?'Negative':''})})});
   D.diary=rows;DYSMS=st.sms||{};DY_OK=true;reindex();render()}
 function dyPoll(){if(!DYTOK)return;
-  dycall('state',[DYTOK,iso(new Date()),'']).then(st=>{dyAdapt(st);if(!window.__tp){window.__tp=1;tpcStart();setTimeout(mnStart,2000);setTimeout(tdStart,4000)}},e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
+  dycall('state',[DYTOK,iso(new Date()),'']).then(st=>{dyAdapt(st);if(!window.__tp){window.__tp=1;tpcStart();setTimeout(mnStart,2000);setTimeout(tdStart,4000);setTimeout(pcStart,6000)}},e=>{if(e.auth){DYTOK='';try{localStorage.removeItem('diary-token')}catch(x){}dyLogin('Please log in again.')}else lmsg('Diary: '+e.message)})}
 function dyStart(){if(!DYTOK){dyLogin();return}lmsg('Diary: loading…');dyPoll();if(!window.__dyp)window.__dyp=setInterval(()=>{if(!document.hidden)dyPoll()},60000)}
 
 /* ===== LIVE: Teacher Preparation & Checking (read from the live TPC apps, Seniors and Primary) ===== */
@@ -917,6 +917,21 @@ function tdAdapt(o){
   TDAY=rows;TD_OK=true;TDST='ok '+rows.length+' entries for '+o.date+(miss?' ('+miss+' names not matched to class lists)':'');
   mergeDay();render()}
 function mergeDay(){const keep=D.day.filter(x=>x.type==='Absent');D.day=keep.concat(TDAY)}
+
+/* ===== LIVE: Parent Connect (call requests and follow-ups) -> Day Summary ===== */
+let PCX={calls:[],fups:[]},PC_OK=false,PCST='waiting';
+function pcStart(){
+  const f=document.createElement('iframe');f.src='../parentconnect/?ov=1';f.style.cssText='position:fixed;left:-9999px;top:0;width:480px;height:800px;border:0;visibility:hidden';document.body.appendChild(f);
+  let n=0;const t=setInterval(()=>{n++;try{const w=f.contentWindow;
+    const o=JSON.parse(w.eval('JSON.stringify({me:!!ME,f:D.f.length,c:D.c.length})'));
+    if(!o.me&&n>10){clearInterval(t);PCST='not logged in to Parent Connect (open it once and log in)';f.remove();return}
+    if(o.me&&o.f>0){clearInterval(t);
+      const js=w.eval("JSON.stringify({calls:callUniq().filter(function(r){return !callDone(r)}).map(function(r){return{n:r.n,c:r.c,d:r.d,due:r.due||'',urg:r.urg||'',why:r.dp||'',t:(r.t||'').slice(0,120),by:r.rqBy||''}}),fups:D.f.filter(function(r){return r.fu&&r.fst!=='done'}).map(function(r){return{n:r.n,c:r.c,d:r.d,t:(r.fu||'').slice(0,120),by:r.by||''}})})");
+      PCX=JSON.parse(js);PC_OK=true;PCST='ok '+PCX.calls.length+' open call requests, '+PCX.fups.length+' open follow-ups';f.remove();render();return}
+    if(n>90){clearInterval(t);PCST='did not load in time';f.remove()}}catch(e){if(n>90){clearInterval(t);PCST='error: '+e.message;try{f.remove()}catch(x){}}}},2000)}
+function pcCard(){
+  if(!PC_OK)return'';const L=(a,title)=>`<div class="secH"><h3>${title}</h3><hr>${chip(a.length+' open',a.length?'red':'ok')}</div>`+(a.length?`<div class="tw"><table><tr><th>Child</th><th>Class</th><th>Date</th><th>Details</th><th>By</th></tr>${a.slice(0,80).map(x=>`<tr><td><b>${esc(x.n)}</b>${x.urg==='Urgent'?' '+chip('Urgent','bad'):''}</td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc((x.why?x.why+' · ':'')+x.t)}</td><td>${esc(x.by)}</td></tr>`).join('')}</table></div>`:'<div class="sub">Nothing open.</div>');
+  return`<div class="card"><h2>Follow-ups & requests — from Parent Connect</h2><div class="sub">Open call requests and follow-ups, as entered in the Parent Connect app.</div>${L(PCX.calls,'Call requests')}${L(PCX.fups,'Follow-ups')}</div>`}
 
 if(!DEMO)liveStart();
 </script>
