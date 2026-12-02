@@ -932,83 +932,157 @@ function ssoSeed(name,pw){
     jobs.push(ssoCall(SSO_API.pc,'login',[name,pw]).then(function(r){ssoSet('pc_tok',JSON.stringify(r.token));ssoSet('pc_who',JSON.stringify({name:r.name,role:r.role}))}));
     jobs.push(ssoCall(SSO_API.ev,'login',[name,pw]).then(function(r){ssoSet('fisEvTok',r.token);ssoSet('fisEvName',r.name||name)}));
   }
+  if(pw)jobs.push(ssoCall(STU_API,'login',[name,pw]).then(function(r){if(r&&r.token)ssoSet('cd_dtok',r.token)}));
   jobs.push(ssoCall(SSO_API.lf,'openJoin',[name]).then(function(r){if(r&&r.token){ssoSet('lf-token',r.token);ssoSet('lf-name',name)}}));
   jobs.push(ssoCall(SSO_API.sp,'openJoin',[name]).then(function(r){if(r&&r.token){ssoSet('fis-sp-token',r.token);ssoSet('fis-sp-name',name)}}));
   jobs.forEach(function(p){p.catch(function(){})});
 }
 
-/* ---------------- Library, Awards, Weekly certificates (built inside Class Desk) ----------------
-   Stored in the class data store: lb|id (book issue), aw|id (award), wc|week|category|section (certificate). */
-function lbIx(c){var x=IX(c);return x.lb||(x.lb={})}
-function awIx(c){var x=IX(c);return x.aw||(x.aw={})}
-function wcIx(c){var x=IX(c);return x.wc||(x.wc={})}
-function stuOpts(cls,sec,sel){return studs(cls,sec).map(function(s){return'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.n)+(s.r?' ('+esc(s.r)+')':'')+'</option>'}).join('')}
-function secPick(cls,key){var ss=secs(cls),cur=ST.vars[key]||ss[0]||'';ST.vars[key]=cur;
-  return'<div class="chips" id="'+key+'c">'+ss.map(function(s){return'<button class="chip'+(s===cur?' on':'')+'" data-a="secpick" data-k="'+key+'" data-v="'+s+'">Section '+s+'</button>'}).join('')+'</div>'}
-A.secpick=function(el){ST.vars[el.getAttribute('data-k')]=el.getAttribute('data-v');route()};
-
-/* ---- Library ---- */
-function vLib(cls){
-  setNav(true);ST.cur='page';setHdr('Library','Class '+cls+' · Book issue record',true);
-  var all=lbIx(cls),td=today(),out=[],back=[];
-  for(var id in all){var r=all[id];if(!r)continue;(r.r?back:out).push({id:id,r:r})}
-  out.sort(function(a,b){return a.r.du.localeCompare(b.r.du)});back.sort(function(a,b){return b.r.r.localeCompare(a.r.r)});
-  var od=out.filter(function(x){return x.r.du<td}).length,sec=ST.vars.lbs||secs(cls)[0]||'';ST.vars.lbs=sec;
-  var h='<div class="sum"><div><b>'+out.length+'</b><span>Books out</span></div><div><b>'+od+'</b><span>Overdue</span></div><div><b>'+back.length+'</b><span>Returned</span></div><div><b>'+Object.keys(all).length+'</b><span>Total issues</span></div></div>';
-  h+='<div class="card"><div class="b" style="margin-bottom:6px">Issue a book</div>'+secPick(cls,'lbs')+'<label class="l">Student</label><select class="inp" id="lbst">'+stuOpts(cls,sec)+'</select><label class="l">Book title</label><input class="inp" id="lbbk" placeholder="Name of the book"><div class="row"><div class="sp"><label class="l">Issue date</label><input class="inp" type="date" id="lbi" value="'+td+'"></div><div class="sp"><label class="l">Due date</label><input class="inp" type="date" id="lbd" value="'+addDays(td,7)+'"></div></div><button class="btn pk bl" data-a="lbadd" style="margin-top:10px">Issue book</button></div>';
-  h+='<div class="sec">Books out ('+out.length+')</div><div class="card lst">'+(out.map(function(x){var r=x.r,o=r.du<td;return'<div><span class="sp"><b>'+esc(r.n)+'</b> · '+esc(r.s2||'')+'<br><span class="sm">'+esc(r.b)+'</span><br><span class="xs '+(o?'red':'mut')+'">Issued '+dshort(r.i)+' · due '+dshort(r.du)+(o?' · OVERDUE':'')+'</span></span><button class="chip sm" data-a="lbret" data-id="'+x.id+'">Returned</button></div>'}).join('')||'<div class="mut sm">No book is out.</div>')+'</div>';
-  if(back.length)h+='<div class="sec">Returned recently</div><div class="card lst">'+back.slice(0,20).map(function(x){var r=x.r;return'<div><span class="sp"><b>'+esc(r.n)+'</b> · '+esc(r.b)+'<br><span class="xs mut">'+dshort(r.i)+' → returned '+dshort(r.r)+'</span></span><button class="chip sm" data-a="lbdel" data-id="'+x.id+'">Remove</button></div>'}).join('')+'</div>';
-  app(h);
+/* ---------------- Library, Awards, Weekly certificates ----------------
+   Same live data as the Teacher Preparation and Checking app: records are read and written through the
+   school's login server (sroster / spull / sop). Names come only after login and are never kept in the page code.
+   Record keys and field names are exactly the ones the old app uses. */
+var STU_API='https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec';
+var SK={roster:null,docs:{},rev:0,load:null,busy:0,chain:Promise.resolve()};
+function dtok(){try{return localStorage.getItem('cd_dtok')||''}catch(e){return ''}}
+function scall(fn,args){
+  return fetch(STU_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[]})})
+   .then(function(r){return r.json()},function(){throw new Error('No internet. Try again.')})
+   .then(function(j){if(!j.ok){var e=new Error(j.err||j.error||'Could not save.');e.server=1;throw e}return j.v!==undefined?j.v:j.data});
 }
-A.lbadd=function(){var cls=curCls(),sid=$('lbst').value,bk=$('lbbk').value.trim(),s=S.byId[sid];
-  if(!s||!bk){toast('Please pick the student and write the book name.');return}
-  put(cls,'lb|'+uid(),JSON.stringify({s:sid,n:s.n,s2:cls+s.s,b:bk,i:$('lbi').value||today(),du:$('lbd').value||addDays(today(),7),r:'',by:S.user.name}));route();toast('Book issued.')};
-A.lbret=function(el){var cls=curCls(),id=el.getAttribute('data-id'),r=Object.assign({},lbIx(cls)[id]);r.r=today();r.by2=S.user.name;put(cls,'lb|'+id,JSON.stringify(r));route()};
-A.lbdel=function(el){var cls=curCls(),id=el.getAttribute('data-id');ask('Remove this record?','Remove',function(){put(cls,'lb|'+id,'');route()})};
-
-/* ---- Awards ---- */
-var AWT=['Academic excellence','Star of the week','Best behaviour','Discipline','Sports','Art and creativity','Music and dance','Leadership','Helpfulness','Other'];
-function vAw(cls){
-  setNav(true);ST.cur='page';setHdr('Awards','Class '+cls+' · Child awards',true);
-  var all=awIx(cls),list=[];for(var id in all){if(all[id])list.push({id:id,a:all[id]})}
-  list.sort(function(a,b){return b.a.d.localeCompare(a.a.d)||(b.a.t||0)-(a.a.t||0)});
-  var sec=ST.vars.aws||secs(cls)[0]||'';ST.vars.aws=sec;
-  var h='<div class="sum"><div><b>'+list.length+'</b><span>Awards given</span></div><div><b>'+list.filter(function(x){return x.a.d>=addDays(today(),-30)}).length+'</b><span>Last 30 days</span></div></div>';
-  h+='<div class="card"><div class="b" style="margin-bottom:6px">Give an award</div>'+secPick(cls,'aws')+'<label class="l">Student</label><select class="inp" id="awst">'+stuOpts(cls,sec)+'</select><label class="l">Award</label><select class="inp" id="awty">'+AWT.map(function(t){return'<option>'+t+'</option>'}).join('')+'</select><label class="l">Date</label><input class="inp" type="date" id="awd" value="'+today()+'"><label class="l">Reason (optional)</label><input class="inp" id="awx" placeholder="Why is the child getting this award?"><button class="btn pk bl" data-a="awadd" style="margin-top:10px">Save award</button></div>';
-  h+='<div class="sec">Awards ('+list.length+')</div><div class="card lst">'+(list.slice(0,60).map(function(x){var a=x.a;return'<div><span class="sp"><b>'+esc(a.n)+'</b> · '+esc(a.s2||'')+'<br><span class="sm">🏅 '+esc(a.k)+(a.x?' — '+esc(a.x):'')+'</span><br><span class="xs mut">'+dshort(a.d)+' · by '+esc(a.by||'')+'</span></span><button class="chip sm" data-a="awdel" data-id="'+x.id+'">Remove</button></div>'}).join('')||'<div class="mut sm">No award recorded yet.</div>')+'</div>';
-  app(h);
+function sTake(v){(v.docs||[]).forEach(function(d){SK.docs[d.p]=d.j});if(v.rev)SK.rev=Math.max(SK.rev,v.rev)}
+function sItems(p){var j=SK.docs[p];return j&&Array.isArray(j.items)?j.items:[]}
+function sStat(t,bad){var e=$('sst');if(e){e.textContent=t;e.className='xs '+(bad?'red':'mut')}}
+function sLoad(){
+  if(SK.load)return SK.load;
+  SK.load=scall('sroster',[dtok()]).then(function(r){SK.roster=r;return scall('spull',[dtok(),0])}).then(function(v){sTake(v)}).then(function(){SK.load=null},function(e){SK.load=null;throw e});
+  return SK.load;
 }
-A.awadd=function(){var cls=curCls(),sid=$('awst').value,s=S.byId[sid];if(!s){toast('Please pick the student.');return}
-  put(cls,'aw|'+uid(),JSON.stringify({s:sid,n:s.n,s2:cls+s.s,k:$('awty').value,d:$('awd').value||today(),x:$('awx').value.trim(),by:S.user.name,t:Date.now()}));route();toast('Award saved.')};
-A.awdel=function(el){var cls=curCls(),id=el.getAttribute('data-id');ask('Remove this award?','Remove',function(){put(cls,'aw|'+id,'');route()})};
+function sop(path,op,payload,msg){
+  SK.busy++;sStat('Saving…');
+  var run=function(){var k=0;return(function go(){return scall('sop',[dtok(),path,op,payload]).then(function(v){SK.docs[path]=v.j;sStat('Saved');if(msg)toast(msg);return true},function(e){if(e.server||k>=2){sStat('Not saved',1);toast((e.message||'Could not save.')+' Please try again.');return false}k++;sStat('Offline · retrying…',1);return new Promise(function(r){setTimeout(r,1500*k)}).then(go)})})()};
+  SK.chain=SK.chain.then(run,run).then(function(ok){SK.busy--;if(SK.busy<=0&&ok&&/#\/c\/\d+\/(lib|aw|cert)/.test(location.hash))route();return ok});
+  return SK.chain;
+}
+setInterval(function(){
+  if(document.hidden||SK.busy||!SK.roster||!dtok()||!/#\/c\/\d+\/(lib|aw|cert)/.test(location.hash))return;
+  var a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;
+  scall('spull',[dtok(),SK.rev]).then(function(v){if((v.docs||[]).length){sTake(v);if(!SK.busy&&!(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)))route()}},function(){});
+},25000);
+
+function stuGate(cls,title,sub,draw){
+  setNav(true);ST.cur='page';setHdr(title,'Class '+cls+' · '+sub,true);
+  if(!dtok()){
+    app('<div class="card"><div class="b">Connect with your Diary password</div><p class="sm mut">These records are shared with the Teacher Preparation and Checking app. Type your name and Diary password once on this phone. The password is used only to sign in and is not saved.</p><label class="l">Name</label><input class="inp" id="dn" value="'+esc(S.user.name)+'"><label class="l">Diary password</label><input class="inp" type="password" id="dp" autocomplete="current-password"><div id="de" class="sm red" style="min-height:18px"></div><button class="btn pk bl" data-a="dlogin">Connect</button></div>');return;
+  }
+  if(!SK.roster){app('<div class="spin">Loading the class list…</div>');
+    sLoad().then(function(){route()},function(e){
+      if(/log in|login|token|sign/i.test(e.message)){try{localStorage.removeItem('cd_dtok')}catch(x){}route();return}
+      app('<div class="card"><b class="red">Could not load.</b><p class="sm">'+esc(e.message)+'</p><button class="btn" data-a="go" data-h="#/c/'+cls+'/'+(ST.stuKey||'lib')+'">Try again</button></div>')});return;
+  }
+  var ss=Object.keys(SK.roster).filter(function(k){return parseInt(k,10)===cls}).sort();
+  if(!ss.length){app('<div class="card">No class list was found for Class '+cls+' in the school records.</div>');return}
+  var key='sec'+title,sec=ST.vars[key];if(ss.indexOf(sec)<0)sec=ss[0];ST.vars[key]=sec;
+  var h='<div class="row" style="margin-bottom:6px"><div class="chips sp">'+ss.map(function(s){return'<button class="chip'+(s===sec?' on':'')+'" data-a="stusec" data-k="'+key+'" data-v="'+s+'">'+s+'</button>'}).join('')+'</div><span id="sst" class="xs mut">Saved</span></div>';
+  h+='<div class="row" style="margin-bottom:8px"><label class="l" style="margin:0 8px 0 0">Date</label><input class="inp" type="date" id="sdt" value="'+(ST.vars.sdt||today())+'" style="max-width:170px"></div>';
+  app(h+draw(sec,SK.roster[sec]||[]));
+  var d=$('sdt');if(d)d.onchange=function(){ST.vars.sdt=d.value};
+}
+A.stusec=function(el){ST.vars[el.getAttribute('data-k')]=el.getAttribute('data-v');route()};
+A.dlogin=function(){
+  var n=$('dn').value.trim(),p=$('dp').value;if(!n||!p){$('de').textContent='Type your name and password.';return}
+  $('de').textContent='Checking…';
+  scall('login',[n,p]).then(function(r){try{localStorage.setItem('cd_dtok',r.token)}catch(e){}$('dp').value='';SK.roster=null;route()},function(e){$('de').textContent=e.message||'Could not sign in.'});
+};
+function sDate(){var d=$('sdt');return d&&/^\d{4}-\d\d-\d\d$/.test(d.value)?d.value:(ST.vars.sdt&&/^\d{4}-\d\d-\d\d$/.test(ST.vars.sdt)?ST.vars.sdt:today())}
+function sid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function sRm(path,id,txt){ask('Remove this '+txt+'?','Remove',function(){sop(path,'del',{id:id},'Removed')})}
 
 /* ---- Weekly certificates ---- */
-var WCC=['Best student of the week','Most punctual','Most improved','Neatest notebook','Star helper','Reading champion'];
-function mondayOf(s){var d=new Date(s+'T12:00:00'),w=d.getDay();return addDays(s,w===0?-6:1-w)}
+var CERT_DEFAULT=['Best Handwriting','Neat Handwriting','Best Artist','Best Speaker','Most Creative','Most Innovative'];
+function certCats(cls){var d=SK.docs['s/cfg/cats-'+(cls>=6?'t6':'t1')]||{},c=d.cats||d.list;return Array.isArray(c)&&c.length?c:CERT_DEFAULT}
 function vCert(cls){
-  setNav(true);ST.cur='page';setHdr('Weekly certificates','Class '+cls+' · Best of the week',true);
-  var wk=ST.vars.wk||mondayOf(today());ST.vars.wk=wk;var all=wcIx(cls),ss=secs(cls),n=0;
-  var h='<div class="row" style="margin-bottom:8px"><button class="chip" data-a="wkmv" data-v="-7">‹ Previous</button><span class="sp c b">Week of '+dshort(wk)+' – '+dshort(addDays(wk,5))+'</span><button class="chip" data-a="wkmv" data-v="7">Next ›</button></div>';
-  WCC.forEach(function(cat,ci){
-    h+='<div class="card"><div class="b" style="margin-bottom:6px">'+esc(cat)+'</div>'+ss.map(function(sec){
-      var k=wk+'|'+ci+'|'+sec,cur=all[k],sel=cur?cur.s:'';if(cur)n++;
-      return'<div class="row" style="margin-bottom:6px"><span style="width:34px" class="b">'+cls+sec+'</span><select class="inp sp" data-i="wcsel" data-k="'+k+'"><option value="">— not chosen —</option>'+stuOpts(cls,sec,sel)+'</select></div>'}).join('')+'</div>';
+  stuGate(cls,'Weekly certificates','Best of the week',function(sec,names){
+    var path='s/cert/'+sec,items=sItems(path),cats=certCats(cls),none=names.filter(function(n,i){return!items.some(function(x){return x.i===i})}).length;
+    var h='<div class="sum"><div><b>'+items.length+'</b><span>Certificates given</span></div><div><b>'+none+'</b><span>Children with none yet</span></div></div><div class="card lst">';
+    names.forEach(function(n,i){
+      var mine=items.filter(function(x){return x.i===i}),all=cats.slice();mine.forEach(function(x){if(all.indexOf(x.c)<0)all.push(x.c)});
+      h+='<div style="display:block"><div class="row"><b class="sp">'+(i+1)+'. '+esc(n)+'</b><span class="xs '+(mine.length?'grn':'red')+'">'+(mine.length?mine.length+' so far':'None yet')+'</span></div><div class="chips" style="margin-top:6px">'+all.map(function(c){
+        var got=mine.filter(function(x){return x.c===c}).sort(function(a,b){return a.d<b.d?-1:1});
+        return got.length?'<button class="chip sm on" data-a="cgot" data-i="'+i+'" data-c="'+esc(c)+'">✓ '+esc(c)+' · '+dshort(got[got.length-1].d)+(got.length>1?' ×'+got.length:'')+'</button>':'<button class="chip sm" data-a="cgive" data-i="'+i+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'}).join('')+'</div></div>';
+    });
+    return h+'</div>';
   });
-  h+='<button class="btn pk bl" data-a="wcprint" style="margin:6px 0 14px">Print certificates ('+n+')</button><p class="xs mut c">Choose a child in each box. It saves by itself with your name.</p>';
-  app(h);
-  var els=document.querySelectorAll('[data-i="wcsel"]');for(var i=0;i<els.length;i++)els[i].onchange=function(){var k=this.getAttribute('data-k'),cl=curCls();
-    if(!this.value){put(cl,'wc|'+k,'');route();return}var s=S.byId[this.value];put(cl,'wc|'+k,JSON.stringify({s:this.value,n:s.n,s2:cl+s.s,by:S.user.name}));toast('Saved.');route()};
 }
-A.wkmv=function(el){ST.vars.wk=addDays(ST.vars.wk||mondayOf(today()),parseInt(el.getAttribute('data-v'),10));route()};
-A.wcprint=function(){
-  var cls=curCls(),wk=ST.vars.wk||mondayOf(today()),all=wcIx(cls),pages=[];
-  WCC.forEach(function(cat,ci){secs(cls).forEach(function(sec){var c=all[wk+'|'+ci+'|'+sec];if(c)pages.push({cat:cat,n:c.n,c:cls+sec})})});
-  if(!pages.length){toast('Choose at least one child first.');return}
-  var w=window.open('','_blank');if(!w){toast('Please allow pop-ups to print.');return}
-  var css='@page{size:A4 landscape;margin:0}body{margin:0;font-family:Georgia,serif}.p{width:297mm;height:209mm;box-sizing:border-box;padding:14mm;page-break-after:always;position:relative;background:#fff}.b{border:3px double #1E3560;height:100%;box-sizing:border-box;padding:12mm;text-align:center;display:flex;flex-direction:column;justify-content:center}.s{color:#B0306A;letter-spacing:.3em;font:600 13px sans-serif;text-transform:uppercase}h1{color:#1E3560;font-size:44px;margin:10px 0 4px}h2{font-size:18px;color:#555;font-weight:400;margin:0 0 18px}.n{font-size:46px;color:#1E3560;border-bottom:1px solid #C9A24B;display:inline-block;padding:0 24px;margin:10px auto}p{font-size:18px;color:#333}.f{display:flex;justify-content:space-between;margin-top:36px;font:14px sans-serif;color:#555}';
-  w.document.write('<html><head><title>Weekly certificates</title><style>'+css+'</style></head><body>'+pages.map(function(p){return'<div class="p"><div class="b"><div class="s">Flourish International School · Bikaner</div><h1>Certificate of Appreciation</h1><h2>'+esc(p.cat)+'</h2><p>is proudly presented to</p><div><span class="n">'+esc(p.n)+'</span></div><p>of Class '+esc(p.c)+' for the week of '+dshort(wk)+' – '+dshort(addDays(wk,5))+'</p><div class="f"><span>Class Manager</span><span>Director</span></div></div></div>'}).join('')+'</body></html>');
-  w.document.close();setTimeout(function(){w.print()},400);
-};
+A.cgive=function(el){var cls=curCls(),sec=ST.vars['secWeekly certificates'],i=parseInt(el.getAttribute('data-i'),10),n=(SK.roster[sec]||[])[i];
+  sop('s/cert/'+sec,'add',{id:sid(),i:i,n:n,c:el.getAttribute('data-c'),d:sDate()},'Certificate given')};
+A.cgot=function(el){var sec=ST.vars['secWeekly certificates'],i=parseInt(el.getAttribute('data-i'),10),c=el.getAttribute('data-c'),path='s/cert/'+sec,
+  got=sItems(path).filter(function(x){return x.i===i&&x.c===c});
+  openSheet('<h3>'+esc(c)+'</h3>'+got.map(function(x){return'<div class="row" style="margin:6px 0"><span class="sp sm">Given on '+dshort(x.d)+(x.by?' by '+esc(String(x.by).split(' ')[0]):'')+'</span><button class="btn gh sm" data-a="crm" data-id="'+x.id+'">Remove</button></div>'}).join('')+'<p class="xs mut">This child already has this certificate. Prefer a different one next time.</p><div class="row"><button class="btn gh sp" data-a="shut">Close</button><button class="btn pk sp" data-a="cagain" data-i="'+i+'" data-c="'+esc(c)+'">Give again on '+dshort(sDate())+'</button></div>')};
+A.crm=function(el){var id=el.getAttribute('data-id');shut();sop('s/cert/'+ST.vars['secWeekly certificates'],'del',{id:id},'Removed')};
+A.cagain=function(el){shut();A.cgive(el)};
+
+/* ---- Library ---- */
+var LIB_LATE=14;
+function libOf(sec){return Object.keys(SK.docs).filter(function(p){return p.indexOf('s/lib/'+sec+'/')===0}).reduce(function(a,p){return a.concat(sItems(p).map(function(x){return Object.assign({},x,{_p:p})}))},[])}
+function daysAgo(iso){return Math.max(0,Math.round((new Date(today()+'T12:00:00')-new Date(iso+'T12:00:00'))/864e5))}
+function vLib(cls){
+  stuGate(cls,'Library','Book issue record',function(sec,names){
+    var all=libOf(sec),out=all.filter(function(x){return!x.rec}),late=out.filter(function(x){return daysAgo(x.iss)>LIB_LATE}),view=ST.vars.lbv||'kids',month=sDate().slice(0,7);
+    var h='<div class="sum"><div><b>'+out.length+'</b><span>With children</span></div><div><b>'+late.length+'</b><span>Late ('+LIB_LATE+'+ days)</span></div><div><b>'+all.length+'</b><span>Total issues</span></div></div>';
+    h+='<div class="chips" style="margin-bottom:8px">'+[['kids','Children'],['gaps','Defaulters'],['hist','History']].map(function(v){return'<button class="chip sm'+(view===v[0]?' on':'')+'" data-a="lbview" data-v="'+v[0]+'">'+v[1]+'</button>'}).join('')+'</div>';
+    var meta=function(x){return[x.a?'by '+esc(x.a):'','issued '+dshort(x.iss),x.rec?'returned '+dshort(x.rec):'',x.p?'₹'+x.p:'',x.r?esc(x.r):''].filter(Boolean).join(' · ')};
+    if(view==='gaps'){
+      h+='<div class="sec">Books not returned ('+out.length+')</div><div class="card lst">'+(out.sort(function(a,b){return a.iss<b.iss?-1:1}).map(function(x){var dd=daysAgo(x.iss);return'<div style="display:block"><div class="row"><b class="sp">'+(x.i+1)+'. '+esc(names[x.i]||x.n||'')+'</b><span class="xs '+(dd>LIB_LATE?'red':'mut')+'">'+dd+' day'+(dd===1?'':'s')+'</span></div><div class="sm">'+esc(x.t)+' · '+meta(x)+'</div><button class="chip sm" data-a="lbrec" data-p="'+esc(x._p)+'" data-id="'+x.id+'" style="margin-top:6px">Received on '+dshort(sDate())+'</button></div>'}).join('')||'<div class="mut sm">Every issued book has come back.</div>')+'</div>';
+      var ni=names.map(function(n,i){return i}).filter(function(i){return!all.some(function(x){return x.i===i&&String(x.iss).slice(0,7)===month})});
+      h+='<div class="sec">No book issued this month ('+ni.length+')</div><div class="card sm">'+(ni.map(function(i){return(i+1)+'. '+esc(names[i])}).join('<br>')||'Every child has a book this month.')+'</div>';
+      return h;
+    }
+    if(view==='hist'){
+      return h+'<div class="card lst">'+(all.slice().sort(function(a,b){return a.iss<b.iss?1:a.iss>b.iss?-1:a.i-b.i}).map(function(x){return'<div style="display:block"><div class="row"><b class="sp">'+esc(x.t)+'</b><span class="xs '+(x.rec?'grn':'mut')+'">'+(x.rec?'Received '+dshort(x.rec):'With the child')+'</span></div><div class="sm">'+(x.i+1)+'. '+esc(names[x.i]||x.n||'')+' · '+meta(x)+'</div><button class="chip sm" data-a="lbrm" data-p="'+esc(x._p)+'" data-id="'+x.id+'" style="margin-top:6px">Remove</button></div>'}).join('')||'<div class="mut sm">No books issued in this section yet.</div>')+'</div>';
+    }
+    h+='<div class="card lst">';
+    names.forEach(function(n,i){
+      var ev=all.filter(function(x){return x.i===i}),has=ev.filter(function(x){return!x.rec}).sort(function(a,b){return a.iss<b.iss?1:-1}),last=ev.filter(function(x){return x.rec}).sort(function(a,b){return a.rec<b.rec?1:-1})[0],f=ST.vars.lbf===i;
+      h+='<div style="display:block"><div class="row"><b class="sp">'+(i+1)+'. '+esc(n)+'</b><span class="xs '+(has.length?(daysAgo(has[0].iss)>LIB_LATE?'red':'mut'):ev.length?'grn':'red')+'">'+(has.length?'Has a book':ev.length?'Returned':'Never issued')+'</span></div>';
+      has.forEach(function(b){h+='<div class="sm" style="margin-top:4px"><b>'+esc(b.t)+'</b> · '+meta(b)+'<br><button class="chip sm" data-a="lbrec" data-p="'+esc(b._p)+'" data-id="'+b.id+'">Received</button></div>'});
+      if(!has.length&&last)h+='<div class="xs mut">Last book: '+esc(last.t)+' · '+meta(last)+'</div>';
+      if(f)h+='<div style="margin-top:8px"><input class="inp" id="lbt" maxlength="60" placeholder="Title of the book"><input class="inp" id="lba" maxlength="40" placeholder="Writer (optional)" style="margin-top:6px"><input class="inp" id="lbp" type="number" inputmode="numeric" placeholder="Price ₹ (optional)" style="margin-top:6px"><input class="inp" id="lbr" maxlength="80" placeholder="Remark (optional)" style="margin-top:6px"><div class="row" style="margin-top:8px"><button class="btn gh sp" data-a="lbopen" data-i="-1">Cancel</button><button class="btn pk sp" data-a="lbsave" data-i="'+i+'">Issue book</button></div></div>';
+      else h+='<button class="chip sm" data-a="lbopen" data-i="'+i+'" style="margin-top:6px">'+(has.length?'Issue another book':'Issue a book')+'</button>';
+      h+='</div>';
+    });
+    return h+'</div>';
+  });
+}
+A.lbview=function(el){ST.vars.lbv=el.getAttribute('data-v');route()};
+A.lbopen=function(el){var i=parseInt(el.getAttribute('data-i'),10);ST.vars.lbf=i<0?null:i;route()};
+A.lbsave=function(el){var sec=ST.vars.secLibrary,i=parseInt(el.getAttribute('data-i'),10),t=$('lbt').value.trim().slice(0,60);if(!t){$('lbt').focus();return}
+  var d=sDate(),e={id:sid(),i:i,n:(SK.roster[sec]||[])[i],t:t,a:$('lba').value.trim().slice(0,40),iss:d,r:$('lbr').value.trim().slice(0,80)},p=Math.round(+$('lbp').value||0);if(p>0)e.p=p;
+  ST.vars.lbf=null;sop('s/lib/'+sec+'/'+d.slice(0,7),'add',e,'Book issued')};
+A.lbrec=function(el){sop(el.getAttribute('data-p'),'upd',{id:el.getAttribute('data-id'),rec:sDate()},'Marked received')};
+A.lbrm=function(el){sRm(el.getAttribute('data-p'),el.getAttribute('data-id'),'record')};
+
+/* ---- Awards ---- */
+var AW_FIELD=['Sports','Music','Dance','Art','Academics','Olympiad','Other'],AW_LEVEL=['School','Inter-school','District','State','National','Other'];
+function vAw(cls){
+  stuGate(cls,'Awards','Child awards',function(sec,names){
+    var path='s/award/'+sec,items=sItems(path),kids=names.filter(function(n,i){return items.some(function(x){return x.i===i})}).length;
+    var h='<div class="sum"><div><b>'+items.length+'</b><span>Awards recorded</span></div><div><b>'+kids+'</b><span>Children with an award</span></div></div><div class="card lst">';
+    names.forEach(function(n,i){
+      var mine=items.filter(function(x){return x.i===i}).sort(function(a,b){return a.d<b.d?1:-1}),f=ST.vars.awf===i;
+      h+='<div style="display:block"><div class="row"><b class="sp">'+(i+1)+'. '+esc(n)+'</b><span class="xs '+(mine.length?'grn':'mut')+'">'+(mine.length?mine.length+(mine.length===1?' award':' awards'):'None yet')+'</span></div>';
+      mine.forEach(function(x){h+='<div class="sm" style="margin-top:4px">🏅 <b>'+esc(x.t)+'</b> · '+[x.f,x.l,x.pos,dshort(x.d),x.r].filter(Boolean).map(esc).join(' · ')+' <button class="chip sm" data-a="awrm" data-id="'+x.id+'">Remove</button></div>'});
+      if(f)h+='<div style="margin-top:8px"><input class="inp" id="awt" maxlength="60" placeholder="Award or event, e.g. Lawn Tennis – State Winner"><select class="inp" id="awf" style="margin-top:6px">'+AW_FIELD.map(function(x){return'<option>'+x+'</option>'}).join('')+'</select><select class="inp" id="awl" style="margin-top:6px">'+AW_LEVEL.map(function(x){return'<option>'+x+'</option>'}).join('')+'</select><input class="inp" id="awp" maxlength="30" placeholder="Position or medal (optional)" style="margin-top:6px"><input class="inp" id="awr" maxlength="80" placeholder="Remark (optional)" style="margin-top:6px"><div class="row" style="margin-top:8px"><button class="btn gh sp" data-a="awopen" data-i="-1">Cancel</button><button class="btn pk sp" data-a="awsave" data-i="'+i+'">Save award</button></div></div>';
+      else h+='<button class="chip sm" data-a="awopen" data-i="'+i+'" style="margin-top:6px">Add award</button>';
+      h+='</div>';
+    });
+    return h+'</div>';
+  });
+}
+A.awopen=function(el){var i=parseInt(el.getAttribute('data-i'),10);ST.vars.awf=i<0?null:i;route()};
+A.awsave=function(el){var sec=ST.vars.secAwards,i=parseInt(el.getAttribute('data-i'),10),t=$('awt').value.trim().slice(0,60);if(!t){$('awt').focus();return}
+  ST.vars.awf=null;sop('s/award/'+sec,'add',{id:sid(),i:i,n:(SK.roster[sec]||[])[i],t:t,f:$('awf').value,l:$('awl').value,pos:$('awp').value.trim().slice(0,30),d:sDate(),r:$('awr').value.trim().slice(0,80)},'Award added')};
+A.awrm=function(el){sRm('s/award/'+ST.vars.secAwards,el.getAttribute('data-id'),'award')};
 
 /* ===== mentors, setup, profile, login, boot ===== */
 function vMe(){
