@@ -171,7 +171,7 @@ const BUILD = "__BUILD__";
 (function(){
   const run = () => fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"}).then(r => r.text()).then(t => {
     const m = t.match(/const BUILD = "(\d+)"/);
-    if (m && m[1] !== BUILD) location.replace(location.pathname + "?v=" + m[1] + location.hash);
+    if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
   }).catch(() => {});
   run(); document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
 })();
