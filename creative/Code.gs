@@ -7,7 +7,7 @@
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const TOKEN_DAYS=120, MAX_JSON=45000, MAX_OPS=60;
 /* people who may edit besides the Director — type each name exactly as it appears in the Diary, e.g. ["Rahul Yadav","Name 2"] */
-const EDITORS=["Prashant","Mukul","Vishali","Rahul Yadav","Neha Setia","Nahida","Harsh Yadav"];
+const EDITORS=["Prashant","Mukul Parihar","Vishali","Rahul Yadav","Neha Setia","Nahida","Harsh Yadav"];
 
 function setupCreative(){
   const ss=SpreadsheetApp.getActive();
