@@ -181,6 +181,7 @@ tr.cr.on td{background:#eef3fb}
  body.printing #pr{display:block;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#111;padding:6px}
  #pr h1{font-size:16px;margin:0;color:#1B3156}#pr h2{font-size:14px;margin:2px 0}#pr h3{font-size:12.5px;margin:14px 0 6px}#pr p{font-size:11px;margin:2px 0 8px;color:#444}
  #pr .pt{width:100%;border-collapse:collapse;font-size:10px}#pr .pt th,#pr .pt td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}#pr .pt th{background:#eef1f7}
+ #pr .pg{page-break-after:always;break-after:page}#pr .pt tr{page-break-inside:avoid}#pr .pt th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  #pr .pf{margin-top:14px;font-size:9px;color:#666}
 }
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
@@ -1667,6 +1668,7 @@ document.addEventListener('click',e=>{
     case'newreq':addModal({ct:'Request'});break;
     case'clsel':CLS=v;CST='';view='cl';loadIns(v);shown=30;render();window.scrollTo(0,0);break;
     case'clm':CLM=v;shown=30;render();break;
+    case'clpdf':secPrint(v==='all'?myClasses():[CLS]);break;
     case'cft':{const k=t.dataset.k;if(k==='clear')CF={st:'',src:'',dp:'',stu:'',q:''};else CF[k]=(CF[k]===v&&k==='stu')?'':v;shown=30;render(true);break}
     case'actrec':actModal(id);break;
     case'mvreq':mvReqModal(id);break;
@@ -1805,13 +1807,44 @@ const stuKey=(c,n)=>n==='__class'?'K:'+insKey(c):'S:'+insKey(c)+':'+nk(n);
 const stuNames=c=>Object.keys(rosterOf(c)).sort((x,y)=>x.localeCompare(y));
 const stuActs=(c,n)=>remItems(stuKey(c,n)).slice().sort((x,y)=>(y.when||y.at)-(x.when||x.at));
 const canEditAct=x=>x.by===ME.name||ME.role==='director'||ME.role==='admin';
+const perLbl=()=>CC.per===0?'Today':CC.per===1?'Yesterday':'Last '+CC.per+' days';
+const secRows=(c,days)=>D.f.filter(r=>r.c===c&&inScope(r)&&days.includes(r.d)).map(r=>({r,k:careOf(r)})).filter(x=>x.k);
+function secMatrix(rows,days,live){
+  const grid='minmax(78px,1.7fr) repeat('+days.length+',minmax(0,1fr)) 36px';let h='<div class="ccm" style="grid-template-columns:'+grid+'"><div></div>'
+  +days.map(d=>'<div class="cdh '+(live&&CC.fd===d?'sel':'')+'" '+(live?'data-a="ccfd" data-v="'+d+'"':'')+'>'+WD[dOf(d).getDay()]+'<b>'+dOf(d).getDate()+'</b></div>').join('')+'<div class="cdh" style="cursor:default">Total</div>';
+  Object.keys(CARE).forEach(k=>{const n=days.map(d=>rows.filter(x=>x.r.d===d&&x.k===k).length);
+    h+='<div class="rl" '+(live?'data-a="ccfc" data-v="'+k+'"':'')+'><span class="cdot" style="background:'+CARE[k][1]+'"></span>'+CARE[k][0]+'</div>'+n.map((v,i)=>'<div class="cl"><span class="dot '+(v?'':'z')+' '+(live&&CC.fd===days[i]&&CC.fc===k?'sel':'')+'" style="background:'+CARE[k][1]+'" '+(live&&v?'data-a="ccdot" data-v="'+days[i]+'|'+k+'"':'')+'>'+(v||'·')+'</span></div>').join('')+'<div class="tt">'+n.reduce((a,b)=>a+b,0)+'</div>'});
+  return h+'</div>'}
+function vSecChart(){
+  const days=ccDays(),all=secRows(CLS,days),rows=all.filter(x=>(!CC.fd||x.r.d===CC.fd)&&(!CC.fc||x.k===CC.fc)).sort((a,b)=>a.r.d<b.r.d?1:a.r.d>b.r.d?-1:(b.r.at||0)-(a.r.at||0));
+  let h='<div class="ccw"><div class="lab">Period</div><div class="row2">'+[[0,'Today'],[1,'Yesterday'],[7,'7 days'],[10,'10 days'],[15,'15 days']].map(x=>'<button class="chip '+(CC.per===x[0]?'on':'')+'" data-a="ccper" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'
+  +'<div class="card" style="margin-top:12px"><div class="row" style="align-items:center"><div><div style="font-weight:800;font-size:15px">Class '+esc(CLS)+' · concerns by day</div><div class="mut" style="font-size:12px">'+perLbl()+' · '+all.length+' concerns</div></div><span class="sp"></span></div><div style="margin:10px 0">'+secMatrix(all,days,true)+'</div>'
+  +'<div class="row2"><button class="btn pri" data-a="clpdf" data-v="one">Download PDF · '+esc(CLS)+'</button>'+(myClasses().length>1?'<button class="btn" data-a="clpdf" data-v="all">PDF · all my sections</button>':'')+'</div></div>'
+  +'<div class="ccf"><span><b>'+rows.length+'</b> cases'+(CC.fd?' on <b>'+fmtS(CC.fd)+'</b>':'')+(CC.fc?' · <b>'+CARE[CC.fc][0]+'</b>':'')+'</span>'+((CC.fd||CC.fc)?'<button class="btn sm" data-a="ccall">Show all</button>':'')+'</div>';
+  if(!rows.length)return h+'<div class="empty">No concerns in '+esc(CLS)+' for this period.</div></div>';
+  let cur='';rows.slice(0,shown).forEach(x=>{const r=x.r;
+    if(r.d!==cur){cur=r.d;const n=rows.filter(z=>z.r.d===cur).length;h+='<div class="ccd">'+WD[dOf(cur).getDay()]+' '+fmtS(cur)+'<span>'+n+' concern'+(n>1?'s':'')+'</span></div>'}
+    h+='<div style="border-left:5px solid '+CARE[x.k][1]+';border-radius:14px;padding-left:2px"><div style="font-size:10.5px;font-weight:800;color:'+CARE[x.k][1]+';margin:0 0 2px 8px;text-transform:uppercase;letter-spacing:.04em">'+CARE[x.k][0]+'</div>'+fbCard(r)+ccTrail(r)+'</div>'});
+  if(rows.length>shown)h+='<div style="text-align:center;margin:10px"><button class="btn" data-a="more">Show more</button></div>';
+  return h+'</div>'}
+function secPrint(list){
+  const days=ccDays(),per=perLbl()+' ('+fmtS(days[0])+(days.length>1?' to '+fmtS(days[days.length-1]):'')+')';let body='';
+  list.forEach((c,i)=>{const all=secRows(c,days).sort((a,b)=>a.r.d<b.r.d?-1:a.r.d>b.r.d?1:0);
+    let t='<div class="'+(i<list.length-1?'pg':'')+'"><h3>Class '+esc(c)+' · '+all.length+' concerns</h3><table class="pt"><tr><th>Concern</th>'+days.map(d=>'<th style="text-align:center">'+WD[dOf(d).getDay()]+'<br>'+dOf(d).getDate()+'</th>').join('')+'<th>Total</th></tr>';
+    Object.keys(CARE).forEach(k=>{const n=days.map(d=>all.filter(x=>x.r.d===d&&x.k===k).length);t+='<tr><td><b>'+CARE[k][0]+'</b></td>'+n.map(v=>'<td style="text-align:center">'+(v||'')+'</td>').join('')+'<td style="text-align:center"><b>'+n.reduce((a,b)=>a+b,0)+'</b></td></tr>'});
+    const tot=days.map(d=>all.filter(x=>x.r.d===d).length);t+='<tr><td><b>All concerns</b></td>'+tot.map(v=>'<td style="text-align:center"><b>'+(v||'')+'</b></td>').join('')+'<td style="text-align:center"><b>'+tot.reduce((a,b)=>a+b,0)+'</b></td></tr></table>';
+    t+=all.length?'<h3>Cases, remarks and follow-up</h3><table class="pt"><tr><th style="width:9%">Date</th><th style="width:15%">Child</th><th style="width:11%">Concern</th><th>Feedback</th><th style="width:30%">Remarks and follow-up</th></tr>'
+      +all.map(x=>{const r=x.r,m=[remTxt(r.id),fuTxt(r.id)].filter(Boolean).join(' | ');return'<tr><td>'+fmtS(r.d)+'</td><td>'+esc(r.n||'')+'</td><td>'+CARE[x.k][0]+'</td><td>'+esc(r.t||'')+'</td><td>'+esc(m||'No remark yet')+'</td></tr>'}).join('')+'</table>':'<p>No concerns recorded for this period.</p>';
+    body+=t+'</div>'});
+  printDoc('Care Chart · '+(list.length===1?'Class '+list[0]:list.length+' sections'),per,body)}
 function vClass(){
   const L=myClasses();
   if(!L.length)return'<div class="empty card">No class found for your login yet.'+(ME.scope&&ME.scope.length?' Your access: '+esc(scopeTxt(ME.scope))+'.':'')+' Tap the sync button at the top right to refresh the data.</div>';
   if(!CLS||!L.includes(CLS)){CLS=L[0];CST=''}
   loadIns(CLS);
   let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div><div class="scroll" style="margin-bottom:10px">'+L.map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
-  h+='<div class="sect">2 · What to see</div><div class="scroll" style="margin-bottom:10px"><button class="chip '+(CLM!=='ac'?'on':'')+'" data-a="clm" data-v="ov">Students</button><button class="chip '+(CLM==='ac'?'on':'')+'" data-a="clm" data-v="ac">Cases and actions</button></div>';
+  h+='<div class="sect">2 · What to see</div><div class="scroll" style="margin-bottom:10px"><button class="chip '+(CLM!=='ac'&&CLM!=='ch'?'on':'')+'" data-a="clm" data-v="ov">Students</button><button class="chip '+(CLM==='ac'?'on':'')+'" data-a="clm" data-v="ac">Cases and actions</button><button class="chip '+(CLM==='ch'?'on':'')+'" data-a="clm" data-v="ch">Period chart</button></div>';
+  if(CLM==='ch')return h+vSecChart();
   h+=classActs();
   if(CLM==='ac')return h+clAction();
   const names=stuNames(CLS);if(!names.length)return h+'<div class="empty card">No children found for '+esc(CLS)+' yet.</div>';
