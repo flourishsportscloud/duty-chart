@@ -7,7 +7,7 @@
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const TOKEN_DAYS=120, MAX_JSON=45000, MAX_OPS=60;
 /* people who may edit besides the Director — type each name exactly as it appears in the Diary, e.g. ["Rahul Yadav","Name 2"] */
-const EDITORS=[];
+const EDITORS=["Prashant","Mukul","Vishali","Rahul Yadav","Neha Setia","Naida"];
 
 function setupCreative(){
   const ss=SpreadsheetApp.getActive();
@@ -40,7 +40,7 @@ function login(name,pw){
   return {token:makeToken(nm,role),name:nm,role:role};
 }
 function key(n){return String(n||"").trim().toLowerCase()}
-function canEdit(me){return me.role==="admin"||EDITORS.some(n=>key(n)===key(me.name))}
+function canEdit(me){const k=key(me.name),f=k.split(/\s+/)[0];return me.role==="admin"||EDITORS.some(n=>{const e=key(n);return e===k||(e.indexOf(" ")<0&&e===f)})}
 function lock(fn){const l=LockService.getScriptLock();l.waitLock(25000);try{return fn()}finally{l.releaseLock()}}
 function sh(){return SpreadsheetApp.getActive().getSheetByName("Docs")}
 function rows(){const s=sh(),n=s.getLastRow();return n<2?[]:s.getRange(2,1,n-1,4).getValues()}
