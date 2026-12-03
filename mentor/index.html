@@ -711,22 +711,23 @@ function buildRep(k){if(k==='tst')k='card';
     return{title:'Checking status',sub:sub+' · '+rows.length+' checks · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','✓','IC','NS','A','Unmarked','Defaulters'],rows,none:'No checks in this view.'}]};
   }
   if(k==='low'){
-    const lv=U.lview||'cls',N=(U.rlast||'5')==='all'?1e9:(+(U.rlast||5)),rule=+(U.lrule||1),secs=[...new Set(ts.map(t=>t.sec))].sort(secSort),tables=[];let tot=0;
+    const lv=U.lview||'cls',N=(U.rlast||'5')==='all'?1e9:(+(U.rlast||5)),rule=+(U.lrule||1),secs=[...new Set(ts.map(t=>t.sec))].sort(secSort),tables=[],WL={};let tot=0;
+    const wl=(sec,s,t)=>{(WL[sec]=WL[sec]||[]).push(nameOf(sec,s)+' ('+fmtN(t.m[s])+'/'+t.max+') '+t.subj+' / '+shortL(t))};
     if(lv==='cls'){
       secs.forEach(sec=>{const tl=ts.filter(t=>t.sec===sec).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts).slice(-N),rows=[];
         for(let s=1;s<=nOf(sec);s++){const lows=[];tl.forEach(t=>{if(pctOf(t,s)!=null&&isLow(t,s))lows.push(t)});if(lows.length&&lows.length>=rule)rows.push({s,lows})}
-        rows.sort((a,b)=>b.lows.length-a.lows.length||a.s-b.s);tot+=rows.length;
+        rows.sort((a,b)=>b.lows.length-a.lows.length||a.s-b.s);tot+=rows.length;rows.forEach(r=>r.lows.forEach(t=>wl(sec,r.s,t)));
         tables.push({meta:{sec,subj:'All subjects',teacher:'',note:rows.length+' student'+(rows.length===1?'':'s')+' weak · last '+tl.length+' tests of the class'},h:sec+' — '+rows.length+' weak students · last '+tl.length+' tests',cols:['No.','Student','Low in','Where (subject · lesson · date · marks)'],
           rows:rows.map(r=>{const L=asc?r.lows:r.lows.slice().reverse();return[String(r.s),nameOf(sec,r.s),[r.lows.length+' of '+tl.length,R_RED],L.map(t=>t.subj+' '+shortL(t)+' · '+fD(t.date)+' · '+fmtN(t.m[r.s])+'/'+t.max).join('\n')]}),none:'Nobody is below the minimum marks in the last '+tl.length+' tests.'})});
-      return{title:'Poor-marks defaulters — class-wise',sub:sub+' · '+tot+' students · last '+(U.rlast==='all'?'all':N)+' tests of each class (all subjects) · low in '+rule+'+ tests',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests in this view.'}]};
+      return{wl:WL,title:'Poor-marks defaulters — class-wise',sub:sub+' · '+tot+' students · last '+(U.rlast==='all'?'all':N)+' tests of each class (all subjects) · low in '+rule+'+ tests',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests in this view.'}]};
     }
     secs.forEach(sec=>{[...new Set(ts.filter(t=>t.sec===sec).map(t=>t.subj))].sort().forEach(sb=>{
       const tl=ts.filter(t=>t.sec===sec&&t.subj===sb).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts).slice(-N),ord=asc?tl:tl.slice().reverse(),rows=[];
       for(let s=1;s<=nOf(sec);s++){let run=0,best=0,lows=0;tl.forEach(t=>{if(pctOf(t,s)==null)return;if(isLow(t,s)){run++;lows++;best=Math.max(best,run)}else run=0});if(lows&&best>=rule)rows.push({s,lows,best})}
-      if(!rows.length)return;rows.sort((a,b)=>b.lows-a.lows||a.s-b.s);tot+=rows.length;
+      if(!rows.length)return;rows.sort((a,b)=>b.lows-a.lows||a.s-b.s);tot+=rows.length;rows.forEach(r=>tl.forEach(t=>{if(pctOf(t,r.s)!=null&&isLow(t,r.s))wl(sec,r.s,t)}));
       tables.push({meta:{sec,subj:sb,teacher:teacherOf(sec,sb)||'',note:rows.length+' student'+(rows.length===1?'':'s')+' below minimum · last '+tl.length+' tests'},h:sec+' · '+sb+' — '+rows.length+' student'+(rows.length===1?'':'s')+' below minimum · last '+tl.length+' tests',cols:['No.','Student'].concat(ord.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Low in']),
         rows:rows.map(r=>[String(r.s),nameOf(sec,r.s)].concat(ord.map(t=>{const v=t.m[r.s];return typeof v==='number'?[fmtN(v),isLow(t,r.s)?R_RED:'']:(v||'—')}),[[r.lows+' of '+tl.length+(r.best>=2?' · again':''),R_RED]])),none:''})})});
-    return{title:'Poor-marks defaulters — subject-wise',sub:sub+' · '+tot+' students · last '+(U.rlast==='all'?'all':N)+' tests · '+(asc?'oldest → newest':'newest → oldest')+' · red = below minimum',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nobody is below the minimum marks.'}]};
+    return{wl:WL,title:'Poor-marks defaulters — subject-wise',sub:sub+' · '+tot+' students · last '+(U.rlast==='all'?'all':N)+' tests · '+(asc?'oldest → newest':'newest → oldest')+' · red = below minimum',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nobody is below the minimum marks.'}]};
   }
   if(k==='card'){
     const secs=[...new Set(ts.map(t=>t.sec))].sort(secSort),tables=[];
@@ -803,6 +804,7 @@ function repWA(R){
   if(R.wa==='def'){const g={};R.list.forEach(x=>(g[x.e.sec]=g[x.e.sec]||[]).push(x));
     let t='*Defaulters · '+fD(today())+'*\n';
     Object.keys(g).sort(secSort).forEach(sec=>{t+='\n*Class '+sec+'*\n';g[sec].forEach((x,i)=>{t+=(i+1)+'. '+nameOf(sec,x.s)+' – '+x.e.subj+' '+x.e.item+' '+lessonLabel(x.e)+' – '+CODES[x.c].n+' since '+fD(isoD(new Date(x.since)))+'\n'})});return t}
+  if(R.wl)return Object.keys(R.wl).sort(secSort).map(sec=>'*Class '+sec+'*\n'+R.wl[sec].join('\n')).join('\n\n')||'No students below the minimum marks.';
   const head='*'+R.title+'*\n_'+R.sub+'_\n';
   return head+'\n'+R.tables.map(t=>{
     if(t.meta&&t.cols.some(c=>c.includes(' | '))){const tc=t.cols.map((c,i)=>({c,i})).filter(x=>x.c.includes(' | '));
