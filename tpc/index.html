@@ -338,6 +338,8 @@ body.locked #botbar{display:none}
 .chip.got.wk{border-color:#E7AE55;box-shadow:0 0 0 2px #F6DFA9}
 .pdfwrap{position:fixed;left:0;top:0;right:0;bottom:0;z-index:90;background:#fff;display:flex;flex-direction:column;margin:0}.pdfbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#152952;color:#fff;font-weight:600;font-size:14px}.pdfbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdfwrap .pdfv{flex:1;height:auto;min-height:0;border-radius:0;border:0}
+
+.dedit{display:grid;gap:8px;margin-top:6px}.dline{display:flex;gap:6px;align-items:stretch}.dline .tline{flex:1;min-width:0}.dline>.btn{align-self:center;flex:none}
 </style>
 <script>
 if(!Element.prototype.replaceChildren){ var rc=function(){ while(this.lastChild) this.removeChild(this.lastChild); if(arguments.length) this.append.apply(this,arguments); }; Element.prototype.replaceChildren=rc; DocumentFragment.prototype.replaceChildren=rc; }
@@ -1015,6 +1017,40 @@ function waMsg(all,name){ const P=pendingOf(all,'prep').filter(o=>o.r.t===name),
   return L.join('\n'); }
 async function copyText(t,msg){ try{ await navigator.clipboard.writeText(t); toast(msg||'Copied. Paste it in WhatsApp.'); }catch(e){ const a=el('textarea',{style:'position:fixed;left:0;top:0;opacity:0'}); a.value=t; document.body.append(a); a.select(); try{document.execCommand('copy'); toast(msg||'Copied. Paste it in WhatsApp.');}catch(x){toast('Could not copy on this device.',1)} a.remove(); } }
 function waSend(t){ if(t.length>3500){ copyText(t,'Message is long, so it was copied. Paste it in WhatsApp.'); return; } window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener'); }
+/* ---- dashboard: the pending list as a picture for WhatsApp, and changing a task without leaving the dashboard ---- */
+function dashCanvas(title,sub,blocks){
+  const W=720, P=28, F='"Hanken Grotesk","Noto Sans","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  const mk=(h,S)=>{ const c=document.createElement('canvas'); c.width=W*S; c.height=Math.max(1,h)*S; const g=c.getContext('2d'); g.scale(S,S); g.textBaseline='top'; return [c,g]; };
+  const wrap=(g,t,w)=>{ const out=[]; let line=''; String(t).split(/\s+/).forEach(wd=>{ const tryL=line?line+' '+wd:wd; if(g.measureText(tryL).width<=w||!line) line=tryL; else { out.push(line); line=wd; } }); if(line) out.push(line); return out; };
+  const draw=(g,paint)=>{ let y=0; const T=(t,x,yy,font,col)=>{ if(paint){ g.font=font; g.fillStyle=col; g.fillText(t,x,yy); } };
+    if(paint){ g.fillStyle='#FFFFFF'; g.fillRect(0,0,W,99999); g.fillStyle='#152952'; g.fillRect(0,0,W,6); g.fillStyle='#E7AE55'; g.fillRect(0,6,W,3); }
+    y=26; T('FLOURISH INTERNATIONAL SCHOOL · TEACHER PREPARATION & CHECKING',P,y,'700 12px '+F,'#6B7280'); y+=24;
+    g.font='800 26px '+F; wrap(g,title,W-2*P).forEach(l=>{ T(l,P,y,'800 26px '+F,'#152952'); y+=33; });
+    T(sub,P,y+2,'600 14px '+F,'#6B7280'); y+=34;
+    blocks.forEach(b=>{ if(paint){ g.fillStyle='#152952'; g.fillRect(P,y,W-2*P,36); } T(b.name,P+12,y+9,'700 16px '+F,'#FFFFFF');
+      const cnt=b.rows.length+(b.rows.length===1?' item':' items'); g.font='600 13px '+F; T(cnt,W-P-12-g.measureText(cnt).width,y+11,'600 13px '+F,'#F6DFA9'); y+=44;
+      b.rows.forEach((x,i)=>{ g.font='700 12px '+F; const tw=g.measureText(x.tag).width+18, tx=W-P-tw, textW=tx-(P+34)-12;
+        g.font='700 15px '+F; const l1=wrap(g,x.text,textW); g.font='500 13px '+F; const l2=x.sub?wrap(g,x.sub,textW):[]; const h=Math.max(34,10+l1.length*20+l2.length*18+8);
+        if(paint){ g.fillStyle=x.late?'#FDECEF':'#F6F5F1'; g.fillRect(P,y,W-2*P,h); g.fillStyle=x.late?'#B4233A':'#8A6A1F'; g.fillRect(P,y,4,h);
+          g.fillStyle=x.late?'#B4233A':'#FBEBC8'; g.fillRect(tx,y+8,tw,22); }
+        T(String(i+1)+'.',P+12,y+9,'700 14px '+F,'#6B7280'); T(x.tag,tx+9,y+13,'700 12px '+F,x.late?'#FFFFFF':'#6B4E0F');
+        let yy=y+9; l1.forEach(l=>{ T(l,P+34,yy,'700 15px '+F,'#152952'); yy+=20; }); l2.forEach(l=>{ T(l,P+34,yy,'500 13px '+F,'#374151'); yy+=18; }); y+=h+6; });
+      y+=10; });
+    T('Kindly complete this and update the app today.',P,y,'600 13px '+F,'#6B7280'); y+=34; return y; };
+  const h=draw(mk(10,1)[1],false); if(h>14000){ toast('Too many lines for one picture. Tick fewer names, or choose one department.',1); return null; } const cg=mk(h,h>5000?1:2); draw(cg[1],true); return cg[0]; }
+async function copyImage(canvas,name){
+  if(!canvas) return;
+  const blobP=new Promise(r=>canvas.toBlob(r,'image/png'));
+  try{ await navigator.clipboard.write([new ClipboardItem({'image/png':blobP})]); toast('Image copied. Paste it in WhatsApp.'); return; }catch(e){}
+  const blob=await blobP;
+  try{ await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); toast('Image copied. Paste it in WhatsApp.'); return; }catch(e){}
+  try{ const f=new File([blob],name+'.png',{type:'image/png'}); if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f],title:name}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
+  const a=el('a',{href:URL.createObjectURL(blob),download:name+'.png'}); document.body.append(a); a.click(); a.remove(); toast('This phone cannot copy pictures, so the image was saved. Attach it in WhatsApp.'); }
+function dashEdit(x,all){ const r=x.r, w=el('div',{class:'dedit'});
+  if(r.kind==='prep'){ const open=r.els.filter(e=>isOpen(getSt(e,r))); if(open.length) w.append(el('b',{text:'Pending items of this lesson'}));
+    open.forEach(e=>w.append(el('div',{class:'lbk'},el('span',{class:'sn'},el('b',{text:e.name})),el('span',{class:'toolr'},
+      el('button',{type:'button',class:'btn ghost xs',onclick:()=>pushStatus(r,e,'N')},'Not needed'),el('button',{type:'button',class:'btn xs',onclick:()=>pushStatus(r,e,'D')},'Mark done'))))); }
+  w.append(editBox(r,all)); return w; }
 function renderDash2(all){
   const box=$('dashView'); box.replaceChildren(); if(dashKind==='all'||!dashKind) dashKind='prep';
   box.append(el('div',{class:'chips','aria-label':'Type of work'},...[['prep','Preparation'],['check','Checking'],['mentor','Mentor tasks'],['res','Resources']].map(([v,l])=>el('button',{type:'button',class:'chip','aria-pressed':String(dashKind===v),onclick:()=>{dashKind=v;dSel={};render()}},l))));
@@ -1028,7 +1064,7 @@ function renderDash2(all){
     const depts=subjectsOf(all); if(dDept!=='All'&&depts.indexOf(dDept)<0) dDept='All';
     box.append(el('div',{class:'tabs',role:'tablist','aria-label':'Department',style:'position:static'},...['All'].concat(depts).map(k=>el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(dDept===k),onclick:()=>{dDept=k;dSel={};render()}},k==='All'?'All':k))));
     pendingOf(all,dashKind).filter(o=>dDept==='All'||o.r.g===dDept).forEach(o=>{ if(!groups.has(o.r.t)) groups.set(o.r.t,[]);
-      groups.get(o.r.t).push({late:o.n<0,text:o.r.cs+' · '+o.r.s+' '+o.r.l,sub:o.what.join(', '),tag:o.n<0?'Overdue · '+nice(o.nd):o.n===0?'Due today':'Due '+nice(o.nd),go:()=>go({seg:o.r.kind,subj:o.r.g,teacher:o.r.t})}); });
+      groups.get(o.r.t).push({r:o.r,late:o.n<0,text:o.r.cs+' · '+o.r.s+' '+o.r.l,sub:o.what.join(', '),tag:o.n<0?'Overdue · '+nice(o.nd):o.n===0?'Due today':'Due '+nice(o.nd),go:()=>go({seg:o.r.kind,subj:o.r.g,teacher:o.r.t})}); });
     title=(dashKind==='prep'?'Preparation not done':'Checking not done')+(dDept==='All'?'':' · '+dDept);
   }
   const frow=(label,chips)=>el('div',{class:'frow'},el('span',{class:'flab',text:label}),el('div',{class:'chips'},...chips));
@@ -1040,20 +1076,26 @@ function renderDash2(all){
   const names=[...groups.keys()].sort((a,b)=>groups.get(b).filter(x=>x.late).length-groups.get(a).filter(x=>x.late).length||(a<b?-1:1));
   const picked=()=>{ const s=names.filter(n=>dSel[n]); return s.length?s:names; };
   const summary=()=>picked().map(n=>waMsg(all,n)).join('\n\n────────────\n\n');
-  box.append(el('div',{class:'tools'},el('h2',{class:'lt'},title,el('small',{text:'Tick names to choose who to notify. The message follows the Due, Class and Items choices above.'})),
+  const picOf=ns=>dashCanvas(title+(ns.length===1?' — '+ns[0]:''),nice(TODAY)+(ns.length>1?' · '+ns.length+' staff':''),ns.map(n=>({name:n,rows:groups.get(n)}))), picName=ns=>(title+(ns.length===1?' '+ns[0]:'')).replace(/[^A-Za-z0-9]+/g,'-');
+  if(editing&&![...groups.values()].some(rows=>rows.some(x=>x.r&&x.r.id===editing))) editing=null;
+  box.append(el('div',{class:'tools'},el('h2',{class:'lt'},title,el('small',{text:'Tick names to choose who to notify. The image follows the Due, Class and Items choices above. Select “Change” on a line to edit or remove it.'})),
     names.length?el('div',{class:'toolr'},
       el('button',{type:'button',class:'chip sm',onclick:()=>{ const allOn=names.every(n=>dSel[n]); dSel={}; if(!allOn) names.forEach(n=>dSel[n]=1); render(); }},names.every(n=>dSel[n])?'Clear ticks':'Tick all'),
-      el('button',{type:'button',class:'btn xs',onclick:()=>copyText(summary())},'Copy for WhatsApp'),
+      el('button',{type:'button',class:'btn xs',onclick:()=>copyImage(picOf(picked()),picName(picked()))},'Copy image for WhatsApp'),
+      el('button',{type:'button',class:'btn ghost xs',onclick:()=>copyText(summary())},'Copy text'),
+      dashKind!=='mentor'?el('button',{type:'button',class:'btn ghost xs',onclick:()=>{ seg=dashKind; if(dDept!=='All') subj=dDept; teacher='All'; manage=true; editing=null; render(); }},'Add '+(dashKind==='prep'?'preparation':'checking')):null,
       el('button',{type:'button',class:'btn xs wa',onclick:()=>waSend(summary())},'Send on WhatsApp')):null));
   if(!names.length) box.append(el('div',{class:'empty',text:'Nothing pending for these choices.'}));
   names.forEach((n,i)=>{ const rows=groups.get(n), id='ds-'+i, c=el('input',{type:'checkbox',id}); c.checked=!!dSel[n]; c.addEventListener('change',()=>{ if(c.checked) dSel[n]=1; else delete dSel[n]; });
     const card=el('div',{class:'card tblock'});
     card.append(el('div',{class:'thead'},el('label',{class:'tname',for:id},c,el('span',{class:'num',text:String(i+1)}),el('b',{text:n})),
       el('span',{class:'toolr'},rows.some(x=>x.late)?el('span',{class:'tag late',text:'Overdue'}):el('span',{class:'tag soon',text:'Due'}),
-        el('button',{type:'button',class:'btn ghost xs',onclick:()=>copyText(waMsg(all,n))},'Copy'),el('button',{type:'button',class:'btn xs wa',onclick:()=>waSend(waMsg(all,n))},'WhatsApp'))));
-    const ol=el('ol',{class:'tlist'}); rows.forEach(x=>ol.append(el('li',{class:x.late?'late':''},el('button',{type:'button',class:'tline',onclick:x.go},el('span',{class:'tl1'},el('b',{text:x.text}),x.sub?el('small',{text:x.sub}):null),el('span',{class:'tag '+(x.late?'late':'wait'),text:x.tag})))));
+        el('button',{type:'button',class:'btn ghost xs',onclick:()=>copyImage(picOf([n]),picName([n]))},'Copy image'),el('button',{type:'button',class:'btn xs wa',onclick:()=>waSend(waMsg(all,n))},'WhatsApp'))));
+    const ol=el('ol',{class:'tlist'}); rows.forEach(x=>{ const line=el('button',{type:'button',class:'tline',onclick:x.go},el('span',{class:'tl1'},el('b',{text:x.text}),x.sub?el('small',{text:x.sub}):null),el('span',{class:'tag '+(x.late?'late':'wait'),text:x.tag})), li=el('li',{class:x.late?'late':''});
+      if(x.r){ const on=editing===x.r.id; li.append(el('div',{class:'dline'},line,el('button',{type:'button',class:'btn ghost xs','aria-expanded':String(on),onclick:()=>{editing=on?null:x.r.id;confirmKey=null;render()}},on?'Close':'Change'))); if(on) li.append(dashEdit(x,all)); } else li.append(line);
+      ol.append(li); });
     card.append(ol); box.append(card); });
-  box.append(el('p',{class:'note',text:'A WhatsApp message lists everything pending for that person: preparation, checking and mentor tasks. "Send on WhatsApp" opens WhatsApp for you to choose the contact.'}));
+  box.append(el('p',{class:'note',text:'“Copy image” makes a picture of exactly what is listed here, with the heading. “WhatsApp” and “Copy text” send a text message listing everything pending for that person. Untick an item under Items to leave it out.'}));
 }
 
 const DSEED={"lp-1":"1Mu6GaTIKsWAyGlhz0zGPffo6HncKUGXU","lp-2":"1r4cc8j5IZKPlApb0P3nOoZBYiqQt_4bD","lp-3":"17OmNVED2BFuHonz7WWeckuSc8kXmfr1x","lp-4":"11RzNX21LMWM2an-FbaZ72NeGGoMt34Uv","lp-5":"1O8iXgcDh-ClcJosjhvuSAiuyFbuiHbza","lp-6":"1wFJy--SaeX_lKyfVoVThoJjFLeyEcZpm","lp-7":"15y5ih7HtnIo5Jn5UBapif1QQa1OprtgD","lp-8":"1Z1gwgUOVEyegOy7b7cnx9rka6FnjJJe-","pi-1A":"1OtMiY6HTTkFqPWO6zxIfMrw0Og6qbuGf","pi-1B":"15FYISZVyJikiVlMvJFsIVEWsSC-j3MaZ","pi-1C":"1L8tCTMSIGT3KJJhY5lNFTfqzTXKf6Wjp","pi-2A":"1Wag6DYhv16J_TOzD_XCG8Z1Kq3zK1kSj","pi-2B":"1ZY8JzJhP73vfCvN7bv_Pw0ptZUO0Nx7i","pi-2C":"11iRz6SSfzHZrDM5Ule58piL62EJ_QQPy","pi-3A":"19rpaFxuhfZU4YUsm7Tm2uDTdz2jePOdD","pi-3B":"13hj2XlJZ0ggCHbhUXhhh3zcMbylkJOHM","pi-3C":"1VYNOUL4esSQtEiVgMcepBCDg69xFMg5c","pi-4A":"17WDAbtKSbdRKYK_70bQO-I7WkVm8yHL-","pi-4B":"12BLWeIuHAZNqtyBfIAm3Pk-aP8VLnnYs","pi-4C":"1APEvDKUluX5irx1K74EvFC_ppidl59Sr","pi-5A":"1eSV0Ilxk2gtCDjR2O0-06IEIseF0_cUz","pi-5B":"16tJgJ2jB9LFkr9zJ_z_D0JMl0K9raCkt","pi-5C":"1iWBHz6GFDn0q24TwHstP1yurD1G4Za2N","pi-6A":"1TPPuiAWKSvcTkPYxssGBuGeJC58YV2_P","pi-6B":"1CYRpXl3pLlAh7l8-Ho5IjVXv4azAEaYn","pi-6C":"1wF9LRpTK7ZEt5QB1wyzZ07edXe-JJJpK","pi-7A":"1C0Jz-VNo62vy5bnkQ4cjp7L4SxxCCxBg","pi-7B":"1zCEc_fzi5ccfUm9bRSMZzmhh5Y8B6_NL","pi-7C":"1nNh0hb-7HfA8p5m9v9R2AyW_FXcIqDUY","pi-8A":"17B24HuLp7btzYhhLgB3c0EiJkO8FzW1V","pi-8B":"1qp04Lv9BPMegqyWomGm84-Pdh_vP-Cdf","pi-8C":"11ZRChTGIocOxWLOmtYD9rcerhqXEmzTQ","pi-9A":"1fhKyheB7vXwEOxojbDV3vXm419-uNph1","pi-9B":"1oQ0Ei6_yyy1lLUFD810NHOAdYpvJg7iU","pi-10A":"1Qrk9RAeTcqExx5BUrP5bjCqb7P3cH8xf","pi-10B":"1DWlEKnNCH0ephif1Gx6uo_GWwtPFxl6n","pi-11A":"1RyuEb1cEvC2BM9q05TECXIF5-2v5S741","ds-1":"1NY1s_7MszYMNiyct8l8ScEk5trBcGRW5","ds-2":"12V25g5SMfVZybFiR6lJlqZOqeEKfjm5t","ds-3":"1VBjoE-vZcAwb52chPYkeoCUO7OnIka1R","ds-4":"1zL-1_pEUgsd8m23_SL1GuaFkU7i2_bdN","ds-5":"1fUk1OQ5xu38f18wCwW35G-Fo-i4K9gFt","ds-6":"1PMu33N67V5_QLBhozR9oyRoOFRua6o6x","ds-7":"1GGwZ5OmwetQpSjadbrLptfjQ_150ow9v","ds-8":"1Fn2tdTqvfY2LZbZZF9adp4So8zA2R8ij","ds-10A":"1kRZCsz4yQUFinkaumAm5MJHIvhbdis0Q","ds-10B":"1VFiYAHQ-ub8uv7FQ72XD2_YnDx9CrHTU"}, dSeedUrl=id=>DSEED[id]?'https://drive.google.com/file/d/'+DSEED[id]+'/view':'';
