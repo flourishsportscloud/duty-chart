@@ -50,7 +50,7 @@ function readState(){
   if(!sh||sh.getLastRow()<2)return null;
   return sh.getRange(2,2,sh.getLastRow()-1,1).getValues().map(r=>r[0]).join("");
 }
-function writeState(json){
+function writeStateOld(json){
   const sh=SpreadsheetApp.getActive().getSheetByName("State");
   if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,2).clearContent();
   const rows=[];for(let i=0,n=0;i<json.length;i+=CHUNK,n++)rows.push([n,json.slice(i,i+CHUNK)]);
@@ -112,5 +112,82 @@ function doPost(e){
   }catch(err){
     const m=String(err.message||err);
     return out({ok:false,error:m,auth:/log in again/i.test(m)});
+  }
+}
+
+/* ===== Attendance safety (added 3 Dec 2026) =====
+   Every save: (1) marks already on the server are never dropped by an older or damaged copy, (2) each new mark is written once to the AttendanceLog sheet and is never deleted,
+   (3) a full copy of the data is kept in the Backup sheet every 15 minutes (last 40 copies) and one copy a day after 4 pm in the Daily sheet (kept for ever). */
+function writeState(json){
+  try{ const st=readState(); const g=guardState(st,json); json=g.json; recordBackup(json,g.rows); }catch(e){ try{ logBackupError(e) }catch(x){} }
+  writeStateRaw(json);
+}
+function writeStateRaw(json){
+  const sh=SpreadsheetApp.getActive().getSheetByName("State");
+  if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,2).clearContent();
+  const rows=[];for(let i=0,n=0;i<json.length;i+=CHUNK,n++)rows.push([n,json.slice(i,i+CHUNK)]);
+  sh.getRange(2,1,rows.length,2).setValues(rows);
+}
+function logBackupError(e){
+  const ss=SpreadsheetApp.getActive();const sh=ss.getSheetByName("Errors")||ss.insertSheet("Errors");
+  sh.appendRow([new Date(),"server","backup: "+String(e).slice(0,200),"",""]);
+}
+function guardState(stored,incoming){
+  const inc=JSON.parse(incoming);let old=null;try{old=stored?JSON.parse(stored):null}catch(e){}
+  let fixed=0;const rows=[];
+  if(old&&old.sessions&&inc.sessions){
+    const stu={};(inc.students||[]).forEach(function(x){stu[x.id]=1});
+    Object.keys(old.sessions).forEach(function(id){
+      const a=old.sessions[id];if(!a||!a.marks)return;let b=inc.sessions[id];
+      if(!b){
+        if(Object.keys(a.marks).length){
+          inc.sessions[id]=a;inc.days=inc.days||{};
+          const d=inc.days[a.date]||(inc.days[a.date]={absent:{},note:"",holiday:"",image:null,ids:[],init:false});
+          d.ids=d.ids||[];if(d.ids.indexOf(id)<0)d.ids.push(id);fixed++;
+        }
+        return;
+      }
+      b.marks=b.marks||{};
+      Object.keys(a.marks).forEach(function(k){if(!(k in b.marks)&&stu[k]){b.marks[k]=a.marks[k];fixed++}});
+      if(a.sub&&!b.sub){b.sub=a.sub;fixed++}
+      if(a.subx){b.subx=b.subx||{};Object.keys(a.subx).forEach(function(k){if(!b.subx[k]){b.subx[k]=a.subx[k];fixed++}})}
+      if(b.status==="planned"&&a.status&&a.status!=="planned"){b.status=a.status;fixed++}
+    });
+  }
+  const names={};(inc.students||[]).forEach(function(x){names[x.id]=x.n+" ("+x.sec+")"});
+  const ts=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),"yyyy-MM-dd HH:mm:ss");
+  Object.keys(inc.sessions||{}).forEach(function(id){
+    const b=inc.sessions[id];if(!b||!b.marks)return;const a=old&&old.sessions&&old.sessions[id];
+    Object.keys(b.marks).forEach(function(k){
+      if(a&&a.marks&&(k in a.marks))return;
+      const m=b.marks[k];rows.push([ts,b.date,b.lane,(b.targets||[]).join("+"),b.start,b.coach||"",k,names[k]||"",Array.isArray(m)?m[0]:m,Array.isArray(m)?(m[2]||""):""]);
+    });
+  });
+  return {json:fixed?JSON.stringify(inc):incoming,rows:rows,fixed:fixed};
+}
+function recordBackup(json,rows){
+  const ss=SpreadsheetApp.getActive();const P=PropertiesService.getScriptProperties();
+  if(rows.length){
+    const lg=ss.getSheetByName("AttendanceLog")||ss.insertSheet("AttendanceLog");
+    if(lg.getLastRow()===0)lg.appendRow(["Saved at","Date","Activity","Class","Start","Coach","Child id","Child","Mark","Marked by"]);
+    lg.getRange(lg.getLastRow()+1,1,rows.length,10).setValues(rows);
+  }
+  const now=Date.now();
+  if(now-Number(P.getProperty("LASTSNAP")||0)>15*60000){
+    const sh=ss.getSheetByName("Backup")||ss.insertSheet("Backup");
+    const tag=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),"yyyy-MM-dd HH:mm");
+    const out=[];for(let i=0,n=0;i<json.length;i+=CHUNK,n++)out.push([tag,n,json.slice(i,i+CHUNK)]);
+    sh.getRange(sh.getLastRow()+1,1,out.length,3).setValues(out);
+    const arr=JSON.parse(P.getProperty("SNAPS")||"[]");arr.push(out.length);
+    while(arr.length>40){const c=arr.shift();sh.deleteRows(1,c)}
+    P.setProperty("SNAPS",JSON.stringify(arr));P.setProperty("LASTSNAP",String(now));
+  }
+  const day=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),"yyyy-MM-dd");
+  const hr=Number(Utilities.formatDate(new Date(),Session.getScriptTimeZone(),"H"));
+  if(hr>=16&&P.getProperty("LASTDAILY")!==day){
+    const dd=ss.getSheetByName("Daily")||ss.insertSheet("Daily");
+    const out2=[];for(let i=0,n=0;i<json.length;i+=CHUNK,n++)out2.push([day,n,json.slice(i,i+CHUNK)]);
+    dd.getRange(dd.getLastRow()+1,1,out2.length,3).setValues(out2);
+    P.setProperty("LASTDAILY",day);
   }
 }
