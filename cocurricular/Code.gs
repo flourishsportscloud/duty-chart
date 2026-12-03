@@ -115,6 +115,7 @@ function doPost(e){
   }
 }
 
+
 /* ===== Attendance safety (added 3 Dec 2026) =====
    Every save: (1) marks already on the server are never dropped by an older or damaged copy, (2) each new mark is written once to the AttendanceLog sheet and is never deleted,
    (3) a full copy of the data is kept in the Backup sheet every 15 minutes (last 40 copies) and one copy a day after 4 pm in the Daily sheet (kept for ever). */
@@ -154,6 +155,9 @@ function guardState(stored,incoming){
       if(b.status==="planned"&&a.status&&a.status!=="planned"){b.status=a.status;fixed++}
     });
   }
+  Object.keys(inc.sessions||{}).forEach(function(id){
+    const b=inc.sessions[id];if(b&&b.status==="planned"&&((b.marks&&Object.keys(b.marks).length)||b.sub)){b.status="held";fixed++}
+  });
   const names={};(inc.students||[]).forEach(function(x){names[x.id]=x.n+" ("+x.sec+")"});
   const ts=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),"yyyy-MM-dd HH:mm:ss");
   Object.keys(inc.sessions||{}).forEach(function(id){
