@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="fis/shell.js?v=4"></script>
+<head><script src="fis/shell.js?v=5"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FIS · Leaves & Duty Cover</title>
@@ -645,7 +645,7 @@ Saturday Adjustment - 26/09
       <div class="ciaddrow"><input id="ciAdd" list="staffnames" placeholder="Add another name" autocomplete="off"><button type="button" class="btn ghost" id="ciAddBtn">Add</button></div>
       <p class="hint ci-h1">Tap Reached / Late / Absent. The time is noted when you tap. Tap again to clear.</p><p class="hint ci-h2">Editing the name list for this group – removed or added names stay for every day. Tap Save.</p>
     </section>
-    <div class="foot"><button class="btn ghost" id="ciCopyOne">Copy for WhatsApp</button><button class="btn" id="ciSave">Save</button></div>
+    <div class="foot"><button class="btn ghost" id="ciCopyOne">Copy image for WhatsApp</button><button class="btn" id="ciSave">Save</button></div>
   </div>
 </div>
 <div class="toast" id="toast" hidden="" role="status"></div>
@@ -748,7 +748,7 @@ Saturday Adjustment - 26/09
       <div class="ciaddrow"><input id="ciAdd" list="staffnames" placeholder="Add another name" autocomplete="off"><button type="button" class="btn ghost" id="ciAddBtn">Add</button></div>
       <p class="hint ci-h1">Tap Reached / Late / Absent. The time is noted when you tap. Tap again to clear.</p><p class="hint ci-h2">Editing the name list for this group – removed or added names stay for every day. Tap Save.</p>
     </section>
-    <div class="foot"><button class="btn ghost" id="ciCopyOne">Copy for WhatsApp</button><button class="btn" id="ciSave">Save</button></div>
+    <div class="foot"><button class="btn ghost" id="ciCopyOne">Copy image for WhatsApp</button><button class="btn" id="ciSave">Save</button></div>
   </div>
 </div>
 <div class="toast" id="toast" hidden="" role="status"></div>
@@ -1253,7 +1253,7 @@ function renderNotice(){
     <div class="npane" id="npane">${pane}</div>
     ${ntf && NTAB !== 'team' ? `<details class="ntfd"><summary>📲 Notify staff <span class="cnt">${affected().length}</span></summary>${ntf}</details>` : ''}
     <div class="nbtns">
-      <button class="btn ghost" id="copyWa">Copy for WhatsApp</button>
+      <button class="btn ghost" id="copyWa">Copy image for WhatsApp</button>
       <button class="btn" id="openEd" ${CAN_UI()?'':'hidden'}>${CAN_EDIT ? '✎ Update leave' : '✎ Fill leave → WhatsApp'}</button>
     </div></div>`;
   $('#notice').classList.toggle('min', NMIN);
@@ -1326,10 +1326,15 @@ function waText(){
   t += sect('Duty Cover', d.cover||[], cTxt, 'cna');
   return t;
 }
-async function copyWa(){
-  try { await navigator.clipboard.writeText(waText()); toast('Copied – paste it in WhatsApp'); }
-  catch(e){ toast('Could not copy on this device'); }
+/* Copy for WhatsApp → a picture card (falls back to share sheet / save / text on phones that cannot copy images) */
+async function waCopy(t, file){
+  if (window.FIS && FIS.waImage) { try { const r = await FIS.waImage(t, {file}); if (FIS.waMsg[r]) toast(FIS.waMsg[r]); return; } catch(e){} }
+  try { await navigator.clipboard.writeText(t); toast('Copied – paste it in WhatsApp'); } catch(e){ toast('Could not copy on this device'); }
 }
+function copyWa(){
+  /* the picture skips empty team headings so it stays short; the text copy keeps the full format */
+  const t = waText().replace(/\n\*[^*\n]+\*\n\* ?\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  return waCopy(/\n\*/.test(t) ? t : t + '\nNo staff on leave.', 'Staff-leaves-' + DAY); }
 
 /* ---------- tabs, legend ---------- */
 function autoTab(){
@@ -1629,7 +1634,7 @@ function checkinHTML(){
       <div class="card-b">${rows.map(x => `<span class="chip ci-${x.st || 'p'}">${ar.seg === 'cls' && secTag(x.n) ? `<b class="sec">${esc(secTag(x.n))}</b>` : ''}${esc(x.n)}${x.st && x.st !== 'lv' ? `<i>${x.st==='r' ? '✓' : ST_LABEL[x.st]}${x.t?' '+esc(x.t):''}</i>` : x.st === 'lv' ? '<i>On leave</i>' : ''}</span>`).join('')}
       ${canArea(ar.id) ? `<span class="ciedit">✎ ${rec.at ? 'Update' : 'Mark check-in'}</span>` : ''}<small class="ciby">${areaBy(ar) ? 'Incharge: ' + esc(areaBy(ar)) : (ar.seg === 'cls' ? 'PL / incharge not set – tap, then ✎ Edit names' : '')} · ${areaNames(ar).length} names</small></div></section>`; }).join('');
   if (CI_SEG === 'cls') h = h.replace('<p class="hint">Not posted', '<p class="hint">Starts with each section\'s class teacher – add subject teachers with ✎ Edit names. Not posted');
-  h += `<div class="nbtns"><button class="btn ghost" id="ciCopy">Copy all for WhatsApp</button></div>`;
+  h += `<div class="nbtns"><button class="btn ghost" id="ciCopy">Copy image for WhatsApp</button></div>`;
   return h;
 }
 function areaWa(ar){
@@ -1695,10 +1700,10 @@ $('#ciSave').onclick = async () => {
   await save(applyAtt(DAILY, pt), DAY, $('#ciSave'), pt.roster ? {...ROSTER, [pt.id]: pt.roster} : null);
 };
 $('#ciCopyOne').onclick = async () => { const tmp = {...DAILY}; const pt = attPatch(DAY, CI.ar.id, CI.rows); const keep = DAILY; DAILY = applyAtt(DAILY, pt); const t = areaWa(CI.ar); DAILY = keep;
-  try { await navigator.clipboard.writeText(t); toast('Copied – paste it in WhatsApp'); } catch(e){ toast('Could not copy on this device'); } };
+  await waCopy(t, 'Check-in-' + DAY); };
 $('#main').addEventListener('click', async e => {
   if (e.target.closest('#ciCopy')){ const t = `*${CI_SEG === 'cls' ? 'Teachers check-in' : 'Duty check-in'} – ${nice(DAY)}*\n\n` + AREAS.filter(a => a.seg === CI_SEG).map(areaWa).join('\n');
-    try { await navigator.clipboard.writeText(t); toast('Copied – paste it in WhatsApp'); } catch(err){ toast('Could not copy on this device'); } return; }
+    await waCopy(t, 'Check-in-' + DAY); return; }
   const sg = e.target.closest('[data-ciseg]'); if (sg){ CI_SEG = sg.dataset.ciseg; try { sessionStorage.setItem('dutyCiSeg', CI_SEG); } catch(err){} render('checkin'); return; }
   const nv = e.target.closest('[data-cinav]'); if (nv){ setDay(addDays(DAY, +nv.dataset.cinav)); return; }
   const a = e.target.closest('.ciarea'); if (a && canArea(a.dataset.area)) openCI(a.dataset.area);

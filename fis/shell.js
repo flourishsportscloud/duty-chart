@@ -3,7 +3,7 @@
 (function (w, d) {
   'use strict';
   if (w.FIS && w.FIS._v) return;
-  var FIS = w.FIS = { _v: 4, pending: 0 };
+  var FIS = w.FIS = { _v: 5, pending: 0 };
   var lastTouch = 0, overlays = 0, ownsHistory = false, bar;
   var OVERLAY = '.sheet,.modal,.dlg,.drawer,.overlay,.sheet-bg,[role=dialog]';
   function ls(f) { try { return f(); } catch (e) { return undefined; } }
@@ -215,4 +215,91 @@
       }).catch(function () {});
     }
   }
+
+  /* ---- WhatsApp text → image card (copy as picture; share sheet or download as fallback) ---- */
+  function waCanvas(text, opt) {
+    opt = opt || {};
+    var W = 1080, P = 64, FS = 34, LH = 50, cv = d.createElement('canvas'), x = cv.getContext('2d');
+    var font = function (b, i, sz) { return (i ? 'italic ' : '') + (b ? '700 ' : '400 ') + (sz || FS) + 'px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Color Emoji",sans-serif'; };
+    var lines = String(text || '').replace(/\r/g, '').split('\n'), title = opt.title || '';
+    if (!title && /^\*[^*]+\*/.test(lines[0] || '')) { title = lines.shift(); }
+    title = title.replace(/[*_]/g, '');
+    /* lay out: each line → runs {t,b,i}; wrap to width */
+    var rows = [];
+    lines.forEach(function (ln) {
+      var head = /^\*[^*]+\*\s*$/.test(ln.trim()), sub = /^_[^_]+_\s*$/.test(ln.trim()), bullet = /^\*\s/.test(ln);
+      var txt = bullet ? ln.replace(/^\*\s/, '') : ln, ind = bullet ? 38 : 0;
+      if (!ln.trim()) { rows.push({gap: 1}); return; }
+      var runs = [], re = /(\*[^*\n]+\*|_[^_\n]+_)/g, last = 0, m;
+      while ((m = re.exec(txt))) { if (m.index > last) runs.push({t: txt.slice(last, m.index)}); runs.push({t: m[0].slice(1, -1), b: m[0][0] === '*', i: m[0][0] === '_'}); last = re.lastIndex; }
+      if (last < txt.length) runs.push({t: txt.slice(last)});
+      if (head) runs = [{t: txt.trim().slice(1, -1), b: 1}]; if (sub) runs = [{t: txt.trim().slice(1, -1), b: 1, i: 0}];
+      var words = []; runs.forEach(function (r) { r.t.split(/(\s+)/).forEach(function (w) { if (w) words.push({t: w, b: r.b, i: r.i}); }); });
+      var max = W - 2 * P - ind - (head ? 36 : 0), cur = [], wd = 0, first = true;
+      var push = function () { rows.push({runs: cur, ind: ind, head: head, sub: sub, bullet: bullet && first}); first = false; cur = []; wd = 0; };
+      words.forEach(function (w) { x.font = font(w.b || head || sub, w.i, head ? 36 : FS); var ww = x.measureText(w.t).width;
+        if (wd + ww > max && cur.length && !/^\s+$/.test(w.t)) push(); if (!cur.length && /^\s+$/.test(w.t)) return; cur.push({t: w.t, b: w.b, i: w.i, w: ww}); wd += ww; });
+      if (cur.length) push();
+    });
+    var HH = 168, body = rows.reduce(function (h, r) { return h + (r.gap ? 18 : r.head ? LH + 26 : LH); }, 0);
+    var H = HH + body + P + 70, sc = 1;
+    cv.width = W * sc; cv.height = H * sc; x.scale(sc, sc);
+    x.fillStyle = '#F7F5F0'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#1F2D5A'; x.fillRect(0, 0, W, HH); x.fillStyle = '#C9A227'; x.fillRect(0, HH - 8, W, 8);
+    x.fillStyle = '#C9A227'; x.font = font(1, 0, 24); x.fillText('FLOURISH INTERNATIONAL SCHOOL', P, 58);
+    x.fillStyle = '#FFFFFF'; x.font = font(1, 0, 44); var tt = title || 'FIS Update'; while (x.measureText(tt).width > W - 2 * P && tt.length > 4) tt = tt.slice(0, -2); x.fillText(tt, P, 122);
+    var y = HH + 30;
+    rows.forEach(function (r) {
+      if (r.gap) { y += 18; return; }
+      if (r.head) { y += 26; x.fillStyle = '#1F2D5A'; x.fillRect(P, y - 4, 6, LH - 8); }
+      var cx = P + r.ind + (r.head ? 22 : 0), by = y + 36;
+      if (r.bullet) { x.fillStyle = '#C9A227'; x.beginPath(); x.arc(P + 14, by - 11, 6, 0, 7); x.fill(); }
+      r.runs.forEach(function (w) { x.font = font(w.b || r.head || r.sub, w.i, r.head ? 36 : FS); x.fillStyle = r.head ? '#1F2D5A' : r.sub ? '#9B1B30' : '#1d2433'; x.fillText(w.t, cx, by); cx += w.w; });
+      y += LH;
+    });
+    x.fillStyle = '#8a8f9c'; x.font = font(0, 0, 22); x.fillText('FIS Staff Hub · ' + new Date().toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}), P, H - 34);
+    return cv;
+  }
+  FIS.waCanvas = waCanvas;
+  /* copies the picture; returns 'image' | 'shared' | 'saved' | 'text' */
+  FIS.waImage = function (text, opt) {
+    opt = opt || {};
+    var cv = waCanvas(text, opt), name = (opt.file || 'FIS-update') + '.png';
+    var blobP = new Promise(function (ok, no) { cv.toBlob(function (b) { b ? ok(b) : no(new Error('no image')); }, 'image/png'); });
+    var copy = function () {
+      if (!(w.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) return Promise.reject(new Error('no clipboard image'));
+      return navigator.clipboard.write([new w.ClipboardItem({'image/png': blobP})]).then(function () { return 'image'; });
+    };
+    var share = function () { return blobP.then(function (b) { var f = new File([b], name, {type: 'image/png'});
+      if (navigator.canShare && navigator.canShare({files: [f]})) return navigator.share({files: [f]}).then(function () { return 'shared'; });
+      var a = d.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; d.body.appendChild(a); a.click(); a.remove(); return 'saved'; }); };
+    return copy().catch(share).catch(function (e) {
+      if (e && e.name === 'AbortError') return 'cancel';
+      return origWT(String(text)).then(function () { return 'text'; }); });
+  };
+  /* Every app: a "Copy … for WhatsApp" button now copies a picture card instead of plain text.
+     The app's own text is turned into the card, so no app needs changing. Links and one-line copies stay text. */
+  var origWT = function (t) { return navigator.clipboard && nativeWT ? nativeWT.call(navigator.clipboard, t) : Promise.reject(new Error('no clipboard')); };
+  var nativeWT = navigator.clipboard && navigator.clipboard.writeText, waClickAt = 0;
+  var isWaBtn = function (el) { el = el && el.closest && el.closest('button,a,[role=button]'); if (!el) return false; var t = (el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '');
+    return /whats ?app/i.test(t) && /copy/i.test(t) && !/link/i.test(t); };
+  d.addEventListener('click', function (e) { if (isWaBtn(e.target)) waClickAt = Date.now(); }, true);
+  if (nativeWT) {
+    try {
+      navigator.clipboard.writeText = function (t) {
+        t = String(t == null ? '' : t);
+        if (Date.now() - waClickAt < 4000 && t.split('\n').length > 2 && !/^https?:\/\/\S+$/.test(t.trim())) {
+          waClickAt = 0;
+          return FIS.waImage(t).then(function (r) { if (r !== 'image' && r !== 'text' && FIS.waMsg[r]) note('info', FIS.waMsg[r], 'wa', 3500); });
+        }
+        return nativeWT.call(navigator.clipboard, t);
+      };
+    } catch (e) {}
+  }
+  /* relabel the buttons so staff know a picture is copied */
+  var relabel = function (root) { try { var it = d.createTreeWalker(root || d.body, NodeFilter.SHOW_TEXT, null), n; while ((n = it.nextNode())) {
+      if (/Copy( all)? for WhatsApp/.test(n.nodeValue) && n.parentNode && n.parentNode.closest && n.parentNode.closest('button')) n.nodeValue = n.nodeValue.replace(/Copy( all)? for WhatsApp/, 'Copy image for WhatsApp'); } } catch (e) {} };
+  var relT = 0; var relQ = function () { clearTimeout(relT); relT = setTimeout(function () { relabel(); }, 60); };
+  if (w.MutationObserver) d.addEventListener('DOMContentLoaded', function () { relabel(); new MutationObserver(relQ).observe(d.body, {childList: true, subtree: true, characterData: true}); });
+  FIS.waMsg = { image: 'Image copied – paste it in WhatsApp', shared: 'Shared', saved: 'Image saved – send it in WhatsApp', text: 'Copied as text – paste it in WhatsApp', cancel: '' };
 })(window, document);
