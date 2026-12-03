@@ -661,8 +661,8 @@ function buildRep(k){if(k==='tst')k='card';
     const g=defOf(r),o=[];if(ok('N')&&g.N.length)o.push('NS: '+g.N.join(', '));if(ok('I')&&g.I.length)o.push('IC: '+g.I.join(', '));if(ok('W')&&g.W.length)o.push('Pasting: '+g.W.join(', '));if(ok('A')&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));return o.join('\n')||'—'};
   const rowOf=(r,sel)=>{if(r.k==='t'){const q=tstat(r),a=testAvgM(r);return[fD(r.date),r.sec,r.subj,'Test NB',lessonLabel(r),['Wrote '+q.k+' · Avg '+(a==null?'—':fmtN(a))+'/'+r.max+' · Below min '+q.low,q.low?R_RED:''],rowNames(r,sel)]}
     const t=tally(r);return[fD(r.date),r.sec,r.subj,IT_SHORT[r.item]||r.item,lessonLabel(r),['✓ '+t.C+' · IC '+t.I+' · NS '+t.N+' · A '+t.A+' · Unmarked '+t.P,(t.N+t.I+t.W)?R_RED:(t.A+t.P)?R_AMB:''],rowNames(r,sel)]};
-  if(k==='ck'){const D=ckDataR(),list=D.L.slice().sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
-    return{title:'Checking done — '+D.what,sub:D.sub+' · '+list.length+' records · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students (defaulters, absent, unmarked)'],rows:list.map(r=>rowOf(r,null)),none:'No records in this view.'}]}}
+  if(k==='ck'){const D=ckDataR(),list=D.L.filter(r=>!U.ckday||r.date===U.ckday).slice().sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
+    return{title:U.ckday?'Checking done on '+fDL(U.ckday)+' '+U.ckday.slice(0,4)+' — '+D.what:'Checking done — '+D.what,sub:D.sub+' · '+list.length+(list.length===1?' record':' records')+' · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students (defaulters, absent, unmarked)'],rows:list.map(r=>rowOf(r,null)),none:'No records in this view.'}]}}
   if(k==='pen'){const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.N:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
     const list=es.filter(e=>cE(e)>0).concat(ts.filter(t=>cT(t)>0)).sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
     return{title:'Pending status — '+PST.filter(x=>sel.includes(x[0])).map(x=>x[1].replace(/ \\(.*\\)/,'')).join(' · '),sub:sub+' · '+list.length+' checks still pending · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students still pending'],rows:list.map(r=>{const x=rowOf(r,sel);return x}),none:'Nothing pending in this view.'}]}}
@@ -919,7 +919,7 @@ function testStrip(t,act){const r=tstat(t),av=testAvgM(t),low=[];
 function dateStrips(list,o){o=o||{};const g={};list.forEach(r=>(g[r.date]=g[r.date]||[]).push(r));
   const ds=Object.keys(g).sort().reverse(),lim=o.all?ds.length:(U.dlim||7);let h='';
   ds.slice(0,lim).forEach(d=>{const L=g[d].sort((a,b)=>secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)||String(a.item||'').localeCompare(String(b.item||'')));
-    h+='<div class="dband"><b>'+fDL(d)+'</b><span>'+L.length+(L.length===1?' record':' records')+'</span></div>'+L.map(r=>r.k==='t'?testStrip(r,o.act):checkStrip(r,o.act)).join('')});
+    h+='<div class="dband"><b>'+fDL(d)+'</b><span>'+L.length+(L.length===1?' record':' records')+'</span>'+(o.img?'<button class="btn wa sm" data-act="rimgd" data-d="'+d+'" data-rk="'+o.img+'" style="margin-left:auto">Copy image · '+fDL(d)+'</button>':'')+'</div>'+L.map(r=>r.k==='t'?testStrip(r,o.act):checkStrip(r,o.act)).join('')});
   if(ds.length>lim)h+='<button class="btn ghost" data-act="dmore" style="width:100%;margin:6px 0">Show older dates ('+(ds.length-lim)+' more)</button>';
   return h||'<div class="empty">Nothing in this view yet.</div>'}
 const kRow=(lab,k,opts,cur)=>'<div class="frow"><span class="lab">'+lab+'</span><div class="fchips">'+opts.map(o=>'<button class="chip sm" data-act="setk" data-k="'+k+'" data-v="'+esc(o[0])+'" aria-pressed="'+(cur===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div></div>';
@@ -1015,7 +1015,7 @@ function recentBar(){
   const L=docs('e').filter(e=>secs.includes(e.sec)&&(!SA.length||SA.includes(e.subj))&&(!IA.length||IA.includes(e.item))&&(!cut||e.date>=cut))
     .concat(docs('t').filter(t=>secs.includes(t.sec)&&(!SA.length||SA.includes(t.subj))&&(!IA.length||IA.includes('Test Notebook'))&&(!cut||t.date>=cut)));
   const bad=L.filter(r=>r.k==='t'?tstat(r).low>0:(tally(r).N+tally(r).I+tally(r).W)>0).length;
-  return f+'<div class="card" style="padding:10px 12px"><b>'+L.length+' records</b> · '+secs.length+' section'+(secs.length===1?'':'s')+' ('+secs.join(', ')+') · <span style="color:var(--bad);font-weight:700">'+bad+' with defaulters</span><div class="small muted">Newest date first. Red edge = defaulters, green = all clear. Tap a strip to open it.</div></div>'+repBtns('ck')+dateStrips(L,{act:'gofix'});
+  return f+'<div class="card" style="padding:10px 12px"><b>'+L.length+' records</b> · '+secs.length+' section'+(secs.length===1?'':'s')+' ('+secs.join(', ')+') · <span style="color:var(--bad);font-weight:700">'+bad+' with defaulters</span><div class="small muted">Newest date first. Red edge = defaulters, green = all clear. Tap a strip to open it.</div></div>'+repBtns('ck')+dateStrips(L,{act:'gofix',img:'ck'});
 }
 const PST=[['N','Not submitted'],['I','Incomplete'],['W','Pasting'],['A','Absent'],['U','Unmarked / blank'],['NG','Not given (tests)']];
 const pendSel=()=>(U.dpst&&U.dpst.length)?U.dpst:PST.map(x=>x[0]);
@@ -1300,6 +1300,7 @@ document.addEventListener('click',ev=>{
     case'rtype':U.rep=D.v;U.rtxt='';render();break;
     case'rprint':{const R=buildRep(D.rk||U.rep||'def'),wide=R.tables.some(t=>t.cols.length>9);let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}st.textContent='@page{size:A4 '+(wide?'landscape':'portrait')+';margin:10mm}';window.print();break}
     case'incA':U.incA=!U.incA;render();break;
+    case'rimgd':{U.ckday=D.d;let R;try{R=buildRep(D.rk||'ck')}finally{U.ckday=''}try{shareImg(R,'Checking_'+D.d+'.png')}catch(x){toast('Could not make the image')}break}
     case'rimg':{const R=buildRep(D.rk||U.rep||'def');try{shareImg(R,(R.title||'report').replace(/[^A-Za-z0-9]+/g,'_').slice(0,40)+'.png')}catch(x){toast('Could not make the image')}break}
     case'rtsv':case'rwa':{const R=buildRep(D.rk||U.rep||'def');const t=a==='rtsv'?repTSV(R):repWA(R);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(a==='rtsv'?'Copied · paste in Excel / Sheets':'Copied · paste in WhatsApp'),()=>{U.rtxt=t;render()});break}
     case'sclose':U.ro=null;renderSheet();break;
