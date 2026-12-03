@@ -679,6 +679,12 @@ function buildRep(k){if(k==='tst')k='card';
       for(let st=1;st<=nOf(sec);st++)rows.push([String(st),nameOf(sec,st)].concat(ord.map(t=>{const v=t.m[st];return typeof v==='number'?[fmtN(v),isLow(t,st)?R_RED:'']:(v||'—')})));
       tables.push({meta:{sec,subj:'All subjects',teacher:'',note:tl.length+' tests · marks · red = below minimum'},h:sec+' · all subjects',cols:['No.','Student'].concat(ord.map(t=>fD(t.date)+' | '+shortL(t)+' | '+t.subj+' /'+t.max)),rows,none:''})});
     return{title:'Class marks — all subjects',sub:sub+' · last '+(U.rlast==='all'?'all':N)+' tests of each class · date, lesson, subject on top · '+(asc?'oldest → newest':'newest → oldest'),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests in this view.'}]}}
+  if(k==='rcard'){const c=U.cls,sbs=subjectsFor(c),SA=(U.rsa||[]).filter(x=>sbs.find(y=>y.n===x)),per=U.rper||'all',cutR=per==='all'?'':dayAgo(+per),cls=U.call?segClasses(U.seg):[c],secs=[],tables=[],N=(U.rlast||'8')==='all'?1e9:+(U.rlast||8);
+    cls.forEach(kk=>{if(U.call||U.sall||U.rall)secsOf(kk).forEach(l=>secs.push(kk+l));else secs.push(curSec())});
+    secs.forEach(sec=>{const tl=docs('t').filter(t=>t.sec===sec&&(!SA.length||SA.includes(t.subj))&&(!cutR||t.date>=cutR)).sort((a,b)=>a.date.localeCompare(b.date)||a.subj.localeCompare(b.subj)||a.ts-b.ts).slice(-N),ord=asc?tl:tl.slice().reverse();if(!tl.length)return;
+      const rows=[];for(let st=1;st<=nOf(sec);st++){let low=0;const cells=ord.map(t=>{const v=t.m[st];if(typeof v==='number'){const lw=isLow(t,st);if(lw)low++;return[fmtN(v),lw?R_RED:'']}return v||'—'});rows.push([String(st),nameOf(sec,st)].concat(cells,[[String(low),low?R_RED:'']]))}
+      tables.push({meta:{sec,subj:'Class report card',teacher:'',note:tl.length+' tests · all subjects · marks · red = below minimum'},h:sec+' · class report card',cols:['No.','Student'].concat(ord.map(t=>fD(t.date)+' | '+shortL(t)+' | '+t.subj+' /'+t.max),['Below min']),rows,none:''})});
+    return{title:'Class report card — '+(secs.join(', ')),sub:(SA.length?SA.join(', '):'All subjects')+' · '+(per==='all'?'from start':'last '+per+' days')+' · '+(U.rlast==='all'?'all tests':'last '+N+' tests')+' · date, lesson, subject on top · marks, not percentage · '+(asc?'oldest → newest':'newest → oldest'),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests recorded yet for this view.'}]}}
   if(k==='rec'){const c=U.cls,sbs=subjectsFor(c),SA=(U.rsa||[]).filter(x=>sbs.find(y=>y.n===x)),IA=U.ria||[],per=U.rper||'all',cutR=per==='all'?'':dayAgo(+per),cls=U.call?segClasses(U.seg):[c],secs=[],tables=[];
     cls.forEach(kk=>{if(U.call||U.sall||U.rall)secsOf(kk).forEach(l=>secs.push(kk+l));else secs.push(curSec())});
     secs.forEach(sec=>{const kk=+sec.slice(0,-1);subjectsFor(kk).map(x=>x.n).filter(x=>!SA.length||SA.includes(x)).forEach(sn=>{const av=itemsFor(kk,sn);ITEMS.filter(i=>av.includes(i)&&(!IA.length||IA.includes(i))).forEach(it=>{
@@ -937,9 +943,11 @@ function viewRec(){
   const c=U.cls,sbs=subjectsFor(c),SA=(U.rsa||[]).filter(x=>sbs.find(y=>y.n===x)),IA=U.ria||[],ALLS=!SA.length,ALLI=!IA.length;
   const pool=[...new Set((ALLS?sbs:sbs.filter(x=>SA.includes(x.n))).reduce((a,x)=>a.concat(itemsFor(c,x.n)),[]))],iOpts=ITEMS.filter(i=>pool.includes(i));
   const trow=(lab,g,all,cur,fl)=>'<div class="frow"><span class="lab">'+lab+'</span><div class="fchips"><button class="chip sm" data-act="rclr" data-g="'+g+'" aria-pressed="'+!(cur&&cur.length)+'">All</button>'+all.map(o=>'<button class="chip sm" data-act="rtog" data-g="'+g+'" data-v="'+esc(o)+'" aria-pressed="'+!!(cur&&cur.includes(o))+'">'+esc(fl?fl(o):o)+'</button>').join('')+'</div></div>';
-  let h='<div class="card" style="padding:10px"><div class="small muted" style="margin-bottom:4px">Tap one or several subjects and items. “All” clears the choice. Oldest check first, newest last.</div>'+trow('Subject','rsa',sbs.map(x=>x.n),U.rsa)+trow('Item','ria',iOpts,U.ria,o=>IT_SHORT[o]||o);
+  const RV=U.rview||'sub';
+  let h='<div class="card" style="padding:10px">'+kRow('View','rview',[['sub','By subject & item'],['card','Whole class report card (one screen)']],RV)+'<div class="small muted" style="margin-bottom:4px">'+(RV==='card'?'All subjects together: every student’s marks, with date, lesson and subject on top.':'Tap one or several subjects and items. “All” clears the choice. Oldest check first, newest last.')+'</div>'+trow('Subject','rsa',sbs.map(x=>x.n),U.rsa)+(RV==='card'?kRow('Last','rlast',[['5','5 tests'],['8','8 tests'],['10','10 tests'],['15','15 tests'],['all','All']],U.rlast||'8')+kRow('Order','rord',[['asc','Oldest first'],['desc','Newest first']],U.rord||'asc'):trow('Item','ria',iOpts,U.ria,o=>IT_SHORT[o]||o));
   h+=chipRow('Period',[['all','From start (1 Oct)'],['30','30 days'],['14','14 days']],'rper',U.rper||'all');
   h+='<div class="frow"><span class="lab">Sections</span><div class="fchips"><button class="chip sm" data-act="rall" aria-pressed="'+!!(U.rall||U.sall||U.call)+'">All sections of Class '+c+'</button></div></div></div>';
+  if(RV==='card')return h+repBtns('rcard')+repHTML(buildRep('rcard'));
   const cls=U.call?segClasses(U.seg):[c],secs=[];
   cls.forEach(k=>{if(U.call||U.sall||U.rall)secsOf(k).forEach(l=>secs.push(k+l));else secs.push(curSec())});
   h+=repBtns('rec');
@@ -1241,7 +1249,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst'];
+const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
