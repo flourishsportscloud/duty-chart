@@ -266,7 +266,8 @@ const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ 
 
 const TYPES = [['all','All'],['Circular','Circulars'],['SMS','SMS'],['Notice','Information']];
 const TLABEL = t => t === 'Notice' ? 'Information' : t;
-const AUDS = ['All staff','Pre-primary','Primary','Middle','Secondary','Co-curricular','Admin & Operations'];
+const AUDS = ['All staff','Pre-primary','Primary','Middle','Secondary','Co-curricular','Admin','Operations'];
+const AUD_OLD = {'Admin & Operations': ['Admin','Operations']};  /* older announcements were posted to the joint group */
 /* who is expected to read an announcement, from the staff category in the Duty Chart list */
 const AUD_CATS = {
   'Pre-primary': ['Pre Primary Teacher'],
@@ -274,7 +275,9 @@ const AUD_CATS = {
   'Middle': ['Secondary Teacher','Hindi Teacher','Computer Teacher'],
   'Secondary': ['Secondary Teacher','Hindi Teacher','Computer Teacher'],
   'Co-curricular': ['Activity'],
-  'Admin & Operations': ['Admin','PL','CM','Floor Manager','Support Staff']
+  'Admin': ['Admin','PL','CM','Floor Manager','Primary Manager'],
+  'Operations': ['Operations','Support Staff'],
+  'Admin & Operations': ['Admin','PL','CM','Floor Manager','Primary Manager','Operations','Support Staff']
 };
 const ICON = {
   Notice: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a3 3 0 0 1 0 6M18.5 6.5a7 7 0 0 1 0 11"/></svg>',
@@ -303,7 +306,9 @@ async function loadStaff(){
     const html = await fetch('../index.html', {cache:'no-cache'}).then(r => r.text());
     const m = html.match(/const STAFF_LIST = (\[[\s\S]*?\]\]);/); const g = html.match(/const GONE = (\[[^\]]*\]);/);
     const gone = g ? JSON.parse(g[1].replace(/'/g, '"')) : [];
-    STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase())).map(r => ({n: r[0], d: r[1], c: r[2]})) : [];
+    /* team moves made in the Duty Chart (e.g. Operations, Primary Manager, staff who left) */
+    let fix = {}; try { const f = html.match(/const TEAM_FIX = (\{[\s\S]*?\});/); if (f) fix = JSON.parse(f[1].replace(/'/g, '"')); } catch(e){}
+    STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase()) && fix[r[0]] !== '_left').map(r => ({n: r[0], d: r[1], c: fix[r[0]] || r[2]})) : [];
   } catch(e){ STAFF = []; }
   $('#staff').innerHTML = STAFF.map(s => `<option value="${esc(s.n)}">${esc(s.d)}</option>`).join('');
 }
@@ -364,7 +369,7 @@ function draw(){
   drawFilters(); drawTicker(); drawStats();
   $('#adm').classList.toggle('on', !!PIN); $('#adm').querySelector('span').textContent = PIN ? 'Admin on' : 'Admin'; $('#newBtn').hidden = !PIN;
   const sOk = a => (SF === 'new' && status(a)[0] === 'new') || (SF === 'pend' && status(a)[0] === 'pend') || (SF === 'done' && status(a)[0] === 'ok');
-  const vis = LIST.filter(a => (TF === 'all' || a.type === TF) && (AF === 'all' || (a.aud || ['All staff']).includes(AF) || (a.aud || []).includes('All staff')) && (!SF || (forMe(a) && sOk(a))));
+  const vis = LIST.filter(a => (TF === 'all' || a.type === TF) && (AF === 'all' || (a.aud || ['All staff']).includes(AF) || (a.aud || []).includes('All staff') || (a.aud || []).some(x => (AUD_OLD[x] || []).includes(AF))) && (!SF || (forMe(a) && sOk(a))));
   if (!vis.length){ $('#list').innerHTML = '<div class="empty"><div class="hx"></div>Nothing here right now.</div>'; return; }
   let last = '', html = '';
   vis.forEach(a => { const d = dayLabel(a.at); if (d !== last){ html += `<div class="day">${esc(d)}</div>`; last = d; } html += card(a); });
@@ -553,7 +558,7 @@ function form(a){
     <label class="fl">Attach PDF (optional)</label>
     <div class="att" id="fatt">${a.file ? `<span class="pdfchip">${PDFI}<span>${esc(a.file.name)}<small>${esc(kb(a.file.size))}</small></span></span><button type="button" class="mini rd" id="frmf">Remove</button>` : ''}
       <label class="mini" style="cursor:pointer">${a.file ? 'Replace' : 'Choose PDF'}<input type="file" id="ffile" accept="application/pdf,.pdf" hidden></label></div>
-    <label class="fl">Applicable to</label><div class="cl" id="faud">${AUDS.map(x => `<label class="ck"><input type="checkbox" value="${esc(x)}" ${(a.aud || []).includes(x) ? 'checked' : ''}><span>${esc(x)}</span><small>${expected({aud:[x]}).length} staff</small></label>`).join('')}</div>
+    <label class="fl">Applicable to</label><div class="cl" id="faud">${AUDS.map(x => `<label class="ck"><input type="checkbox" value="${esc(x)}" ${(a.aud || []).some(y => y === x || (AUD_OLD[y] || []).includes(x)) ? 'checked' : ''}><span>${esc(x)}</span><small>${expected({aud:[x]}).length} staff</small></label>`).join('')}</div>
     <label class="sw"><span>Staff must acknowledge<small>Step 2 · "I have read and noted this"</small></span><input type="checkbox" id="fack" ${a.ack || a.act ? 'checked' : ''}></label>
     <label class="sw"><span>Staff must confirm an action<small>Step 3 · for example "Announced in class"</small></span><input type="checkbox" id="fact" ${a.act ? 'checked' : ''}></label>
     <div id="factw" ${a.act ? '' : 'hidden'}><label class="fl" for="factl">Action to confirm</label><input type="text" id="factl" maxlength="60" value="${esc(a.actl || 'Announced in class')}" list="actls">
