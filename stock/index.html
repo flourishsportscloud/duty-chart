@@ -548,6 +548,22 @@ main { max-width: 1280px; }
 .panel { border-top-color: var(--navy); }
 .btn.primary, .btn[type="submit"] { background: var(--navy); border-color: var(--navy); }
 .fab { background: var(--gold); box-shadow: 0 10px 26px rgba(227, 169, 79, .5); }
+
+/* calendar */
+.cal { background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 1px 2px rgba(22, 33, 74, .06), 0 6px 18px rgba(22, 33, 74, .08); padding: 12px 12px 10px; }
+.calhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .calhead b { font-family: var(--serif); color: var(--navy); font-size: 16px; } .calhead span { flex: 1; font-size: 12.5px; color: var(--muted); min-width: 120px; }
+.calt, .calfoot button, .lnkb { border: 1px solid var(--line); background: var(--soft); color: var(--navy); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.lnkb { border: 0; background: none; text-decoration: underline; padding: 0; color: var(--crimson); }
+.calnav { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; } .calnav b { color: var(--navy); } .calnav button { width: 38px; height: 34px; border: 1px solid var(--line); background: #fff; border-radius: 10px; font-size: 20px; line-height: 1; cursor: pointer; color: var(--navy); }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.calgrid .wd { font-style: normal; text-align: center; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 4px 0; }
+.cd { position: relative; height: 36px; border: 1px solid transparent; background: var(--soft); border-radius: 10px; font-weight: 600; color: var(--ink); cursor: pointer; font-size: 14px; }
+.cd.fut { opacity: .45; } .cd.td { border-color: var(--gold); } .cd.has::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--purple); }
+.cd[aria-pressed="true"] { background: var(--navy); color: #fff; box-shadow: 0 3px 10px rgba(31, 45, 90, .35); } .cd[aria-pressed="true"]::before { content: "\2713"; position: absolute; right: 4px; top: 1px; font-size: 9px; color: var(--gold); } .cd[aria-pressed="true"].has::after { background: var(--gold); }
+.calfoot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.period { font-size: 13px; color: var(--muted); margin: 2px 0 -2px; } .period b { color: var(--navy); }
+.ovr.mute span { font-size: 12.5px; color: var(--muted); }
+@media (min-width: 820px) { .cal { max-width: 420px; } }
 </style>
 
 </head>
@@ -651,7 +667,7 @@ main { max-width: 1280px; }
   var assets = true;
   var canWrite = true, canDelete = false;
   var TOKEN = '', ME = null, USERS = [], lastRev = '', pollTimer = null;
-  var S = { pd: [], pdf: 'open', items: [], dept: '', resp: 'all', itemIdx: null, preResp: '', ready: false, loaded: false, tab: 'overview', bf: { stock: 'pending', purchase: 'due' }, rngs: { overview: '7', sboard: 'today', pboard: 'today', accounts: 'month' }, vw: {}, kind: 'all', q: '', stat: 'all', from: '', to: '', sel: null, mode: 'view', busy: false };
+  var S = { pd: [], pdf: 'open', items: [], dept: '', resp: 'all', itemIdx: null, preResp: '', ready: false, loaded: false, tab: 'overview', bf: { stock: 'pending', purchase: 'due' }, rngs: { overview: '7', sboard: 'today', pboard: 'today', accounts: 'month' }, vw: {}, dates: {}, cal: {}, kind: 'all', q: '', stat: 'all', from: '', to: '', sel: null, mode: 'view', busy: false };
   var lastFocus = null, toastTimer = null;
 
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -1525,23 +1541,25 @@ main { max-width: 1280px; }
     return '<div class="seg vseg" role="group" aria-label="Layout"><button type="button" data-vw="' + k + ':cards" aria-pressed="' + (!t) + '">Cards</button><button type="button" data-vw="' + k + ':table" aria-pressed="' + (t) + '">Table</button></div>';
   }
   function stockBoard() {
-    var all = stockLines(), t = todayStr(), tdy = function (iso) { return iso && ymd(new Date(iso)) === t; };
-    var inR = function (x) { return inRng(x.r.createdAt, 'sboard') || (x.ia && inRng(x.ia, 'sboard')); };
-    var ranged = all.filter(inR), pend = all.filter(function (x) { return x.cat === 'pending'; });
+    var all = stockLines();
+    var reqIn = function (x) { return inRng(x.r.createdAt, 'sboard'); };
+    var ranged = all.filter(function (x) { return reqIn(x) || (x.ia && inRng(x.ia, 'sboard')); });
+    var requested = all.filter(reqIn), issuedIn = all.filter(function (x) { return x.cat === 'issued' && x.ia && inRng(x.ia, 'sboard'); });
+    var pend = ranged.filter(function (x) { return x.cat === 'pending'; }), pendOld = all.filter(function (x) { return x.cat === 'pending'; }).length - pend.length;
     var cnt = { pending: pend.length, issued: 0, notsupplied: 0 };
     ranged.forEach(function (x) { if (x.cat !== 'pending') cnt[x.cat]++; });
     var over = pend.filter(function (x) { return hasDl(x.r) && daysTo(x.r.deadline) < 0; }).length;
     var f = S.bf.stock;
-    var list = f === 'pending' ? pend : ranged.filter(function (x) { return f === 'all' || x.cat === f; });
+    var list = ranged.filter(function (x) { return f === 'all' || x.cat === f; });
     list = list.slice().sort(function (a, b) { return f === 'pending' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
     var gaps = list.filter(function (x) { return x.ia; }).map(function (x) { return (new Date(x.ia) - new Date(x.r.createdAt)) / 3600000; });
     var avg = gaps.length ? gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length : null;
     var avgTxt = avg == null ? '-' : avg < 24 ? Math.round(avg) + ' h' : (Math.round(avg / 24 * 10) / 10) + ' days';
-    var out = boardHead('Stock Room', 'Who asked for what, how much, when it was issued, to whom, and why anything is still pending.') + rangeBar('sboard') +
-      '<div class="kpis">' + kpi(all.filter(function (x) { return tdy(x.r.createdAt); }).length, 'Requested today') + kpi(all.filter(function (x) { return x.cat === 'issued' && tdy(x.ia); }).length, 'Issued today', 'ok') + kpi(pend.length, 'Pending, any date', pend.length ? 'warn' : '') + kpi(over, 'Past deadline', over ? 'bad' : '') + '</div>' +
+    var out = boardHead('Stock Room', 'Who asked for what, how much, when it was issued, to whom, and why anything is still pending.') + rangeBar('sboard') + periodTag('sboard') +
+      '<div class="kpis">' + kpi(requested.length, 'Requested') + kpi(issuedIn.length, 'Issued', 'ok') + kpi(pend.length, 'Still pending', pend.length ? 'warn' : '') + kpi(over, 'Past deadline', over ? 'bad' : '') + '</div>' +
       '<div class="rowbar">' + chipBar('data-bf', f, [['pending', 'Pending', cnt.pending], ['issued', 'Issued', cnt.issued], ['notsupplied', 'Not supplied', cnt.notsupplied], ['all', 'All', ranged.length]]) + viewToggle('stock') + '</div>' +
-      '<p class="sumline">' + plural(list.length, 'item') + (f === 'pending' ? ' · all dates' : '') + (avg != null ? ' · average time to issue <b>' + esc(avgTxt) + '</b>' : '') + '</p>';
-    if (!list.length) return out + '<p class="empty">' + (all.length ? 'Nothing in this list.' : 'No stock room requests yet. Tap New request.') + '</p>';
+      '<p class="sumline">' + plural(list.length, 'item') + (avg != null ? ' · average time to issue <b>' + esc(avgTxt) + '</b>' : '') + (pendOld > 0 ? ' · <button type="button" class="lnkb" data-allpend="stock:pending">' + pendOld + ' more still pending from other dates, show</button>' : '') + '</p>';
+    if (!list.length) return out + '<p class="empty">' + (all.length ? 'Nothing in this list for the selected dates.' : 'No stock room requests yet. Tap New request.') + '</p>';
     return out + (useTable('stock') ? stockTable(list) : '<div class="lcs">' + list.map(stockCard).join('') + '</div>');
   }
   /* ---------- purchase ledger: one line per item ---------- */
@@ -1588,21 +1606,23 @@ main { max-width: 1280px; }
     return '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody><tfoot><tr><td colspan="6"><b>Total bought in this list</b></td><td colspan="5"><b>' + esc(money(round2(sum))) + '</b></td></tr></tfoot></table></div>';
   }
   function purchaseBoard() {
-    var all = purchaseLines(), t = todayStr(), tdy = function (iso) { return iso && ymd(new Date(iso)) === t; };
-    var inR = function (x) { return inRng(x.r.createdAt, 'pboard') || (x.bought && x.it.at && inRng(x.it.at, 'pboard')); };
-    var ranged = all.filter(inR), due = all.filter(function (x) { return x.st.cat === 'pending'; });
+    var all = purchaseLines();
+    var ordIn = function (x) { return inRng(x.r.createdAt, 'pboard'); }, boughtIn = function (x) { return x.bought && x.it.at && inRng(x.it.at, 'pboard'); };
+    var ranged = all.filter(function (x) { return ordIn(x) || boughtIn(x); });
+    var ordered = all.filter(ordIn), arrived = all.filter(boughtIn);
+    var spent = arrived.reduce(function (a, x) { return a + (x.it.lineTotal != null ? Number(x.it.lineTotal) : 0); }, 0);
+    var due = ranged.filter(function (x) { return x.st.cat === 'pending'; }), dueOld = all.filter(function (x) { return x.st.cat === 'pending'; }).length - due.length;
     var cnt = { due: due.length, bought: 0, notbought: 0 };
     ranged.forEach(function (x) { if (x.st.cat === 'done') cnt.bought++; else if (x.st.cat === 'problem') cnt.notbought++; });
     var late = due.filter(function (x) { return isOpen(x.r) && ((hasDl(x.r) && daysTo(x.r.deadline) < 0) || waitDays(x.r) >= 3); }).length;
-    var boughtToday = all.filter(function (x) { return x.bought && tdy(x.it.at); }), spentToday = boughtToday.reduce(function (a, x) { return a + (x.it.lineTotal != null ? Number(x.it.lineTotal) : 0); }, 0);
     var f = S.bf.purchase;
-    var list = f === 'due' ? due : ranged.filter(function (x) { return f === 'all' || (f === 'bought' && x.st.cat === 'done') || (f === 'notbought' && x.st.cat === 'problem'); });
+    var list = ranged.filter(function (x) { return f === 'all' || (f === 'due' && x.st.cat === 'pending') || (f === 'bought' && x.st.cat === 'done') || (f === 'notbought' && x.st.cat === 'problem'); });
     list = list.slice().sort(function (a, b) { return f === 'due' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
-    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') +
-      '<div class="kpis">' + kpi(all.filter(function (x) { return tdy(x.r.createdAt); }).length, 'Ordered today') + kpi(boughtToday.length, 'Arrived today', 'ok') + kpi(esc(money(round2(spentToday))), 'Spent today') + kpi(due.length, 'Still due' + (late ? ' (' + late + ' late)' : ''), late ? 'bad' : (due.length ? 'warn' : '')) + '</div>' +
+    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') + periodTag('pboard') +
+      '<div class="kpis">' + kpi(ordered.length, 'Ordered') + kpi(arrived.length, 'Arrived', 'ok') + kpi(esc(money(round2(spent))), 'Spent') + kpi(due.length, 'Still due' + (late ? ' (' + late + ' late)' : ''), late ? 'bad' : (due.length ? 'warn' : '')) + '</div>' +
       '<div class="rowbar">' + chipBar('data-bf', f, [['due', 'Due', cnt.due], ['bought', 'Bought', cnt.bought], ['notbought', 'Not bought', cnt.notbought], ['all', 'All', ranged.length]]) + viewToggle('purchase') + '</div>' +
-      '<p class="sumline">' + plural(list.length, 'item') + (f === 'due' ? ' · all dates' : '') + '</p>';
-    if (!list.length) return out + '<p class="empty">' + (all.length ? 'Nothing in this list.' : 'No purchase requests yet. Tap New request.') + '</p>';
+      '<p class="sumline">' + plural(list.length, 'item') + (dueOld > 0 ? ' · <button type="button" class="lnkb" data-allpend="purchase:due">' + dueOld + ' more still due from other dates, show</button>' : '') + '</p>';
+    if (!list.length) return out + '<p class="empty">' + (all.length ? 'Nothing in this list for the selected dates.' : 'No purchase requests yet. Tap New request.') + '</p>';
     return out + (useTable('purchase') ? purchaseTable(list) : '<div class="lcs">' + list.map(purchaseCard).join('') + '</div>');
   }
   var RNG_OPTS = [['today', 'Today'], ['7', '7 days'], ['month', '1 month'], ['all', 'All time']];
@@ -1613,11 +1633,49 @@ main { max-width: 1280px; }
     if (k === 'month') { var m = new Date(t); m.setDate(m.getDate() - 29); return [ymd(m), ymd(t)]; }
     return ['', ''];
   }
+  function dateSet(tab) { return S.dates[tab] || []; }
   function inRng(iso, tab) {
-    var b = rangeBounds(S.rngs[tab] || 'all'), d = ymd(new Date(iso));
+    var k = S.rngs[tab] || 'all', d = ymd(new Date(iso));
+    if (k === 'custom') return dateSet(tab).indexOf(d) >= 0;
+    var b = rangeBounds(k);
     return (!b[0] || d >= b[0]) && (!b[1] || d <= b[1]);
   }
-  function rangeBar(tab) { return chipBar('data-rng', S.rngs[tab] || 'all', RNG_OPTS); }
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function shortDay(y) { var p = y.split('-'); return +p[2] + ' ' + MONTHS[+p[1] - 1].slice(0, 3); }
+  function rangeName(tab) {
+    var k = S.rngs[tab] || 'all';
+    if (k === 'today') return 'Today, ' + shortDay(todayStr());
+    if (k === '7') return 'Last 7 days';
+    if (k === 'month') return 'Last 30 days';
+    if (k === 'custom') { var d = dateSet(tab).slice().sort(); return d.length === 1 ? shortDay(d[0]) : d.length + ' days selected'; }
+    return 'All time';
+  }
+  function activityDays() {
+    var m = {};
+    S.items.forEach(function (r) {
+      if (r.createdAt) m[ymd(new Date(r.createdAt))] = 1;
+      (r.items || []).forEach(function (it) { if (it.at) m[ymd(new Date(it.at))] = 1; });
+      var c = r.status !== 'pending' ? closedAt(r) : null; if (c) m[ymd(new Date(c))] = 1;
+    });
+    return m;
+  }
+  function calHtml(tab) {
+    var c = S.cal[tab] || (S.cal[tab] = { open: true }), sel = dateSet(tab), now = new Date();
+    if (c.y == null) { var last = sel.slice().sort().pop(); var b = last ? new Date(last + 'T00:00:00') : now; c.y = b.getFullYear(); c.m = b.getMonth(); }
+    var head = '<div class="calhead"><b>Pick dates</b><span>' + (S.rngs[tab] === 'custom' && sel.length ? esc(rangeName(tab)) : 'tap days to tick more than one') + '</span><button type="button" class="calt" data-cal-toggle="' + tab + '" aria-expanded="' + (c.open ? 'true' : 'false') + '">' + (c.open ? 'Hide' : 'Show calendar') + '</button></div>';
+    if (!c.open) return '<div class="cal">' + head + '</div>';
+    var first = new Date(c.y, c.m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(c.y, c.m + 1, 0).getDate(), act = activityDays(), tds = todayStr(), cells = '';
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (d) { cells += '<i class="wd">' + d + '</i>'; });
+    for (var i = 0; i < lead; i++) cells += '<i class="blank"></i>';
+    for (var d = 1; d <= dim; d++) {
+      var key = c.y + '-' + ('0' + (c.m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), on = sel.indexOf(key) >= 0;
+      cells += '<button type="button" class="cd' + (key === tds ? ' td' : '') + (act[key] ? ' has' : '') + (key > tds ? ' fut' : '') + '" data-cal-d="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + shortDay(key) + '">' + d + '</button>';
+    }
+    return '<div class="cal">' + head + '<div class="calnav"><button type="button" data-cal-nav="' + tab + ':-1" aria-label="Previous month">‹</button><b>' + MONTHS[c.m] + ' ' + c.y + '</b><button type="button" data-cal-nav="' + tab + ':1" aria-label="Next month">›</button></div>' +
+      '<div class="calgrid">' + cells + '</div><div class="calfoot"><button type="button" data-cal-month="' + tab + '">Tick whole month</button><button type="button" data-cal-clear="' + tab + '">Clear dates</button></div></div>';
+  }
+  function rangeBar(tab) { return calHtml(tab) + chipBar('data-rng', S.rngs[tab] || 'all', RNG_OPTS); }
+  function periodTag(tab) { return '<p class="period">Showing: <b>' + esc(rangeName(tab)) + '</b> · every number below follows this</p>'; }
   function accountsView() {
     var rows = [];
     S.items.forEach(function (r) {
@@ -1675,19 +1733,22 @@ main { max-width: 1280px; }
     var placed = rows.length, completed = rows.filter(function (r) { return r.status === 'handed' || r.status === 'arranged'; }).length;
     var progress = rows.filter(isOpen).length, notful = placed - completed - progress;
     var spent = pIn.reduce(function (a, x) { return a + (x.bought && x.it.lineTotal != null && inRng(x.it.at || x.r.createdAt, 'overview') ? Number(x.it.lineTotal) : 0); }, 0);
-    var sPend = sAll.filter(function (x) { return x.cat === 'pending'; }), pDue = pAll.filter(function (x) { return x.st.cat === 'pending'; });
+    var sReq = sAll.filter(function (x) { return inRng(x.r.createdAt, 'overview'); }), sIss = sAll.filter(function (x) { return x.cat === 'issued' && x.ia && inRng(x.ia, 'overview'); });
+    var sPend = sIn.filter(function (x) { return x.cat === 'pending'; }), sPendOld = sAll.filter(function (x) { return x.cat === 'pending'; }).length - sPend.length;
+    var pOrd = pAll.filter(function (x) { return inRng(x.r.createdAt, 'overview'); }), pArr = pAll.filter(function (x) { return x.bought && x.it.at && inRng(x.it.at, 'overview'); });
+    var pDue = pIn.filter(function (x) { return x.st.cat === 'pending'; }), pDueOld = pAll.filter(function (x) { return x.st.cat === 'pending'; }).length - pDue.length;
     var overS = sPend.filter(function (x) { return hasDl(x.r) && daysTo(x.r.deadline) < 0; }).length;
     var lateP = pDue.filter(function (x) { return isOpen(x.r) && ((hasDl(x.r) && daysTo(x.r.deadline) < 0) || waitDays(x.r) >= 3); }).length;
-    var boughtToday = pAll.filter(function (x) { return x.bought && tdy(x.it.at); });
-    var spentToday = boughtToday.reduce(function (a, x) { return a + (x.it.lineTotal != null ? Number(x.it.lineTotal) : 0); }, 0);
+    var spentP = pArr.reduce(function (a, x) { return a + (x.it.lineTotal != null ? Number(x.it.lineTotal) : 0); }, 0);
     var oldest = sPend.length ? Math.max.apply(null, sPend.map(function (x) { return waitDays(x.r); })) : 0;
     var long = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var row = function (k, v, cls) { return '<div class="ovr"><span>' + k + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
-    var out = '<div class="hero"><small>Director’s dashboard</small><h2>Dashboard</h2><p>' + esc(long) + ' · everything asked, issued and bought, in one place</p></div>' + rangeBar('overview') +
-      '<div class="kpis five">' + kpi(placed, 'Orders placed') + kpi(completed, 'Completed', 'ok') + kpi(progress, 'In progress', progress ? 'warn' : 'ok') + kpi(notful, 'Not fulfilled', notful ? 'bad' : '') + kpi(esc(money(round2(spent))), 'Spent on purchases') + '</div>' +
-      '<h3 class="sh">Today</h3><div class="ovgrid">' +
-      '<div class="ovc stk"><h4>Stock Room today</h4>' + row('Requested today', sAll.filter(function (x) { return tdy(x.r.createdAt); }).length) + row('Issued today', sAll.filter(function (x) { return x.cat === 'issued' && tdy(x.ia); }).length, 'okc') + row('Pending now (any date)', sPend.length, sPend.length ? 'warnc' : '') + row('Past deadline', overS, overS ? 'badc' : '') + row('Longest waiting', oldest ? plural(oldest, 'day') : '-', oldest >= 3 ? 'badc' : '') + '<button type="button" class="lnk" data-go="sboard">Open the Stock Room ledger</button></div>' +
-      '<div class="ovc prc"><h4>Purchase today</h4>' + row('Ordered today', pAll.filter(function (x) { return tdy(x.r.createdAt); }).length) + row('Arrived today', boughtToday.length, 'okc') + row('Spent today', esc(money(round2(spentToday)))) + row('Still due (any date)', pDue.length, pDue.length ? 'warnc' : '') + row('Late (3+ days or past deadline)', lateP, lateP ? 'badc' : '') + '<button type="button" class="lnk" data-go="pboard">Open the Purchase ledger</button></div></div>' +
+    var other = function (n, what) { return n > 0 ? '<div class="ovr mute"><span>' + n + ' more ' + what + ' from other dates</span></div>' : ''; };
+    var out = '<div class="hero"><small>Director\u2019s dashboard</small><h2>Dashboard</h2><p>' + esc(long) + ' · everything asked, issued and bought, in one place</p></div>' + rangeBar('overview') + periodTag('overview') +
+      '<div class="kpis five">' + kpi(placed, 'Orders placed') + kpi(completed, 'Completed', 'ok') + kpi(progress, 'In progress', progress ? 'warn' : 'ok') + kpi(notful, 'Not fulfilled', notful ? 'bad' : '') + kpi(esc(money(round2(spentP))), 'Spent on purchases') + '</div>' +
+      '<h3 class="sh">Stock Room and Purchase</h3><div class="ovgrid">' +
+      '<div class="ovc stk"><h4>Stock Room</h4>' + row('Requested', sReq.length) + row('Issued', sIss.length, 'okc') + row('Still pending', sPend.length, sPend.length ? 'warnc' : '') + row('Past deadline', overS, overS ? 'badc' : '') + row('Longest waiting', oldest ? plural(oldest, 'day') : '-', oldest >= 3 ? 'badc' : '') + other(sPendOld, 'pending') + '<button type="button" class="lnk" data-go="sboard">Open the Stock Room ledger</button></div>' +
+      '<div class="ovc prc"><h4>Purchase</h4>' + row('Ordered', pOrd.length) + row('Arrived', pArr.length, 'okc') + row('Spent', esc(money(round2(spentP)))) + row('Still due', pDue.length, pDue.length ? 'warnc' : '') + row('Late (3+ days or past deadline)', lateP, lateP ? 'badc' : '') + other(pDueOld, 'due') + '<button type="button" class="lnk" data-go="pboard">Open the Purchase ledger</button></div></div>' +
       '<h3 class="sh">How orders are going</h3><div class="ovgrid"><div class="ovc"><h4>Stock Room items</h4>' + stackBar([[sIn.filter(function (x) { return x.cat === 'issued'; }).length, 'g', 'Issued'], [sIn.filter(function (x) { return x.cat === 'pending'; }).length, 'y', 'Pending'], [sIn.filter(function (x) { return x.cat === 'notsupplied'; }).length, 'r', 'Not supplied']]) + '</div>' +
       '<div class="ovc"><h4>Purchase items</h4>' + stackBar([[pIn.filter(function (x) { return x.st.cat === 'done'; }).length, 'g', 'Bought'], [pIn.filter(function (x) { return x.st.cat === 'pending'; }).length, 'y', 'Due'], [pIn.filter(function (x) { return x.st.cat === 'problem'; }).length, 'r', 'Not bought']]) + '</div></div>';
     /* departments */
@@ -2241,7 +2302,16 @@ main { max-width: 1280px; }
     var rk = e.target.closest('.rmk[data-id]'); if (rk) { openSheet(rk.dataset.id, 'view'); return; }
     var vw = e.target.closest('[data-vw]'); if (vw) { var vp = vw.dataset.vw.split(':'); S.vw[vp[0]] = vp[1]; renderList(); return; }
     var bf = e.target.closest('[data-bf]'); if (bf) { S.bf[S.tab === 'sboard' ? 'stock' : 'purchase'] = bf.dataset.bf; renderList(); return; }
-    var rg = e.target.closest('[data-rng]'); if (rg) { S.rngs[S.tab] = rg.dataset.rng; renderList(); return; }
+    var cdd = e.target.closest('[data-cal-d]');
+    if (cdd) { var ar = S.dates[S.tab] = (S.dates[S.tab] || []).slice(), ix = ar.indexOf(cdd.dataset.calD); if (ix >= 0) ar.splice(ix, 1); else ar.push(cdd.dataset.calD); S.rngs[S.tab] = ar.length ? 'custom' : 'today'; renderList(); return; }
+    var cnv = e.target.closest('[data-cal-nav]');
+    if (cnv) { var np = cnv.dataset.calNav.split(':'), cc = S.cal[np[0]]; cc.m += +np[1]; if (cc.m < 0) { cc.m = 11; cc.y--; } if (cc.m > 11) { cc.m = 0; cc.y++; } renderList(); return; }
+    var ctg = e.target.closest('[data-cal-toggle]'); if (ctg) { var cs = S.cal[ctg.dataset.calToggle]; cs.open = !cs.open; renderList(); return; }
+    var ccl = e.target.closest('[data-cal-clear]'); if (ccl) { S.dates[ccl.dataset.calClear] = []; S.rngs[ccl.dataset.calClear] = 'today'; renderList(); return; }
+    var cmo = e.target.closest('[data-cal-month]');
+    if (cmo) { var tb = cmo.dataset.calMonth, cm = S.cal[tb], dn = new Date(cm.y, cm.m + 1, 0).getDate(), td0 = todayStr(), all = []; for (var q = 1; q <= dn; q++) { var kk = cm.y + '-' + ('0' + (cm.m + 1)).slice(-2) + '-' + ('0' + q).slice(-2); if (kk <= td0) all.push(kk); } S.dates[tb] = all; S.rngs[tb] = all.length ? 'custom' : 'today'; renderList(); return; }
+    var apd = e.target.closest('[data-allpend]'); if (apd) { var ap = apd.dataset.allpend.split(':'); S.rngs[ap[0] === 'stock' ? 'sboard' : 'pboard'] = 'all'; S.bf[ap[0]] = ap[1]; renderList(); return; }
+    var rg = e.target.closest('[data-rng]'); if (rg) { S.rngs[S.tab] = rg.dataset.rng; S.dates[S.tab] = []; renderList(); return; }
     var tr = e.target.closest('tr[data-id]');
     if (tr) { openSheet(tr.dataset.id, 'view'); return; }
     if (e.target.closest('[data-pd]')) return;
