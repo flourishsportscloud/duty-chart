@@ -15,6 +15,8 @@
 .lcr{border-top:1px solid var(--line);padding:10px 0}.lcr.late{background:#FFF8EC}.lcr.abs{background:#FBEFF1}.lch{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}.lch b{display:block;font-size:15px}.lch small{color:var(--muted);font-size:12.5px}
 .lcb{display:flex;gap:6px;flex-wrap:wrap}.lcbtn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 11px;font:600 13px/1.1 inherit;cursor:pointer;color:var(--ink);min-height:38px}.lcbtn.on{background:#B7791F;border-color:#B7791F;color:#fff}.lcbtn.ab.on{background:var(--miss);border-color:var(--miss)}.lcbtn.sm{min-height:34px;padding:6px 10px}
 .lcm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.lcin{border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:14px;min-height:36px}.lcm .lcin{width:84px}.lcrem{margin-top:7px}.lcrem .lcin{width:100%}.lcn{font-size:12.5px;color:var(--muted);margin-top:6px}.lcn b{color:var(--miss)}
+.lch3{font:700 12px/1 inherit;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px}.lcd{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}.lcd b{display:block;font-size:14.5px}.lcd small{color:var(--muted);font-size:12.5px}
+.lct{flex:none;text-align:right;font-weight:700;font-size:13px;border-radius:9px;padding:5px 9px}.lct.late{background:#FFF1DA;color:#8A5A0B}.lct.abs{background:#FBEFF1;color:var(--miss)}.lct em{display:block;font-style:normal;font-weight:600;font-size:11px;opacity:.85}
 </style>
 <title>Transport Operations · FIS</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
@@ -568,7 +570,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 /* Version check: when a newer build is published, show a banner instead of reloading by itself
    (an automatic reload could interrupt someone mid-entry). Also reads the server clock from the
    response "Date" header so times do not depend on the phone's clock. */
-const APP_V="202612041200";
+const APP_V="202612041400";
 window.SRV_OFF=0;
 (function(){let busy=false,shown=false;async function chk(){if(busy||location.protocol==="file:")return;busy=true;
   try{const r=await fetch(location.pathname+"?nc="+Date.now(),{cache:"no-store"}),hd=r.headers.get("date");
@@ -1254,7 +1256,7 @@ async function lcLoad(force){if(LC.loading)return;LC.loading=true;LC.err="";
       Object.keys(D).forEach(p=>{const m=/^att\/(\d{4}-\d\d-\d\d)\/gate\/(.+)$/.exec(p);if(!m||!D[p])return;(M[m[1]]=M[m[1]]||{})[m[2]]=D[p];if(m[1]===date)G[m[2]]=D[p]});
       LC.month=M;LC.gate=G;LC.mKey=key;LC.mAt=Date.now()}}
   catch(e){LC.err=e.login?"Log in again to see the student list.":"Could not load the student list ("+e.message+")."}
-  LC.loading=false;renderLate()}
+  LC.loading=false;renderLate();if(tab==="dash")try{renderDash()}catch(e){}}
 const lcLateCount=id=>Object.keys(LC.month).filter(d=>{const g=LC.month[d][id];return g&&g.in&&g.in.type==="LATE"}).length;
 const lcAbsCount=id=>Object.keys(LC.month).filter(d=>{const g=LC.month[d][id];return g&&g.in&&g.in.type==="ABS"&&g.in.noinfo}).length;
 function lcSt(id){const g=LC.gate[id]||{};return g.in&&g.in.type==="LATE"?"late":g.in&&g.in.type==="ABS"&&g.in.noinfo?"abs":""}
@@ -1271,6 +1273,18 @@ function lcRow(k,v){const id=v.k+"-"+k[0],g=LC.gate[id]||{},st=lcSt(id),n=lcLate
       <input id="lc-m-${esc(id)}" class="lcin" type="number" min="1" max="240" inputmode="numeric" placeholder="other"><button class="lcbtn sm" data-lcmo="${esc(id)}">Save</button>${st==="late"?`<button class="lcbtn sm" data-lcx="${esc(id)}">Remove late</button>`:""}</div>`:""}
     <div class="lcrem"><input id="lc-r-${esc(id)}" class="lcin" data-lcr="${esc(id)}" value="${esc(g.rem||"")}" placeholder="Remark"></div>
     <div class="lcn">This student has arrived late <b>${n}</b> time${n===1?"":"s"} this month.${g.by&&st?` · marked by ${esc(g.by)}`:""}</div></div>`}
+// the day's list: every student marked from this segment (all buses), late first, then absent without information
+function lcDayRows(){const R=[];(LC.ros||[]).forEach(v=>v.kids.forEach(k=>{const id=v.k+"-"+k[0],g=LC.gate[id];if(!g||!g.in||g.in.src!=="Transport")return;const st=lcSt(id);if(!st)return;
+  R.push({id,v,k,g,st,n:lcLateCount(id)})}));return R}
+function lcDayText(){const R=lcDayRows(),L=R.filter(r=>r.st==="late"),A=R.filter(r=>r.st==="abs");
+  return `*Bus Late Comers – ${fmt(date)}*\n`+(L.length?L.map((r,i)=>`${i+1}. ${r.k[1]} ${r.k[2]} – ${r.v.l} – ${r.g.in.min?r.g.in.min+" min late":"late"}${r.g.rem?" – "+r.g.rem:""} (${r.n} this month)`).join("\n"):"No late comers")+
+    (A.length?`\n\n*Absent without information*\n`+A.map((r,i)=>`${i+1}. ${r.k[1]} ${r.k[2]} – ${r.v.l}${r.g.rem&&r.g.rem!=="Absent without information"?" – "+r.g.rem:""}`).join("\n"):"")}
+function lcDayList(){const R=lcDayRows(),L=R.filter(r=>r.st==="late"),A=R.filter(r=>r.st==="abs");
+  const row=r=>`<div class="lcd" data-lcv="${esc(r.v.k)}"><div><b>${esc(r.k[1])}</b><small>${esc(r.k[2])} · ${esc(r.v.l)}${r.g.rem&&r.g.rem!=="Absent without information"?" · "+esc(r.g.rem):""}${r.g.by?" · by "+esc(r.g.by):""}</small></div>
+    <span class="lct ${r.st}">${r.st==="late"?(r.g.in.min?r.g.in.min+" min":"Late"):"No info"}${r.st==="late"?`<em>${r.n}× this month</em>`:""}</span></div>`;
+  return `<div class="card2"><div class="sh"><b>Today's list · ${fmt(date)}</b><small>${L.length} late · ${A.length} absent without information</small></div>
+    ${R.length?`${L.length?`<div class="lch3">Late</div>${L.map(row).join("")}`:""}${A.length?`<div class="lch3">Absent without information</div>${A.map(row).join("")}`:""}
+    <div class="bar" style="margin-top:10px"><button class="btn xs" data-lccopy="1">Copy list (text)</button></div>`:'<div class="empty2">Nobody marked yet today. Choose a bus below and mark late or absent students.</div>'}</div>`}
 function renderLate(){const b=$("lcBody");if(!b)return;const pane=b.closest(".pane");if(pane&&pane.hidden)return;
   if(!LC.ros&&!LC.loading&&!LC.err){lcLoad();}
   if(LC.err){b.innerHTML=`<div class="card2"><div class="empty2">${esc(LC.err)} <button class="btn xs" data-lcre="1">Try again</button></div></div>`;return}
@@ -1281,13 +1295,15 @@ function renderLate(){const b=$("lcBody");if(!b)return;const pane=b.closest(".pa
   let h=`<div class="card2"><div class="sh"><b>Late Comers · ${fmt(date)}</b><small>${tot.late} late · ${tot.abs} absent without information</small></div>
     <div class="lcveh">${LC.ros.map(v=>{const c=cnt(v);return `<button class="lcv ${v.k===LC.veh?"on":""}" data-lcv="${esc(v.k)}">${esc(v.l)}${c?`<i>${c}</i>`:""}</button>`}).join("")}</div>
     <div class="legend" style="margin:8px 0 0">Late students go straight to <b>Arrivals &amp; Departures → Late Comers</b>, where the call (Follow-up) and remarks are recorded.</div></div>`;
+  h+=lcDayList();
   if(V){const q=LC.q.toLowerCase(),L=V.kids.filter(k=>!q||String(k[1]).toLowerCase().indexOf(q)>=0||String(k[2]).toLowerCase().indexOf(q)>=0);
     h+=`<div class="card2"><div class="sh"><b>${esc(V.l)}</b><small>${V.kids.length} students</small></div>
       <input id="lc-q" class="lcin" style="width:100%;margin-bottom:8px" placeholder="Search name or class" value="${esc(LC.q)}">
       ${L.map(k=>lcRow(k,V)).join("")||'<div class="empty2">No student found.</div>'}</div>`}
   else h+=`<div class="card2"><div class="empty2">Choose a bus or van above to see its students.</div></div>`;
   b.innerHTML=h}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-lcv],[data-lcl],[data-lca],[data-lcm],[data-lcmo],[data-lcx],[data-lcre]");if(!t)return;e.stopPropagation();const d=t.dataset;
+document.addEventListener("click",e=>{const t=e.target.closest("[data-lcv],[data-lcl],[data-lca],[data-lcm],[data-lcmo],[data-lcx],[data-lcre],[data-lccopy]");if(!t)return;e.stopPropagation();const d=t.dataset;
+  if(d.lccopy){const x=lcDayText();(navigator.clipboard?navigator.clipboard.writeText(x):Promise.reject()).then(()=>setStatus("Copied — paste in WhatsApp"),()=>{window.prompt("Copy this:",x)});return}
   if(d.lcre){LC.err="";lcLoad(true);renderLate();return}
   if(d.lcv){LC.veh=LC.veh===d.lcv?"":d.lcv;LC.q="";LC.open="";lcLoad();renderLate();return}
   if(d.lcl){LC.open=LC.open===d.lcl?"":d.lcl;renderLate();return}
@@ -1717,6 +1733,7 @@ function renderDash(){const el=$("dashBody");if(!el||tab!=="dash")return;loadCR(
    ${tile(F.male.length?"red":"grn","__dMale","Male conductor",F.male.length,F.male.map(m=>nm(m.id)+" · "+esc(m.v.label)).join(", ")||"rule followed")}
    ${tile(CRd&&CRd.c.length?"red":"grn","__cr","Complaints",CRd?CRd.c.length:"…","on "+dS(date))}
    ${tile(CRd&&CRd.r.length?"gold":"grn","__cr","Transport requests",CRd?CRd.r.length:"…","on "+dS(date))}
+   ${(!LC.loading&&!LC.err&&(!LC.ros||LC.mKey!==date.slice(0,7)+"|"+date))?(setTimeout(lcLoad,0),""):""}${tile(LC.ros&&lcDayRows().length?"red":"grn","late","Bus late comers",LC.ros?lcDayRows().filter(r=>r.st==="late").length:"…",LC.ros?lcDayRows().filter(r=>r.st==="abs").length+" absent without information":"tap to open")}
    ${tile("grn","__cr","Parent information",CRd?CRd.pi.length:"…","on "+dS(date)+" · one-day notes")}
   </div>
   ${dashTop()}
