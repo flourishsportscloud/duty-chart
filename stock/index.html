@@ -667,7 +667,7 @@ main { max-width: 1280px; }
   var assets = true;
   var canWrite = true, canDelete = false;
   var TOKEN = '', ME = null, USERS = [], lastRev = '', pollTimer = null;
-  var S = { pd: [], pdf: 'open', items: [], dept: '', resp: 'all', itemIdx: null, preResp: '', ready: false, loaded: false, tab: 'overview', bf: { stock: 'pending', purchase: 'due' }, rngs: { overview: '7', sboard: 'today', pboard: 'today', accounts: 'month' }, vw: {}, dates: {}, cal: {}, kind: 'all', q: '', stat: 'all', from: '', to: '', sel: null, mode: 'view', busy: false };
+  var S = { pd: [], pdf: 'open', items: [], dept: '', resp: 'all', itemIdx: null, preResp: '', ready: false, loaded: false, tab: 'overview', bf: { stock: 'pending', purchase: 'due' }, rngs: { overview: 'today', sboard: 'today', pboard: 'today', accounts: 'today' }, vw: {}, dates: {}, cal: {}, kind: 'all', q: '', stat: 'all', from: '', to: '', sel: null, mode: 'view', busy: false };
   var lastFocus = null, toastTimer = null;
 
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -1660,21 +1660,21 @@ main { max-width: 1280px; }
     return m;
   }
   function calHtml(tab) {
-    var c = S.cal[tab] || (S.cal[tab] = { open: true }), sel = dateSet(tab), now = new Date();
+    var c = S.cal[tab] || (S.cal[tab] = { open: true }), sel = dateSet(tab), now = new Date(), isToday = (S.rngs[tab] || 'today') === 'today';
     if (c.y == null) { var last = sel.slice().sort().pop(); var b = last ? new Date(last + 'T00:00:00') : now; c.y = b.getFullYear(); c.m = b.getMonth(); }
-    var head = '<div class="calhead"><b>Pick dates</b><span>' + (S.rngs[tab] === 'custom' && sel.length ? esc(rangeName(tab)) : 'tap days to tick more than one') + '</span><button type="button" class="calt" data-cal-toggle="' + tab + '" aria-expanded="' + (c.open ? 'true' : 'false') + '">' + (c.open ? 'Hide' : 'Show calendar') + '</button></div>';
+    var head = '<div class="calhead"><b>Pick dates</b><span>' + (S.rngs[tab] === 'custom' && sel.length ? esc(rangeName(tab)) : (S.rngs[tab] === 'all' ? 'All dates shown, tap a day to pick' : 'Today · tap days to tick more than one')) + '</span><button type="button" class="calt" data-cal-toggle="' + tab + '" aria-expanded="' + (c.open ? 'true' : 'false') + '">' + (c.open ? 'Hide' : 'Show calendar') + '</button></div>';
     if (!c.open) return '<div class="cal">' + head + '</div>';
     var first = new Date(c.y, c.m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(c.y, c.m + 1, 0).getDate(), act = activityDays(), tds = todayStr(), cells = '';
     ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(function (d) { cells += '<i class="wd">' + d + '</i>'; });
     for (var i = 0; i < lead; i++) cells += '<i class="blank"></i>';
     for (var d = 1; d <= dim; d++) {
-      var key = c.y + '-' + ('0' + (c.m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), on = sel.indexOf(key) >= 0;
+      var key = c.y + '-' + ('0' + (c.m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), on = sel.indexOf(key) >= 0 && S.rngs[tab] === 'custom' || (isToday && key === tds);
       cells += '<button type="button" class="cd' + (key === tds ? ' td' : '') + (act[key] ? ' has' : '') + (key > tds ? ' fut' : '') + '" data-cal-d="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + shortDay(key) + '">' + d + '</button>';
     }
     return '<div class="cal">' + head + '<div class="calnav"><button type="button" data-cal-nav="' + tab + ':-1" aria-label="Previous month">‹</button><b>' + MONTHS[c.m] + ' ' + c.y + '</b><button type="button" data-cal-nav="' + tab + ':1" aria-label="Next month">›</button></div>' +
-      '<div class="calgrid">' + cells + '</div><div class="calfoot"><button type="button" data-cal-month="' + tab + '">Tick whole month</button><button type="button" data-cal-clear="' + tab + '">Clear dates</button></div></div>';
+      '<div class="calgrid">' + cells + '</div><div class="calfoot"><button type="button" data-cal-month="' + tab + '">Tick whole month</button><button type="button" data-cal-clear="' + tab + '">Today only</button></div></div>';
   }
-  function rangeBar(tab) { return calHtml(tab) + chipBar('data-rng', S.rngs[tab] || 'all', RNG_OPTS); }
+  function rangeBar(tab) { return calHtml(tab); }
   function periodTag(tab) { return '<p class="period">Showing: <b>' + esc(rangeName(tab)) + '</b> · every number below follows this</p>'; }
   function accountsView() {
     var rows = [];
@@ -2303,7 +2303,7 @@ main { max-width: 1280px; }
     var vw = e.target.closest('[data-vw]'); if (vw) { var vp = vw.dataset.vw.split(':'); S.vw[vp[0]] = vp[1]; renderList(); return; }
     var bf = e.target.closest('[data-bf]'); if (bf) { S.bf[S.tab === 'sboard' ? 'stock' : 'purchase'] = bf.dataset.bf; renderList(); return; }
     var cdd = e.target.closest('[data-cal-d]');
-    if (cdd) { var ar = S.dates[S.tab] = (S.dates[S.tab] || []).slice(), ix = ar.indexOf(cdd.dataset.calD); if (ix >= 0) ar.splice(ix, 1); else ar.push(cdd.dataset.calD); S.rngs[S.tab] = ar.length ? 'custom' : 'today'; renderList(); return; }
+    if (cdd) { var ar = S.dates[S.tab] = (S.rngs[S.tab] === 'custom' ? (S.dates[S.tab] || []) : (S.rngs[S.tab] === 'today' ? [todayStr()] : [])).slice(), ix = ar.indexOf(cdd.dataset.calD); if (ix >= 0) ar.splice(ix, 1); else ar.push(cdd.dataset.calD); S.rngs[S.tab] = ar.length ? 'custom' : 'today'; renderList(); return; }
     var cnv = e.target.closest('[data-cal-nav]');
     if (cnv) { var np = cnv.dataset.calNav.split(':'), cc = S.cal[np[0]]; cc.m += +np[1]; if (cc.m < 0) { cc.m = 11; cc.y--; } if (cc.m > 11) { cc.m = 0; cc.y++; } renderList(); return; }
     var ctg = e.target.closest('[data-cal-toggle]'); if (ctg) { var cs = S.cal[ctg.dataset.calToggle]; cs.open = !cs.open; renderList(); return; }
