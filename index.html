@@ -1190,7 +1190,7 @@ function renderNotice(){
   const naCell = (l, k) => CAN_UI() ? `<button type="button" class="natag" data-unna="${esc(l.n)}" data-nk="${k}" title="Tap to undo">Not applicable</button>` : '<span class="natag">Not applicable</span>';
   const xc = t => t ? `<span class="xc">${esc(t)}</span>` : '';
   const ini = n => String(n || '?').replace(/^(dr|mr|mrs|ms)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const avc = n => { const k = lcat({n, k: catOfName(n)}); return k === 'Activity' ? 'g3' : grpOf(k) === GRP[1] ? 'g2' : 'g1'; };
+  const avc = n => { const k = lcat({n, k: catOfName(n)}); return k === 'Activity' ? 'g3' : OPSG(grpOf(k)) ? 'g2' : 'g1'; };
   const av = n => `<span class="av ${avc(n)}" aria-hidden="true">${esc(ini(n))}</span>`;
   const adjRow = ([a,i]) => a.a
     ? `<div class="xr done"${ed('adj',i)}><div class="xl">${av(a.f || a.a)}<span class="xa">${esc(a.f || '')}</span>${xc(a.a)}${a.c ? `<span class="xs">${esc(a.c)}</span>` : ''}</div><div class="xb">${by2(a)}</div></div>`
@@ -1208,9 +1208,9 @@ function renderNotice(){
                                     : `${av(l.n)}<span class="xa">${esc(l.n)}</span>${g === GRP[0] ? xc(clsOf(l.n)) : ''}${stt(l)}`;
       if (mine.length) rows.push(...mine.map(kind === 'cover' ? covRow : adjRow));
       else if (l[kind === 'cover' ? 'cna' : 'na']) rows.push(`<div class="xr na"><div class="xl">${left}</div><div class="xb">${naCell(l, kind === 'cover' ? 'cna' : 'na')}</div></div>`);
-      else { pend++; rows.push(`<div class="xr pend"><div class="xl">${left}</div><div class="xb">${adjBtns(l, kind === 'cover' ? 'cover' : lcat(l) === 'Activity' ? 'act' : g === GRP[1] ? 'ops' : 'adj')}</div></div>`); }
+      else { pend++; rows.push(`<div class="xr pend"><div class="xl">${left}</div><div class="xb">${adjBtns(l, kind === 'cover' ? 'cover' : lcat(l) === 'Activity' ? 'act' : OPSG(g) ? 'ops' : 'adj')}</div></div>`); }
     });
-    const orphan = items.map((x,i) => [x,i]).filter(([x]) => !lv.some(l => same1(x.f, l.n)) && (kind === 'cover' ? g === GRP[1] : x.a ? g === GRP[2] : g === GRP[0]));
+    const orphan = items.map((x,i) => [x,i]).filter(([x]) => !lv.some(l => same1(x.f, l.n)) && (kind === 'cover' ? g === GK('ops') : x.a ? g === GK('cocur') : g === GRP[0]));
     rows.push(...orphan.map(kind === 'cover' ? covRow : adjRow)); n += orphan.length;
     return {rows, pend, n};
   };
@@ -1316,7 +1316,7 @@ function waText(){
         if (mine.length) lines.push(...mine.map(([x]) => '* ' + txt(x)));
         else lines.push(`* ${naKey === 'na' && g === GRP[0] && clsOf(l.n) ? clsOf(l.n)+' - ' : ''}${l.n} - ${l[naKey] ? 'NA (Not applicable)' : 'Pending'}`);
       });
-      const orphan = items.map((x,i) => [x,i]).filter(([x], k) => !used.has(k) && !lv.some(l => same1(x.f, l.n)) && (naKey === 'cna' ? g === GRP[1] : x.a ? g === GRP[2] : g === GRP[0]));
+      const orphan = items.map((x,i) => [x,i]).filter(([x], k) => !used.has(k) && !lv.some(l => same1(x.f, l.n)) && (naKey === 'cna' ? g === GK('ops') : x.a ? g === GK('cocur') : g === GRP[0]));
       orphan.forEach(([,i]) => used.add(i)); lines.push(...orphan.map(([x]) => '* ' + txt(x)));
       if (lines.length) out += `_${g[1]}_\n` + lines.join('\n') + '\n';
     });
@@ -1483,7 +1483,7 @@ function openQA(o){
   const ai = cur && cur.a ? ACTS.findIndex(x => x.a === cur.a) : -1;
   $('#qA').value = ai >= 0 ? String(ai) : '';
   if (QA.mode === 'adj' && cur && cur.a) QA.mode = 'act';
-  if (QA.mode === 'adj' && f && GRP[1][2].includes(catOfName(f)) && !(cur && cur.c)) QA.simple = true;
+  if (QA.mode === 'adj' && f && OPSG(GRP.find(g => g[2].includes(catOfName(f)))) && !(cur && cur.c)) QA.simple = true;
   if (QA.mode === 'act' && cur) QA.actSet = $('#qA').value;
   $('#qDel').hidden = QA.idx < 0;
   $('#qaTitle').textContent = (QA.idx >= 0 ? 'Change ' : 'Add ') + (QA.mode === 'adj' ? 'class adjustment' : QA.mode === 'act' ? 'activity adjustment' : 'duty cover') + ' · ' + nice(DAY);
@@ -1579,6 +1579,8 @@ const AREAS = [
 /* Teachers segment: class-wise groups, marked by the class PL / incharge. Starts with the class teachers of each section. */
 const CLASS_GROUPS = [['c12','Class 1–2',['1','2'],'Shally / Sanjana'],['c3','Class 3',['3'],'Neetu'],['c4','Class 4',['4'],'Divyanshi'],['c5','Class 5',['5'],'Diksha'],
  ['c67','Class 6–7',['6','7'],'Poonam Sharda'],['c89','Class 8–9',['8','9'],'Garima'],['c1011','Class 10–11',['10','11'],'Santosh Yadav']];
+/* Pre-primary sections (PG–UKG) with their class teachers – added 4 Dec 2026, they were missing from teacher check-in */
+AREAS.push({id:'cpre', t:'Pre-primary', by:'', seg:'cls', secs:Object.keys(PRE), p:[].concat(...Object.values(PRE))});
 CLASS_GROUPS.forEach(([id, t, gr, by]) => { const secs = Object.keys(CT).filter(c => gr.includes(c.match(/^\d+/)[0]));
   AREAS.push({id, t, by, seg:'cls', secs, p: secs.map(c => CT[c])}); });
 AREAS.forEach(a => { a.seg = a.seg || 'duty'; });
@@ -1599,14 +1601,16 @@ const CAN_UI = () => !CAN_EDIT || isAdmin();
 const canArea = id => !CAN_EDIT || isAdmin() || myAreas().includes(id);
 const secTag = n => { const c = clsOf(n); return c ? c : ''; };
 const LEFT_SWAP = {shivika:'Shivangi','shivika ranjan':'Shivangi',bhagyashree:'Shivangi','bhagyashree rathore':'Shivangi'};
-const areaNames = ar => { const p = (ROSTER[ar.id] && ROSTER[ar.id].p) || ar.p; const out = []; p.forEach(n => { const m = LEFT_SWAP[String(n).trim().toLowerCase()] || n; if (!out.some(x => key(x) === key(m))) out.push(m); }); return out; };
+/* not on check-in any more (4 Dec 2026) */
+const NO_CI = n => /^shivangi(\s+gupta)?$/i.test(String(n || '').trim());
+const areaNames = ar => { const p = (ROSTER[ar.id] && ROSTER[ar.id].p) || ar.p; const out = []; p.forEach(n => { const m = LEFT_SWAP[String(n).trim().toLowerCase()] || n; if (NO_CI(m)) return; if (!out.some(x => key(x) === key(m))) out.push(m); }); return out; };
 const areaBy = ar => (ROSTER[ar.id] && ROSTER[ar.id].by) || ar.by;
 const ST_LABEL = {r:'Reached', l:'Late', a:'Absent'};
 const nowHM = () => { const d = new Date(); return d.getHours() + ':' + pad(d.getMinutes()); };
 function areaState(ar){
   const rec = ((dayData().att || {})[ar.id]) || {s:{}};
   const base = areaNames(ar);
-  const names = [...base, ...Object.keys(rec.s || {}).filter(n => !base.some(x => key(x) === key(n)))];
+  const names = [...base, ...Object.keys(rec.s || {}).filter(n => !NO_CI(n) && !base.some(x => key(x) === key(n)))];
   return {rec, rows: names.map(n => { const lv = LV.get(n); const r = (rec.s || {})[n]; return {n, st: r ? r.st : (lv && !lv.late ? 'lv' : ''), t: r ? r.t || '' : '', lv}; })};
 }
 function ciCounts(seg){
@@ -1735,8 +1739,12 @@ function canon(n, cat){
 }
 const OLDCAT = {'Teacher':'Secondary Teacher','Admin & PL':'Admin'};
 const GRP = [['teach','Teachers',['Pre Primary Teacher','Primary Teacher','Secondary Teacher','Hindi Teacher','Computer Teacher','Teacher']],
-  ['ops','Operations',['Admin','Operations','PL','CM','Primary Manager','Floor Manager','Support Staff','Admin & PL']],
+  ['admin','Admin',['Admin','PL','CM','Primary Manager','Floor Manager','Admin & PL']],
+  ['ops','Operations',['Operations','Support Staff']],
   ['cocur','Co-curricular',['Activity']]];
+const GK = k => GRP.find(g => g[0] === k);
+/* Admin and Operations work the same way for adjustments and duty cover */
+const OPSG = g => g === GK('admin') || g === GK('ops');
 const lcat = l => (resolve(l.n, l.k) || [])[2] || OLDCAT[l.k] || l.k || 'Secondary Teacher';
 const catOfName = (n, fallback) => { const s = resolve(n, fallback); return s ? s[2] : (OLDCAT[fallback] || fallback || 'Secondary Teacher'); };
 /* check-in reports pasted from WhatsApp – the chart's own "✅ Check-in" messages or the usual floor posts */
