@@ -1202,7 +1202,14 @@ function renderLate(){
   const q=($('lateQ').value||'').trim().toLowerCase();
   $('lateRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);const h=lateHist(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="late" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">Late: '+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+(x.t?' '+esc(x.t):'')).join(' · ')+'</span>':'')+lastFuHtml(k.id,'LATE')+'</div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="tag t-'+(st.IN==='W'?'U':st.IN)+'">'+esc(LBL[st.IN]||st.IN)+'</span>'+histTag(h.length,'late')+'</div></div>'});
   cpRender('lateCp','late');
-  const rows=gateRows('late',g=>g.in&&g.in.type==='LATE');
+  // Bus Late Comers: marked in Transport Operations (bus came late / absent without information) — own list with remark and call
+  const isBus=g=>g.in&&g.in.src==='Transport'&&(g.in.type==='LATE'||(g.in.type==='ABS'&&g.in.noinfo));
+  const bus=gateRows('late',isBus),bl=bus.filter(r=>r.g.in.type==='LATE'),ba=bus.filter(r=>r.g.in.type==='ABS');
+  const brow=r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),r.g.by?'by '+esc(byShort(r.g.by)):''])+'<div style="margin-top:6px"><input class="busrem" data-busrem="'+r.k.id+'" value="'+esc(r.g.rem&&r.g.rem!=='Absent without information'?r.g.rem:'')+'" placeholder="Remark" style="width:100%;min-height:36px"></div>'+(fuOf(r.g,'LATE')?'<div class="ful">'+fuLine(fuOf(r.g,'LATE'))+'</div>':lastFuHtml(r.k.id,'LATE')),
+    '<span class="tag t-'+(r.g.in.type==='LATE'?'LATE':'A')+'">'+(r.g.in.type==='LATE'?(r.g.in.min?r.g.in.min+' min late':'Late'):'No information')+'</span>'+(r.g.in.type==='LATE'?histTag(lateHist(r.k.id).length,'late'):'')+fuBtn('LATE',r.k.id).replace(/📞 Follow-up|✎ Follow-up/,m=>m.indexOf('✎')===0?'✎ Call / remark':'📞 Call'));
+  $('lateBus').innerHTML=catHead('Bus Late Comers – '+fmtDL(S.date),bus.length,'LATE')+'<p class="muted" style="margin:6px 0 8px">Marked in Transport Operations: '+bl.length+' late, '+ba.length+' absent without information. Write a remark here; 📞 Call records the call to the parent and its result.</p>'+
+    (bl.length?'<h3 style="margin:10px 0 4px">Late</h3>'+strips(bl,brow,{attr:r=>'',empty:''}):'')+(ba.length?'<h3 style="margin:14px 0 4px">Absent without information</h3>'+strips(ba,brow,{attr:r=>'',empty:''}):'')+(bus.length?'':'<p class="muted empty">No bus late comers marked in the selected classes.</p>');
+  const rows=gateRows('late',g=>g.in&&g.in.type==='LATE'&&g.in.src!=='Transport');
   $('lateToday').innerHTML=catHead('Late Comers – '+fmtDL(S.date),rows.length,'LATE')+strips(rows,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):''])+(fuOf(r.g,'LATE')?'<div class="ful">'+fuLine(fuOf(r.g,'LATE'))+'</div>':lastFuHtml(r.k.id,'LATE')),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+(r.g.in.min?' · '+r.g.in.min+' min late':'')+(r.g.in.src==='Transport'?' · Transport':'')+'</span>'+histTag(lateHist(r.k.id).length,'late')+fuBtn('LATE',r.k.id)),{attr:r=>' data-pick="'+r.k.id+'" data-foby="late"',empty:'No late comers in the selected classes.'});
 }
 /* ===== LUNCH BOXES ===== */
@@ -1464,6 +1471,8 @@ document.addEventListener('click',async e=>{
 });
 function showText(txt){$('modalRoot').innerHTML='<div class="modal" id="mbg"><div class="card"><button class="x" id="mx">×</button><h2>Report – select &amp; copy</h2><textarea readonly>'+esc(txt)+'</textarea></div></div>'}
 document.addEventListener('change',async e=>{
+  if(e.target.dataset&&e.target.dataset.busrem){const id=e.target.dataset.busrem,g=S.gate[id]||{},v=e.target.value.trim();if(v===(g.rem||''))return;
+    await store.set('att/'+S.date+'/gate/'+id,Object.assign({},g,{rem:v,ts:Date.now()}));toast('Remark saved');return}
   const t=e.target;
   if(t.id==='gInT'&&gatePick){const g=S.gate[gatePick]||{};if(!gDraft)gDraft={in:g.in&&g.in.type||null,out:g.out&&g.out.type||null};gDraft.rem=$('gRem').value;gDraft.inT=t.value;gDraft.outT=$('gOutT').value;if(gDraft.in!=='ABS')gDraft.in=t.value>kidCut(gatePick)?'LATE':'PRES';renderFO();return}
   if(t.id==='gOutT'&&gatePick){const g=S.gate[gatePick]||{};if(!gDraft)gDraft={in:g.in&&g.in.type||null,out:g.out&&g.out.type||null};gDraft.rem=$('gRem').value;gDraft.inT=$('gInT').value;gDraft.outT=t.value;gDraft.out='EARLY';renderFO();return}
