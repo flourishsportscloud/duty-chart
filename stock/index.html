@@ -564,6 +564,9 @@ main { max-width: 1280px; }
 .period { font-size: 13px; color: var(--muted); margin: 2px 0 -2px; } .period b { color: var(--navy); }
 .ovr.mute span { font-size: 12.5px; color: var(--muted); }
 @media (min-width: 820px) { .cal { max-width: 420px; } }
+.dtrow{display:flex;gap:8px}.dtrow input{flex:1;min-width:0}
+.qks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.qk{border:1px solid #cfd6ea;background:#fff;color:#1F2D5A;border-radius:999px;padding:6px 12px;font:600 13px inherit;cursor:pointer}.qk.on{background:#1F2D5A;color:#fff;border-color:#1F2D5A}
+.ovsw{display:flex;gap:6px;margin:10px 0}.ovsw button{flex:1;border:1px solid #cfd6ea;background:#fff;color:#1F2D5A;border-radius:10px;padding:10px 8px;font:700 14px inherit;cursor:pointer}.ovsw button.on{background:#1F2D5A;color:#fff}.ovsw button.stock.on{background:#5F3585;border-color:#5F3585}.ovsw button.purchase.on{background:#2F7FB8;border-color:#2F7FB8}.hero.stkh{background:linear-gradient(135deg,#3b1f5c,#5F3585)}.hero.prch{background:linear-gradient(135deg,#1d5a8a,#5FA8D8)}.ovgrid.one{grid-template-columns:1fr}
 </style>
 
 </head>
@@ -678,9 +681,15 @@ main { max-width: 1280px; }
   var ymd = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   var todayStr = function () { return ymd(new Date()); };
   var isYmd = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); };
-  var dayNum = function (s) { var p = s.split('-').map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); };
+  var isDl = function (s) { return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s || ''); };
+  var dlDay = function (s) { return String(s || '').slice(0, 10); };
+  var dlTm = function (s) { return String(s || '').length > 10 ? String(s).slice(11, 16) : ''; };
+  var fmtTm = function (hm) { var h = Number(hm.slice(0, 2)), m = hm.slice(3, 5); return (h % 12 || 12) + ':' + m + (h < 12 ? ' am' : ' pm'); };
+  var dlTxt = function (s, y) { return (y ? fmtDY(dlDay(s)) : fmtD(dlDay(s))) + (dlTm(s) ? ', ' + fmtTm(dlTm(s)) : ''); };
+  var dlMs = function (s) { var d = dlDay(s).split('-').map(Number), t = dlTm(s) || '23:59'; return new Date(d[0], d[1] - 1, d[2], Number(t.slice(0, 2)), Number(t.slice(3, 5))).getTime(); };
+  var dayNum = function (s) { var p = dlDay(s).split('-').map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); };
   var daysTo = function (s) { return dayNum(s) - dayNum(todayStr()); };
-  var toLocal = function (s) { var p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  var toLocal = function (s) { var p = dlDay(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
   var fmtD = function (s) { return toLocal(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
   var fmtDY = function (s) { return toLocal(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var fmtDW = function (s) { return toLocal(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
@@ -692,7 +701,8 @@ main { max-width: 1280px; }
 
   /* ---------- record helpers ---------- */
   var isOpen = function (r) { return r.status === 'pending' || r.status === 'bought'; };
-  var hasDl = function (r) { return isYmd(r.deadline); };
+  var hasDl = function (r) { return isDl(r.deadline); };
+  var isPast = function (r) { return hasDl(r) && (dlTm(r.deadline) ? dlMs(r.deadline) < Date.now() : daysTo(r.deadline) < 0); };
   var closedAt = function (r) {
     if (r.status === 'refunded') return r.refundedAt || null;
     if (r.status === 'unapproved') return r.unapprovedAt || null;
@@ -754,17 +764,21 @@ main { max-width: 1280px; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
   function dueInfo(r) {
     if (!hasDl(r)) return { cls: 'due-ok', text: 'No deadline set' };
+    var dt = dlTxt(r.deadline);
     if (!isOpen(r)) {
       var c = closedAt(r);
-      if ((r.status !== 'handed' && r.status !== 'arranged') || !c) return { cls: 'due-done', text: 'Deadline was ' + fmtD(r.deadline) };
-      var late = dayNum(ymd(new Date(c))) - dayNum(r.deadline);
-      return late > 0 ? { cls: 'due-over', text: 'Done ' + plural(late, 'day') + ' late (deadline ' + fmtD(r.deadline) + ')' } : { cls: 'due-done', text: 'Done on time (deadline ' + fmtD(r.deadline) + ')' };
+      if ((r.status !== 'handed' && r.status !== 'arranged') || !c) return { cls: 'due-done', text: 'Deadline was ' + dt };
+      var lateMs = new Date(c).getTime() - dlMs(r.deadline);
+      return lateMs > 0 ? { cls: 'due-over', text: 'Done ' + (lateMs >= 86400000 ? plural(Math.floor(lateMs / 86400000), 'day') : lateMs >= 3600000 ? plural(Math.floor(lateMs / 3600000), 'hour') : plural(Math.max(1, Math.round(lateMs / 60000)), 'min')) + ' late (deadline ' + dt + ')' } : { cls: 'due-done', text: 'Done on time (deadline ' + dt + ')' };
     }
-    var n = daysTo(r.deadline);
-    if (n < 0) return { cls: 'due-over', text: 'Overdue by ' + plural(-n, 'day') + ' (deadline was ' + fmtD(r.deadline) + ')' };
-    if (n === 0) return { cls: 'due-today', text: 'Due today (' + fmtD(r.deadline) + ')' };
-    if (n === 1) return { cls: 'due-soon', text: 'Due tomorrow (' + fmtD(r.deadline) + ')' };
-    return { cls: n <= 3 ? 'due-soon' : 'due-ok', text: 'Due ' + fmtD(r.deadline) + ' (in ' + plural(n, 'day') + ')' };
+    var n = daysTo(r.deadline), left = dlMs(r.deadline) - Date.now();
+    if (n < 0 || (dlTm(r.deadline) && left < 0)) {
+      var od = n < 0 ? plural(-n, 'day') : (left <= -3600000 ? plural(Math.floor(-left / 3600000), 'hour') : plural(Math.max(1, Math.round(-left / 60000)), 'min'));
+      return { cls: 'due-over', text: 'Overdue by ' + od + ' (deadline was ' + dt + ')' };
+    }
+    if (n === 0) return { cls: 'due-today', text: 'Due today' + (dlTm(r.deadline) ? ' by ' + fmtTm(dlTm(r.deadline)) : ' (' + fmtD(r.deadline) + ')') };
+    if (n === 1) return { cls: 'due-soon', text: 'Due tomorrow (' + dt + ')' };
+    return { cls: n <= 3 ? 'due-soon' : 'due-ok', text: 'Due ' + dt + ' (in ' + plural(n, 'day') + ')' };
   }
   function waitText(r) {
     if (!isOpen(r)) return '';
@@ -861,8 +875,8 @@ main { max-width: 1280px; }
   function renderSummary() {
     var base = S.items.filter(function (r) { return (S.kind === 'all' || r.kind === S.kind) && (!S.dept || r.department === S.dept); });
     var open = base.filter(isOpen);
-    var over = open.filter(function (r) { return hasDl(r) && daysTo(r.deadline) < 0; }).length;
-    var due0 = open.filter(function (r) { return hasDl(r) && daysTo(r.deadline) === 0; }).length;
+    var over = open.filter(function (r) { return isPast(r); }).length;
+    var due0 = open.filter(function (r) { return hasDl(r) && daysTo(r.deadline) === 0 && !isPast(r); }).length;
     var t = todayStr();
     var logged = base.filter(function (r) { return ymd(new Date(r.createdAt)) === t; }).length;
     $('#sum').innerHTML =
@@ -921,7 +935,7 @@ main { max-width: 1280px; }
       o.forEach(function (r) {
         if (!hasDl(r)) { g.none.push(r); return; }
         var n = daysTo(r.deadline);
-        if (n < 0) g.over.push(r); else if (n === 0) g.today.push(r); else if (n === 1) g.tom.push(r); else if (n <= 7) g.week.push(r); else g.later.push(r);
+        if (isPast(r)) g.over.push(r); else if (n === 0) g.today.push(r); else if (n === 1) g.tom.push(r); else if (n <= 7) g.week.push(r); else g.later.push(r);
       });
       out = group('Overdue', g.over, 'over') + group('Due today', g.today) + group('Due tomorrow', g.tom) +
         group('Next 7 days', g.week) + group('Later', g.later) + group('No deadline', g.none);
@@ -954,7 +968,7 @@ main { max-width: 1280px; }
         return true;
       }).sort(byCreatedDesc);
       var nOpen = rows.filter(isOpen).length;
-      var nOver = rows.filter(function (r) { return isOpen(r) && hasDl(r) && daysTo(r.deadline) < 0; }).length;
+      var nOver = rows.filter(function (r) { return isOpen(r) && isPast(r); }).length;
       var spend = rows.reduce(function (a, r) {
         if ((r.status === 'bought' || r.status === 'handed') && r.total) return a + Number(r.total);
         if (r.status === 'refunded' && r.total) return a + Math.max(0, Number(r.total) - Number(r.refundAmount || 0));
@@ -982,7 +996,7 @@ main { max-width: 1280px; }
   function mineView() {
     var rows = S.items.filter(function (r) { return mineOf(r) && matchQ(r); }).sort(byCreatedDesc);
     var open = rows.filter(isOpen), done = rows.filter(function (r) { return !isOpen(r); });
-    var over = open.filter(function (r) { return hasDl(r) && daysTo(r.deadline) < 0; }).length;
+    var over = open.filter(function (r) { return isPast(r); }).length;
     var h = '<div class="kpis m" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px"><div class="kpi warn"><b>' + open.length + '</b><span>Open</span></div><div class="kpi ' + (over ? 'bad' : 'ok') + '"><b>' + over + '</b><span>Overdue</span></div><div class="kpi ok"><b>' + done.length + '</b><span>Closed</span></div></div>';
     if (!rows.length) return h + '<p class="empty">You have not asked for anything yet. Tap <b>New request</b> to ask the store room or purchase.</p>';
     if (open.length) h += '<h3 class="sh">Open (' + open.length + ')</h3>' + open.map(mineCard).join('');
@@ -1320,8 +1334,8 @@ main { max-width: 1280px; }
   }
   function timeCheck(r, it) {
     if (it.state === 'purchased' && it.at && hasDl(r)) {
-      var late = dayNum(ymd(new Date(it.at))) - dayNum(r.deadline);
-      return { cls: late > 0 ? 'due-over' : 'due-done', text: (late > 0 ? 'Bought ' + plural(late, 'day') + ' late' : 'Bought on time') + ' · took ' + elapsedText(r.createdAt, it.at) };
+      var lm = new Date(it.at).getTime() - dlMs(r.deadline), late = lm > 0 ? (lm >= 86400000 ? plural(Math.floor(lm / 86400000), 'day') : lm >= 3600000 ? plural(Math.floor(lm / 3600000), 'hour') : plural(Math.max(1, Math.round(lm / 60000)), 'min')) : '';
+      return { cls: lm > 0 ? 'due-over' : 'due-done', text: (lm > 0 ? 'Bought ' + late + ' late' : 'Bought on time') + ' · took ' + elapsedText(r.createdAt, it.at) };
     }
     if (isOpen(r) && it.state !== 'purchased' && hasDl(r)) return dueInfo(r);
     if (it.at) return { cls: 'due-ok', text: 'Answered after ' + elapsedText(r.createdAt, it.at) };
@@ -1380,7 +1394,7 @@ main { max-width: 1280px; }
         '<td class="wrap"><strong>' + esc(it.item) + '</strong>' + (r.sample ? '<br><span class="muted">example</span>' : '') + '</td>' +
         '<td>' + esc(it.qty + (it.unit ? ' ' + it.unit : '')) + '</td><td class="wrap">' + esc(r.department || '-') + '</td>' +
         '<td class="wrap">' + esc(r.staff || '-') + '</td>' +
-        '<td>' + (hasDl(r) ? esc(fmtD(r.deadline)) : '-') + '</td><td class="wrap">' + esc(srcText(r)) + '</td><td>' + x.st.html + '</td>' +
+        '<td>' + (hasDl(r) ? esc(dlTxt(r.deadline)) : '-') + '</td><td class="wrap">' + esc(srcText(r)) + '</td><td>' + x.st.html + '</td>' +
         '<td class="wrap">' + (rem ? esc(rem) : '<span class="muted">-</span>') + '</td>' + buy +
         '<td class="wrap ' + tc.cls + '">' + esc(tc.text) + '</td></tr>';
     }).join('');
@@ -1548,7 +1562,7 @@ main { max-width: 1280px; }
     var pend = ranged.filter(function (x) { return x.cat === 'pending'; }), pendOld = all.filter(function (x) { return x.cat === 'pending'; }).length - pend.length;
     var cnt = { pending: pend.length, issued: 0, notsupplied: 0 };
     ranged.forEach(function (x) { if (x.cat !== 'pending') cnt[x.cat]++; });
-    var over = pend.filter(function (x) { return hasDl(x.r) && daysTo(x.r.deadline) < 0; }).length;
+    var over = pend.filter(function (x) { return isPast(x.r); }).length;
     var f = S.bf.stock;
     var list = ranged.filter(function (x) { return f === 'all' || x.cat === f; });
     list = list.slice().sort(function (a, b) { return f === 'pending' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
@@ -1614,7 +1628,7 @@ main { max-width: 1280px; }
     var due = ranged.filter(function (x) { return x.st.cat === 'pending'; }), dueOld = all.filter(function (x) { return x.st.cat === 'pending'; }).length - due.length;
     var cnt = { due: due.length, bought: 0, notbought: 0 };
     ranged.forEach(function (x) { if (x.st.cat === 'done') cnt.bought++; else if (x.st.cat === 'problem') cnt.notbought++; });
-    var late = due.filter(function (x) { return isOpen(x.r) && ((hasDl(x.r) && daysTo(x.r.deadline) < 0) || waitDays(x.r) >= 3); }).length;
+    var late = due.filter(function (x) { return isOpen(x.r) && ((isPast(x.r)) || waitDays(x.r) >= 3); }).length;
     var f = S.bf.purchase;
     var list = ranged.filter(function (x) { return f === 'all' || (f === 'due' && x.st.cat === 'pending') || (f === 'bought' && x.st.cat === 'done') || (f === 'notbought' && x.st.cat === 'problem'); });
     list = list.slice().sort(function (a, b) { return f === 'due' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
@@ -1659,6 +1673,22 @@ main { max-width: 1280px; }
     });
     return m;
   }
+  function quickList(tab, k) {
+    var td = new Date(), out = [], i, d;
+    if (k === 'today') return [ymd(td)];
+    if (k === 'yest') { d = new Date(td); d.setDate(d.getDate() - 1); return [ymd(d)]; }
+    if (k === '7') { for (i = 6; i >= 0; i--) { d = new Date(td); d.setDate(d.getDate() - i); out.push(ymd(d)); } return out; }
+    var cm = S.cal[tab] || {}, y = cm.y != null ? cm.y : td.getFullYear(), m = cm.m != null ? cm.m : td.getMonth(), dn = new Date(y, m + 1, 0).getDate(), t0 = ymd(td);
+    for (i = 1; i <= dn; i++) { var kk = y + '-' + pad(m + 1) + '-' + pad(i); if (kk <= t0) out.push(kk); }
+    return out;
+  }
+  function quickKey(tab) {
+    var cur = ((S.rngs[tab] || 'today') === 'today' ? [todayStr()] : (S.rngs[tab] === 'custom' ? dateSet(tab).slice().sort() : null));
+    if (!cur) return '';
+    var ks = ['today', 'yest', '7', 'month'];
+    for (var i = 0; i < ks.length; i++) { var l = quickList(tab, ks[i]); if (l.length === cur.length && l.every(function (x, n) { return x === cur[n]; })) return ks[i]; }
+    return '';
+  }
   function calHtml(tab) {
     var c = S.cal[tab] || (S.cal[tab] = { open: true }), sel = dateSet(tab), now = new Date(), isToday = (S.rngs[tab] || 'today') === 'today';
     if (c.y == null) { var last = sel.slice().sort().pop(); var b = last ? new Date(last + 'T00:00:00') : now; c.y = b.getFullYear(); c.m = b.getMonth(); }
@@ -1671,8 +1701,9 @@ main { max-width: 1280px; }
       var key = c.y + '-' + ('0' + (c.m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), on = sel.indexOf(key) >= 0 && S.rngs[tab] === 'custom' || (isToday && key === tds);
       cells += '<button type="button" class="cd' + (key === tds ? ' td' : '') + (act[key] ? ' has' : '') + (key > tds ? ' fut' : '') + '" data-cal-d="' + key + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + shortDay(key) + '">' + d + '</button>';
     }
-    return '<div class="cal">' + head + '<div class="calnav"><button type="button" data-cal-nav="' + tab + ':-1" aria-label="Previous month">‹</button><b>' + MONTHS[c.m] + ' ' + c.y + '</b><button type="button" data-cal-nav="' + tab + ':1" aria-label="Next month">›</button></div>' +
-      '<div class="calgrid">' + cells + '</div><div class="calfoot"><button type="button" data-cal-month="' + tab + '">Tick whole month</button><button type="button" data-cal-clear="' + tab + '">Today only</button></div></div>';
+    var qk = quickKey(tab), qs = [['today', 'Today'], ['yest', 'Yesterday'], ['7', 'Last 7 days'], ['month', 'Whole month']].map(function (q) { return '<button type="button" class="qk' + (qk === q[0] ? ' on' : '') + '" data-cal-q="' + tab + ':' + q[0] + '">' + q[1] + '</button>'; }).join('');
+    return '<div class="cal">' + head + '<div class="qks">' + qs + '</div><div class="calnav"><button type="button" data-cal-nav="' + tab + ':-1" aria-label="Previous month">‹</button><b>' + MONTHS[c.m] + ' ' + c.y + '</b><button type="button" data-cal-nav="' + tab + ':1" aria-label="Next month">›</button></div>' +
+      '<div class="calgrid">' + cells + '</div></div>';
   }
   function rangeBar(tab) { return calHtml(tab); }
   function periodTag(tab) { return '<p class="period">Showing: <b>' + esc(rangeName(tab)) + '</b> · every number below follows this</p>'; }
@@ -1737,20 +1768,36 @@ main { max-width: 1280px; }
     var sPend = sIn.filter(function (x) { return x.cat === 'pending'; }), sPendOld = sAll.filter(function (x) { return x.cat === 'pending'; }).length - sPend.length;
     var pOrd = pAll.filter(function (x) { return inRng(x.r.createdAt, 'overview'); }), pArr = pAll.filter(function (x) { return x.bought && x.it.at && inRng(x.it.at, 'overview'); });
     var pDue = pIn.filter(function (x) { return x.st.cat === 'pending'; }), pDueOld = pAll.filter(function (x) { return x.st.cat === 'pending'; }).length - pDue.length;
-    var overS = sPend.filter(function (x) { return hasDl(x.r) && daysTo(x.r.deadline) < 0; }).length;
-    var lateP = pDue.filter(function (x) { return isOpen(x.r) && ((hasDl(x.r) && daysTo(x.r.deadline) < 0) || waitDays(x.r) >= 3); }).length;
+    var overS = sPend.filter(function (x) { return isPast(x.r); }).length;
+    var lateP = pDue.filter(function (x) { return isOpen(x.r) && ((isPast(x.r)) || waitDays(x.r) >= 3); }).length;
     var spentP = pArr.reduce(function (a, x) { return a + (x.it.lineTotal != null ? Number(x.it.lineTotal) : 0); }, 0);
     var oldest = sPend.length ? Math.max.apply(null, sPend.map(function (x) { return waitDays(x.r); })) : 0;
     var long = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var row = function (k, v, cls) { return '<div class="ovr"><span>' + k + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; };
     var other = function (n, what) { return n > 0 ? '<div class="ovr mute"><span>' + n + ' more ' + what + ' from other dates</span></div>' : ''; };
-    var out = '<div class="hero"><small>Director\u2019s dashboard</small><h2>Dashboard</h2><p>' + esc(long) + ' · everything asked, issued and bought, in one place</p></div>' + rangeBar('overview') + periodTag('overview') +
-      '<div class="kpis five">' + kpi(placed, 'Orders placed') + kpi(completed, 'Completed', 'ok') + kpi(progress, 'In progress', progress ? 'warn' : 'ok') + kpi(notful, 'Not fulfilled', notful ? 'bad' : '') + kpi(esc(money(round2(spentP))), 'Spent on purchases') + '</div>' +
-      '<h3 class="sh">Stock Room and Purchase</h3><div class="ovgrid">' +
-      '<div class="ovc stk"><h4>Stock Room</h4>' + row('Requested', sReq.length) + row('Issued', sIss.length, 'okc') + row('Still pending', sPend.length, sPend.length ? 'warnc' : '') + row('Past deadline', overS, overS ? 'badc' : '') + row('Longest waiting', oldest ? plural(oldest, 'day') : '-', oldest >= 3 ? 'badc' : '') + other(sPendOld, 'pending') + '<button type="button" class="lnk" data-go="sboard">Open the Stock Room ledger</button></div>' +
-      '<div class="ovc prc"><h4>Purchase</h4>' + row('Ordered', pOrd.length) + row('Arrived', pArr.length, 'okc') + row('Spent', esc(money(round2(spentP)))) + row('Still due', pDue.length, pDue.length ? 'warnc' : '') + row('Late (3+ days or past deadline)', lateP, lateP ? 'badc' : '') + other(pDueOld, 'due') + '<button type="button" class="lnk" data-go="pboard">Open the Purchase ledger</button></div></div>' +
-      '<h3 class="sh">How orders are going</h3><div class="ovgrid"><div class="ovc"><h4>Stock Room items</h4>' + stackBar([[sIn.filter(function (x) { return x.cat === 'issued'; }).length, 'g', 'Issued'], [sIn.filter(function (x) { return x.cat === 'pending'; }).length, 'y', 'Pending'], [sIn.filter(function (x) { return x.cat === 'notsupplied'; }).length, 'r', 'Not supplied']]) + '</div>' +
-      '<div class="ovc"><h4>Purchase items</h4>' + stackBar([[pIn.filter(function (x) { return x.st.cat === 'done'; }).length, 'g', 'Bought'], [pIn.filter(function (x) { return x.st.cat === 'pending'; }).length, 'y', 'Due'], [pIn.filter(function (x) { return x.st.cat === 'problem'; }).length, 'r', 'Not bought']]) + '</div></div>';
+    var W = S.ovw || 'all';
+    if (W !== 'all') rows = rows.filter(function (r) { return r.kind === (W === 'stock' ? 'stock' : 'purchase'); });
+    placed = rows.length; completed = rows.filter(function (r) { return r.status === 'handed' || r.status === 'arranged'; }).length; progress = rows.filter(isOpen).length; notful = placed - completed - progress;
+    var sw = '<div class="ovsw" role="tablist">' + [['all', 'Overall'], ['stock', 'Stock Room'], ['purchase', 'Purchase']].map(function (q) { return '<button type="button" role="tab" class="' + q[0] + (W === q[0] ? ' on' : '') + '" data-ovw="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>';
+    var out;
+    var stkP = '<div class="ovc stk"><h4>Stock Room</h4>' + row('Requested', sReq.length) + row('Issued', sIss.length, 'okc') + row('Still pending', sPend.length, sPend.length ? 'warnc' : '') + row('Past deadline', overS, overS ? 'badc' : '') + row('Longest waiting', oldest ? plural(oldest, 'day') : '-', oldest >= 3 ? 'badc' : '') + other(sPendOld, 'pending') + '<button type="button" class="lnk" data-go="sboard">Open the Stock Room ledger</button></div>';
+    var prcP = '<div class="ovc prc"><h4>Purchase</h4>' + row('Ordered', pOrd.length) + row('Arrived', pArr.length, 'okc') + row('Spent', esc(money(round2(spentP)))) + row('Still due', pDue.length, pDue.length ? 'warnc' : '') + row('Late (3+ days or past deadline)', lateP, lateP ? 'badc' : '') + other(pDueOld, 'due') + '<button type="button" class="lnk" data-go="pboard">Open the Purchase ledger</button></div>';
+    var stkB = '<div class="ovc"><h4>Stock Room items</h4>' + stackBar([[sIn.filter(function (x) { return x.cat === 'issued'; }).length, 'g', 'Issued'], [sIn.filter(function (x) { return x.cat === 'pending'; }).length, 'y', 'Pending'], [sIn.filter(function (x) { return x.cat === 'notsupplied'; }).length, 'r', 'Not supplied']]) + '</div>';
+    var prcB = '<div class="ovc"><h4>Purchase items</h4>' + stackBar([[pIn.filter(function (x) { return x.st.cat === 'done'; }).length, 'g', 'Bought'], [pIn.filter(function (x) { return x.st.cat === 'pending'; }).length, 'y', 'Due'], [pIn.filter(function (x) { return x.st.cat === 'problem'; }).length, 'r', 'Not bought']]) + '</div>';
+    if (W === 'stock') {
+      out = '<div class="hero stkh"><small>Stock Room report</small><h2>Stock Room</h2><p>' + esc(long) + ' · who asked, what was issued, what is pending and why</p></div>' + sw + rangeBar('overview') + periodTag('overview') +
+        '<div class="kpis five">' + kpi(sReq.length, 'Requested') + kpi(sIss.length, 'Issued', 'ok') + kpi(sPend.length, 'Still pending', sPend.length ? 'warn' : 'ok') + kpi(overS, 'Past deadline', overS ? 'bad' : '') + kpi(oldest ? plural(oldest, 'day') : '-', 'Longest waiting', oldest >= 3 ? 'bad' : '') + '</div>' +
+        '<div class="ovgrid one">' + stkP + '</div><h3 class="sh">How Stock Room items are going</h3><div class="ovgrid one">' + stkB + '</div>';
+    } else if (W === 'purchase') {
+      out = '<div class="hero prch"><small>Purchase report</small><h2>Purchase</h2><p>' + esc(long) + ' · what was ordered, bought, spent and what is still due</p></div>' + sw + rangeBar('overview') + periodTag('overview') +
+        '<div class="kpis five">' + kpi(pOrd.length, 'Ordered') + kpi(pArr.length, 'Arrived', 'ok') + kpi(esc(money(round2(spentP))), 'Spent') + kpi(pDue.length, 'Still due', pDue.length ? 'warn' : 'ok') + kpi(lateP, 'Late', lateP ? 'bad' : '') + '</div>' +
+        '<div class="ovgrid one">' + prcP + '</div><h3 class="sh">How Purchase items are going</h3><div class="ovgrid one">' + prcB + '</div>';
+    } else {
+      out = '<div class="hero"><small>Director\u2019s dashboard</small><h2>Dashboard</h2><p>' + esc(long) + ' · everything asked, issued and bought, in one place</p></div>' + sw + rangeBar('overview') + periodTag('overview') +
+        '<div class="kpis five">' + kpi(placed, 'Orders placed') + kpi(completed, 'Completed', 'ok') + kpi(progress, 'In progress', progress ? 'warn' : 'ok') + kpi(notful, 'Not fulfilled', notful ? 'bad' : '') + kpi(esc(money(round2(spentP))), 'Spent on purchases') + '</div>' +
+        '<h3 class="sh">Stock Room and Purchase</h3><div class="ovgrid">' + stkP + prcP + '</div>' +
+        '<h3 class="sh">How orders are going</h3><div class="ovgrid"><div class="ovc"><h4>Stock Room items</h4>' + stkB + '<div class="ovc"><h4>Purchase items</h4>' + prcB + '</div>';
+    }
     /* departments */
     var dm = {};
     rows.forEach(function (r) {
@@ -1763,7 +1810,7 @@ main { max-width: 1280px; }
       return barRow(d, dm[d].n, mx, '', '<em>' + (dm[d].open ? '<span class="warnc">' + dm[d].open + ' open</span>' : 'all done') + (dm[d].spent ? ' · ' + esc(money(round2(dm[d].spent))) : '') + '</em>');
     }).join('') + '</div>' : '<p class="empty">No orders in this period.</p>');
     /* needs attention */
-    var attn = rows.filter(function (r) { return isOpen(r) && ((hasDl(r) && daysTo(r.deadline) < 0) || waitDays(r) >= 3); }).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
+    var attn = rows.filter(function (r) { return isOpen(r) && ((isPast(r)) || waitDays(r) >= 3); }).sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt); });
     out += '<h3 class="sh">Needs your attention <i>' + attn.length + '</i></h3>';
     out += attn.length ? '<div class="lcs">' + attn.slice(0, 8).map(function (r) {
       var pur = r.kind === 'purchase', due = dueInfo(r), w = pur ? whyText(r, r.items.filter(function (it) { return it.state === 'pending'; })[0] || r.items[0]) : stockWhy(r);
@@ -1791,7 +1838,7 @@ main { max-width: 1280px; }
     row(req, 'Department', esc(r.department || ''));
     if (r.cls) row(req, 'Class / section', esc(r.cls));
     row(req, 'Logged on', esc(fmtDT(r.createdAt)));
-    row(req, 'Deadline', hasDl(r) ? esc(fmtDY(r.deadline)) : '');
+    row(req, 'Deadline', hasDl(r) ? esc(dlTxt(r.deadline, 1)) : '');
     row(req, 'Approval', r.approvedBy ? 'Approved by ' + esc(r.approvedBy) + (r.approvedAt ? ' on ' + esc(fmtDT(r.approvedAt)) : '') : '<span class="muted">Not approved yet</span>');
     if (r.estPrice != null && r.estPrice !== '' && r.items.length === 1) row(req, 'Expected price', esc(money(r.estPrice)) + ' per unit');
     if (r.buyer) row(buy, 'Bought by', esc(r.buyer) + (r.boughtAt ? ' on ' + esc(fmtDT(r.boughtAt)) : ''));
@@ -1879,7 +1926,7 @@ main { max-width: 1280px; }
       photoField('f-arr', 'Photo') + formBtns('Close as arranged') + '</form>';
     if (m === 'cancel') return '<form data-act="cancel"><h3>Cancel this request</h3>' + field('Reason', '<input id="f-why" type="text" required>') + field('Your name', '<input id="f-by" type="text" required list="dl-staff" value="' + by + '">') + formBtns('Cancel request') + '</form>';
     if (m === 'deadline') return '<form data-act="deadline"><h3>Change deadline</h3>' +
-      '<div class="two">' + field('New deadline', '<input id="f-date" type="date" required value="' + esc(r.deadline) + '">') + field('Your name', '<input id="f-by" type="text" required list="dl-staff" value="' + by + '">') + '</div>' +
+      '<div class="two">' + field('New deadline (date and time)', '<div class="dtrow"><input id="f-date" type="date" required value="' + esc(dlDay(r.deadline)) + '"><input id="f-time" type="time" required value="' + esc(dlTm(r.deadline) || '17:00') + '"></div>') + field('Your name', '<input id="f-by" type="text" required list="dl-staff" value="' + by + '">') + '</div>' +
       field('Reason', '<input id="f-why" type="text" placeholder="Optional">') + formBtns('Save deadline') + '</form>';
     if (m === 'unapprove') return '<form data-act="unapprove"><h3>Not approved</h3>' + field('Reason', '<input id="f-why" type="text" required placeholder="Why this request is not approved">') + field('Decided by', '<input id="f-by" type="text" required list="dl-staff" value="' + by + '">') + formBtns('Mark not approved') + '</form>';
     if (m === 'unavailable') return '<form data-act="unavailable"><h3>Not available in market</h3>' + field('What was tried', '<input id="f-note" type="text" required placeholder="Shops visited, alternatives, when it may be available">') + field('Your name', '<input id="f-by" type="text" required list="dl-staff" value="' + by + '">') + formBtns('Mark not available') + '</form>';
@@ -1908,7 +1955,7 @@ main { max-width: 1280px; }
       field('Class / section', '<input id="f-cls" type="text" placeholder="e.g. 6B, Nursery A – optional">') +
       '<div class="field"><span class="lbl">Items in this order</span><div id="item-rows" class="irows">' + itemRow() + '</div>' +
       '<div><button class="btn add-item" type="button" data-add-row>+ Add another item</button></div><p class="hint">Add up to 10 items. Each item has its own quantity, and the store manager or buyer answers every item separately: issue or buy some, reject others.</p></div>' +
-      field('Deadline', '<input id="f-date" type="date" required min="' + todayStr() + '">') +
+      field('Deadline (date and time)', '<div class="dtrow"><input id="f-date" type="date" required min="' + todayStr() + '"><input id="f-time" type="time" required value="17:00"></div>', 'By what time do you need it in office?') +
       photoField('f-ref', 'Reference photo', false) +
       field('Approved by', '<input id="f-appr" type="text" list="dl-staff" placeholder="Optional">') +
       '<p class="hint">The date and time of logging are recorded automatically.</p>' +
@@ -2056,7 +2103,7 @@ main { max-width: 1280px; }
         var now = new Date().toISOString(), appr = v('f-appr');
         await db.collection('requests').doc().set({
           kind: kind, origKind: kind, createdAt: now, department: dept, cls: cls, staff: staff, item: title, items: lines,
-          qty: lines[0].qty, unit: lines[0].unit, deadline: date, refImg: refImg, approvedBy: appr, approvedAt: appr ? now : null,
+          qty: lines[0].qty, unit: lines[0].unit, deadline: date + 'T' + (v('f-time') || '17:00'), refImg: refImg, approvedBy: appr, approvedAt: appr ? now : null,
           estPrice: lines.length === 1 ? lines[0].est : null, status: 'pending',
           log: [{ at: now, by: staff, kind: 'event', text: (kind === 'stock' ? 'Stock order logged' : 'Purchase request logged') + (lines.length > 1 ? ' (' + lines.length + ' items)' : '') }]
         });
@@ -2193,10 +2240,10 @@ main { max-width: 1280px; }
         done('Request reopened');
       });
     } else if (act === 'deadline') {
-      var nd = v('f-date'), dby = v('f-by');
-      if (!isYmd(nd) || !dby) return;
+      var nd = v('f-date') + 'T' + (v('f-time') || '17:00'), dby = v('f-by');
+      if (!isYmd(v('f-date')) || !dby) return;
       run(f, async function () {
-        await patch(id, { deadline: nd }, 'Deadline moved from ' + (hasDl(r) ? fmtD(r.deadline) : 'none') + ' to ' + fmtD(nd) + (v('f-why') ? ': ' + v('f-why') : ''), dby);
+        await patch(id, { deadline: nd }, 'Deadline moved from ' + (hasDl(r) ? dlTxt(r.deadline) : 'none') + ' to ' + dlTxt(nd) + (v('f-why') ? ': ' + v('f-why') : ''), dby);
         done('Deadline updated');
       });
     }
@@ -2307,9 +2354,9 @@ main { max-width: 1280px; }
     var cnv = e.target.closest('[data-cal-nav]');
     if (cnv) { var np = cnv.dataset.calNav.split(':'), cc = S.cal[np[0]]; cc.m += +np[1]; if (cc.m < 0) { cc.m = 11; cc.y--; } if (cc.m > 11) { cc.m = 0; cc.y++; } renderList(); return; }
     var ctg = e.target.closest('[data-cal-toggle]'); if (ctg) { var cs = S.cal[ctg.dataset.calToggle]; cs.open = !cs.open; renderList(); return; }
-    var ccl = e.target.closest('[data-cal-clear]'); if (ccl) { S.dates[ccl.dataset.calClear] = []; S.rngs[ccl.dataset.calClear] = 'today'; renderList(); return; }
-    var cmo = e.target.closest('[data-cal-month]');
-    if (cmo) { var tb = cmo.dataset.calMonth, cm = S.cal[tb], dn = new Date(cm.y, cm.m + 1, 0).getDate(), td0 = todayStr(), all = []; for (var q = 1; q <= dn; q++) { var kk = cm.y + '-' + ('0' + (cm.m + 1)).slice(-2) + '-' + ('0' + q).slice(-2); if (kk <= td0) all.push(kk); } S.dates[tb] = all; S.rngs[tb] = all.length ? 'custom' : 'today'; renderList(); return; }
+    var ovb = e.target.closest('[data-ovw]'); if (ovb) { S.ovw = ovb.dataset.ovw; renderList(); return; }
+    var cqk = e.target.closest('[data-cal-q]');
+    if (cqk) { var qp = cqk.dataset.calQ.split(':'), ql = quickList(qp[0], qp[1]); S.dates[qp[0]] = ql; S.rngs[qp[0]] = ql.length ? 'custom' : 'today'; if (ql.length) { var lq = new Date(ql[ql.length - 1] + 'T00:00:00'); S.cal[qp[0]].y = lq.getFullYear(); S.cal[qp[0]].m = lq.getMonth(); } renderList(); return; }
     var apd = e.target.closest('[data-allpend]'); if (apd) { var ap = apd.dataset.allpend.split(':'); S.rngs[ap[0] === 'stock' ? 'sboard' : 'pboard'] = 'all'; S.bf[ap[0]] = ap[1]; renderList(); return; }
     var rg = e.target.closest('[data-rng]'); if (rg) { S.rngs[S.tab] = rg.dataset.rng; S.dates[S.tab] = []; renderList(); return; }
     var tr = e.target.closest('tr[data-id]');
