@@ -665,7 +665,7 @@ function morningNames(list){
   const vk=new Set(list.map(v=>v.k));const all=Object.values(KID).filter(k=>k.walk||vk.has(k.v));
   const cat={ABS:[],LATE:[],EARLY:[],SB:[]};
   all.forEach(k=>{const st=kidStatus(k.id);const g=st.g||{};
-    if(st.IN==='A')cat.ABS.push([k,g.in&&g.in.type==='ABS'?'Front Office'+(g.rem?' – '+g.rem:''):'Vehicle register']);
+    if(st.IN==='A')cat.ABS.push([k,g.in&&g.in.type==='ABS'?(g.in.noinfo?'Absent without information (Transport)':'Front Office')+(g.rem&&g.rem!=='Absent without information'?' – '+g.rem:''):'Vehicle register']);
     if(st.IN==='LATE')cat.LATE.push([k,(g.in.time||'')+' → '+outPlan(k,g).t]);
     if(st.OUT==='EARLY')cat.EARLY.push([k,(g.out&&g.out.time||'')+(g.rem?' – '+g.rem:'')]);
     if(st.OUT==='SB')cat.SB.push([k,k.walk?'Walker':VBY[k.v].l]);});
@@ -936,7 +936,7 @@ function dayEvents(date){const ev=[];
   Object.values(KID).forEach(k=>{const id=k.id;const st=kidStatus(id);const g=st.g||{};
     if(g.in&&g.in.type==='LATE')ev.push({date,id,seg:'LATE',time:g.in.time,rem:g.rem,by:g.by,extra:outPlan(k,g).t});
     if(g.unif&&(g.unif.items||[]).length)ev.push({date,id,seg:'UNIF',extra:unifTxt(g.unif),rem:g.unif.rem,by:g.unif.by});
-    if(st.IN==='A'){const fo=g.in&&g.in.type==='ABS';ev.push({date,id,seg:'ABS',extra:fo?'Marked absent by Front Office':k.walk?'':'Absent in '+VBY[k.v].l,rem:fo?g.rem:'',by:fo?g.by:((S.veh[k.v]||{}).by||'')})}
+    if(st.IN==='A'){const fo=g.in&&g.in.type==='ABS';ev.push({date,id,seg:'ABS',extra:fo?(g.in.noinfo?'Absent without information (marked by Transport)':'Marked absent by Front Office'):k.walk?'':'Absent in '+VBY[k.v].l,rem:fo?g.rem:'',by:fo?g.by:((S.veh[k.v]||{}).by||'')})}
     if(sbDoubt(id)){const d=S.sb[seg(k.cls)]||{};ev.push({date,id,seg:'DOUBT',extra:'Stay back doubt',by:d.by})}
     {const sv=((S.ss||{})[seg(k.cls)]||{});const v=(sv.kids||{})[id];if(v)ev.push({date,id,seg:'SS',extra:{P:'Attended',N:'Not attended',A:'Absent'}[v],by:sv.by})}
     if(st.OUT==='EARLY')ev.push({date,id,seg:'EARLY',time:g.out&&g.out.time,rem:g.rem,by:g.by});
@@ -1203,7 +1203,7 @@ function renderLate(){
   $('lateRes').innerHTML=findRes(q,k=>{const st=kidStatus(k.id);const h=lateHist(k.id);return '<div class="kid" data-pick="'+k.id+'" data-foby="late" style="cursor:pointer"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span>'+(h.length?'<span style="font-size:12px;color:var(--late)">Late: '+h.map(x=>esc(fmtD(x.d).replace(/^\w+, /,''))+(x.t?' '+esc(x.t):'')).join(' · ')+'</span>':'')+lastFuHtml(k.id,'LATE')+'</div><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="tag t-'+(st.IN==='W'?'U':st.IN)+'">'+esc(LBL[st.IN]||st.IN)+'</span>'+histTag(h.length,'late')+'</div></div>'});
   cpRender('lateCp','late');
   const rows=gateRows('late',g=>g.in&&g.in.type==='LATE');
-  $('lateToday').innerHTML=catHead('Late Comers – '+fmtDL(S.date),rows.length,'LATE')+strips(rows,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):''])+(fuOf(r.g,'LATE')?'<div class="ful">'+fuLine(fuOf(r.g,'LATE'))+'</div>':lastFuHtml(r.k.id,'LATE')),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'+histTag(lateHist(r.k.id).length,'late')+fuBtn('LATE',r.k.id)),{attr:r=>' data-pick="'+r.k.id+'" data-foby="late"',empty:'No late comers in the selected classes.'});
+  $('lateToday').innerHTML=catHead('Late Comers – '+fmtDL(S.date),rows.length,'LATE')+strips(rows,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):''])+(fuOf(r.g,'LATE')?'<div class="ful">'+fuLine(fuOf(r.g,'LATE'))+'</div>':lastFuHtml(r.k.id,'LATE')),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+(r.g.in.min?' · '+r.g.in.min+' min late':'')+(r.g.in.src==='Transport'?' · Transport':'')+'</span>'+histTag(lateHist(r.k.id).length,'late')+fuBtn('LATE',r.k.id)),{attr:r=>' data-pick="'+r.k.id+'" data-foby="late"',empty:'No late comers in the selected classes.'});
 }
 /* ===== LUNCH BOXES ===== */
 function lunchOf(id){return (S.gate[id]||{}).lunch||null}
