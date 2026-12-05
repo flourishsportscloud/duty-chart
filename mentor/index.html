@@ -683,14 +683,22 @@ function buildRep(k){if(k==='tst')k='card';
   if(k==='pen'){const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.N:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
     const list=es.filter(e=>cE(e)>0).concat(ts.filter(t=>cT(t)>0)).sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
     return{title:'Pending status — '+PST.filter(x=>sel.includes(x[0])).map(x=>x[1].replace(/ \\(.*\\)/,'')).join(' · '),sub:sub+' · '+list.length+' checks still pending · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students still pending'],rows:list.map(r=>{const x=rowOf(r,sel);return x}),none:'Nothing pending in this view.'}]}}
-  if(k==='cmp'){const secs=secsInScope(),subs=perfSubs(secs),cs=subs.includes(U.csub)?U.csub:subs[0],tables=[],byC={};
+  if(k==='cmp'){const secs=secsInScope(),subs=perfSubs(secs),cs=subs.includes(U.csub)?U.csub:subs[0],tables=[],byC={},foot=[];
     secs.forEach(x=>{const c=+x.slice(0,-1);(byC[c]=byC[c]||[]).push(x)});
     Object.keys(byC).map(Number).sort((a,b)=>a-b).forEach(c=>{if(!cs||!subjectsFor(c).find(x=>x.n===cs))return;const secL=byC[c].slice().sort(secSort),grp=new Map();
       secL.forEach(sec=>testsFor(sec,cs).forEach(t=>{const kk=lkey(t.ls)||t.date;if(!grp.has(kk))grp.set(kk,{label:lessonLabel(t),date:t.date,by:{}});const g=grp.get(kk);if(t.date>g.date)g.date=t.date;g.by[sec]=t}));
-      let L=[...grp.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-(U.pk||5));if(!asc)L.reverse();if(!L.length)return;
-      tables.push({meta:{sec:'Class '+c,subj:cs,teacher:'',note:'section against section · last '+L.length+' tests'},h:'Class '+c+' · '+cs,cols:['Lesson / date'].concat(secL.map(x=>'Section '+x[x.length-1])),
-        rows:L.map(g=>[g.label+'\n'+fD(g.date)].concat(secL.map(sec=>{const t=g.by[sec];if(!t)return'no test';const q=tstat(t),a=testAvgM(t),low=[];for(let st=1;st<=nOf(sec);st++)if(isLow(t,st))low.push(nameOf(sec,st)+' '+fmtN(t.m[st])+'/'+t.max);return 'Average '+(a==null?'—':fmtN(a))+'/'+t.max+'\nWrote '+q.k+(q.A?' · Absent '+q.A:'')+(q.NG?' · Not given '+q.NG:'')+'\nBelow min '+q.low+(low.length?'\n'+low.join(', '):'')}))),none:''})});
-    return{title:'Compare sections — '+(cs||'')+' — marks section by section',sub:sub+' · last '+(U.pk||5)+' tests · '+(asc?'oldest → newest':'newest → oldest'),tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No test marks in this view yet.'}]}}
+      let L=[...grp.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-(U.pk||5));if(!L.length)return;
+      const tot={};secL.forEach(sec=>tot[sec]=[]);
+      const rows=(asc?L:L.slice().reverse()).map(g=>{const av=secL.map(sec=>{const t=g.by[sec];if(!t)return null;const a=testStats(t).avg;return a==null?null:a}),best=Math.max(...av.filter(v=>v!=null),-1),multi=av.filter(v=>v!=null).length>1;
+        return[g.label+'\n'+fD(g.date)].concat(secL.map((sec,i)=>{const t=g.by[sec];if(!t)return'\u2014';const a=av[i],q=tstat(t),m=testAvgM(t);if(a!=null)tot[sec].push(a);const txt=(a==null?'\u2014':Math.round(a)+'%')+'\nWrote '+q.k+(m==null?'':' \xB7 Avg '+fmtN(m)+'/'+t.max);return a!=null&&a===best&&multi?[txt,'amb']:txt}))});
+      const ov=secL.map(sec=>tot[sec].length?Math.round(tot[sec].reduce((a,b)=>a+b,0)/tot[sec].length):null),obest=Math.max(...ov.filter(v=>v!=null),-1);
+      rows.push(['Overall average'].concat(ov.map(v=>v==null?'\u2014':(v===obest&&ov.filter(x=>x!=null).length>1?[v+'%','amb']:v+'%'))));
+      const lead=ov.map((v,i)=>[v,secL[i]]).filter(x=>x[0]!=null).sort((a,b)=>b[0]-a[0]);
+      if(lead.length>1)foot.push('Class '+c+' \xB7 '+cs+': highest overall average \u2014 Section '+lead[0][1].slice(-1)+' ('+lead[0][0]+'%).');
+      else if(lead.length)foot.push('Class '+c+' \xB7 '+cs+': overall average '+lead[0][0]+'%.');
+      tables.push({meta:{sec:'Class '+c,subj:cs,teacher:'',note:'average % of students who wrote \xB7 last '+L.length+' tests'},h:'Class '+c+' \xB7 '+cs,cols:['Lesson / date'].concat(secL.map(x=>'Section '+x[x.length-1])),rows,none:''})});
+    if(foot.length)foot.push('Every section is progressing \u2014 keep up the good work!');
+    return{title:'Section-wise Result Analysis \u2014 '+(cs||''),sub:sub+' \xB7 last '+(U.pk||5)+' tests \xB7 percentage of marks scored',foot,tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No test marks in this view yet.'}]}}
   if(k==='cgrid'){const N=(U.rlast||'8')==='all'?1e9:+(U.rlast||8),secs=[...new Set(ts.map(t=>t.sec))].sort(secSort),tables=[];
     secs.forEach(sec=>{const tl=ts.filter(t=>t.sec===sec).sort((a,b)=>a.date.localeCompare(b.date)||a.subj.localeCompare(b.subj)||a.ts-b.ts).slice(-N),ord=asc?tl:tl.slice().reverse(),rows=[];if(!tl.length)return;
       for(let st=1;st<=nOf(sec);st++)rows.push([String(st),nameOf(sec,st)].concat(ord.map(t=>{const v=t.m[st];return typeof v==='number'?[fmtN(v),isLow(t,st)?R_RED:'']:(v||'—')})));
@@ -777,6 +785,7 @@ function repHTML(R){
   R.tables.forEach(t=>{if(t.meta)h+='<div class="rband"><span class="rsec">'+esc(t.meta.sec)+'</span><b>'+esc(t.meta.subj)+'</b><span class="rnote">'+esc(t.meta.teacher)+(t.meta.teacher?' · ':'')+esc(t.meta.note)+'</span></div>';else if(t.h)h+='<h4 style="margin-top:12px">'+esc(t.h)+'</h4>';
     const th=c=>{const p=c.split(' | ');return p.length>1?'<th class="lh"><b>'+esc(p[0])+'</b><br>'+esc(p[1])+(p[2]?'<br><i>'+esc(p[2])+'</i>':'')+'</th>':'<th>'+esc(c)+'</th>'};
     h+=t.rows.length?'<div class="tw"><table class="rt"><tr>'+t.cols.map(th).join('')+'</tr>'+t.rows.map(r=>'<tr>'+r.map(c=>Array.isArray(c)?'<td class="'+c[1]+'">'+esc(c[0]).replace(/\n/g,'<br>')+'</td>':'<td>'+esc(c).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('')+'</table></div>':'<div class="empty" style="padding:14px">'+esc(t.none||'Nothing to show.')+'</div>'});
+  if(R.foot&&R.foot.length)h+='<div class="rband"><b>Remarks</b></div><ul style="margin:6px 0 10px 18px">'+R.foot.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
   return h+'</div>';
 }
 function repImage(R){
@@ -789,8 +798,8 @@ function repImage(R){
     return{t,colW,al,hl,rows,w:colW.reduce((a,b)=>a+b,0),bh:t.meta?40:(t.h?30:0)}});
   const W=Math.max(600,...T.map(x=>x.w))+PAD*2;
   const tl=wrap(R.title,W-PAD*2-8,fnt('bold',23)),sl=wrap(R.sub,W-PAD*2-8,fnt('',12.5));
-  const topH=70,headH=topH+tl.length*29+sl.length*17+20;
-  let H=headH+18;T.forEach(x=>{H+=x.bh+10+(x.hl*15+14)+x.rows.reduce((a,r)=>a+r.h,0)+(x.rows.length?0:34)+20});H+=54;
+  const topH=70,headH=topH+tl.length*29+sl.length*17+20;const fl=R.foot&&R.foot.length?R.foot.reduce((a,t)=>a.concat(wrap('\u2022 '+t,W-PAD*2-24,fnt('',14))),[]):[],footH=fl.length?fl.length*20+46:0;
+  let H=headH+18;T.forEach(x=>{H+=x.bh+10+(x.hl*15+14)+x.rows.reduce((a,r)=>a+r.h,0)+(x.rows.length?0:34)+20});H+=54+footH;
   const sc=H*S>16000?16000/H:S;cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);cx.scale(sc,sc);cx.textBaseline='top';
   const rr=(x,y,w,h,r)=>{cx.beginPath();if(cx.roundRect)cx.roundRect(x,y,w,h,r);else cx.rect(x,y,w,h)};
   cx.fillStyle='#fff';cx.fillRect(0,0,W,H);
@@ -815,6 +824,7 @@ function repImage(R){
         r.ls[i].forEach((l,k)=>cx.fillText(l,left?qx+8:qx+x.colW[i]/2,y+5+k*17));qx+=x.colW[i]});cx.textAlign='left';y+=r.h});
     const y0=y-tot;cx.strokeStyle='#D3DAE9';cx.lineWidth=1;cx.strokeRect(PAD+.5,y0+.5,x.w-1,tot-1);let gx=PAD;x.colW.forEach(w=>{gx+=w;cx.beginPath();cx.moveTo(gx+.5,y0+hh);cx.lineTo(gx+.5,y0+tot);cx.stroke()});let ry=y0+hh;x.rows.forEach(r=>{ry+=r.h;cx.beginPath();cx.moveTo(PAD,ry+.5);cx.lineTo(PAD+x.w,ry+.5);cx.stroke()});
     y+=20});
+  if(footH){const fy=H-40-footH+4;cx.fillStyle='#E9EEF8';rr(PAD,fy,W-PAD*2,footH-10,10);cx.fill();cx.fillStyle=NAVY;cx.fillRect(PAD,fy+6,5,footH-22);cx.font=fnt('bold',14);cx.fillText('Remarks',PAD+16,fy+10);cx.font=fnt('',14);cx.fillStyle='#16213D';fl.forEach((l,i)=>cx.fillText(l,PAD+16,fy+34+i*20))}
   cx.fillStyle=NAVY;cx.fillRect(0,H-40,W,40);cx.fillStyle=GOLD;cx.fillRect(0,H-40,W,2);cx.font=fnt('',11.5);cx.fillStyle='#C9D4EA';cx.fillText('Flourish International School · Mentor Student Record',PAD,H-28);cx.textAlign='right';cx.fillText('Generated '+fDT(Date.now()),W-PAD,H-28);cx.textAlign='left';
   return cv;
 }
