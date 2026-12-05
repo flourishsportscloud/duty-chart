@@ -239,6 +239,11 @@ const SUBJ=[
  {n:'Statistics',d:'Commerce',c:[11,11],i:()=>NB4},
  {n:'IP',d:'Computer',c:[11,11],i:()=>NB4}
 ];
+const SUBJ_CANON={'English':'English I','Hindi':'Hindi I'};
+const canon=n=>SUBJ_CANON[n]||n;
+const SUBJ_ORDER=['English I','English II','Science','EVS','S.St.','Maths','GK','Computer','Hindi I','Hindi II','Sanskrit','Foreign Language','Art','Business Studies','Accountancy','Economics','Statistics','IP'];
+const subjSort=(a,b)=>{const x=SUBJ_ORDER.indexOf(canon(a)),y=SUBJ_ORDER.indexOf(canon(b));return (x<0?99:x)-(y<0?99:y)||String(a).localeCompare(b)};
+const subjUniq=l=>[...new Set(l.map(canon))].sort(subjSort);
 const subjectsFor=c=>SUBJ.filter(s=>c>=s.c[0]&&c<=s.c[1]);
 const subjDef=(c,n)=>subjectsFor(c).find(s=>s.n===n);
 let _seen=null,_seenN=-1;
@@ -335,8 +340,8 @@ addEventListener('error',e=>{ERRS.push((e.message||'error')+' @'+(e.lineno||0));
 addEventListener('unhandledrejection',e=>{ERRS.push('promise: '+((e.reason&&e.reason.message)||e.reason));if(ERRS.length>20)ERRS.shift()});
 let _dv=0;const _dc={};
 const docs=k=>{const c=_dc[k];if(c&&c.v===_dv)return c.a;const a=Object.values(DB).filter(d=>d&&d.k===k);_dc[k]={v:_dv,a};return a};
-const entriesFor=(sec,subj)=>docs('e').filter(e=>e.sec===sec&&(!subj||e.subj===subj)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
-const testsFor=(sec,subj)=>docs('t').filter(e=>e.sec===sec&&(!subj||e.subj===subj)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+const entriesFor=(sec,subj)=>docs('e').filter(e=>e.sec===sec&&(!subj||canon(e.subj)===canon(subj))).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+const testsFor=(sec,subj)=>docs('t').filter(e=>e.sec===sec&&(!subj||canon(e.subj)===canon(subj))).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
 const nOf=sec=>(ROSTER[sec]||[]).length;
 const nameOf=(sec,s)=>(ROSTER[sec]||[])[s-1]||('#'+s);
 function tally(e){const t={C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0};for(let s=1;s<=nOf(e.sec);s++){const c=e.m[s];if(c)t[c]=(t[c]||0)+1;else t.P++}return t}
@@ -374,8 +379,10 @@ function chrome(){
   ensureSel();
   $('segSw').innerHTML='<button class="chip" data-seg="P" aria-pressed="'+(U.seg==='P')+'">Primary 1–5</button><button class="chip" data-seg="S" aria-pressed="'+(U.seg==='S')+'">Secondary 6–11</button>';
   const _all=U.tab==='dash'||U.tab==='rep'||U.tab==='rec';if(!_all){U.call=false;U.sall=false}
-  $('clsRow').innerHTML=(_all?'<button class="chip sm" data-act="call" aria-pressed="'+!!U.call+'">All</button>':'')+segClasses(U.seg).map(c=>'<button class="chip sm" data-act="cls" data-v="'+c+'" aria-pressed="'+(c===U.cls&&!U.call)+'">'+c+'</button>').join('');
-  $('secRow').innerHTML=(_all?'<button class="chip sm" data-act="sall" aria-pressed="'+!!(U.sall||U.call)+'">All</button>':'')+secsOf(U.cls).map(s=>'<button class="chip sm" data-act="sec" data-v="'+s+'" aria-pressed="'+(s===U.sec&&!U.sall&&!U.call)+'">'+s+'<small>'+nOf(U.cls+s)+'</small></button>').join('');
+  const _dr=U.tab==='dash'||U.tab==='rep',_sc=_dr?scopeNow():'',_sp=_dr&&(_sc==='pl'||_sc==='mine'||_sc==='all'),_cAll=_dr?_sc==='seg':!!U.call,_rm=U.tab==='rep'&&U.rsecs&&U.rsecs.length;
+  $('clsRow').innerHTML=(_all?'<button class="chip sm" data-act="call" aria-pressed="'+_cAll+'">All</button>':'')+segClasses(U.seg).map(c=>'<button class="chip sm" data-act="cls" data-v="'+c+'" aria-pressed="'+(c===U.cls&&!_cAll&&!_sp)+'">'+c+'</button>').join('');
+  const _sAll=_dr?(_sc==='seg'||_sc==='cls'):!!(U.sall||U.call),_act=U.tab==='rep'?'rsec':'sec';
+  $('secRow').innerHTML=(_all?'<button class="chip sm" data-act="sall" aria-pressed="'+(_sAll&&!_rm)+'">All</button>':'')+secsOf(U.cls).map(s=>'<button class="chip sm" data-act="'+_act+'" data-v="'+s+'" aria-pressed="'+(U.tab==='rep'?(!!_rm&&U.rsecs.includes(U.cls+s)):(s===U.sec&&!_sAll&&!_sp))+'">'+s+'<small>'+nOf(U.cls+s)+'</small></button>').join('');
   let open=0;try{open=followItems().filter(x=>x.c!=='A').length}catch(e){}
   $('bn').innerHTML=NAV.map(g=>'<div class="nsec">'+g[0]+'</div>'+g[1].filter(t=>t[0]!=='men'||isAdmin()).map(t=>'<button class="navb" data-act="tab" data-v="'+t[0]+'" aria-selected="'+(U.tab===t[0])+'">'+IC[t[0]]+'<span>'+t[1]+'</span>'+(t[0]==='rep'&&open?'<span class="cnt">'+(open>999?'999+':open)+'</span>':'')+'</button>').join('')).join('');
   const T=TITLES[U.tab]||['',''];$('pgT').textContent=T[0];$('pgS').textContent=T[1];
@@ -560,12 +567,12 @@ function renderSheet(){const el=$('sheet');if(!el)return;el.innerHTML=overlayHTM
   const i=$('smk');if(i)setTimeout(()=>{i.focus();i.select()},60)}
 /* ---------- DASHBOARD ---------- */
 function scopeOpts(){const o=[];if(plSet().size)o.push(['pl',(!PLDEF.some(x=>first(x.n)===first(ME))&&cmOf().length)?'My CM classes':'My PL classes']);if(mineSet().size)o.push(['mine',(U.mentor&&isAdmin())?U.mentor+'’s classes':'My classes']);o.push(['sec','Section '+curSec()]);o.push(['cls','Class '+U.cls+' · all sections']);o.push(['seg',U.seg==='P'?'All Primary':'All Secondary']);if(isAdmin())o.push(['all','Whole school']);return o}
-function scopeNow(){if(U.tab==='dash'||U.tab==='rep'){if(U.call)return 'seg';if(U.sall)return 'cls'}const o=scopeOpts().map(x=>x[0]);if(!U.scope||!o.includes(U.scope))U.scope=plSet().size?'pl':mineSet().size?'mine':(isAdmin()?'seg':'sec');return U.scope}
+function scopeNow(){if(U.tab==='dash'||U.tab==='rep'){const sp=U.special===undefined?(plSet().size?'pl':mineSet().size?'mine':(isAdmin()?'seg':null)):U.special;if(sp&&(sp==='seg'||scopeOpts().some(x=>x[0]===sp)))return sp;return U.call?'seg':U.sall?'cls':'sec'}const o=scopeOpts().map(x=>x[0]);if(!U.scope||!o.includes(U.scope))U.scope=plSet().size?'pl':mineSet().size?'mine':(isAdmin()?'seg':'sec');return U.scope}
 function cutoff(){if(U.per==='all')return '';if(U.per==='custom')return U.rfrom||'';const d=new Date();d.setDate(d.getDate()-(+U.per));return isoD(d)}
 function inScope(r,ignorePer){
   const sc=scopeNow(),rp=U.tab==='rep',rs=rp&&U.rsecs&&U.rsecs.length;
-  if(rp){if(U.rsubs&&U.rsubs.length&&!U.rsubs.includes(r.subj))return false;if(rs&&!U.rsecs.includes(r.sec))return false;if(U.ritems&&U.ritems.length&&!U.ritems.includes(r.k==='t'?'Test Notebook':r.item))return false}
-  if(U.tab==='dash'&&U.dsubs&&U.dsubs.length&&!U.dsubs.includes(r.subj))return false;
+  if(rp){if(U.rsubs&&U.rsubs.length&&!U.rsubs.includes(canon(r.subj)))return false;if(rs&&!U.rsecs.includes(r.sec))return false;if(U.ritems&&U.ritems.length&&!U.ritems.includes(r.k==='t'?'Test Notebook':r.item))return false}
+  if(U.tab==='dash'&&U.dsubs&&U.dsubs.length&&!U.dsubs.includes(canon(r.subj)))return false;
   if(U.tab==='dash'&&U.dits&&U.dits.length&&!U.dits.includes(r.k==='t'?'Test Notebook':r.item))return false;
   if(rs){}
   else if(sc==='pl'){if(!plSet().has(r.sec))return false}
@@ -573,7 +580,6 @@ function inScope(r,ignorePer){
   else if(sc==='sec'){if(r.sec!==curSec())return false}
   else if(sc==='cls'){if(+r.sec.slice(0,-1)!==U.cls)return false}
   else if(sc==='seg'){if(segOf(r.sec)!==U.seg)return false}
-  if(U.dept){const d=(subjDef(+r.sec.slice(0,-1),r.subj)||{}).d;if(d!==U.dept)return false}
   if(!ignorePer){const c=cutoff();if(c&&r.date<c)return false;if(U.per==='custom'&&U.rto&&r.date>U.rto)return false}
   return true;
 }
@@ -615,9 +621,9 @@ function dashCheck(){
   const all=docs('e').filter(e=>inScope(e,true)),d7=dayAgo(7),d14=dayAgo(14),a=zero(),b=zero();
   all.forEach(e=>{if(e.date>=d7)addT(a,tally(e));else if(e.date>=d14)addT(b,tally(e))});
   const ra=rateOf(a),rb=rateOf(b),dl=(ra!=null&&rb!=null)?ra-rb:null,r=rateOf(tot);
-  let h='<div class="kpis">'+kpi('Completion rate',r==null?'—':r.toFixed(0)+'%',dl==null?'of submitted work checked':'<span class="'+(dl>=0?'up':'dn')+'">'+(dl>=0?'▲ ':'▼ ')+Math.abs(dl).toFixed(1)+' pts</span> vs previous 7 days','#1B3156')
+  let kp='<div class="kpis">'+kpi('Completion rate',r==null?'—':r.toFixed(0)+'%',dl==null?'of submitted work checked':'<span class="'+(dl>=0?'up':'dn')+'">'+(dl>=0?'▲ ':'▼ ')+Math.abs(dl).toFixed(1)+' pts</span> vs previous 7 days','#1B3156')
    +kpi('Checked',tot.C,'entries marked ✓','#1E9E6A')+kpi('Incomplete',tot.I,'IC — to be completed','#EFA11D')+kpiA('kns',kpi('Not submitted',tot.N,'NS — tap to see the list','#D93A4B'))+kpiA('knm',kpi('Not marked',tot.P,'still to mark — tap to see','#572686'))+'</div>';
-  h+=repBtns('chk')+'<div class="card" style="padding:10px 12px"><h3 style="margin:0 0 3px">Checking status by date</h3><div class="small muted">'+(oneSubj()?'Full record of '+esc(U.dsubs[0])+', newest date first.':'Newest date first, one strip per check. Choose one subject above to see its full record.')+'</div></div>'+dateStrips(es,{act:'gofix',all:oneSubj()})+'<h3 style="margin:18px 2px 6px">Analysis</h3>';
+  let h=repBtns('chk')+'<div class="card" style="padding:10px 12px"><h3 style="margin:0 0 3px">Checking status by date</h3><div class="small muted">'+(oneSubj()?'Full record of '+esc(U.dsubs[0])+', newest date first.':'Newest date first, one strip per check. Choose one subject above to see its full record.')+'</div></div>'+dateStrips(es,{act:'gofix',all:oneSubj()})+'<h3 style="margin:18px 2px 6px">Summary and analysis</h3>'+kp;
   const subj=Object.keys(bySubj).sort().map(k=>({l:k,v:rateOf(bySubj[k].t)==null?0:rateOf(bySubj[k].t),c:'#1B3156'}));
   const days=Object.keys(byDay).sort().slice(-14).map(d=>({l:fD(d),v:rateOf(byDay[d].t)}));
   h+='<div class="cols2"><div class="card chart"><h3>Completion by subject</h3>'+svgBars(subj)+'</div><div class="card chart"><h3>Completion trend by date</h3>'+svgLine(days)+'</div></div>';
@@ -647,9 +653,9 @@ function repTestRows(ts){
   return Object.values(M).sort((a,b)=>secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)).map(o=>[o.sec,o.subj,String(o.n),o.c?[fmtN(o.sum/o.c)+' / '+fmtN(o.mx/o.c),o.sum/o.mx<.6?R_RED:'']:'—',[String(o.low),o.low?R_RED:''],String(o.ng),String(o.ab)]);
 }
 function repPick(){
-  const secAll=Object.keys(ROSTER).sort(secSort),subAll=[...new Set(segClasses(U.seg).reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n)),[]))],itAll=['Book','Notebook','Assignment','Test Notebook','Content Notebook','Homework Notebook','Practice Notebook'];
+  const secAll=Object.keys(ROSTER).sort(secSort),subAll=subjUniq(segClasses(U.seg).reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n)),[])),itAll=['Book','Notebook','Assignment','Test Notebook','Content Notebook','Homework Notebook','Practice Notebook'];
   const row=(lab,g,all,cur)=>'<div class="frow"><span class="lab">'+lab+'</span><div class="fchips"><button class="chip sm" data-act="rclr" data-g="'+g+'" aria-pressed="'+(!(cur&&cur.length))+'">All</button>'+all.map(o=>'<button class="chip sm" data-act="rtog" data-g="'+g+'" data-v="'+esc(o)+'" aria-pressed="'+!!(cur&&cur.includes(o))+'">'+esc(IT_SHORT[o]||o)+'</button>').join('')+'</div></div>';
-  return '<div class="card" style="padding:10px"><div class="small muted">Tap one or several. “All” clears the choice.</div>'+row('Sections','rsecs',secAll.filter(x=>segOf(x)===U.seg),U.rsecs)+row('Subjects','rsubs',subAll,U.rsubs)+row('Items','ritems',itAll,U.ritems)+'</div>';
+  return '<div class="card" style="padding:10px"><div class="small muted">Tap one or several. “All” clears the choice.</div>'+row('Subjects','rsubs',subAll,U.rsubs)+row('Items','ritems',itAll,U.ritems)+'</div>';
 }
 function repSub(){const o=scopeOpts().find(x=>x[0]===scopeNow());return (o?o[1]:'')+(U.dept?' · '+U.dept:'')+' · '+(U.per==='all'?'All dates':'Last '+U.per+' days')+' · '+fD(today())}
 function weekRange(w){const e=new Date();e.setHours(12,0,0,0);e.setDate(e.getDate()-7*w);const b=new Date(e);b.setDate(b.getDate()-6);return [isoD(b),isoD(e)]}
@@ -848,9 +854,10 @@ function repWA(R){
     return (t.h?'*'+t.h+'*\n':'')+(t.cols.length?'_'+t.cols.map(c=>c.replace(/ \| /g,' ')).join(' | ')+'_\n':'')+t.rows.map(r=>r.map(cellT).join(' | ')).join('\n')}).join('\n\n');
 }
 function filterBar(){
-  let h='<div class="card" style="padding:10px"><div class="frow"><span class="lab">Show</span><div class="fchips">'+scopeOpts().map(o=>'<button class="chip sm" data-act="scope" data-v="'+o[0]+'" aria-pressed="'+(scopeNow()===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div></div>';
-  h+='<div class="frow"><span class="lab">Period</span><div class="fchips">'+[['0','Today'],['7','7 days'],['30','30 days'],['90','90 days'],['all','All'],['custom','Custom']].map(o=>'<button class="chip sm" data-act="per" data-v="'+o[0]+'" aria-pressed="'+(U.per===o[0])+'">'+o[1]+'</button>').join('')+'</div></div>'+(U.per==='custom'?'<div class="frow"><span class="lab">Dates</span><div class="fchips"><input type="date" data-act="rfrom" value="'+esc(U.rfrom||'')+'"> <input type="date" data-act="rto" value="'+esc(U.rto||'')+'"></div></div>':'');
-  h+=(U.tab==='dash'?subjRow()+itemRow():'')+'<div class="frow"><span class="lab">Dept</span><div class="fchips"><button class="chip sm" data-act="dept" data-v="" aria-pressed="'+(!U.dept)+'">All</button>'+deptList().map(d=>'<button class="chip sm" data-act="dept" data-v="'+esc(d)+'" aria-pressed="'+(U.dept===d)+'">'+esc(d)+'</button>').join('')+'</div></div></div>';
+  const sp=scopeOpts().filter(o=>o[0]==='pl'||o[0]==='mine'||o[0]==='all');
+  let h='<div class="card" style="padding:10px">'+(sp.length?'<div class="frow"><span class="lab">Show</span><div class="fchips">'+sp.map(o=>'<button class="chip sm" data-act="scope" data-v="'+o[0]+'" aria-pressed="'+(scopeNow()===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div></div>':'');
+h+='<div class="frow"><span class="lab">Period</span><div class="fchips">'+[['0','Today'],['7','7 days'],['30','30 days'],['90','90 days'],['all','All'],['custom','Custom']].map(o=>'<button class="chip sm" data-act="per" data-v="'+o[0]+'" aria-pressed="'+(U.per===o[0])+'">'+o[1]+'</button>').join('')+'</div></div>'+(U.per==='custom'?'<div class="frow"><span class="lab">Dates</span><div class="fchips"><input type="date" data-act="rfrom" value="'+esc(U.rfrom||'')+'"> <input type="date" data-act="rto" value="'+esc(U.rto||'')+'"></div></div>':'');
+  h+=(U.tab==='dash'?((U.dsub==='prf'&&U.pview==='cmp')?'':subjRow())+(U.dsub==='prf'?'':itemRow()):'')+'</div>';
   return h;
 }
 function pairsOf(ts,bySub){const m={};ts.forEach(t=>{m[t.sec+'|'+t.subj]=[t.sec,t.subj]});return Object.values(m).sort((a,b)=>bySub?(a[1].localeCompare(b[1])||secSort(a[0],b[0])):(secSort(a[0],b[0])||a[1].localeCompare(b[1])))}
@@ -920,21 +927,23 @@ function dashPerf(){
   if(!ts.length)return h+'<div class="empty">No test marks in this view yet.</div>';
   let sum=0,k=0,poor=0,ab=0;ts.forEach(t=>{const st=testStats(t);poor+=st.poor;ab+=st.ab;if(st.avg!=null){sum+=st.avg;k++}});
   const rc=repeatConcerns().filter(r=>/minimum/.test(r.what)).length;
-  h+='<div class="kpis">'+kpi('Tests recorded',ts.length,'in this view','#1B3156')+kpi('Average score',k?(sum/k).toFixed(0)+'%':'—','mean of test averages','#2B9BD6')+kpi('Below minimum',poor,'student results','#D93A4B')+kpi('Repeat low',rc,'low in 2+ tests in a row','#572686')+kpi('Absent',ab,'absent / not given','#EFA11D')+'</div>';
+  let kp='<div class="kpis">'+kpi('Tests recorded',ts.length,'in this view','#1B3156')+kpi('Average score',k?(sum/k).toFixed(0)+'%':'—','mean of test averages','#2B9BD6')+kpi('Below minimum',poor,'student results','#D93A4B')+kpi('Repeat low',rc,'low in 2+ tests in a row','#572686')+kpi('Absent',ab,'absent / not given','#EFA11D')+'</div>';
   const bySubj={},byD={};ts.forEach(t=>{(bySubj[t.subj]=bySubj[t.subj]||[]).push(t);(byD[t.date]=byD[t.date]||[]).push(t)});
   const avgOf=arr=>{let s=0,c=0;arr.forEach(t=>{const a=testStats(t).avg;if(a!=null){s+=a;c++}});return c?s/c:null};
   if((U.pview||'subj')==='subj'){
+    h+='<h3 style="margin:18px 2px 6px">Marks — subject by subject</h3>'+lowControls('card')+repBtns('card')+repHTML(buildRep('card'));
+    h+='<h3 style="margin:18px 2px 6px">Summary and trends</h3>'+kp;
     h+='<div class="cols2"><div class="card chart"><h3>Average score by subject</h3>'+svgBars(Object.keys(bySubj).sort().map(s=>{const v=avgOf(bySubj[s]);return{l:s,v:v==null?0:v,c:v!=null&&v<60?'#D93A4B':'#572686'}}))+'</div><div class="card chart"><h3>Average score trend by date</h3>'+svgLine(Object.keys(byD).sort().slice(-12).map(d=>({l:fD(d),v:avgOf(byD[d])})),'#572686')+'</div></div>';
     h+='<div class="card"><h3>Subject summary</h3><div class="tw"><table><tr><th>Subject</th><th class="n">Tests</th><th class="n">Average</th><th class="n">Below min</th><th>Trend</th></tr>';
     Object.keys(bySubj).sort().forEach(s=>{const arr=bySubj[s].slice().sort((x,y)=>x.date.localeCompare(y.date));let p=0;const av=arr.map(t=>{const st=testStats(t);p+=st.poor;return st.avg});const a=avgOf(arr);
       h+='<tr><td><b>'+esc(s)+'</b></td><td class="n">'+arr.length+'</td><td class="n"><b'+(a!=null&&a<60?' class="red"':'')+'>'+(a==null?'—':a.toFixed(0)+'%')+'</b></td><td class="n red">'+p+'</td><td>'+spark(av.slice(-8),a!=null&&a<60?'#D93A4B':'#572686')+'</td></tr>'});
     h+='</table></div></div>';
-    h+='<h3 style="margin:18px 2px 6px">Marks — subject by subject</h3>'+lowControls('card')+repBtns('card')+repHTML(buildRep('card'));
   }else{
     h+=repBtns('card');
     Object.keys(byD).sort().reverse().slice(0,10).forEach(d=>{h+='<div class="card"><h3>'+fD(d)+'</h3>'+byD[d].map(t=>{const st=testStats(t);const poor=[];for(let s=1;s<=nOf(t.sec);s++){if(isLow(t,s))poor.push(nameOf(t.sec,s)+' ('+pctOf(t,s).toFixed(0)+'%'+(streakAt(t.sec,t.subj,s,t)>=2?', again':'')+')')}
       return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="eh"><b>'+t.sec+' · '+esc(t.subj)+' · '+esc(lessonLabel(t))+'</b><span class="badge '+(st.avg!=null&&st.avg<60?'ns':'ok')+'">'+(st.avg==null?'—':st.avg.toFixed(0)+'%')+'</span></div><div class="small muted">out of '+t.max+' · minimum '+fmtN(minOf(t))+' · '+st.ab+' absent</div>'+(poor.length?'<div class="small red" style="margin-top:3px">Below minimum ('+poor.length+'): '+poor.map(esc).join(', ')+'</div>':'<div class="small" style="color:var(--ok)">Nobody below minimum</div>')+'</div>'}).join('')+'</div>'});
   }
+  if((U.pview||'subj')!=='subj')h+='<h3 style="margin:18px 2px 6px">Summary</h3>'+kp;
   return h;
 }
 function waFollow(){
@@ -970,7 +979,7 @@ function dateStrips(list,o){o=o||{};const g={};list.forEach(r=>(g[r.date]=g[r.da
   return h||'<div class="empty">Nothing in this view yet.</div>'}
 const kRow=(lab,k,opts,cur)=>'<div class="frow"><span class="lab">'+lab+'</span><div class="fchips">'+opts.map(o=>'<button class="chip sm" data-act="setk" data-k="'+k+'" data-v="'+esc(o[0])+'" aria-pressed="'+(cur===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div></div>';
 const oneSubj=()=>!!(U.dsubs&&U.dsubs.length===1);
-function subjOpts(){const set=new Set(),sc=scopeNow(),cl=(sc==='sec'||sc==='cls')?[U.cls]:segClasses(U.seg);cl.forEach(c=>subjectsFor(c).forEach(x=>set.add(x.n)));return [...set]}
+function subjOpts(){const set=new Set(),sc=scopeNow(),cl=(sc==='sec'||sc==='cls')?[U.cls]:segClasses(U.seg);cl.forEach(c=>subjectsFor(c).forEach(x=>set.add(x.n)));return subjUniq([...set])}
 function itemRow(){return '<div class="frow"><span class="lab">Item</span><div class="fchips"><button class="chip sm" data-act="rclr" data-g="dits" aria-pressed="'+!(U.dits&&U.dits.length)+'">All</button>'+ITEMS.map(x=>'<button class="chip sm" data-act="rtog" data-g="dits" data-v="'+esc(x)+'" aria-pressed="'+!!(U.dits&&U.dits.includes(x))+'">'+esc(IT_SHORT[x]||x)+'</button>').join('')+'</div></div>'}
 function subjRow(){const so=subjOpts();return '<div class="frow"><span class="lab">Subject</span><div class="fchips"><button class="chip sm" data-act="rclr" data-g="dsubs" aria-pressed="'+!(U.dsubs&&U.dsubs.length)+'">All</button>'+so.map(x=>'<button class="chip sm" data-act="rtog" data-g="dsubs" data-v="'+esc(x)+'" aria-pressed="'+!!(U.dsubs&&U.dsubs.includes(x))+'">'+esc(x)+'</button>').join('')+'</div></div>'}
 /* ---------- CLASS RECORD, PENDING STATUS, POOR PERFORMERS, SECTION COMPARISON ---------- */
@@ -1189,7 +1198,7 @@ function dashGap(){
   });
   return h;
 }
-function perfSubs(secs){return [...new Set(docs('t').filter(t=>secs.includes(t.sec)&&(!U.dept||((subjDef(+t.sec.slice(0,-1),t.subj)||{}).d===U.dept))).map(t=>t.subj))].sort()}
+function perfSubs(secs){return subjUniq(docs('t').filter(t=>secs.includes(t.sec)).map(t=>t.subj))}
 function dashPoor(){return lowControls('low')+repBtns('low')+repHTML(buildRep('low'))}
 function dashCmp(){
   const secs=secsInScope(),subs=perfSubs(secs);if(!subs.length)return '<div class="empty">No test marks in this view yet.</div>';
@@ -1354,8 +1363,8 @@ document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act,D=b.dataset;
   const cur=U.open?DB[U.open.p]:null;
   switch(a){
-    case'call':U.call=true;U.sall=true;U.open=null;render();break;case'sall':U.sall=true;U.call=false;render();break;case'cls':U.call=false;U.cls=+D.v;U.open=null;U.form=null;U.stu=null;render();break;
-    case'sec':U.sall=false;U.call=false;U.sec=D.v;U.open=null;U.form=null;U.stu=null;render();break;
+    case'call':U.special=null;U.rsecs=[];U.call=true;U.sall=true;U.open=null;render();break;case'sall':U.special=null;U.rsecs=[];U.sall=true;U.call=false;render();break;case'rsec':{U.special=null;U.call=false;U.sall=false;const id=U.cls+D.v,a=U.rsecs||[];U.rsecs=a.includes(id)?a.filter(x=>x!==id):a.concat(id);U.open=null;render();break}case'cls':U.special=null;U.rsecs=[];U.call=false;if(U.tab==='dash'||U.tab==='rep')U.sall=true;U.cls=+D.v;U.open=null;U.form=null;U.stu=null;render();break;
+    case'sec':U.special=null;U.rsecs=[];U.sall=false;U.call=false;U.sec=D.v;U.open=null;U.form=null;U.stu=null;render();break;
     case'tab':U.tab=D.v;U.open=null;U.form=null;U.stu=null;render();window.scrollTo(0,0);break;
     case'subj':U.subj=D.v;U.open=null;U.form=null;render();break;
     case'fnew':U.form={k:D.i==='Test Notebook'?'t':'e',date:today(),item:D.i,ls:'',lt:'',max:'',min:''};render();window.scrollTo(0,0);break;
@@ -1421,7 +1430,7 @@ document.addEventListener('click',ev=>{
     case'hchg':U.hc=(U.hc===D.key?'':D.key);renderSheet();break;
     case'hset':{const e=DB[D.p],sn=+D.s;setMark(e,sn,D.c==='X'?'':D.c);U.hc='';toast(D.c==='X'?'Mark cleared':'Changed to '+CODES[D.c].t);render();break}
     case'hundo':{const e=DB[D.p];U.hc='';toast(undoMark(e,+D.s)?'Last change undone':'Nothing to undo');render();break}
-    case'scope':U.scope=D.v;U.call=false;U.sall=false;render();break;
+    case'scope':U.scope=D.v;U.special=D.v;U.rsecs=[];U.call=false;U.sall=false;render();break;
     case'per':U.per=D.v;render();break;
     case'dept':U.dept=D.v;render();break;
     case'dsub':U.dsub=D.v;U.ditem='';U.dsubj='';U.dlim=7;U.ptxt='';render();break;
@@ -1470,7 +1479,7 @@ document.addEventListener('change',ev=>{
   if(a==='teach'){CFG.teach=CFG.teach||{};const v=el.value.trim();if(v)CFG.teach[el.dataset.k]=v;else delete CFG.teach[el.dataset.k];saveCfg();toast('Saved')}
   if(el.id==='fls'&&el.tagName==='SELECT'){if(el.value==='*'){readForm();render()}else{const o=el.options[el.selectedIndex],lt=$('flt');if(lt&&!lt.value&&o&&o.dataset.t)lt.value=o.dataset.t}}
 });
-$('segSw').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;U.seg=b.dataset.seg;U.open=null;U.form=null;U.stu=null;ensureSel();render()});
+$('segSw').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;U.seg=b.dataset.seg;U.special=null;U.rsecs=[];U.open=null;U.form=null;U.stu=null;ensureSel();render()});
 $('meBtn').addEventListener('click',()=>{U.tab='set';U.open=null;render()});
 /* ---------- login ---------- */
 function showGate(){$('gate').classList.remove('hide');$('gpw').classList.toggle('hide',!API_URL);$('ge').textContent=API_URL?'':'Trial mode: type your name to try the app. Records stay on this phone.';$('gn').value=ME||''}
