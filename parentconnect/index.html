@@ -672,6 +672,11 @@ GH.pdfText=async function(lib,data){
   }
   return out;
 };
+GH.insightBlob=async function(id){
+  var r=await GH.api('insight',[id]),bin=atob(r.b64),u=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return new Blob([u],{type:'application/pdf'});
+};
 GH.insightText=async function(id){
   var a=await Promise.all([loadPdf(),GH.api('insight',[id])]),bin=atob(a[1].b64),u=new Uint8Array(bin.length);
   for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
@@ -1592,7 +1597,7 @@ function render0(keep){
   if(window.GH&&ME&&!ME.va&&!ME.scope&&!ME.alloc)applyAlloc();
   if(!ME||view==='login'){view='login';$('#app').innerHTML=vLogin();return}
   const nOpen=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)).length;
-  const pend=callList().filter(c=>!callDone(c)&&(c.app||c.d>=addDays(todayISO(),-7))),nav=[['ov','Home'],['fb','Feedback'],['cc','Care Chart'],['ca','Calls',pend.length],['rq','Requests'],['cl','Class Record'],['fu','Follow-ups',nOpen]]
+  const pend=callList().filter(c=>!callDone(c)&&(c.app||c.d>=addDays(todayISO(),-7))),nav=[['ov','Home'],['fb','Feedback'],['ca','Calls',pend.length],['rq','Requests'],['cl','Class Record'],['fu','Follow-ups',nOpen],['cc','Care Chart']]
   if(!nav.find(n=>n[0]===view)&&view!=='st')view='ov';
   const body=view==='ov'?vHome():view==='fb'?vFeedback():view==='fu'?vFollow():view==='cc'?vCare():view==='ca'?vCalls():view==='st'?vStudent():view==='cl'?vClass():vRequests();
   const nv=view==='st'?(prevView||'fb'):view;
@@ -1667,6 +1672,11 @@ document.addEventListener('click',e=>{
     case'newreq':addModal({ct:'Request'});break;
     case'clsel':CLS=v;CST='';view='cl';loadIns(v);shown=30;render();window.scrollTo(0,0);break;
     case'clm':CLM=v;shown=30;render();break;
+    case'inspdf':{const id=INS_ID[insKey(v)];if(!id)break;toast('Opening the Parent Insight PDF…');
+      const w=window.open('','_blank');
+      (window.GH&&GH.insightBlob?GH.insightBlob(id):Promise.reject()).then(b=>{const u=URL.createObjectURL(b);
+        if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.download='Class_'+insKey(v)+'_Parent_Insight_Chart.pdf';document.body.appendChild(a);a.click();a.remove()}
+        setTimeout(()=>URL.revokeObjectURL(u),120000)}).catch(()=>{if(w)w.close();toast('Could not open the PDF. Check the connection and try again.')});break}
     case'cft':{const k=t.dataset.k;if(k==='clear')CF={st:'',src:'',dp:'',stu:'',q:''};else CF[k]=(CF[k]===v&&k==='stu')?'':v;shown=30;render(true);break}
     case'actrec':actModal(id);break;
     case'mvreq':mvReqModal(id);break;
@@ -1766,7 +1776,7 @@ const tagH=t=>t?'<span class="itag">'+esc(t)+'</span>':'';
 function insBlock(title,arr,cls){return arr.length?'<div class="ib '+cls+'"><div class="ih">'+title+' <small>'+arr.length+'</small></div>'+arr.map(x=>'<div class="ii">'+esc(x.t)+tagH(x.tag)+'</div>').join('')+'</div>':''}
 function insPanel(c,n){
   const k=insKey(c);if(!INS_ID[k])return'';const e=INS[k];
-  const link='<a href="https://drive.google.com/file/d/'+INS_ID[k]+'/view" target="_blank" rel="noopener">Open the PDF</a>';
+  const link='<button class="btn sm" data-a="inspdf" data-v="'+esc(c)+'">Open the PDF</button>';
   if(!e||(!e.data&&e.st==='load'))return'<div class="card ins" style="margin-bottom:16px"><h3>Parent Insight</h3><div class="mut">Reading the Parent Insight chart from Drive…</div></div>';
   if(!e.data)return'<div class="card ins" style="margin-bottom:16px"><h3>Parent Insight</h3><div class="mut">Could not read the chart ('+esc(e.msg||'not available')+'). Ask the Director to share the Drive folder with you. '+link+'</div></div>';
   const s=insFind(e.data,n);
@@ -1812,6 +1822,7 @@ function vClass(){
   loadIns(CLS);
   let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div><div class="scroll" style="margin-bottom:10px">'+L.map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
   h+='<div class="sect">2 · What to see</div><div class="scroll" style="margin-bottom:10px"><button class="chip '+(CLM!=='ac'?'on':'')+'" data-a="clm" data-v="ov">Students</button><button class="chip '+(CLM==='ac'?'on':'')+'" data-a="clm" data-v="ac">Cases and actions</button></div>';
+  if(INS_ID[insKey(CLS)])h+='<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center"><div><b>Parent Insight chart · Class '+esc(CLS)+'</b><div class="mut" style="font-size:12px">The full PDF for this section: every child, OHM and daily feedback</div></div><span class="sp"></span><button class="btn pri" data-a="inspdf" data-v="'+esc(CLS)+'">Open PDF</button></div></div>';
   h+=classActs();
   if(CLM==='ac')return h+clAction();
   const names=stuNames(CLS);if(!names.length)return h+'<div class="empty card">No children found for '+esc(CLS)+' yet.</div>';
