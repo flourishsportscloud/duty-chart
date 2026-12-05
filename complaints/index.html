@@ -225,7 +225,7 @@ nav button b{position:absolute;top:-6px;right:-4px;margin:0!important}
 <div id="sheet"></div>
 <div class="toast" id="toast" hidden></div>
 <script>
-const APP_V="202612051100";
+const APP_V="202612051640";
 const QS=new URLSearchParams(location.search);
 const API_URL=QS.get('api')||'https://script.google.com/macros/s/AKfycbxkeXNT1rwMcFD8Wpp-jCWDa8Fchaeq-ZKbYnCcBFxdB3ByQ9ZcQkdbHdLocv5S3ZVx5Q/exec';
 const TD_URL=QS.get('tdapi')||QS.get('api')||'https://script.google.com/macros/s/AKfycbzIeMjvNueZiTlS6m-j8VNKJxLAbWVITVYkvdj7COAUJMhAsxe2BvPmPD7K3czI6oqWfw/exec';
@@ -427,12 +427,18 @@ function dash(){if(S.sel&&['drv','bus','stu'].includes(S.sel.t)){S.dview=S.sel.t
    <div class="seg">${[['drv','By driver'],['bus','By vehicle'],['stu','By student']].map(([k,l])=>`<button class="${S.dview===k?'on':''}" data-dv="${k}">${l}</button>`).join('')}</div>${lookups()}</div>`}
 
 function compTab(){const R=range(),B=search(S.entries.filter(e=>isComp(e)&&inR(e,R))).sort(byDate);
-  let L=B;if(S.cf.st)L=L.filter(e=>statusOf(e)===S.cf.st);if(S.cf.cat)L=L.filter(e=>catOf(e)===S.cf.cat);
+  const drvOf=e=>(crewOf(e).driver||'').trim()||'Driver not known',DC={};B.forEach(e=>{const k=drvOf(e);DC[k]=(DC[k]||0)+1});
+  const DR=Object.keys(DC).sort((a,b)=>(a==='Driver not known')-(b==='Driver not known')||DC[b]-DC[a]||a.localeCompare(b));
+  let L=B;if(S.cf.st)L=L.filter(e=>statusOf(e)===S.cf.st);if(S.cf.cat)L=L.filter(e=>catOf(e)===S.cf.cat);if(S.cf.drv)L=L.filter(e=>drvOf(e)===S.cf.drv);
+  let dsum='';if(S.cf.drv){const D=B.filter(e=>drvOf(e)===S.cf.drv),cc={},vv={};D.forEach(e=>{const c=catOf(e);cc[c]=(cc[c]||0)+1;vehsOf(e).forEach(v=>vv[v]=1)});const ds=D.map(e=>e.d).sort();
+    dsum=`<div class="card"><div class="sh"><span>${esc(S.cf.drv)}</span><small>${D.length} complaint${D.length===1?'':'s'} · ${S.per==='all'?'all records':(()=>{const R=range();return R[0]===R[1]?fmt(R[0]):fmt(R[0])+' – '+fmt(R[1])})()}</small></div>
+    <div class="note" style="margin:0">Open ${D.filter(e=>statusOf(e)==='Open').length} · Action logged ${D.filter(e=>statusOf(e)==='Action logged').length} · Closed ${D.filter(e=>statusOf(e)==='Closed').length}${Object.keys(vv).length?' · '+esc(Object.keys(vv).join(', ')):''}${ds.length?' · '+fmt(ds[0])+' to '+fmt(ds[ds.length-1]):''}<br>${Object.keys(cc).sort((a,b)=>cc[b]-cc[a]).map(c=>esc(c)+' <b>'+cc[c]+'</b>').join(' · ')}</div></div>`}
   const n=s=>B.filter(e=>statusOf(e)===s).length;
   return `${periodBar()}
   <div class="seg">${[['','All',B.length],['Open','Open',n('Open')],['Action logged','Action logged',n('Action logged')],['Closed','Closed',n('Closed')]].map(([k,l,c])=>`<button class="${S.cf.st===k?'on':''}" data-cst="${k}">${l}<b>${c}</b></button>`).join('')}</div>
   <div class="bar"><input type="search" id="f-q" placeholder="Search student, bus, driver, words" value="${esc(S.q)}">
-   <select id="f-cat" aria-label="Category"><option value="">All categories</option>${CATS.map(c=>`<option ${S.cf.cat===c?'selected':''}>${c}</option>`).join('')}</select></div>
+   <select id="f-cat" aria-label="Category"><option value="">All categories</option>${CATS.map(c=>`<option ${S.cf.cat===c?'selected':''}>${c}</option>`).join('')}</select>
+   <select id="f-drv" aria-label="Driver"><option value="">All drivers</option>${DR.map(d=>`<option value="${esc(d)}" ${S.cf.drv===d?'selected':''}>${esc(d)} (${DC[d]})</option>`).join('')}</select></div>${dsum}
   <div class="card"><div class="sh"><span>Complaints &amp; Concerns</span><small>${L.length} · tap a complaint to open the case</small></div>${caseList(L)}</div>`}
 
 function colonyView(L,title){const G=[...groupBy(L,e=>rqOf(e).area||'Colony not entered').entries()].sort((a,b)=>(a[0]==='Colony not entered')-(b[0]==='Colony not entered')||b[1].length-a[1].length);
@@ -673,7 +679,7 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('button,[
 document.addEventListener('input',ev=>{const t=ev.target;if(t.id==='f-q'){S.q=t.value;render.force=true;render()}if(t.id==='w-q'){S.wf.q=t.value;render.force=true;render()}});
 document.addEventListener('change',ev=>{const t=ev.target,d=t.dataset;render.force=true;
   if(t.id==='w-cls'){S.wf.cls=t.value;render()}if(t.id==='w-area'){S.wf.area=t.value;render()}if(t.id==='w-from'){S.wf.from=t.value;render()}if(t.id==='w-to'){S.wf.to=t.value;render()}
-  if(t.id==='f-from'){S.from=t.value;render()}if(t.id==='f-to'){S.to=t.value;render()}if(t.id==='f-cat'){S.cf.cat=t.value;render()}
+  if(t.id==='f-from'){S.from=t.value;render()}if(t.id==='f-to'){S.to=t.value;render()}if(t.id==='f-cat'){S.cf.cat=t.value;render()}if(t.id==='f-drv'){S.cf.drv=t.value;render.force=true;render()}
   if(d.kind){saveOv(d.kind,{kind:t.value})}
   if(d.rt){saveOv(d.rt,{rt:t.value})}
   if(d.cat){saveOv(d.cat,{cat:t.value})}
