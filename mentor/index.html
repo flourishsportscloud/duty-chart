@@ -110,7 +110,7 @@ body.lock{overflow:hidden}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .rtile{all:unset;box-sizing:border-box;cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 14px;box-shadow:var(--sh)}.rtile b{display:block;font-size:13.5px;font-weight:800;color:var(--navy)}.rtile small{color:var(--mut);font-size:11.5px}
 .rtile[aria-pressed=true]{background:var(--navy);border-color:var(--navy)}.rtile[aria-pressed=true] b{color:#fff}.rtile[aria-pressed=true] small{color:#AFC0E3}
-table.rt td{vertical-align:top}table.rt td.red{color:var(--bad);font-weight:700}table.rt td.amb{color:#B97A0B;font-weight:700}
+table.rt td{vertical-align:top}table.rt td.red{color:var(--bad);font-weight:700}table.rt td.amb{color:#B97A0B;font-weight:700}table.rt td.prp{color:#572686;font-weight:700;background:#EFE6F8}
 .rhead{border-bottom:2px solid var(--navy);padding-bottom:8px;margin-bottom:10px}.rhead h3{margin:0 0 2px}
 .chart svg{display:block;width:100%;height:auto}.chart .tw svg{width:auto;max-width:none}.attn{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}.attn:last-child{border:0}.attn .nmx{flex:1;min-width:0;font-weight:600;color:var(--navy)}.attn small{display:block;color:var(--mut);font-weight:500;font-size:11.5px}
 .empty{text-align:center;color:var(--mut);padding:30px 10px}.hide{display:none!important}
@@ -712,12 +712,13 @@ function buildRep(k){if(k==='tst')k='card';
     return{title:'Class marks — all subjects',sub:sub+' · last '+(U.rlast==='all'?'all':N)+' tests of each class · date, lesson, subject on top · '+(asc?'oldest → newest':'newest → oldest'),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests in this view.'}]}}
   if(k==='rwk'){const c=U.cls,sbs=subjectsFor(c),SA=(U.rsa||[]).filter(x=>sbs.find(y=>y.n===x)),IA=U.ria||[],w=+(U.rwk||0),[from,to]=weekRange(w),allSecs=secsOf(c).map(l=>c+l);
     const secs=(U.rall||U.sall)?allSecs:((U.rsecs||[]).filter(x=>allSecs.includes(x)).sort(secSort).length?(U.rsecs||[]).filter(x=>allSecs.includes(x)).sort(secSort):[curSec()]);
-    const wantI=IA.length?IA:ITEMS.filter(i=>i!=='Test Notebook'),subjs=sbs.map(x=>x.n).filter(n=>!SA.length||SA.includes(n)),tables=[];
+    const wantI=IA.length?IA:ITEMS.filter(i=>i!=='Test Notebook'),subjs=sbs.map(x=>x.n).filter(n=>!SA.length||SA.includes(n)),tables=[],foot=[];
     secs.forEach(sec=>{const kk=+sec.slice(0,-1),cols=[],missing=[];
       subjs.forEach(sn=>{const av=itemsFor(kk,sn);ITEMS.filter(i=>av.includes(i)&&wantI.includes(i)&&i!=='Test Notebook').forEach(it=>{const es=docs('e').filter(e=>e.sec===sec&&e.subj===sn&&e.item===it&&e.date>=from&&e.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);if(es.length)cols.push({sn,it,es});else missing.push(sn+' '+(IT_SHORT[it]||it))})});
-      const rows=[];for(let st=1;st<=nOf(sec);st++)rows.push([String(st),nameOf(sec,st)].concat(cols.map(cl=>{const g=cl.es.map(e=>{const v=e.m[st];return v?CODES[v].t:'·'});const due=cl.es.some(e=>isDue(e,e.m[st])),rc=cl.es.some(e=>e.m[st]==='R');return[g.every(x=>x==='·')?'—':g.join(' '),due?R_RED:(rc?R_AMB:'')]})));
+      const rows=[];for(let st=1;st<=nOf(sec);st++)rows.push([String(st),nameOf(sec,st)].concat(cols.map(cl=>{const g=cl.es.map(e=>{const v=e.m[st];return v?CODES[v].t:'·'});const due=cl.es.some(e=>isDue(e,e.m[st])),rc=cl.es.some(e=>e.m[st]==='R'),ab=cl.es.some(e=>e.m[st]==='A');return[g.every(x=>x==='·')?'—':g.join(' '),due?R_RED:(rc?R_AMB:(ab?'prp':''))]})));
+      cols.forEach(cl=>cl.es.forEach(e=>{const nm=[];for(let st=1;st<=nOf(sec);st++){if(isDue(e,e.m[st]))nm.push(nameOf(sec,st)+' ('+CODES[e.m[st]].t+')')}if(nm.length)foot.push(sec+' · '+cl.sn+' · '+(IT_SHORT[cl.it]||cl.it)+' · '+lessonLabel(e)+' ('+fD(e.date)+') — '+nm.join(', '))}));
       tables.push({meta:{sec,subj:'Week view',teacher:'',note:cols.length+' columns · '+(missing.length?'NOT CHECKED this week: '+missing.join(', '):'every selected subject and item was checked')},h:sec+' · '+fD(from)+' – '+fD(to),cols:['No.','Student'].concat(cols.map(cl=>cl.sn+' | '+(IT_SHORT[cl.it]||cl.it)+' | '+cl.es.map((e,i)=>(cl.es.length>1?(i+1)+') ':'')+lessonLabel(e)).join(' | '))),rows,none:cols.length?'':'Nothing was checked in this week for the chosen subjects and items.'})});
-    return{title:'Class '+c+' week view — '+secs.join(', '),sub:fD(from)+' – '+fD(to)+' · one column per subject and item, with lesson / assignment number or Maths questions on top · ✓ checked · NS not submitted · IC incomplete · A absent · ● received, awaiting check · red = still due',tables}}
+    return{title:'Class '+c+' week view — '+secs.join(', '),sub:fD(from)+' – '+fD(to)+' · one column per subject and item, with lesson / assignment number or Maths questions on top · ✓ checked · NS not submitted · IC incomplete · A absent (purple) · ● received, awaiting check · red = still due',foot,footT:'Defaulters — subject, lesson and students',tables}}
   if(k==='rcard'){const c=U.cls,sbs=subjectsFor(c),SA=(U.rsa||[]).filter(x=>sbs.find(y=>y.n===x)),per=U.rper||'all',cutR=per==='all'?'':dayAgo(+per),cls=U.call?segClasses(U.seg):[c],secs=[],tables=[],N=(U.rlast||'8')==='all'?1e9:+(U.rlast||8);
     cls.forEach(kk=>{if(U.call||U.sall||U.rall)secsOf(kk).forEach(l=>secs.push(kk+l));else secs.push(curSec())});
     secs.forEach(sec=>{const tl=docs('t').filter(t=>t.sec===sec&&(!SA.length||SA.includes(t.subj))&&(!cutR||t.date>=cutR)).sort((a,b)=>a.date.localeCompare(b.date)||a.subj.localeCompare(b.subj)||a.ts-b.ts).slice(-N),ord=asc?tl:tl.slice().reverse();if(!tl.length)return;
@@ -791,7 +792,7 @@ function repHTML(R){
   R.tables.forEach(t=>{if(t.meta)h+='<div class="rband"><span class="rsec">'+esc(t.meta.sec)+'</span><b>'+esc(t.meta.subj)+'</b><span class="rnote">'+esc(t.meta.teacher)+(t.meta.teacher?' · ':'')+esc(t.meta.note)+'</span></div>';else if(t.h)h+='<h4 style="margin-top:12px">'+esc(t.h)+'</h4>';
     const th=c=>{const p=c.split(' | ');return p.length>1?'<th class="lh"><b>'+esc(p[0])+'</b><br>'+esc(p[1])+(p[2]?'<br><i>'+esc(p[2])+'</i>':'')+'</th>':'<th>'+esc(c)+'</th>'};
     h+=t.rows.length?'<div class="tw"><table class="rt"><tr>'+t.cols.map(th).join('')+'</tr>'+t.rows.map(r=>'<tr>'+r.map(c=>Array.isArray(c)?'<td class="'+c[1]+'">'+esc(c[0]).replace(/\n/g,'<br>')+'</td>':'<td>'+esc(c).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('')+'</table></div>':'<div class="empty" style="padding:14px">'+esc(t.none||'Nothing to show.')+'</div>'});
-  if(R.foot&&R.foot.length)h+='<div class="rband"><b>Remarks</b></div><ul style="margin:6px 0 10px 18px">'+R.foot.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
+  if(R.foot&&R.foot.length)h+='<div class="rband"><b>'+esc(R.footT||'Remarks')+'</b></div><ul style="margin:6px 0 10px 18px">'+R.foot.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>';
   return h+'</div>';
 }
 function repImage(R){
@@ -825,12 +826,12 @@ function repImage(R){
     cx.fillStyle=NAVY;cx.fillRect(PAD,y,x.w,hh);
     let px=PAD;t.cols.forEach((c,i)=>{const ls=c.split(' | ');ls.forEach((l,k)=>{cx.font=fnt(k===0?'bold':'',k===0?12.5:11.5);cx.fillStyle=k===0?'#fff':'#B9C6E0';const left=x.al[i]==='l';cx.textAlign=left?'left':'center';cx.fillText(l,left?px+8:px+x.colW[i]/2,y+7+k*15)});px+=x.colW[i]});cx.textAlign='left';y+=hh;
     x.rows.forEach((r,ri)=>{const row=t.rows[ri];if(ri%2){cx.fillStyle='#F4F6FB';cx.fillRect(PAD,y,x.w,r.h)}
-      let qx=PAD;row.forEach((c,i)=>{const cls=Array.isArray(c)?c[1]:'',txt=String(rawT(c));if(cls){cx.fillStyle=cls==='red'?'#FBE3E6':'#FFF1D6';cx.fillRect(qx+1,y+1,x.colW[i]-2,r.h-2)}
-        cx.fillStyle=cls==='red'?'#B3202F':cls==='amb'?'#8A5500':'#16213D';cx.font=fnt(cls||(i===1&&t.cols[1]==='Student')?'bold':'',13);const left=x.al[i]==='l';cx.textAlign=left?'left':'center';
+      let qx=PAD;row.forEach((c,i)=>{const cls=Array.isArray(c)?c[1]:'',txt=String(rawT(c));if(cls){cx.fillStyle=cls==='red'?'#FBE3E6':cls==='prp'?'#EFE6F8':'#FFF1D6';cx.fillRect(qx+1,y+1,x.colW[i]-2,r.h-2)}
+        cx.fillStyle=cls==='red'?'#B3202F':cls==='amb'?'#8A5500':cls==='prp'?'#572686':'#16213D';cx.font=fnt(cls||(i===1&&t.cols[1]==='Student')?'bold':'',13);const left=x.al[i]==='l';cx.textAlign=left?'left':'center';
         r.ls[i].forEach((l,k)=>cx.fillText(l,left?qx+8:qx+x.colW[i]/2,y+5+k*17));qx+=x.colW[i]});cx.textAlign='left';y+=r.h});
     const y0=y-tot;cx.strokeStyle='#D3DAE9';cx.lineWidth=1;cx.strokeRect(PAD+.5,y0+.5,x.w-1,tot-1);let gx=PAD;x.colW.forEach(w=>{gx+=w;cx.beginPath();cx.moveTo(gx+.5,y0+hh);cx.lineTo(gx+.5,y0+tot);cx.stroke()});let ry=y0+hh;x.rows.forEach(r=>{ry+=r.h;cx.beginPath();cx.moveTo(PAD,ry+.5);cx.lineTo(PAD+x.w,ry+.5);cx.stroke()});
     y+=20});
-  if(footH){const fy=H-40-footH+4;cx.fillStyle='#E9EEF8';rr(PAD,fy,W-PAD*2,footH-10,10);cx.fill();cx.fillStyle=NAVY;cx.fillRect(PAD,fy+6,5,footH-22);cx.font=fnt('bold',14);cx.fillText('Remarks',PAD+16,fy+10);cx.font=fnt('',14);cx.fillStyle='#16213D';fl.forEach((l,i)=>cx.fillText(l,PAD+16,fy+34+i*20))}
+  if(footH){const fy=H-40-footH+4;cx.fillStyle='#E9EEF8';rr(PAD,fy,W-PAD*2,footH-10,10);cx.fill();cx.fillStyle=NAVY;cx.fillRect(PAD,fy+6,5,footH-22);cx.font=fnt('bold',14);cx.fillText(R.footT||'Remarks',PAD+16,fy+10);cx.font=fnt('',14);cx.fillStyle='#16213D';fl.forEach((l,i)=>cx.fillText(l,PAD+16,fy+34+i*20))}
   cx.fillStyle=NAVY;cx.fillRect(0,H-40,W,40);cx.fillStyle=GOLD;cx.fillRect(0,H-40,W,2);cx.font=fnt('',11.5);cx.fillStyle='#C9D4EA';cx.fillText('Flourish International School · Mentor Student Record',PAD,H-28);cx.textAlign='right';cx.fillText('Generated '+fDT(Date.now()),W-PAD,H-28);cx.textAlign='left';
   return cv;
 }
