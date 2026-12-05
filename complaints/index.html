@@ -225,7 +225,7 @@ nav button b{position:absolute;top:-6px;right:-4px;margin:0!important}
 <div id="sheet"></div>
 <div class="toast" id="toast" hidden></div>
 <script>
-const APP_V="202611291200";
+const APP_V="202612051100";
 const QS=new URLSearchParams(location.search);
 const API_URL=QS.get('api')||'https://script.google.com/macros/s/AKfycbxkeXNT1rwMcFD8Wpp-jCWDa8Fchaeq-ZKbYnCcBFxdB3ByQ9ZcQkdbHdLocv5S3ZVx5Q/exec';
 const TD_URL=QS.get('tdapi')||QS.get('api')||'https://script.google.com/macros/s/AKfycbzIeMjvNueZiTlS6m-j8VNKJxLAbWVITVYkvdj7COAUJMhAsxe2BvPmPD7K3czI6oqWfw/exec';
@@ -257,7 +257,7 @@ async function call(fn,args,url){
 }
 async function load(fresh){
   if(S.busy)return;S.busy=true;$('sync').textContent='Reading Parent Connect…';
-  try{const v=await call('cr_data',[!!fresh]);S.entries=v.entries;S.docs=v.docs;S.at=v.at;LS.set('cache',{entries:v.entries,docs:v.docs,at:v.at});$('sync').textContent='Updated '+(v.at.split(', ')[1]||'')}
+  try{const v=await call('cr_data',[!!fresh]);S.entries=v.entries;S.docs=v.docs;S.at=v.at;mergeMan();LS.set('cache',{entries:v.entries,docs:v.docs,at:v.at});$('sync').textContent='Updated '+(v.at.split(', ')[1]||'')}
   catch(e){$('sync').textContent=e.message==='SETUP'?'Not connected':'Offline · Retry';if(e.message!=='SETUP'&&e.message!=='LOGIN')toast(e.message)}
   S.busy=false;render();loadTD();
 }
@@ -290,6 +290,11 @@ function crewOn(veh,d){ // {driver,dphone,cond,cphone,cover}
 
 /* ---------- entries ---------- */
 const ov=id=>S.docs['ov/'+id]||{};
+// waiting cases typed in the Helpdesk (not from Parent Connect): kept in the case record itself (ov/w…, field man)
+function manEntries(){return Object.keys(S.docs||{}).filter(k=>/^ov\/w/.test(k)&&S.docs[k]&&S.docs[k].man&&!S.docs[k].man.del).map(k=>{const m=S.docs[k].man;
+  return{id:k.slice(3),d:m.d,name:m.name,cls:m.cls,kind:'Request',cat:'Transport waiting list',src:'Helpdesk',via:'Added in Transport Helpdesk',man:1,mode:'Desk',
+    text:(m.now||'—')+' → '+(m.want||'School transport')+(m.note?' · '+m.note:''),by:m.by||'',vehs:/^(bus|van|auto)/i.test(m.now||'')?[m.now]:[],vsrc:'typed'}})}
+function mergeMan(){S.entries=(S.entries||[]).filter(e=>!e.man).concat(manEntries())}
 const kindOf=e=>ov(e.id).kind||e.kind;
 const isComp=e=>kindOf(e)==='Complaint';
 // transport request (vehicle start / change / stop, address change, by walk, bus<->van) vs parent information (one-day notes, things left in the vehicle, stay back...)
@@ -452,11 +457,18 @@ function waitTab(){const all=S.entries.filter(e=>isReq(e)&&['Awaiting','Denied']
   const areas=[...new Set(all.map(e=>rqOf(e).area).filter(Boolean))].sort(),classes=[...new Set(all.map(e=>e.cls))].sort();
   let L=all.filter(e=>(!W.st||stageOf(e)===W.st)&&(!W.area||rqOf(e).area===W.area)&&(!W.cls||e.cls===W.cls)&&(!W.from||e.d>=W.from)&&(!W.to||e.d<=W.to)&&(!W.q||(e.name+' '+e.cls+' '+(rqOf(e).area||'')).toLowerCase().includes(W.q.toLowerCase()))).sort(byDate);
   const n=s=>all.filter(e=>stageOf(e)===s).length;
-  return `<div class="seg">${[['','All',all.length],['Awaiting','Awaiting',n('Awaiting')],['Denied','Denied',n('Denied')]].map(([k,l,c])=>`<button class="${W.st===k?'on':''}" data-wst="${k}">${l}<b>${c}</b></button>`).join('')}</div>
+  const WN=['By walk','Van','Auto','Bus','Own vehicle','Not given'],WW=['School transport','School bus','School van','A different bus','A different van'];
+  const form=S.wadd?`<div class="card"><div class="sh"><span>＋ Add waiting case</span><small>Not from Parent Connect</small></div>
+    <div class="flt"><input id="wa-name" placeholder="Student name"><input id="wa-cls" placeholder="Class (e.g. 6A, LKG A)"></div>
+    <div class="flt"><select id="wa-now">${WN.map(x=>`<option>${x}</option>`).join('')}</select><input id="wa-no" placeholder="Vehicle no. (e.g. 22)" inputmode="numeric"></div>
+    <div class="flt"><select id="wa-want">${WW.map(x=>`<option>${x}</option>`).join('')}</select><input id="wa-area" placeholder="Colony / area"></div>
+    <div class="flt"><input id="wa-note" placeholder="Note (optional)" style="flex:1"><input type="date" id="wa-d" value="${today()}" aria-label="Date"></div>
+    <div class="stbtns"><button class="on Closed" data-wasave="1">Save to waiting list</button><button data-wadd="0">Cancel</button></div></div>`:'';
+  return `<div class="bar"><button class="btn" data-wadd="${S.wadd?0:1}">${S.wadd?'Close form':'＋ Add waiting case'}</button></div>${form}<div class="seg">${[['','All',all.length],['Awaiting','Awaiting',n('Awaiting')],['Denied','Denied',n('Denied')]].map(([k,l,c])=>`<button class="${W.st===k?'on':''}" data-wst="${k}">${l}<b>${c}</b></button>`).join('')}</div>
   <div class="flt"><input type="search" id="w-q" placeholder="Student name" value="${esc(W.q)}"><select id="w-cls"><option value="">All classes</option>${classes.map(c=>`<option ${W.cls===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
    <select id="w-area"><option value="">All colonies</option>${areas.map(c=>`<option ${W.area===c?'selected':''}>${esc(c)}</option>`).join('')}</select><input type="date" id="w-from" value="${W.from}" aria-label="From"><input type="date" id="w-to" value="${W.to}" aria-label="To"></div>
   <div class="card"><div class="sh"><span>Transport waiting cases</span><small>${L.length} · date-wise · all dates</small></div>
-  ${L.map(e=>{const r=rqOf(e),R=remsOf(e),last=R[R.length-1];return `<div class="wl" data-case="${e.id}"><div class="r1"><strong>${esc(e.name)}</strong><em style="font-style:normal;color:var(--mute)">${esc(e.cls)}</em><span class="tag ${stageOf(e)==='Denied'?'t-navy':'t-amb'}">${stageOf(e)}</span><span class="tag">${esc(r.area||'colony not entered')}</span></div>
+  ${L.map(e=>{const r=rqOf(e),R=remsOf(e),last=R[R.length-1];return `<div class="wl" data-case="${e.id}"><div class="r1"><strong>${esc(e.name)}</strong><em style="font-style:normal;color:var(--mute)">${esc(e.cls)}</em><span class="tag ${stageOf(e)==='Denied'?'t-navy':'t-amb'}">${stageOf(e)}</span><span class="tag">${esc(r.area||'colony not entered')}</span>${e.man?'<span class="tag t-blu">Added here</span>':''}</div>
     <div class="r2">Requested ${fmt(e.d)} · ${esc(r.type||guessRqt(e.text))}${r.decAt>1?` · ${esc(r.dec)} by ${esc(r.decBy||'')} on ${stamp(r.decAt)}`:''}</div>
     <div class="r3">${esc(e.text)}</div><div class="inl">${r.reason?`<div style="border-left-color:var(--red)"><b>Reason:</b> ${esc(r.reason)}</div>`:''}${last?`<div><b>${esc(ROLES[last.role]||last.by||'Remark')}:</b> ${esc(last.t)}</div>`:''}</div></div>`}).join('')||'<div class="empty">No waiting cases with these filters.</div>'}</div>`}
 function fuTab(){const E=S.entries.filter(e=>isComp(e)&&(fuOf(e)||fuLog(e).length)),grp={due:[],up:[],done:[]};
@@ -536,7 +548,7 @@ function sheet(){const e=S.entries.find(x=>x.id===S.open);if(!e){$('sheet').inne
   <div class="sb">
    <div class="blk"><span class="lbl">Case details</span><div class="facts">
     <div><span>Student</span><b>${esc(e.name)}</b></div><div><span>Class</span><b>${esc(e.cls)}</b></div>
-    <div><span>Logged on</span><b>${fmt(e.d)}</b></div><div><span>Source</span><b>Parent Connect · ${esc(e.src==='Parent Connect'?'added in the app':e.src==='Diary'?'Diary remark':e.src==='Calls'?'In-house call':e.src==='Changes'?'Change':'Feedback 2026')}${e.mode&&e.mode!==e.src?' · '+esc(e.mode):''}${e.by?' · '+(e.src==='Calls'?'called by ':'added by ')+esc(e.by):''}</b></div>
+    <div><span>Logged on</span><b>${fmt(e.d)}</b></div><div><span>Source</span><b>${e.man?'Transport Helpdesk · waiting list'+(e.by?' · added by '+esc(e.by):'')+'</b></div>':''}${e.man?'':`<b>Parent Connect · ${esc(e.src==='Parent Connect'?'added in the app':e.src==='Diary'?'Diary remark':e.src==='Calls'?'In-house call':e.src==='Changes'?'Change':'Feedback 2026')}${e.mode&&e.mode!==e.src?' · '+esc(e.mode):''}${e.by?' · '+(e.src==='Calls'?'called by ':'added by ')+esc(e.by):''}</b></div>`}
     <div><span>Vehicle</span><b>${esc(v.join(', ')||'Not known')}</b></div><div><span>Driver that day</span><b>${esc(c.driver||'—')}</b>${c.dphone?'<br>'+tel(c.dphone):''}${c.cover?`<br><span class="tag t-amb">covering for ${esc(c.cover)}</span>`:''}</div>
     ${c.cond||(FLEET.find(x=>x.label===v[0])||{}).bus?`<div><span>Conductor</span><b>${esc(c.cond||'—')}</b>${c.cphone?'<br>'+tel(c.cphone):''}</div>`:''}
     ${!rq&&!chg?`<div><span>Priority</span><b>${esc(e.pri||'Not marked')}</b></div>`:''}
@@ -630,6 +642,13 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('button,[
     if(k==='cat'){setTab('comp');S.cf.cat=v;S.cf.st='';render();return}
     if(k==='con'){setTab('comp');S.q=v;render();return}
     if(['drv','bus','stu'].includes(k)){if(S.tab!=='dash')setTab('dash');S.dview=k}else if(S.tab!==k)setTab(k);S.sel={t:k,k:v};scrollTo(0,0);render();return}
+  if(d.wadd!=null){S.wadd=d.wadd==='1';render();return}
+  if(d.wasave){const v=x=>(($(x)||{}).value||'').trim(),name=v('wa-name'),cls=v('wa-cls').toUpperCase().replace(/\s+/g,' ');if(!name||!cls){toast('Enter the student name and class');return}
+    let now=v('wa-now');const no=v('wa-no');if(no&&/^(Van|Auto|Bus)$/.test(now))now+='-'+no;const want=v('wa-want'),area=v('wa-area');
+    const type=now==='By walk'||now==='Not given'||now==='Own vehicle'?'New transport facility':'Change of both pick-up and drop';
+    const id='w'+hid(),rec={man:{d:v('wa-d')||today(),name,cls,now,want,note:v('wa-note'),by:me()},kind:'Request',rt:'tr',rq:{dec:'Awaiting',type,area,decBy:me(),decAt:Date.now(),ack:{by:me(),at:Date.now()}}};
+    S.docs['ov/'+id]=rec;mergeMan();S.wadd=false;render.force=true;render();
+    try{await call('cr_set',[S.token,'ov/'+id,rec]);toast('Added to the waiting list')}catch(e){toast(e.message==='LOGIN'?'Log in again':'Not saved: '+e.message)}return}
   if(d.case){S.open=d.case;render();return}
   if(d.st){const[id,s]=d.st.split('|');saveOv(id,{st:s});return}
   if(d.rem){const id=d.rem,tx=($('rem-text').value||'').trim();if(!tx){toast('Write the remark first');return}
@@ -823,7 +842,7 @@ document.addEventListener('change',async ev=>{const t=ev.target,d=t.dataset;
 /* self-update */
 (function(){async function chk(){if(location.protocol==='file:')return;try{const t=await (await fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const APP_V="(\d+)"/);if(m&&m[1]!==APP_V){const u=new URL(location.href);u.searchParams.set('v',m[1]);if(window.FIS&&FIS.newVersion)FIS.newVersion(u.toString());else location.replace(u.toString())}}catch(e){}}
   chk();document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
-const c=LS.get('cache');if(c&&S.token){S.entries=c.entries||[];S.docs=c.docs||{};S.at=c.at||''}
+const c=LS.get('cache');if(c&&S.token){S.entries=c.entries||[];S.docs=c.docs||{};S.at=c.at||'';mergeMan()}
 const ct=LS.get('td');if(ct&&ct.docs)S.td=ct.docs;
 render();if(S.token&&API_URL)load(false);
 setInterval(()=>{if(S.token&&!document.hidden)load(false)},5*60e3);
