@@ -472,7 +472,7 @@ function formView(){
   let h='<div class="eh" style="margin-bottom:4px"><h3 style="margin:0;font-size:16px;font-weight:800;color:var(--navy)">'+(isT?'New test':'New check')+'</h3><button class="xbtn" data-act="fcancel" aria-label="Close">✕</button></div><div class="fhead"><span class="badge g">'+esc(f.item)+'</span> '+esc(U.subj)+' · '+sec+'</div>';
   h+='<div class="field"><label>Lesson</label>'+(lo.length&&!f.useText?'<select id="fls"><option value="">— choose lesson —</option>'+lo.map(l=>'<option value="'+esc(l[0])+'" data-t="'+esc(l[1])+'"'+(f.ls===l[0]?' selected':'')+'>'+esc(lsTxt(l[0]))+(l[1]?' · '+esc(l[1]):'')+'</option>').join('')+'<option value="*">Other / type it…</option></select>':'<input id="fls" value="'+esc(f.ls||'')+'" placeholder="Lesson no., e.g. 6">')+'</div>';
   h+='<div class="field"><label>Topic / note (optional)</label><input id="flt" value="'+esc(f.lt||'')+'" placeholder="e.g. Reproduction · Poem 5"></div>';
-  h+='<div class="field"><label>Date</label><div class="row" style="margin-bottom:6px"><button class="chip sm" data-act="fdate" data-v="0" aria-pressed="'+(f.date===today())+'">Today</button><button class="chip sm" data-act="fdate" data-v="1" aria-pressed="'+(f.date===dayAgo(1))+'">Yesterday</button></div><input type="date" id="fdt" value="'+esc(f.date)+'"></div>';
+  h+='<div class="field"><label>Date</label><div class="row" style="margin-bottom:6px"><button class="chip sm" data-act="fdate" data-v="0" aria-pressed="'+(f.date===today())+'">Today</button><button class="chip sm" data-act="fdate" data-v="1" aria-pressed="'+(f.date===dayAgo(1))+'">Yesterday</button></div><input type="date" id="fdt" max="'+today()+'" value="'+esc(f.date)+'"></div>';
   if(isT){
     h+='<div class="field"><label>Maximum marks</label><div class="row" style="margin-bottom:6px">'+[10,15,20,25,30,40,50,80].map(v=>'<button class="chip sm" data-act="fmaxq" data-v="'+v+'" aria-pressed="'+(+f.max===v)+'">'+v+'</button>').join('')+'</div><input id="fmax" inputmode="decimal" value="'+esc(f.max||'')+'" placeholder="Type maximum marks"></div>';
     h+='<div class="field"><label>Minimum marks (below this shows red)</label><div class="row" style="margin-bottom:6px">'+[['33',.33],['40',.4],['50',.5],['60',.6]].map(o=>'<button class="chip sm" data-act="fminq" data-v="'+o[1]+'">'+o[0]+'%</button>').join('')+'</div><input id="fmin" inputmode="decimal" value="'+esc(f.min||'')+'" placeholder="'+(+f.max>0?'Default '+fmtN(+f.max*.6)+' (60%)':'Default 60% of maximum')+'"></div>';
@@ -484,7 +484,7 @@ const QUICK=['Will submit tomorrow','Parent informed','Reminder given','Child wi
 function editForm(d){
   const c=+d.sec.slice(0,-1),sl=subjectsFor(c),lo=(DEFAULT_LESSONS[c+'|'+d.subj]||[]).concat(LESSONS[c+'|'+d.subj]||[]);
   let h='<div class="card"><h3>Edit details · '+esc(d.sec)+'</h3><div class="small muted" style="margin-bottom:8px">Fix the subject, lesson, topic, date or marks limit if it was entered wrong. Marks already entered are kept.</div>';
-  h+='<div class="grid2"><div class="field"><label>Subject</label><select id="esb">'+sl.map(x=>'<option'+(x.n===d.subj?' selected':'')+'>'+esc(x.n)+'</option>').join('')+'</select></div><div class="field"><label>Date</label><input type="date" id="edt" value="'+esc(d.date)+'"></div></div>';
+  h+='<div class="grid2"><div class="field"><label>Subject</label><select id="esb">'+sl.map(x=>'<option'+(x.n===d.subj?' selected':'')+'>'+esc(x.n)+'</option>').join('')+'</select></div><div class="field"><label>Date</label><input type="date" id="edt" max="'+today()+'" value="'+esc(d.date)+'"></div></div>';
   if(d.k==='e')h+='<div class="field"><label>Item checked</label><select id="eit">'+ITEMS.map(i=>'<option'+(i===d.item?' selected':'')+'>'+esc(i)+'</option>').join('')+'</select></div>';
   else h+='<div class="grid2"><div class="field"><label>Maximum marks</label><input id="emx" inputmode="decimal" value="'+esc(d.max)+'"></div><div class="field"><label>Minimum marks</label><input id="emn" inputmode="decimal" value="'+esc(fmtN(minOf(d)))+'"></div></div>';
   h+='<div class="grid2"><div class="field"><label>Lesson no. (as per planner)</label><input id="els" list="elsl" value="'+esc(d.ls||'')+'"><datalist id="elsl">'+lo.map(l=>'<option value="'+esc(l[0])+'">'+esc(l[1])+'</option>').join('')+'</datalist></div><div class="field"><label>Topic / note</label><input id="elt" value="'+esc(d.lt||'')+'"></div></div>';
@@ -1367,6 +1367,7 @@ document.addEventListener('click',ev=>{
     case'ecancel':U.edit=false;render();break;
     case'esave':{const d=cur;if(!d)break;const g=id=>{const e=$(id);return e?e.value.trim():''};
       const nd=g('edt')||d.date,ls=g('els'),lt=g('elt'),subj=g('esb')||d.subj;
+      if(nd>today()){toast('That date is in the future ('+nd+'). Choose today or an earlier date.');break}
       if(!ls&&!lt){toast('Enter the lesson number or topic');break}
       d.ls=ls;d.lt=lt;d.subj=subj;if(d.k==='e'){const it=g('eit');if(it)d.item=it}else{const mx=parseFloat(g('emx'));if(!(mx>0)){toast('Enter the maximum marks');break}let mn=parseFloat(g('emn'));if(!(mn>=0))mn=Math.round(mx*6)/10;d.max=mx;d.min=Math.min(mn,mx)}
       d.edited=ME+' · '+Date.now();
@@ -1384,6 +1385,7 @@ document.addEventListener('click',ev=>{
       if(!ls&&!lt){toast('Enter the lesson number or topic');break}
       const sel=$('fls');if(sel&&sel.tagName==='SELECT'&&sel.value&&sel.value!=='*'&&!lt){const o=sel.options[sel.selectedIndex];f.lt=o.dataset.t||''}
       const sec=curSec(),id=rid();let d;
+      if(f.date>today()){toast('That date is in the future. A check can only be dated today or earlier.');break}
       if(f.k==='e')d={p:'e/'+f.date+'/'+sec+'/'+id,k:'e',sec,date:f.date,subj:U.subj,item:f.item,ls,lt:(f.lt||'').trim(),by:ME,ts:Date.now(),m:{},lg:[],rm:{}};
       else{const mx=parseFloat(f.max);if(!(mx>0)){toast('Enter the maximum marks');break}let mn=parseFloat(f.min);if(!(mn>=0))mn=Math.round(mx*6)/10;if(mn>mx){toast('Minimum cannot be more than maximum');break}d={p:'t/'+f.date+'/'+sec+'/'+id,k:'t',sec,date:f.date,subj:U.subj,item:'Test Notebook',ls,lt:(f.lt||'').trim(),max:mx,min:mn,by:ME,ts:Date.now(),m:{}}}
       putDoc(d);U.open={k:f.k,p:d.p};U.form=null;U.ro=null;render();window.scrollTo(0,0);break}
