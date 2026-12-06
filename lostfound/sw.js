@@ -1,5 +1,5 @@
 /* Lost and Found Desk: app shell cache. Bump V on every release so phones pick up the new version. */
-var V = "lf-2026-12-06a", SHELL = ["./", "index.html", "fis-logo.jpeg"];
+var V = "lf-2026-12-06b", SHELL = ["./", "index.html", "fis-logo.jpeg"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(SHELL); }).catch(function () {})); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
