@@ -313,7 +313,7 @@ function persist(prev,next){
   nm.forEach((t,id)=>{if(pm.get(id)!==JSON.stringify(t))outbox['t:'+id]={k:'t',id:id,d:t}});
   pm.forEach((j,id)=>{if(!nm.has(id))outbox['t:'+id]={k:'d',id:id}});
   if(JSON.stringify(metaOf(prev))!==JSON.stringify(metaOf(next)))outbox.m={k:'m',d:metaOf(next)};
-  saveOutbox();kick()}
+  saveOutbox();kick();if(TP.tok){clearTimeout(tpT);tpT=setTimeout(()=>tpSync(),1500)}}
 function kick(){clearTimeout(kT);kT=setTimeout(flush,60)}
 async function flush(){
   if(flushing||!TOKEN)return;
@@ -355,7 +355,7 @@ function boot(){
   clearInterval(pollT);
   if(!API){showLogin('Server not connected yet.');return}
   if(!TOKEN){showLogin('');return}
-  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);crSync();setInterval(()=>{if(!document.hidden)crSync()},30000);tpSync();setInterval(()=>{if(!document.hidden)tpSync()},30000);
+  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);crSync();setInterval(()=>{if(!document.hidden)crSync()},30000);tpSync();setInterval(()=>{if(!document.hidden)tpSync()},15000);
   if(window.FIS&&FIS.setPending)FIS.setPending(Object.keys(outbox).length)}
 function needLogin(msg){try{localStorage.removeItem(TOK)}catch(e){}TOKEN=null;clearInterval(pollT);showLogin(msg&&!/log in again/i.test(msg)?msg:'Please sign in again.')}
 function signOut(){
@@ -649,6 +649,9 @@ async function tpSync(){
 /* Automatic two-way link: a Desk task for a person (or under a category named after a person) appears in Tasks & Projects for that person,
    and a Tasks & Projects task given by the Director appears here under that person. Deterministic ids (ds-/tp-) keep two open browsers from duplicating. */
 const TPA={busy:false};
+const tpLinksGet=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tplinks')||'{}')||{}}catch(e){return {}}};
+const tpLinksSet=o=>{try{localStorage.setItem('fis-taskdesk-tplinks',JSON.stringify(o))}catch(e){}};
+let tpT=null;
 const tpN=x=>String(x||'').trim().toLowerCase();
 function tpMember(n){n=tpN(n);if(!n)return null;return TP.members.find(m=>tpN(m.name)===n)||TP.members.find(m=>tpN(m.name).split(' ')[0]===n.split(' ')[0])||null}
 async function tpAuto(){
@@ -683,6 +686,41 @@ async function tpAuto(){
         const cat=st.cats.find(c=>names.some(n=>tpN(c.name)===tpN(n)||tpN(c.name)===tpN(n).split(' ')[0]))||st.cats.find(c=>/admin|general|other/i.test(c.name))||st.cats[0];
         st.tasks.push({id:'tp-'+k.id,title:k.title,cat:cat?cat.id:'',by:DIRECTOR,to:names,due:(k.date||'')+(k.date?'T'+(k.time||'18:00'):''),pri:k.priority==='high'?'High':'Medium',status:k.status==='todo'?'todo':'working',project:'',img:'',remarks:[{who:'Tasks & Projects',at:toIso(new Date()),text:'Given in Tasks & Projects'}],createdAt:toIso(new Date()),sec:'',link:k.id})})},true);
     }
+    /* edits and moves in the Desk -> same task in Tasks & Projects (Desk is the master for ds- tasks) */
+    for(const t of S.tasks.slice()){
+      if(!t.link||String(t.link).indexOf('ds-')!==0||t.status==='done')continue;
+      const k=TP.tasks[t.link];if(!k||k.status==='done'||k.status==='declined')continue;
+      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=[];
+      (t.to||[]).concat(cn?[cn]:[]).forEach(n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)});
+      if(!ids.length)continue;
+      const dt=t.due&&t.due.length>=10?t.due.slice(0,10):'',tm=t.due&&t.due.length>10?t.due.slice(11,16):'';
+      const fl={};
+      if(t.title&&t.title!==k.title)fl.title=t.title;
+      if(dt&&dt!==k.date)fl.date=dt;
+      if(dt&&tm&&tm!==(k.time||''))fl.time=tm;
+      const pr=t.pri==='High'?'high':'normal';if(pr!==(k.priority||'normal'))fl.priority=pr;
+      if(ids.slice().sort().join()!==(k.assignees||[]).slice().sort().join())fl.assignees=ids;
+      if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev=''}catch(e){}}
+    }
+    /* a task given in Tasks & Projects: its changes come into the Desk (T&P is the master for tp- tasks) */
+    for(const t of S.tasks.slice()){
+      if(!t.link||String(t.id).indexOf('tp-')!==0)continue;const k=TP.tasks[t.link];if(!k)continue;
+      const names=(k.assignees||[]).map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
+      const due=(k.date||'')+(k.date?'T'+(k.time||t.due&&t.due.slice(11,16)||'18:00'):'');
+      if(k.title!==t.title||(k.date&&due!==t.due)||(names.length&&names.join()!==(t.to||[]).join()))
+        apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.title=k.title;if(k.date)x.due=due;if(names.length)x.to=names},true);
+    }
+    /* deleted in the Desk -> deleted in Tasks & Projects */
+    const links=tpLinksGet(),now={};S.tasks.forEach(t=>{if(t.link&&(String(t.link).indexOf('ds-')===0||String(t.id).indexOf('tp-')===0))now[t.id]=t.link});
+    const lost=Object.keys(links).filter(id=>!now[id]);
+    if(revSeen&&S.tasks.length&&lost.length<=3)for(const id of lost){{try{await tpApi('ev_del',['tasks/'+links[id]]);TP.rev=''}catch(e){if(!/permission|only/i.test(e.message||''))continue}}}
+    if(revSeen&&S.tasks.length)tpLinksSet(Object.assign({},links,now));if(revSeen&&S.tasks.length)lost.forEach(id=>{if(lost.length<=3){const l=tpLinksGet();delete l[id];tpLinksSet(l)}});
+    /* deleted in Tasks & Projects -> removed from the Desk (needs two sightings in a row so one slow read never deletes anything) */
+    if(Object.keys(TP.tasks).length){
+      const gone=S.tasks.filter(t=>t.link&&(String(t.link).indexOf('ds-')===0||String(t.id).indexOf('tp-')===0)&&!TP.tasks[t.link]);
+      const prev=TPA.gone||{};TPA.gone={};gone.forEach(t=>{TPA.gone[t.id]=1});
+      const kill=gone.filter(t=>prev[t.id]);
+      if(kill.length&&kill.length<=3&&revSeen)apply(st=>{st.tasks=st.tasks.filter(x=>!kill.some(y=>y.id===x.id))},true)}
     /* finished here -> finished there */
     for(const t of S.tasks){const k=t.link&&TP.tasks[t.link];
       if(k&&t.status==='done'&&k.status!=='done'&&!TPA['d'+t.link]){TPA['d'+t.link]=1;try{await tpApi('ev_act',[t.link,'approve',{}]);TP.rev=''}catch(e){}}}
