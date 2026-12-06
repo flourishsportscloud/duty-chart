@@ -325,6 +325,22 @@ body:has(.qa) .wrap{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))
 .qr input{flex:1;border:0!important;background:#f3f4f9!important;border-radius:99px!important;min-height:44px;padding:0 16px;font-size:16px;font-weight:600}
 .qa{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))}
+
+.gt.on{outline:3px solid var(--gold2);outline-offset:2px}
+.nb{justify-self:start}
+.wb{font-size:12.5px;color:var(--ink);font-weight:600}.wb b{font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-right:3px}
+.rx{flex:none;align-self:flex-start;border:0;background:#f3f4f9;color:var(--muted);border-radius:99px;min-width:34px;height:34px;font-weight:800;font-size:13px;padding:0 10px}
+.rx.arm{background:var(--bad);color:#fff}
+.gv{font-size:12px;color:var(--muted);font-weight:600;margin:8px 4px 6px}.gv b{color:var(--ink)}
+.pstrip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch}.pstrip::-webkit-scrollbar{display:none}
+.pst{border:0;background:none;display:grid;justify-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--muted);min-width:54px}
+.pst .av{width:42px;height:42px;font-size:17px;border:3px solid transparent}.pst.on .av{border-color:var(--gold)}.pst.on{color:var(--navy)}
+.hero.dash h2{font-size:38px}
+.pcs{display:grid;gap:10px}
+.pcd{display:flex;align-items:center;gap:12px;background:#fff;border:0;border-radius:20px;padding:12px 14px;text-align:left;width:100%;box-shadow:var(--sh)}
+.pi{flex:1;min-width:0;display:grid;gap:3px}.pi b{font-size:15px;display:flex;align-items:center;gap:6px}
+.pcc{display:flex;gap:6px;flex-wrap:wrap}.pcc em{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:99px}
+.pcc .r{background:var(--bad-bg);color:var(--bad)}.pcc .g{background:var(--ok-bg);color:var(--ok)}.pcc .n{background:#eef0f7;color:var(--muted)}.pcc .b{background:#eaeef8;color:var(--navy2)}.pcc .o{background:var(--warn-bg);color:var(--warn)}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -438,14 +454,15 @@ function linked(pid){
   if(S.admin)return S.tasks.filter(function(t){return has(t,pid)||t.by===pid});
   return S.tasks.filter(function(t){return (t.by===S.me&&has(t,pid))||(t.by===pid&&has(t,S.me))});
 }
-function hpPeople(){
+function hpPeople(all){
   var c={},o={};
   function add(x,op){if(!x||x===S.me||!S.P[x])return;c[x]=(c[x]||0)+1;o[x]=(o[x]||0)+op}
   S.tasks.forEach(function(t){var op=(isOpen(t)||stOf(t)==='review')?1:0;
     if(S.admin){(t.assignees||[]).forEach(function(x){add(x,op)});if(t.by&&!has(t,t.by))add(t.by,0)}
     else{if(t.by===S.me)(t.assignees||[]).forEach(function(x){add(x,op)});if(has(t,S.me))add(t.by,op)}});
   var ids=Object.keys(c).sort(function(a,b){return (o[b]-o[a])||(c[b]-c[a])});
-  ids=ids.slice(0,S.admin?12:6);
+  ids=ids.slice(0,all?30:(S.admin?12:6));
+  if(all)S.people.forEach(function(m){if(m.id!==S.me&&ids.indexOf(m.id)<0)ids.push(m.id)});
   S.people.forEach(function(m){if(ids.length<6&&m.id!==S.me&&ids.indexOf(m.id)<0)ids.push(m.id)});
   return ids;
 }
@@ -457,23 +474,29 @@ function qaForm(attrs,ph,label){
   var td=today();
   return '<form class="qa" id="qa" '+attrs+' autocomplete="off"><div class="qh">✍️ '+esc(label)+'</div><div class="qd" id="qd">'+[['Today',0],['Tomorrow',1],['3 days',3],['1 week',7]].map(function(x,i){return '<button type="button" class="chip" data-act="qd" data-v="'+addDays(td,x[1])+'" aria-pressed="'+(i===0)+'">'+x[0]+'</button>'}).join('')+'</div><div class="qr"><input type="text" id="qa-t" placeholder="'+esc(ph)+'" enterkeyhint="send"><button type="submit" aria-label="Send">➤</button></div></form>';
 }
+function strip(cur){
+  var ids=hpPeople(true);
+  return '<div class="pstrip">'+ids.map(function(x){return '<button class="pst'+(x===cur?' on':'')+'" data-act="hperson" data-id="'+x+'">'+av(x,'')+'<span>'+esc(fn1(x))+'</span></button>'}).join('')+'</div>';
+}
 function personPage(pid){
   var l=linked(pid),f=S.hpf||'all',col=PJC[hue(pid)];
   var mine=l.filter(function(t){return has(t,pid)});
   var open=mine.filter(function(t){return isOpen(t)||stOf(t)==='review'}).length,ov=mine.filter(isOver).length,d=mine.filter(function(t){return stOf(t)==='done'}).length,pct=mine.length?Math.round(d*100/mine.length):0;
-  var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">Everything given to '+esc(fn1(pid))+', and by '+esc(fn1(pid))+'</div></div><div class="pm"><span>'+open+' open · '+ov+' overdue · '+d+' done</span><em class="pb"><i style="width:'+pct+'%"></i></em></div></header>';
+  var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
+  h+=strip(pid);
   h+='<div class="scroll">'+[['all','All'],['open','Open'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
-  var G=[],map={};
-  function put(k,title,t){if(!map[k]){map[k]={title:title,list:[]};G.push(map[k])}map[k].list.push(t)}
-  l.filter(ok).forEach(function(t){
-    if(has(t,pid))put('g'+(t.by||'?'),t.by===S.me?'Given by you':('Given by '+fn1(t.by||'?')),t);
-    else put('o','Given by '+fn1(pid)+' to others',t)});
-  G.sort(function(a,b){return (a.title==='Given by you'?-1:b.title==='Given by you'?1:0)||(/others$/.test(a.title)-/others$/.test(b.title))});
-  if(!G.length)h+='<div class="empty"><b>Nothing here</b>No tasks to show. Write one below for '+esc(fn1(pid))+'.</div>';
-  G.forEach(function(g){g.list.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
-    h+='<section class="grp"><div class="sh"><h3>'+esc(g.title)+'</h3><span>'+g.list.length+'</span></div><div class="trs">'+g.list.map(pjRow).join('')+'</div></section>'});
-  h+='<div class="hint">Tap the circle to mark done · swipe → to finish · tap a task for details</div>';
+  var A=l.filter(function(t){return has(t,pid)&&ok(t)}),B=l.filter(function(t){return t.by===pid&&!has(t,pid)&&ok(t)});
+  function srt(x){return x.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)})}
+  h+='<section class="grp"><div class="sh"><h3>Given to '+esc(fn1(pid))+'</h3><span>'+A.length+' task'+(A.length===1?'':'s')+'</span></div>';
+  if(!A.length)h+='<div class="empty"><b>Nothing given to '+esc(fn1(pid))+'</b>Write a task below.</div>';
+  else{var gg={},ord=[];srt(A).forEach(function(t){var k=t.by||'?';if(!gg[k]){gg[k]=[];ord.push(k)}gg[k].push(t)});
+    ord.sort(function(a,b){return (a===S.me?-1:b===S.me?1:0)});
+    ord.forEach(function(k){h+='<div class="gv">from <b>'+esc(k===S.me?'you':fn1(k))+'</b> · '+gg[k].length+'</div><div class="trs">'+gg[k].map(pjRow).join('')+'</div>'})}
+  h+='</section><section class="grp"><div class="sh"><h3>Given by '+esc(fn1(pid))+'</h3><span>'+B.length+' task'+(B.length===1?'':'s')+'</span></div>';
+  if(!B.length)h+='<div class="empty"><b>'+esc(fn1(pid))+' has not given any task yet</b></div>';
+  else h+='<div class="trs">'+srt(B).map(pjRow).join('')+'</div>';
+  h+='</section><div class="hint">Tap the circle to mark done · swipe → to finish · ✕ to delete · tap a task for details</div>';
   h+=qaForm('data-who="'+pid+'"','Type the task for '+fn1(pid)+'…','Write a task for '+fn1(pid));
   return h;
 }
@@ -541,8 +564,12 @@ function groupTasks(list,mode,scope){
   if(mode==='person')G.sort(function(a,b){return sortDue(a.list[0],b.list[0])});else G.sort(function(a,b){return a.ord-b.ord||(a.title<b.title?-1:1)});
   return G;
 }
+function scopeTiles(){
+  var gm=S.tasks.filter(function(t){return has(t,S.me)&&(isOpen(t)||stOf(t)==='review')}).length,gb=S.tasks.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length;
+  return '<div class="two"><button class="gt'+(S.scope==='me'?' on':'')+'" style="--c:#6A358F" data-act="scope" data-v="me"><b>'+gm+'</b><span>Given to me</span></button><button class="gt'+(S.scope==='by'?' on':'')+'" style="--c:#E8266B" data-act="scope" data-v="by"><b>'+gb+'</b><span>Given by me</span></button></div><button class="chip nb" data-act="scope" data-v="notes" aria-pressed="'+(S.scope==='notes')+'">📝 My notes</button>';
+}
 function tasksHtml(){
-  if(S.scope==='notes')return '<div class="seg">'+[['me','Given to me'],['by','Given by me'],['notes','My notes']].map(function(x){return '<button data-act="scope" data-v="'+x[0]+'" aria-pressed="'+(S.scope===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+notesPage();
+  if(S.scope==='notes')return scopeTiles()+notesPage();
   var base=S.tasks.filter(function(t){return S.scope==='me'?has(t,S.me):(t.by===S.me)});
   var pc={};base.forEach(function(t){(S.scope==='me'?[t.by||'?']:(t.assignees||[])).forEach(function(x){pc[x]=(pc[x]||0)+1})});
   if(S.fp&&!pc[S.fp])S.fp='';
@@ -550,7 +577,7 @@ function tasksHtml(){
   var pf=pids.length>1?'<div class="scroll"><button class="chip" data-act="fp" data-id="" aria-pressed="'+(!S.fp)+'">'+(S.scope==='me'?'From everyone':'Everyone')+' · '+base.length+'</button>'+pids.map(function(x){return '<button class="chip" data-act="fp" data-id="'+x+'" aria-pressed="'+(S.fp===x)+'">'+esc(fn1(x))+' · '+pc[x]+'</button>'}).join('')+'</div>':'';
   if(S.fp)base=base.filter(function(t){return S.scope==='me'?t.by===S.fp:has(t,S.fp)});
   var list=base.filter(function(t){var s=stOf(t);return S.flt==='all'||(S.flt==='open'&&(s==='todo'||s==='working'||s==='rework'||s==='review'))||(S.flt==='review'&&s==='review')||(S.flt==='done'&&(s==='done'||s==='declined'))});
-  var h='<div class="seg"><button data-act="scope" data-v="me" aria-pressed="'+(S.scope==='me')+'">Given to me</button><button data-act="scope" data-v="by" aria-pressed="'+(S.scope==='by')+'">Given by me</button><button data-act="scope" data-v="notes" aria-pressed="false">My notes</button></div>';
+  var h=scopeTiles();
   h+=pf;
   h+='<div class="cap">Group tasks by</div><div class="scroll">'+[['deadline','Due date'],['person',S.scope==='me'?'Who gave':'Given to'],['project','Project'],['status','Status']].filter(function(x){return x[0]!=='project'||S.projects.length}).map(function(x){return '<button class="chip" data-act="grp" data-v="'+x[0]+'" aria-pressed="'+(S.group===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   h+='<div class="cap">Show only</div><div class="scroll">'+[['open','Open'],['review','In review'],['done','Done'],['all','All']].map(function(x){return '<button class="chip" data-act="flt" data-v="'+x[0]+'" aria-pressed="'+(S.flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
@@ -576,10 +603,13 @@ function projectsHtml(){
 }
 function pjRow(t){
   var s=stOf(t),over=isOver(t),di=dueInfo(t),a=has(t,S.me),owner=t.by===S.me||S.admin,can=(a||owner)&&s!=='done'&&s!=='declined'&&s!=='review';
+  var canDel=S.admin||t.createdBy===S.me,armed=S.dc===t.id;
   return '<article class="tr s-'+s+(over?' over':'')+'" data-act="open" data-id="'+t.id+'" data-sw="'+(can?1:0)+'">'+
    '<button class="rk" data-act="ck" data-id="'+t.id+'" aria-label="'+(s==='done'?'Done':'Mark done')+'">'+(s==='done'?'✓':'')+'</button>'+
-   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲</span>':'')+'</div><div class="tm">'+avs(t.assignees,'sm')+'<span>'+(t.by?esc(fn1(t.by))+' → ':'')+esc(names(t.assignees))+'</span>'+stChip(t)+(unread(t)&&!isClosed(t)?'<span class="dot"></span>':'')+'</div><div class="tm"><span>📅 '+esc(fdate(t.date))+(t.time?' · '+esc(ftime(t.time)):'')+'</span></div></div>'+
-   '<span class="pill '+di.c+'">'+esc(di.x)+'</span></article>';
+   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲ High</span>':'')+'</div>'+
+   '<div class="tm"><span class="wb"><b>By</b> '+esc(t.by?fn1(t.by):'—')+'</span><span class="wb"><b>To</b> '+avs(t.assignees,'sm')+' '+esc(names(t.assignees))+'</span></div>'+
+   '<div class="tm">'+stChip(t)+'<span>📅 '+esc(fdate(t.date))+(t.time?' · '+esc(ftime(t.time)):'')+'</span><span class="pill '+di.c+'">'+esc(di.x)+'</span>'+(unread(t)&&!isClosed(t)?'<span class="dot"></span>':'')+'</div></div>'+
+   (canDel?'<button class="rx'+(armed?' arm':'')+'" data-act="rowdel" data-id="'+t.id+'" aria-label="Delete">'+(armed?'Delete?':'✕')+'</button>':'')+'</article>';
 }
 function projectDetail(p){
   var s=pjStats(p),can=S.admin||p.createdBy===S.me,l=S.tasks.filter(function(t){return t.project===p.id}),op=s.n-s.d;
@@ -616,23 +646,28 @@ function pstat(list){
   r.pct=r.done?Math.round(r.ontime*100/r.done):null;return r;
 }
 function periodChips(){return '<div class="scroll">'+[['today','Today'],['week','This week'],['month','This month'],['all','All time']].map(function(x){return '<button class="chip" data-act="period" data-v="'+x[0]+'" aria-pressed="'+(S.period===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'}
+function pcard(p,list){
+  var s=pstat(list.filter(function(t){return has(t,p.id)})),pc=s.n?Math.round(s.done*100/s.n):0,notStarted=s.todo;
+  return '<button class="pcd" data-act="dperson" data-id="'+p.id+'">'+ringH(pc)+'<div class="pi"><b>'+av(p.id,'sm')+' '+esc(p.name)+'</b><span class="sub">'+s.done+' of '+s.n+' done</span><div class="pcc">'+
+    (s.over?'<em class="r">'+s.over+' overdue</em>':'<em class="g">On track</em>')+(notStarted?'<em class="n">'+notStarted+' not started</em>':'')+(s.work?'<em class="b">'+s.work+' working</em>':'')+(s.rev?'<em class="o">'+s.rev+' in review</em>':'')+(s.pct==null?'':'<em class="n">'+s.pct+'% on time</em>')+'</div></div></button>';
+}
 function teamHtml(){
   if(!S.admin)return personReport(S.me,true);
   if(S.dp&&S.P[S.dp])return personReport(S.dp,false);
-  var list=S.tasks.filter(inPeriod),all=pstat(list),td=today();
-  var ap=S.tasks.filter(function(t){return stOf(t)==='review'});
-  var h='<div class="sh" style="margin-top:0"><h3>Director dashboard</h3></div>'+periodChips();
-  h+='<div class="kpis"><div class="kpi gold"><b>'+S.tasks.filter(function(t){return isOpen(t)&&t.date===td}).length+'</b><span>Open, due today</span></div><div class="kpi bad"><b>'+S.tasks.filter(isOver).length+'</b><span>Overdue now</span></div><div class="kpi rev"><b>'+ap.length+'</b><span>Awaiting approval</span></div><div class="kpi work"><b>'+all.work+'</b><span>Working</span></div><div class="kpi ok"><b>'+all.done+'</b><span>Completed</span></div><div class="kpi"><b>'+(all.pct==null?'—':all.pct+'%')+'</b><span>On-time</span></div></div>';
-  h+='<div class="sh"><h3>Team</h3><span>tap a name to see their tasks</span></div><div class="tbl"><table><thead><tr><th>Person</th><th class="n">Assigned</th><th class="n">Done</th><th class="n">Working</th><th class="n">In review</th><th class="n">Rework</th><th class="n">Overdue</th><th class="n">On-time</th><th>Done %</th></tr></thead><tbody>'+S.people.map(function(p){
-    var s=pstat(list.filter(function(t){return has(t,p.id)})),pc=s.n?Math.round(s.done*100/s.n):0;
-    return '<tr class="clk" data-act="dperson" data-id="'+p.id+'"><td><span class="who">'+av(p.id,'sm')+esc(p.name)+'</span></td><td class="n">'+s.n+'</td><td class="n ok">'+s.done+'</td><td class="n">'+s.work+'</td><td class="n'+(s.rev?' rv':'')+'">'+s.rev+'</td><td class="n">'+s.rw+'</td><td class="n'+(s.over?' bad':'')+'">'+s.over+'</td><td class="n">'+(s.pct==null?'—':s.pct+'%')+'</td><td style="min-width:110px"><div class="bar"><i style="width:'+pc+'%"></i></div></td></tr>';
-  }).join('')+'</tbody></table></div>';
-  var od=S.tasks.filter(isOver).sort(sortDue).slice(0,8);
-  h+='<div class="sh bad"><h3>Needs attention</h3><span>overdue tasks</span></div>';
-  h+=od.length?'<div class="tbl"><table><thead><tr><th>Task</th><th>Who</th><th>Deadline</th><th>Late by</th></tr></thead><tbody>'+od.map(function(t){return '<tr class="clk" data-act="open" data-id="'+t.id+'"><td><b>'+esc(t.title)+'</b><br><small class="sub">'+esc(pjName(t)||'Daily task')+' · from '+esc(fn1(t.by))+'</small></td><td>'+avs(t.assignees,'sm')+' '+esc(names(t.assignees))+'</td><td>'+esc(fdate(t.date))+(t.time?'<br><small class="sub">'+esc(ftime(t.time))+'</small>':'')+'</td><td class="bad">'+esc(span(Date.now()-dueMs(t)))+'</td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">Nothing is overdue.</div>';
+  var list=S.tasks.filter(inPeriod),all=pstat(list),ap=S.tasks.filter(function(t){return stOf(t)==='review'});
+  var openAll=S.tasks.filter(function(t){return isOpen(t)||stOf(t)==='review'}).length,ovAll=S.tasks.filter(isOver).length;
+  var donePct=all.n?Math.round(all.done*100/all.n):0;
+  var h='<div class="hero dash"><div class="hi">Director dashboard</div><h2>'+donePct+'% done</h2><p>'+all.done+' of '+all.n+' tasks finished'+(ovAll?' · <b>'+ovAll+' past deadline</b>':' · nothing past deadline')+'</p></div>'+periodChips();
+  h+='<div class="two"><div class="gt" style="--c:#6A358F"><b>'+openAll+'</b><span>Open now</span></div><div class="gt" style="--c:'+(ovAll?'#e11d48':'#16a34a')+'"><b>'+ovAll+'</b><span>Past deadline</span></div></div>';
+  h+='<div class="two"><div class="gt" style="--c:#d9801a"><b>'+ap.length+'</b><span>Waiting for approval</span></div><div class="gt" style="--c:#0f766e"><b>'+all.todo+'</b><span>Not started</span></div></div>';
+  var ppl=S.people.slice().sort(function(a,b){var x=pstat(list.filter(function(t){return has(t,a.id)})),y=pstat(list.filter(function(t){return has(t,b.id)}));return (y.over-x.over)||((x.n?x.done/x.n:1)-(y.n?y.done/y.n:1))}).filter(function(p){return list.some(function(t){return has(t,p.id)})});
+  h+='<div class="sh"><h3>Who is doing how much</h3><span>tap a name for details</span></div><div class="pcs">'+(ppl.length?ppl.map(function(p){return pcard(p,list)}).join(''):'<div class="empty">No tasks in this period.</div>')+'</div>';
+  var od=S.tasks.filter(isOver).sort(sortDue).slice(0,10);
+  h+='<div class="sh bad"><h3>Crossed the deadline</h3><span>'+ovAll+' task'+(ovAll===1?'':'s')+'</span></div>';
+  h+=od.length?'<div class="trs">'+od.map(pjRow).join('')+'</div>':'<div class="empty"><b>All on time ✓</b>Nobody has crossed a deadline.</div>';
   var stuck=ap.filter(function(t){return Date.now()-(t.deliveredAt||0)>24*3600e3});
-  if(stuck.length)h+='<div class="sh rev"><h3>Waiting too long for approval</h3><span>over 24 hours</span></div>'+cards(stuck);
-  h+='<div class="sh"><h3>Projects</h3></div><div class="tbl"><table><thead><tr><th>Project</th><th>Date</th><th class="n">Tasks</th><th class="n">Done</th><th class="n">In review</th><th class="n">Overdue</th><th>Progress</th></tr></thead><tbody>'+(S.projects.length?S.projects.map(function(p){var s=pjStats(p);return '<tr class="clk" data-act="popen" data-id="'+p.id+'"><td><b>'+esc(p.title)+'</b></td><td>'+esc(fdate(p.date))+'</td><td class="n">'+s.n+'</td><td class="n ok">'+s.d+'</td><td class="n">'+s.rev+'</td><td class="n'+(s.over?' bad':'')+'">'+s.over+'</td><td style="min-width:110px"><div class="bar"><i style="width:'+s.pct+'%"></i></div></td></tr>'}).join(''):'<tr><td colspan="7" class="sub">No projects yet.</td></tr>')+'</tbody></table></div>';
+  if(stuck.length)h+='<div class="sh rev"><h3>Waiting too long for approval</h3><span>over 24 hours</span></div><div class="trs">'+stuck.map(pjRow).join('')+'</div>';
+  if(S.projects.length)h+='<div class="sh"><h3>Projects</h3></div><div class="cts">'+S.projects.map(pjTile).join('')+'</div>';
   h+='<button class="chip" data-act="mx" aria-pressed="'+S.mx+'">'+(S.mx?'Hide':'Show')+' who gives tasks to whom</button>';
   if(S.mx){
     var g={};list.forEach(function(t){(t.assignees||[]).forEach(function(a){var k=(t.by||'?')+'>'+a;g[k]=(g[k]||0)+1})});
@@ -652,7 +687,7 @@ function personReport(pid,self){
     var open=all.filter(isOpen),o=open.filter(isOver),t0=open.filter(function(t){return !isOver(t)&&t.date===td});
     h+='<div class="chips"><button class="btn sm gold" data-act="wa" data-id="'+pid+'">Send WhatsApp reminder</button><button class="btn sm" data-act="copy" data-id="'+pid+'">Copy as table</button></div>';
   }else h+='<div class="chips"><button class="btn sm" data-act="copy" data-id="'+pid+'">Copy as table</button></div>';
-  h+='<div class="scroll">'+[['deadline','By deadline'],['person','By who gave'],['project','By project'],['status','By status']].map(function(x){return '<button class="chip" data-act="dpg" data-v="'+x[0]+'" aria-pressed="'+(S.dpg===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  h+='<div class="scroll">'+[['deadline','Due date'],['person','Who gave'],['status','Status']].map(function(x){return '<button class="chip" data-act="dpg" data-v="'+x[0]+'" aria-pressed="'+(S.dpg===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   if(!list.length)return h+'<div class="empty">No tasks in this period.</div>';
   groupTasks(list,S.dpg,'me').forEach(function(g){h+='<section class="grp"><div class="sh '+g.cls+'"><h3>'+esc(g.title)+'</h3><span>'+g.list.length+'</span></div>'+cards(g.list,{quick:false})+'</section>'});
   if(self){
@@ -1061,6 +1096,8 @@ document.addEventListener('click',function(e){
   if(act==='go'){S.view='tasks';S.scope=v==='approve'?'by':'me';S.group='deadline';S.flt=v==='approve'?'review':'open';paint();window.scrollTo(0,0);return}
   if(act==='scope'){S.scope=v;S.fp='';paint();return}
   if(act==='fp'){S.fp=id||'';paint();return}
+  if(act==='rowdel'){if(S.dc!==id){S.dc=id;paint();clearTimeout(S.dct);S.dct=setTimeout(function(){S.dc=null;paint()},3500);return}
+    S.dc=null;wapi('ev_del',['tasks/'+id]).then(function(){S.tasks=S.tasks.filter(function(t){return t.id!==id});render();toast('Task deleted')},function(er){toast(er.message||'Could not delete');paint()});return}
   if(act==='grp'){S.group=v;paint();return}
   if(act==='flt'){S.flt=v;paint();return}
   if(act==='period'){S.period=v;paint();return}
@@ -1293,7 +1330,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206092402',buildT=0;
+var BUILD='20261206093849',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
