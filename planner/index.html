@@ -363,7 +363,7 @@ table.hm td.h1{background:#e0f2fe}table.hm td.h2{background:#fed7aa;font-weight:
 .megabox{border:1.5px solid #fbcfe8;background:#fff1f6;border-radius:12px;padding:10px 12px}
 .megabox .mgl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
 .bdh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
-.bdtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}@media(min-width:701px){.bdtiles{grid-template-columns:repeat(9,1fr)}}
+.bdtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}.bdtiles .bdt-tile:first-child{grid-column:span 3;display:flex;gap:8px;align-items:baseline;justify-content:center;padding:6px}@media(min-width:701px){.bdtiles{grid-template-columns:repeat(10,1fr)}.bdtiles .bdt-tile:first-child{grid-column:auto;display:block;padding:8px 4px}}
 .bdt-tile{border:1.5px solid var(--c);background:#fff;border-radius:12px;padding:8px 4px;min-width:0;text-align:center;cursor:pointer;font-family:Inter;line-height:1.15}
 .bdt-tile b{display:block;font-size:20px;color:var(--c)}.bdt-tile span{font-size:11.5px;font-weight:700;color:#334155}
 .bdt-tile.on{background:var(--c)}.bdt-tile.on b,.bdt-tile.on span{color:#fff}
@@ -859,7 +859,7 @@ function openEditor(id,date){
  <div><label>Classes marked with * <span style="font-weight:400;color:#64748b">(e.g. 2, 3 – shown as Class 2*)</span></label><input type="text" id="f-star" value="${esc((e.star||[]).join(', '))}" placeholder="optional"></div>
  <div><label>Note</label><textarea id="f-n" rows="2" style="width:100%">${esc(e.note||'')}</textarea></div>
  <div class="megabox"><label class="mgl"><input type="checkbox" id="f-mega"${isMega(e)?' checked':''}> <b>★ Mega event</b> <span style="font-weight:400;color:#64748b">— needs a full event team and early preparation</span></label>
- <div class="row2" style="margin-bottom:8px"><div><label>Event Board group</label><select id="f-grp"><option value="">Automatic</option>${BGRP.map(b=>`<option value="${b.k}"${e.grp===b.k?' selected':''}>${esc(b.n.replace('★ ',''))}</option>`).join('')}</select></div></div>
+ <div class="row2" style="margin-bottom:8px"><div><label>Event Board group</label><select id="f-grp"><option value="">Automatic</option>${BGRP.filter(b=>b.k!=='kg').map(b=>`<option value="${b.k}"${e.grp===b.k?' selected':''}>${esc(b.n.replace('★ ',''))}</option>`).join('')}</select></div></div>
  <div class="row2"><div><label>Prepare by (deadline)</label><input type="date" id="f-dl" value="${e.deadline||''}"></div><div><label>In-charge / team</label><input type="text" id="f-tm" value="${esc(e.team||'')}" placeholder="e.g. Sports dept + Admin"></div></div></div></div>
  <div class="mf">${id?'<button class="btn del" id="f-del">Delete</button><button class="btn" id="f-dup">Duplicate</button>':''}<span class="sp"></span><button class="btn" id="f-x">Cancel</button><button class="btn pri" id="f-s">Save</button></div></div>`;
  document.body.appendChild(bg);
@@ -892,6 +892,7 @@ const tyName=e=>(TYPES[e.type]||TYPES.event).n;
 const QUIZ=/calculus cup|trivia quest|wordsmith/i;
 const BGRP=[
  {k:'mega',sn:'★ Mega',n:'★ Mega Events',c:'#be123c',s:'Full event team · prepare in advance',t:e=>isMega(e)},
+ {k:'kg',sn:'Kindergarten',n:'Kindergarten',c:'#7c3aed',s:'PG, Nursery, LKG, UKG · also listed in their own group',t:e=>false},
  {k:'speaker',sn:'Speakers',n:'Speaker Sessions',c:'#e88426',s:'Guests, talks and story sessions',t:e=>/speaker/i.test(tyName(e)+' '+e.title)||(/kindergarten/i.test(tyName(e))&&/story/i.test(e.title))},
  {k:'workshop',sn:'Workshops',n:'Workshops',c:'#e8266b',s:'Hands-on sessions',t:e=>/workshop/i.test(tyName(e)+' '+e.title)},
  {k:'visit',sn:'Visits & Trips',n:'Visits & Trips',c:'#0891b2',s:'Industry, professional, social visits, outings and trips',t:e=>e.type==='visit'||/visit|trip|outing/i.test(tyName(e)+' '+e.title)},
@@ -900,6 +901,8 @@ const BGRP=[
  {k:'exam',sn:'Exams & Quizzes',n:'Exams & Academic Quizzes',c:'#dc2626',s:'Exams, Calculus Cup, Trivia Quest, Wordsmith',t:e=>e.type==='exam'||QUIZ.test(e.title)},
  {k:'other',sn:'Events',n:'Events & Celebrations',c:'#2563eb',s:'Result Day, Graduation, Holi, parties, OHM and more',t:e=>true}
 ];
+const KGC=['PG','NUR','LKG','UKG'];
+function isKG(e){return (e.classes&&e.classes.length>0&&e.classes.every(c=>KGC.includes(c)))||/kindergarten/i.test(tyName(e));}
 function grpOf(e){if(e.grp&&BGRP.some(b=>b.k===e.grp))return e.grp;return BGRP.find(b=>b.t(e)).k;}
 function boardGroups(){
  const g={};BGRP.forEach(x=>g[x.k]=[]);
@@ -907,7 +910,7 @@ function boardGroups(){
  events.forEach(e=>{
   if(clsFilter&&!e.classes.includes(clsFilter))return;
   if(!bShowPast&&e.date&&e.date<T)return;
-  g[grpOf(e)].push(e);});
+  g[grpOf(e)].push(e);if(isKG(e)&&grpOf(e)!=='kg')g.kg.push(e);});
  Object.values(g).forEach(a=>a.sort((p,q)=>(p.date||'9999').localeCompare(q.date||'9999')||p.title.localeCompare(q.title)));
  return g;
 }
@@ -930,7 +933,7 @@ function boardRow(e,mega){
 function boardView(){
  const g=boardGroups();const T=todayIso();
  const tiles=BGRP.filter(x=>x.k!=='other'||g.other.length).map(x=>`<button class="bdt-tile${bfGrp===x.k?' on':''}" data-bf="${x.k}" style="--c:${x.c}"><b>${g[x.k].length}</b><span>${x.sn}</span></button>`).join('');
- const all=`<button class="bdt-tile${bfGrp==='all'?' on':''}" data-bf="all" style="--c:#19345F"><b>${Object.values(g).reduce((a,l)=>a+l.length,0)}</b><span>All</span></button>`;
+ const all=`<button class="bdt-tile${bfGrp==='all'?' on':''}" data-bf="all" style="--c:#19345F"><b>${Object.entries(g).reduce((a,[k,l])=>a+(k==='kg'?0:l.length),0)}</b><span>All</span></button>`;
  const secs=BGRP.filter(x=>(bfGrp==='all'||bfGrp===x.k)&&g[x.k].length).map(x=>{
   const l=g[x.k];const nxt=l.find(e=>e.date&&e.date>=T);
   return `<section class="bdg" style="--c:${x.c}"><h3>${x.n} <small>${l.length} · ${esc(x.s)}${nxt?' · next '+fromIso(nxt.date).getDate()+' '+MN[fromIso(nxt.date).getMonth()].slice(0,3):''}</small></h3>${l.map(e=>boardRow(e,x.k==='mega')).join('')}</section>`;}).join('');
