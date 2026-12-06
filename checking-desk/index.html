@@ -634,6 +634,7 @@ td .bar i{display:block;height:100%;background:var(--good)}
 .pbtn{text-align:left;font:inherit;cursor:pointer;width:100%}
 .plist{display:flex;flex-direction:column;gap:6px;margin-top:10px}.pl{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;background:var(--cream2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}.pl b{display:block;font-size:13px;color:var(--navy)}.pl small{display:block;color:var(--mute);font-size:11.5px;line-height:1.35}.pl small.bad{color:var(--bad);font-weight:600}.pl .pill{flex:none}
 .pgrid .pt-grid{grid-template-columns:repeat(4,1fr);gap:5px}.pgrid .pt{padding:6px 6px}.pgrid .pt b{font-size:14px}.pgrid .pt span{font-size:9.5px}
+.rbar{margin:6px 0 12px;background:var(--cream2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}.rbar .wl{display:block;width:auto;padding:0 0 6px}.rpick{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;align-items:center}.rpick label{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:center}.rpick input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
 .rh.e5,.rr.e5{grid-template-columns:1.6fr repeat(4,1fr)}
 </style>
 </head>
@@ -888,7 +889,7 @@ function softRender(){
 function subscribeDays(){
   if(!S.db)return;
   if(unsubDays){unsubDays();unsubDays=null}
-  const rng=[];for(let i=-7;i<=1;i++)rng.push(addDays(S.date,i));
+  const set={};for(let i=-7;i<=1;i++)set[addDays(S.date,i)]=1;rangeDates().forEach(d=>{set[d]=1});const rng=Object.keys(set);
   unsubDays=S.db.collection('days').where('date','in',rng).onSnapshot(snap=>{
     const next={};
     snap.docs.forEach(d=>{next[d.id]=d.data()});
@@ -1350,8 +1351,34 @@ function kpi(cls,key,label,val){return '<button class="kpi '+cls+(S.drill===key?
 const firstName=n=>String(n||'').trim().toLowerCase().split(/\s+/)[0];
 
 /* ---------- performance engine ---------- */
-function rangeDates(){const n=S.range==='week'?7:1,o=[];for(let i=0;i<n;i++)o.push(addDays(S.date,-i));return o}
-const rangeLabel=()=>S.range==='week'?'7 days up to '+dayShort(S.date):dayShort(S.date);
+const RMODES=[['day','Day'],['yest','Yesterday'],['week','Last 7 days'],['month','This month'],['lmonth','Last month'],['custom','From – To'],['multi','Pick days']];
+function monthEnd(y,m){return ymd(new Date(y,m+1,0))}
+function rangeDates(){
+  const m=S.rm||'day',o=[];
+  if(m==='day')return [S.date];
+  if(m==='yest')return [addDays(S.date,-1)];
+  if(m==='week'){for(let i=0;i<7;i++)o.push(addDays(S.date,-i));return o}
+  const d=parseYmd(S.date);
+  if(m==='month'){const n=d.getDate();for(let i=0;i<n;i++)o.push(addDays(S.date,-i));return o}
+  if(m==='lmonth'){const e=monthEnd(d.getFullYear(),d.getMonth()-1),n=parseYmd(e).getDate();for(let i=0;i<n;i++)o.push(addDays(e,-i));return o}
+  if(m==='custom'){let f=S.rf||S.date,t=S.rt||S.date;if(f>t){const x=f;f=t;t=x}for(let c=t,i=0;c>=f&&i<93;c=addDays(c,-1),i++)o.push(c);return o}
+  if(m==='multi')return (S.rp&&S.rp.length?S.rp.slice():[S.date]).sort().reverse();
+  return [S.date];
+}
+function rangeLabel(){
+  const m=S.rm||'day',ds=rangeDates();
+  if(ds.length===1)return (m==='yest'?'Yesterday · ':'')+dayShort(ds[0]);
+  if(m==='multi')return ds.length+' picked days';
+  const lo=ds[ds.length-1],hi=ds[0];
+  return (m==='month'?'This month':m==='lmonth'?'Last month':m==='week'?'Last 7 days':ds.length+' days')+' · '+dayShort(lo)+' to '+dayShort(hi);
+}
+function rangeBar(){
+  const m=S.rm||'day';
+  let h='<div class="rbar"><span class="wl">Period</span><div class="wchips">'+RMODES.map(x=>'<button class="cpc'+(m===x[0]?' on':'')+'" data-act="range" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+  if(m==='custom')h+='<div class="rpick"><label>From <input type="date" id="rf" value="'+(S.rf||S.date)+'"></label><label>To <input type="date" id="rt" value="'+(S.rt||S.date)+'"></label></div>';
+  if(m==='multi')h+='<div class="rpick"><label>Add a day <input type="date" id="rp-add" value=""></label>'+(S.rp&&S.rp.length?'<div class="wchips">'+S.rp.slice().sort().map(d=>'<button class="cpc on" data-act="rp-del" data-v="'+d+'">'+dayShort(d)+' ✕</button>').join('')+'</div>':'<small class="note">Tap the calendar to add days. Add as many as you need.</small>')+'</div>';
+  return h+'<div class="note" style="margin-top:6px">Showing: <b>'+rangeLabel()+'</b></div></div>';
+}
 const errKind=s=>/diary/i.test(s.material||'')||/diary/i.test(s.subject||'')?'diary':(/notebook/i.test(s.material||'')?'nb':'book');
 function ownerOf(u,s){return s.cmBy&&s.cmBy!=='CM'?s.cmBy:(cmList(roster(u.id).cm)[0]||u.label)}
 function gatherRows(units){const out=[];rangeDates().forEach(d=>units.forEach(u=>slotsOf(d,u.id).filter(isCM).forEach(s=>out.push({d:d,u:u,s:s}))));return out}
@@ -1416,7 +1443,6 @@ function renderPerf(ps){
   if(S.who){cms=cms.filter(p=>p.name===S.who);hs=hs.filter(p=>p.name===S.who)}
   const tot=perfOf(gatherRows(scopeUnits()));
   let h=secHead('Performance','Checking % = copies checked ÷ copies allocated · '+rangeLabel());
-  h+='<div class="seg" style="margin:0 0 10px"><button class="cpc'+(S.range!=='week'?' on':'')+'" data-act="range" data-v="day">'+dayShort(S.date)+'</button><button class="cpc'+(S.range==='week'?' on':'')+'" data-act="range" data-v="week">Last 7 days</button></div>';
   h+='<div class="pcard" style="margin-bottom:12px"><div class="pc-top"><div class="av">★</div><div><b>'+(S.who?esc(S.who):'Everyone')+'</b><div class="note">All Class Managers together</div></div></div>'+cmPerfHtml(tot)+'</div>';
   h+='<div class="note" style="margin:4px 0 8px"><b>Class Managers</b> · tap a name to see what they did</div><div class="pgrid">'+cms.map(p=>{const t=perfOf(cmRows(p));return '<button class="pcard pbtn" data-act="person" data-v="'+esc(p.name)+'"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+unitsOf(p).map(u=>u.label).join(', ')+'</div></div></div>'+cmPerfHtml(t)+'</button>'}).join('')+'</div>';
   h+='<div class="note" style="margin:14px 0 8px"><b>PM / PL / CMH</b> · reviews and errors found</div><div class="pgrid">'+hs.map(p=>'<button class="pcard pbtn" data-act="person" data-v="'+esc(p.name)+'"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+unitsOf(p).map(u=>u.label).join(', ')+'</div></div></div>'+headPerfHtml(p)+'</button>').join('')+'</div>';
@@ -1461,6 +1487,7 @@ function renderDesks(){
   const sc=scopeUnits(),ps=people();
   let h=bar2(true)+(dash?'':'<div class="deskpick">'+['cm','head','all'].map(k=>'<button class="dk'+(S.desk===k?' on':'')+'" data-act="desk" data-v="'+k+'"><b>'+DESK_INFO[k][0]+'</b><small>'+DESK_INFO[k][2]+'</small></button>').join('')+'</div>');
   h+=whoBars(ps,dash?'both':S.desk==='all'?'both':S.desk);
+  h+=rangeBar();
   if(S.person)h+=personDetail(S.person);
   const sl=scopeSlots(sc),tot={items:0,done:0,dueNb:0,errors:0,late:0};
   sc.forEach(u=>{const s=stats(S.date,u.id);Object.keys(tot).forEach(k=>tot[k]+=s[k]||0)});
@@ -1547,6 +1574,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'){const tr=e.target.cl
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.d){const d=S.draft[t.dataset.d]||(S.draft[t.dataset.d]={});d[t.dataset.k]=t.value}});
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='rf'&&t.value){S.rf=t.value;subscribeDays();render();return}
+  if(t.id==='rt'&&t.value){S.rt=t.value;subscribeDays();render();return}
+  if(t.id==='rp-add'&&t.value){S.rp=(S.rp||[]);if(S.rp.indexOf(t.value)<0)S.rp.push(t.value);subscribeDays();render();return}
   if(t.id==='datepick'&&t.value){S.date=t.value;S.loaded=false;subscribeDays();render();return}
   if(t.dataset&&t.dataset.photo){const f=t.files?Array.prototype.slice.call(t.files):[];t.value='';handlePhoto(t.dataset.photo,f);return}
   if(t.dataset&&t.dataset.rm){const sl=slotsOf(S.date,S.unit).find(x=>x.id===t.dataset.rm);if(sl&&(sl.cmRemark||'')!==t.value.trim())patch(S.unit,S.date,t.dataset.rm,{cmRemark:t.value.trim(),cmBy:whoName()});return}
@@ -1565,7 +1595,8 @@ async function act(a,id,v,el){
   case 'open-class':S.unit=v;S.viewAs='';S.tab='board';render();window.scrollTo(0,0);break;
   case 'desk':S.desk=v;render();break;
   case 'who':S.who=v||'';S.person='';render();break;
-  case 'range':S.range=v==='week'?'week':'day';render();break;
+  case 'range':S.rm=v;if(v==='custom'&&!S.rf){S.rf=addDays(S.date,-6);S.rt=S.date}subscribeDays();render();break;
+  case 'rp-del':S.rp=(S.rp||[]).filter(x=>x!==v);subscribeDays();render();break;
   case 'person':S.person=(S.person===v)?'':v;render();{const el=document.getElementById('pdetail');if(el)el.scrollIntoView()}break;
   case 'drill':S.drill=(S.drill===v)?'':v;render();break;
   case 'open-slot':S.unit=v;S.tab='board';S.open[id]=true;render();setTimeout(()=>{const e=document.querySelector('[data-id="'+id+'"]');if(e)e.scrollIntoView({block:'center'})},60);break;
