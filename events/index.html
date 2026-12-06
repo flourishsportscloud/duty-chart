@@ -342,8 +342,8 @@ body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))
 .pi{flex:1;min-width:0;display:grid;gap:3px}.pi b{font-size:15px;display:flex;align-items:center;gap:6px}
 .pcc{display:flex;gap:6px;flex-wrap:wrap}.pcc em{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:99px}
 .pcc .r{background:var(--bad-bg);color:var(--bad)}.pcc .g{background:var(--ok-bg);color:var(--ok)}.pcc .n{background:#eef0f7;color:var(--muted)}.pcc .b{background:#eaeef8;color:var(--navy2)}.pcc .o{background:var(--warn-bg);color:var(--warn)}
-.stabs{display:flex;background:#fff;border-radius:16px;padding:4px;gap:4px;box-shadow:var(--sh);margin:4px 0 8px}
-.stabs button{flex:1;border:0;background:none;border-radius:12px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--muted);display:grid;gap:1px;justify-items:center;line-height:1.15}
+.stabs{overflow-x:auto;display:flex;background:#fff;border-radius:16px;padding:4px;gap:4px;box-shadow:var(--sh);margin:4px 0 8px}
+.stabs button{flex:1 0 auto;min-width:84px;border:0;background:none;border-radius:12px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--muted);display:grid;gap:1px;justify-items:center;line-height:1.15}
 .stabs button b{font-size:15px;color:var(--ink)}
 .stabs button[aria-pressed=true]{background:linear-gradient(135deg,#6A358F,#E8266B);color:#fff}.stabs button[aria-pressed=true] b{color:#fff}
 .gh{display:flex;align-items:center;gap:8px;background:linear-gradient(135deg,#E8266B,#b3124f);color:#fff;border-radius:14px;padding:8px 12px;margin:14px 0 8px;box-shadow:0 6px 14px rgba(232,38,107,.25)}
@@ -360,6 +360,7 @@ body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))
 .dlc.warn{border-color:#d9801a}.dlc.warn em{color:#d9801a}.dlc.bad{border-color:#e11d48;background:#fff1f4}.dlc.bad em{color:#e11d48}
 #app>*{min-width:0;max-width:100%}.dls{overflow:hidden}
 .atf{display:flex;gap:8px;margin:2px 0 10px}.atf input{flex:1;border:1px solid var(--line,#e2e5f0);border-radius:12px;padding:9px 12px;font-size:14px}.atf button{border:0;border-radius:12px;background:linear-gradient(135deg,#6A358F,#E8266B);color:#fff;font-weight:700;padding:0 16px}.chip.addt{border-style:dashed}
+.stabs::-webkit-scrollbar{display:none}.stabs .plus{border:1px dashed #cfd3e6;background:none}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -500,6 +501,10 @@ function strip(cur){
 function tabOf(t){var m=/ · Tab: ([^·]+)/.exec(t.note||'');return m?m[1].trim():''}
 function xtabs(pid){try{return (JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{})[pid]||[]}catch(e){return []}}
 function addXtab(pid,n){try{var o=JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{};o[pid]=o[pid]||[];if(o[pid].indexOf(n)<0)o[pid].push(n);localStorage.setItem('fis-tp-xtabs',JSON.stringify(o))}catch(e){}}
+function cnOf(t){var m=/^From the Director.s Desk · ([^·]+)/.exec(t.note||'');if(!m)return '';var c=m[1].trim();return /^(Tab:|no deadline)/.test(c)?'':c}
+var RTABS={'Pre Primary':1,'Transport':1,'Events & Programmes':1,'Sports & Co-curricular':1,'General':1};
+function subOf(t,cn){var k=tabOf(t);return !k||RTABS[k]||k===cn?'General':k}
+function deskKey(t,pid){var c=cnOf(t);if(!c)return '';var a=c.toLowerCase(),n=nm(pid).toLowerCase();return (a===n||a===n.split(' ')[0])?'':c}
 function isDesk(t){return /Director.s Desk/.test(t.note||'')||/ · Tab:/.test(t.note||'')}
 function gHead(k,n,own){return '<div class="gh"><i>'+esc(own).charAt(0)+'</i><b>'+esc(own)+'</b><span>'+n+' task'+(n===1?'':'s')+'</span></div>'}
 function cpTabs(list,keyf,label){
@@ -519,34 +524,42 @@ function personPage(pid){
   h+='<header class="ph" style="--c:'+col+'"><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(me?(S.admin?'Director':'My tasks'):nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
   function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
   var self=function(t){return t.by===pid&&has(t,pid)};
-  var DK=l.filter(function(t){return has(t,pid)&&!self(t)&&isDesk(t)});
+  var DKall=l.filter(function(t){return has(t,pid)&&!self(t)&&isDesk(t)});
   var TO=l.filter(function(t){return has(t,pid)&&!self(t)&&!isDesk(t)}),SE=l.filter(self),BY=l.filter(function(t){return t.by===pid&&!has(t,pid)});
-  var tabs=[['to',me?'Given to me':'Given to '+w,TO],['desk','Director Desk',DK],['self',me?'My self tasks':w+'’s to-do',SE],['by',me?'Given by me':'Given by '+w,BY]];
-  if(me&&S.admin)tabs.splice(1,1);
+  var tabs=[['to',me?'Given to me':'Given to '+w,TO]],cats={},co=[];
+  if(!(me&&S.admin)){
+    DKall.forEach(function(t){var k=deskKey(t,pid);if(k&&!cats[k]){cats[k]=[];co.push(k)}if(k)cats[k].push(t)});
+    xtabs(pid).forEach(function(k){if(!cats[k]){cats[k]=[];co.push(k)}});
+    tabs.push(['desk','Director Desk',DKall.filter(function(t){return !deskKey(t,pid)})]);
+    co.forEach(function(k){tabs.push(['c:'+k,k.replace(/ Task$/,''),cats[k]])});
+  }
+  tabs.push(['self',me?'My self tasks':w+'’s to-do',SE],['by',me?'Given by me':'Given by '+w,BY]);
   if(!tabs.some(function(x){return x[0]===t3}))t3='to';
-  h+='<div class="stabs">'+tabs.map(function(x){var n=x[2].filter(function(t){return isOpen(t)||stOf(t)==='review'}).length;return '<button data-act="spt" data-v="'+x[0]+'" aria-pressed="'+(t3===x[0])+'"><span>'+esc(x[1])+'</span><b>'+n+'</b></button>'}).join('')+'</div>';
+  h+='<div class="stabs">'+tabs.map(function(x){var n=x[2].filter(function(t){return isOpen(t)||stOf(t)==='review'}).length;return '<button data-act="spt" data-v="'+esc(x[0])+'" aria-pressed="'+(t3===x[0])+'"><span>'+esc(x[1])+'</span><b>'+n+'</b></button>'}).join('')+(me&&S.admin?'':'<button data-act="addtab" class="plus"><span>＋ Tab</span><b>+</b></button>')+'</div>';
+  if(S.at)h+='<form id="atf" class="atf"><input id="atn" placeholder="New tab name (e.g. Reports)" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
   h+='<div class="scroll">'+[['all','All'],['open','Open'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   var cur=tabs.filter(function(x){return x[0]===t3})[0],L=cur[2].filter(ok).sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
-  if(t3==='desk'){
-    var tc={},tn=[];DK.filter(function(t){return stOf(t)!=='declined'}).forEach(function(t){var k=tabOf(t)||'General';if(!tc[k]){tc[k]=0;tn.push(k)}tc[k]++});
+  var isD=t3==='desk'||t3.indexOf('c:')===0,cn=t3==='desk'?nm(pid):t3.slice(2);
+  if(isD){
+    var tc={},tn=[];cur[2].filter(function(t){return stOf(t)!=='declined'}).forEach(function(t){var k=subOf(t,cn);if(tc[k]==null){tc[k]=0;tn.push(k)}tc[k]++});
+    xtabs(pid+'|'+cn).forEach(function(k){if(tc[k]==null){tc[k]=0;tn.push(k)}});
+    if(tc.General==null){tc.General=0;tn.push('General')}
     tn.sort(function(a,b){return a==='General'?-1:b==='General'?1:0});
-    var xt=xtabs(pid);xt.forEach(function(k){if(!tc[k]){tc[k]=0;tn.push(k)}});
     if(S.ptab&&tc[S.ptab]==null)S.ptab='';
-    if(tn.indexOf('General')<0){tc.General=tc.General||0;tn.unshift('General')}
-    h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All · '+DK.filter(function(t){return stOf(t)!=='declined'}).length+'</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'<button class="chip addt" data-act="addtab">＋ Tab</button></div>';
-    if(S.at)h+='<form id="atf" class="atf"><input id="atn" placeholder="New tab name (e.g. Reports)" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
-    if(S.ptab)L=L.filter(function(t){return (tabOf(t)||'General')===S.ptab});
+    h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All · '+cur[2].filter(function(t){return stOf(t)!=='declined'}).length+'</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'<button class="chip addt" data-act="addsub">＋ Tab</button></div>';
+    if(S.as)h+='<form id="asf" class="atf"><input id="asn" placeholder="New tab inside '+esc(cn)+'" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
+    if(S.ptab)L=L.filter(function(t){return subOf(t,cn)===S.ptab});
   }
   if(me&&S.admin&&t3==='to'){var ap=S.tasks.filter(function(t){return stOf(t)==='review'});if(ap.length)h+='<div class="sh rev"><h3>Waiting for your approval</h3><span>'+ap.length+'</span></div><div class="trs">'+ap.map(pjRow).join('')+'</div>'}
-  var emp={to:'No task has been given to '+w+' by anyone yet.',desk:'Nothing from the Director Desk for '+w+' yet.',self:'No to-do yet.',by:w+' has not given a task to anyone yet.'};
-  if(!L.length)h+='<div class="empty"><b>Nothing here</b>'+emp[t3]+'</div>';
+  var emp={to:'No task has been given to '+w+' by anyone yet.',desk:'Nothing from the Director Desk for '+w+' yet.',cat:'Nothing in this tab yet.',self:'No to-do yet.',by:w+' has not given a task to anyone yet.'};
+  if(!L.length)h+='<div class="empty"><b>Nothing here</b>'+(emp[t3]||emp.cat)+'</div>';
   else if(t3==='to')h+=cpTabs(L,function(t){return [t.by||'?']},function(k){return k===S.me?'You':nm(k)});
   else if(t3==='by')h+=cpTabs(L,function(t){return (t.assignees||[]).length?t.assignees:['?']},function(k){return k===S.me?'You':nm(k)});
   else h+='<div class="trs">'+L.map(pjRow).join('')+'</div>';
   h+='<div class="hint">Tap the circle to mark done · swipe → to finish · ✕ to delete · tap a task for details</div>';
   if(t3==='self'&&me)h+=qaForm('data-who="'+pid+'"','Type a to-do…','Write a to-do for yourself');
   else if(t3==='to'&&!me)h+=qaForm('data-who="'+pid+'"','Type the task for '+w+'…','Write a task for '+w);
-  else if(t3==='desk'&&!me)h+=qaForm('data-who="'+pid+'" data-desk="'+esc(S.ptab||'General')+'"','Type the task for '+w+'…','Director Desk'+(S.ptab?' · '+S.ptab:'')+' — task for '+w);
+  else if(isD&&!me)h+=qaForm('data-who="'+pid+'" data-cn="'+esc(cn)+'" data-desk="'+esc(S.ptab&&S.ptab!=='General'?S.ptab:'')+'"','Type the task for '+w+'…','Director Desk · '+cn.replace(/ Task$/,'')+(S.ptab?' · '+S.ptab:'')+' — task for '+w);
   return h;
 }
 var PJC=['#6A358F','#E8266B','#F4AB42','#5DBBE6','#0f766e','#2563eb','#C9962B','#d9801a'];
@@ -1206,10 +1219,11 @@ document.addEventListener('click',function(e){
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
   if(act==='ptab'){S.ptab=v||'';paint();return}
+  if(act==='addsub'){S.as=!S.as;paint();if(S.as){var i2=$('#asn');if(i2)i2.focus()}return}
   if(act==='addtab'){S.at=!S.at;paint();if(S.at){var i=$('#atn');if(i)i.focus()}return}
   if(act==='hperson'){if(S.dp!==id)S.ptab='';S.cp='';S.view='home';S.dp=id;S.hpf='all';S.pt='to';paint();window.scrollTo(0,0);return}
   if(act==='hpf'){S.hpf=v;paint();return}
-  if(act==='spt'){S.pt=v;S.cp='';paint();return}
+  if(act==='spt'){S.pt=v;S.cp='';S.ptab='';S.at=false;S.as=false;paint();return}
   if(act==='cp'){S.cp=v;paint();return}
   if(act==='qd'){[].forEach.call(a.parentNode.children,function(b){b.setAttribute('aria-pressed',b===a)});return}
   if(act==='members'){membersSheet();return}
@@ -1245,10 +1259,11 @@ document.addEventListener('click',function(e){
 /* ---------- backend, login, start ---------- */
 function finishTask(id){wapi('ev_act',[id,'submit',{}]).then(function(d){upsert(d);render();toast('Marked done')},function(er){toast(er.message)})}
 document.addEventListener('submit',function(e){
-  var f=e.target;if(f.id==='atf'){e.preventDefault();var n=($('#atn').value||'').trim();if(n&&S.dp){addXtab(S.dp,n);S.ptab=n;S.at=false;paint()}return}if(f.id!=='qa')return;e.preventDefault();
+  var f=e.target;if(f.id==='atf'){e.preventDefault();var n=($('#atn').value||'').trim();if(n&&S.dp){addXtab(S.dp,n);S.pt='c:'+n;S.ptab='';S.at=false;paint()}return}
+  if(f.id==='asf'){e.preventDefault();var n2=($('#asn').value||'').trim();if(n2&&S.dp){var cur2=S.pt==='desk'||!S.pt?nm(S.dp):String(S.pt).slice(2);addXtab(S.dp+'|'+cur2,n2);S.ptab=n2;S.as=false;paint()}return}if(f.id!=='qa')return;e.preventDefault();
   var i=$('#qa-t'),title=i.value.trim();if(!title)return;
   var pj=f.dataset.pj||'',me=f.dataset.who||S.pjp||S.me;i.value='';
-  wapi('ev_set',['tasks/'+uid(),{title:title,note:f.dataset.desk?"From the Director's Desk · Tab: "+f.dataset.desk:'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
+  wapi('ev_set',['tasks/'+uid(),{title:title,note:f.dataset.cn!==undefined?"From the Director's Desk · "+f.dataset.cn+(f.dataset.desk?' · Tab: '+f.dataset.desk:''):'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
 });
 /* swipe right on a task row = done */
 (function(){var sx=0,sy=0,el=null,dx=0,moved=false;
@@ -1434,7 +1449,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206131842',buildT=0;
+var BUILD='20261206131938',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
