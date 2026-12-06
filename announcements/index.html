@@ -535,21 +535,47 @@ async function openPdf(a){
   }
 }
 function sheet(html){ const d = document.createElement('div'); d.className = 'sheet'; d.innerHTML = `<div class="pn" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`; d.onclick = e => { if (e.target === d) d.remove(); }; document.body.appendChild(d); return d; }
+/* Announcement admins (Rahul Yadav, Vaishali, Shubhangi): their Diary login gives admin here, no PIN and no lock */
+const DIARY_API = new URLSearchParams(location.search).get('diaryApi') || 'https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec';
+const ANN_ADMINS = ['rahul yadav','vaishali','shubhangi'];
+const annAdminName = n => { n = String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); return ANN_ADMINS.some(a => n === a || (a.indexOf(' ') < 0 && n.split(' ')[0] === a)); };
+const dcall = (fn, args) => fetch(DIARY_API, {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args || []})}).then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.err || 'Could not reach the Diary server'); return r.v; });
+let SELF = !!store.get('fisAnnSelf');
+async function selfAdmin(token){
+  const r = await dcall('annAdmin', [token]); PIN = r.key; SELF = true;
+  try { localStorage.setItem('fisAnnPin', PIN); localStorage.setItem('fisAnnSelf', '1'); localStorage.removeItem('fisAnnLocked'); } catch(e){}
+  LOG = await call('annReport', [PIN]); return r.name;
+}
+/* already signed in to the Diary app on this phone: admin opens by itself */
+async function autoAdmin(){
+  if (PIN || !annAdminName(ME)) return; const t = store.get('diary-token'); if (!t) return;
+  try { await selfAdmin(t); draw(); toast('Admin on'); } catch(e){}
+}
 function askPin(){
   const d = sheet(`<h2>Admin</h2><p class="ex">Enter the Duty Chart edit PIN to post announcements and see who has seen or acknowledged them.</p>
     <label class="fl" for="pin">PIN</label><input type="password" id="pin" inputmode="numeric" autocomplete="off"><div class="err" id="perr"></div>
-    <div class="acts"><button class="btn tn" data-x>Cancel</button><button class="btn" id="pok">Unlock</button></div>`);
+    <div class="acts"><button class="btn tn" data-x>Cancel</button><button class="btn" id="pok">Unlock</button></div>
+    <h2 style="margin-top:22px">Announcement admins</h2><p class="ex">Rahul Yadav, Vaishali and Shubhangi: sign in once with your Diary name and password. Admin then stays on for you on this phone.</p>
+    <label class="fl" for="dn">Diary name</label><input type="text" id="dn" autocomplete="username" value="${String(ME || '').replace(/[&<>"]/g, '')}">
+    <label class="fl" for="dp">Diary password</label><input type="password" id="dp" autocomplete="current-password"><div class="err" id="derr"></div>
+    <div class="acts"><button class="btn" id="dok">Sign in</button></div>`);
   d.querySelector('[data-x]').onclick = () => d.remove();
   const go = async () => { const p = d.querySelector('#pin').value.trim(); if (!p) return;
-    try { if (!(await call('checkPin', [p]))) throw new Error('Wrong PIN'); PIN = p; try { localStorage.setItem('fisAnnPin', p); localStorage.removeItem('fisAnnLocked'); } catch(e){} d.remove(); LOG = await call('annReport', [PIN]); draw(); toast('Admin unlocked'); }
+    try { if (!(await call('checkPin', [p]))) throw new Error('Wrong PIN'); PIN = p; SELF = false; try { localStorage.setItem('fisAnnPin', p); localStorage.removeItem('fisAnnLocked'); localStorage.removeItem('fisAnnSelf'); } catch(e){} d.remove(); LOG = await call('annReport', [PIN]); draw(); toast('Admin unlocked'); }
     catch(e){ d.querySelector('#perr').textContent = e.message; } };
+  const dgo = async () => { const n = d.querySelector('#dn').value.trim(), pw = d.querySelector('#dp').value; if (!n || !pw) return;
+    const b = d.querySelector('#dok'); b.disabled = true; b.textContent = 'Signing in…';
+    try { const r = await dcall('login', [n, pw]); const who = await selfAdmin(r.token); d.remove(); draw(); toast('Admin on for ' + who); }
+    catch(e){ d.querySelector('#derr').textContent = e.message; b.disabled = false; b.textContent = 'Sign in'; } };
   d.querySelector('#pok').onclick = go; d.querySelector('#pin').onkeydown = e => { if (e.key === 'Enter') go(); };
+  d.querySelector('#dok').onclick = dgo; d.querySelector('#dp').onkeydown = e => { if (e.key === 'Enter') dgo(); };
   setTimeout(() => d.querySelector('#pin').focus(), 50);
 }
 function adminMenu(){
   const d = sheet(`<h2>Admin is on</h2><p class="ex">You can post, edit and remove announcements, and see the seen and acknowledged report under each one.</p>
-    <div class="acts"><button class="btn out" id="lock">Lock admin</button><button class="btn" data-x>Keep on</button></div>`);
+    ${SELF ? '<p class="ex">Admin stays on for you on this phone.</p><div class="acts"><button class="btn" data-x>OK</button></div>' : '<div class="acts"><button class="btn out" id="lock">Lock admin</button><button class="btn" data-x>Keep on</button></div>'}`);
   d.querySelector('[data-x]').onclick = () => d.remove();
+  if (SELF) return;
   d.querySelector('#lock').onclick = () => { PIN = ''; LOG = null; try { localStorage.removeItem('fisAnnPin'); localStorage.setItem('fisAnnLocked', '1'); } catch(e){} d.remove(); draw(); toast('Admin locked'); };
 }
 function form(a){
@@ -607,13 +633,13 @@ function form(a){
 $('#me').value = ME;
 $('#me').onchange = () => {
   const v = $('#me').value.trim(), s = STAFF.find(x => x.n.toLowerCase() === v.toLowerCase());
-  const nm = s ? s.n : v; if (nm === ME) return; ME = nm; MINE = {}; $('#me').value = ME; store.set('fisAnnName', ME); load();
+  const nm = s ? s.n : v; if (nm === ME) return; ME = nm; MINE = {}; $('#me').value = ME; store.set('fisAnnName', ME); load().then(autoAdmin);
 };
 $('#adm').onclick = () => PIN ? adminMenu() : askPin();
 $('#newBtn').onclick = () => form();
 $('#newBtn').addEventListener('pointerdown', ripple);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-loadStaff().then(load);
+loadStaff().then(load).then(autoAdmin);
 </script>
 </body>
 </html>
