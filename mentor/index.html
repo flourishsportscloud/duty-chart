@@ -868,7 +868,7 @@ function lowControls(k){
   const lv=U.lview||'cls',last=U.rlast||(k==='card'?'all':k==='cgrid'?'8':'5');
   return '<div class="card" style="padding:10px">'+(k==='chs'?kRow('Item','csitem',[['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.csitem||'Book'):'')+(k==='low'?kRow('View','lview',[['cls','Class-wise (who is weak)'],['sub','Subject-wise (all marks)']],lv):'')+(k==='cmp'?kRow('Subject','csub',perfSubs(secsInScope()).map(x=>[x,x]),U.csub||perfSubs(secsInScope())[0]||'')+kRow('Tests','pk',[['3','Last 3'],['5','Last 5'],['8','Last 8'],['20','All']],String(U.pk||5)):'')+(k==='low'||k==='card'||k==='cgrid'?kRow('Last','rlast',[['3','3 tests'],['4','4 tests'],['5','5 tests'],['10','10 tests'],['12','12 tests'],['15','15 tests'],['all','All']],last):'')+(k==='low'?kRow('Low in','lrule',lv==='cls'?[['1','1+ test'],['2','2+ tests'],['3','3+ tests']]:[['1','Any test'],['2','2+ in a row'],['3','3+ in a row']],String(U.lrule||1)):'')+kRow('Order','rord',[['asc','Oldest first'],['desc','Newest first']],U.rord||'asc')+'</div>'}
 /* ---------- LOCKED REPORT VIEWS (Reports tab) ---------- */
-const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · last 7 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject month','One subject, one class · last 30 days'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
+const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · 7, 15 or 30 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject month','One subject, one class · last 30 days'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
 const XS=a=>Array.isArray(a)?a:[];
 let XSC=null;
 function xScope(){const who=(U.mentor&&isSeeAll())?U.mentor:ME;if(isSeeAll()&&!U.mentor)return{m:'all',who};const mine=new Set([...mineSet()].map(x=>{const i=x.indexOf('|');return x.slice(0,i)+'|'+canon(x.slice(i+1))})),secs=(U.mentor&&isSeeAll())?new Set():plSet();return{m:secs.size?'sec':(mine.size?'mine':'none'),mine,secs,who}}
@@ -904,7 +904,7 @@ function buildX(k){
     return{title:'Teacher week — '+name,sub:fD(from)+' – '+fD(to)+' · '+[...new Set(pairs.map(p=>p[1]))].join(', ')+' · sections '+secs.join(', ')+' · '+es.length+' checks · done '+pcell(tot)+' · '+ts.length+' tests',tables};
   }
   if(k==='xsc'){
-    const cs=xCls(),[from,to]=xWin(0),subs=xSubs(cs),sel=XS(U.xsb).filter(s=>subs.includes(s)),SB=sel.length?sel:(subs[0]?[subs[0]]:[]),tables=[];
+    const nd=[7,15,30].includes(+U.xper)?+U.xper:7,cs=xCls(),[from,to]=[dayAgo(nd-1),today()],subs=xSubs(cs),sel=XS(U.xsb).filter(s=>subs.includes(s)),SB=sel.length?sel:(subs[0]?[subs[0]]:[]),tables=[];
     cs.forEach(c=>{const secL=secsOf(c).map(l=>c+l);SB.forEach(sn=>{
       const sb=subjectsFor(c).find(x=>canon(x.n)===canon(sn));if(!sb)return;
       const D=secL.map(sec=>{const es=xE(sec,sb.n,from,to),ts=xT(sec,sb.n,from,to),t=xSub(es);let sum=0,kk=0,low=0;ts.forEach(x=>{const a=testStats(x).avg;if(a!=null){sum+=a;kk++}low+=tstat(x).low});return{sec,es,ts,t,done:rateOf(t),avg:kk?sum/kk:null,low}});
@@ -913,8 +913,8 @@ function buildX(k){
       const rows=[];
       if(md!=='test'){rows.push(['Checks recorded'].concat(D.map(d=>String(d.es.length))));rows.push(['✓ Checked'].concat(D.map(d=>String(d.t.C))));rows.push(['Incomplete (IC)'].concat(D.map(d=>String(d.t.I))));rows.push(['Not submitted (NS)'].concat(D.map(d=>String(d.t.N))));rows.push(['● Received, awaiting check'].concat(D.map(d=>String(d.t.R))));rows.push(['Done'].concat(D.map(d=>[d.done==null?'—':Math.round(d.done)+'%',mk(d.done,bestD,'d')])))}
       if(md!=='sub'){rows.push(['Tests held'].concat(D.map(d=>String(d.ts.length))));rows.push(['Average score'].concat(D.map(d=>[d.avg==null?'—':Math.round(d.avg)+'%',mk(d.avg,bestA,'a')])));rows.push(['Below minimum'].concat(D.map(d=>[String(d.low),d.low?R_RED:''])))}
-      tables.push({meta:{sec:'Class '+c,subj:sb.n,teacher:'',note:'last 7 days · '+(md==='sub'?'submissions':md==='test'?'tests':'submissions and tests')},cols:['Measure'].concat(D.map(d=>'Section '+d.sec.slice(-1)+(XSC.m==='mine'?'':' | '+(teacherOf(d.sec,sb.n)||'—')))),rows,none:''})})});
-    return{title:'Section comparison — '+(SB.join(', ')||'choose a subject'),sub:fD(from)+' – '+fD(to)+' · classes '+cs.join(', ')+' · highlighted = highest in the row',tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No records in the last 7 days for this choice.'}]};
+      tables.push({meta:{sec:'Class '+c,subj:sb.n,teacher:'',note:'last '+nd+' days · '+(md==='sub'?'submissions':md==='test'?'tests':'submissions and tests')},cols:['Measure'].concat(D.map(d=>'Section '+d.sec.slice(-1)+(XSC.m==='mine'?'':' | '+(teacherOf(d.sec,sb.n)||'—')))),rows,none:''})})});
+    return{title:'Section comparison — '+(SB.join(', ')||'choose a subject'),sub:fD(from)+' – '+fD(to)+' · classes '+cs.join(', ')+' · highlighted = highest in the row',tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No records in the last '+nd+' days for this choice.'}]};
   }
   if(k==='xrd'){
     const cs=xCls(),secs=xSecs(cs,U.xsl),[from,to]=xWin(0),tmin=+(U.xmin||1),both=(U.xrm||'sub')==='both',tables=[];let nStu=0;
@@ -983,7 +983,7 @@ function xPick(k){
   const modeRow=()=>one('Show','xmode',[['both','Submissions and tests'],['sub','Submissions only'],['test','Tests only']],U.xmode||'both');
   let h='<div class="card" style="padding:10px">';
   if(k==='xtw'){const T=xTeachers();if(XSC.m==='mine')h+='<div class="frow"><span class="lab">Teacher</span><b>'+esc(T.find(t=>first(t)===first(XSC.who))||XSC.who)+'</b></div>'+modeRow();else h+='<div class="frow"><span class="lab">Teacher</span><select data-act="xsel" data-k="xtch" style="flex:1;min-width:200px;padding:9px;border:1px solid var(--line);border-radius:10px;font-size:15px"><option value="">Choose a teacher…</option>'+T.map(t=>'<option '+(U.xtch===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div>'+modeRow()}
-  else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+modeRow()}
+  else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+kRow('Period','xper',[['7','7 days'],['15','15 days'],['30','30 days']],String([7,15,30].includes(+U.xper)?+U.xper:7))+modeRow()}
   else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+((U.xrm||'sub')==='both'?one('Tests below minimum','xmin',[['1','1+ test'],['2','2+ tests'],['3','3+ tests']],String(U.xmin||1)):'')}
   else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[];h+=cOne()+letCh()+one('Subject','xsb1',subs.map(s=>[s,s]),subs.includes(U.xsb1)?U.xsb1:subs[0])+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')}
   else if(k==='xpc'){h+=clsCh}
@@ -1445,7 +1445,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
+const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
