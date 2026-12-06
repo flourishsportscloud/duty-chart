@@ -363,7 +363,7 @@ table.hm td.h1{background:#e0f2fe}table.hm td.h2{background:#fed7aa;font-weight:
 .megabox{border:1.5px solid #fbcfe8;background:#fff1f6;border-radius:12px;padding:10px 12px}
 .megabox .mgl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
 .bdh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}
-.bdtiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0 14px}.bdtiles .bdt-tile:first-child{grid-column:span 2;display:flex;gap:8px;align-items:baseline;justify-content:center;padding:6px}@media(min-width:701px){.bdtiles{grid-template-columns:repeat(11,1fr)}.bdtiles .bdt-tile:first-child{grid-column:auto;display:block;padding:8px 4px}}
+.bdtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}.bdtiles .bdt-tile:first-child{grid-column:span 3;display:flex;gap:8px;align-items:baseline;justify-content:center;padding:6px}@media(min-width:701px){.bdtiles{grid-template-columns:repeat(11,1fr)}.bdtiles .bdt-tile:first-child{grid-column:auto;display:block;padding:8px 4px}}
 .bdt-tile{border:1.5px solid var(--c);background:#fff;border-radius:12px;padding:8px 4px;min-width:0;text-align:center;cursor:pointer;font-family:Inter;line-height:1.15}
 .bdt-tile b{display:block;font-size:20px;color:var(--c)}.bdt-tile span{font-size:11.5px;font-weight:700;color:#334155}
 .bdt-tile.on{background:var(--c)}.bdt-tile.on b,.bdt-tile.on span{color:#fff}
@@ -422,8 +422,8 @@ const TYPES={
  party:{n:'Celebrations',c:'#ea580c'},
  ohm:{n:'OHM / Non-academic',c:'#475569'}
 };
-const MEGA_RE=/annual (sports )?day|annual exhibition|pre-annual sports|pre-primary sports day|christmas eve gala|saar celebration|\btrip\b/i;
-function isMega(e){return e.mega===true||(e.mega===undefined&&MEGA_RE.test(e.title||''));}
+const MEGA_RE=/annual (sports )?day|annual exhibition|pre-annual sports|pre-primary sports day|christmas eve gala|saar celebration|result day|\btrip\b/i;
+function isMega(e){return e.mega===true||(e.mega===undefined&&(MEGA_RE.test(e.title||'')||e.type==='party'));}
 const CATKEY='fis-activity-planner-v1-cats';
 const BUILTIN=JSON.parse(JSON.stringify(TYPES));
 const SWATCH=['#16a34a','#d97706','#7c3aed','#dc2626','#0891b2','#db2777','#2563eb','#ea580c','#475569','#65a30d','#0d9488','#9333ea','#E8266B','#6A358F','#5DBBE6','#F4AB42'];
@@ -889,10 +889,10 @@ function openEditor(id,date){
 /* ---------- Event Board: mega events, speakers, workshops, visits, competitions ---------- */
 let bfGrp='all',bShowPast=false;
 const tyName=e=>(TYPES[e.type]||TYPES.event).n;
-const KGONLY=/pre story|pre colou?r|heroes without capes/i;
+const KGONLY=/pre story|pre colou?r|heroes without capes|nature & camping|pre-primary house|pre epl/i;
 const QUIZ=/calculus cup|trivia quest|wordsmith/i;
 const BGRP=[
- {k:'mega',sn:'★ Mega',n:'★ Mega Events',c:'#be123c',s:'Full event team · prepare in advance',t:e=>isMega(e)},
+ {k:'mega',sn:'★ Mega',n:'★ Mega Events',c:'#be123c',s:'Big events, celebrations and Grand Soloist · full event team, prepare in advance',t:e=>isMega(e)},
  {k:'kg',sn:'Kindergarten',n:'Kindergarten',c:'#7c3aed',s:'Pre Story, Pre Colour, Heroes without Capes · plus all PG–UKG events, also listed in their own group',t:e=>KGONLY.test(e.title)},
  {k:'speaker',sn:'Speakers',n:'Speaker Sessions',c:'#e88426',s:'Guests, talks and story sessions',t:e=>/speaker/i.test(tyName(e)+' '+e.title)},
  {k:'workshop',sn:'Workshops',n:'Workshops',c:'#e8266b',s:'Hands-on sessions',t:e=>/workshop/i.test(tyName(e)+' '+e.title)},
@@ -901,7 +901,7 @@ const BGRP=[
  {k:'contest',sn:'Auditions & Contests',n:'Auditions & Competitions',c:'#db2777',s:'Auditions, contests and projects',t:e=>!QUIZ.test(e.title)&&(e.type==='contest'||e.type==='music'||/competition|audition|ic project|pre colou?r/i.test(e.title))},
  {k:'sports',sn:'Sports',n:'Sports',c:'#16a34a',s:'Legacy League and prize distributions',t:e=>e.type==='sports'||e.type==='prize'},
  {k:'exam',sn:'Exams',n:'Exams',c:'#dc2626',s:'Exam dates; subjects on the class page',t:e=>e.type==='exam'},
- {k:'other',sn:'Events',n:'Events & Celebrations',c:'#2563eb',s:'Result Day, Graduation, Holi, parties, OHM and more',t:e=>true}
+ {k:'other',sn:'Other',n:'Other Events',c:'#2563eb',s:'Anything not in the groups above',t:e=>true}
 ];
 const KGC=['PG','NUR','LKG','UKG'];
 function isKG(e){return (e.classes&&e.classes.length>0&&e.classes.every(c=>KGC.includes(c)))||/kindergarten/i.test(tyName(e));}
@@ -910,9 +910,10 @@ function boardGroups(){
  const g={};BGRP.forEach(x=>g[x.k]=[]);
  const T=todayIso();
  events.forEach(e=>{
+  if(e.type==='ohm')return;
   if(clsFilter&&!e.classes.includes(clsFilter))return;
   if(!bShowPast&&e.date&&e.date<T)return;
-  const pk=grpOf(e);g[pk].push(e);if(isKG(e)&&pk!=='kg')g.kg.push(e);if(/sports day/i.test(e.title)&&pk!=='sports')g.sports.push(e);});
+  const pk=grpOf(e);g[pk].push(e);if(pk!=='mega'&&/grand soloist/i.test((e.note||'')+' '+e.title))g.mega.push(e);if(isKG(e)&&pk!=='kg')g.kg.push(e);if(/sports day/i.test(e.title)&&pk!=='sports')g.sports.push(e);});
  Object.values(g).forEach(a=>a.sort((p,q)=>(p.date||'9999').localeCompare(q.date||'9999')||p.title.localeCompare(q.title)));
  return g;
 }
