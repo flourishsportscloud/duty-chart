@@ -61,7 +61,8 @@ function publicState(ctx,me,since){
   return Object.assign(base,{
     users:me.role==="admin"?ctx.DB.Users.map(u=>({name:u.name,role:u.role,status:u.status,requestedAt:u.requestedAt||"",approvedAt:u.approvedAt||""})):[],
     items:requests_().filter(r=>SEE_ALL.includes(me.role)||r.kind==="pickdrop"||r.staff===me.name||r.loggedBy===me.name),
-    cfg:{depts:config_("depts")}
+    cfg:{depts:config_("depts")},
+    inv:readAll_("Inventory").map(r=>Object.assign(parse_(r.json),{id:r.id}))
   });
 }
 
@@ -231,6 +232,48 @@ const API={
     return publicState(ctx,me);
   },
 
+
+  // the store room catalogue: one row per material (photo, category, unit, quantity in stock). Store incharge, manager or admin.
+  invSave(ctx,token,item){
+    const me=needUser(ctx,token);needMgr(me,"change the stock list");
+    if(!item||typeof item!=="object")fail("Nothing to save.");
+    const name=str(item.name,80);if(!name)fail("Type the name of the item.");
+    let id=str(item.id,40);const isNew=!id;if(isNew)id="i"+ctx.H.salt().slice(0,12);
+    if(!/^[A-Za-z0-9_-]{2,40}$/.test(id))fail("Unknown item.");
+    const row=findRow_("Inventory",id),cur=row?parse_(row.json):{};
+    if(!isNew&&!row)fail("Item not found.");
+    const doc=Object.assign(cur,{
+      name,cat:str(item.cat,40)||"Other",unit:str(item.unit,20),
+      perishable:!!item.perishable,min:Math.max(0,Number(item.min)||0)
+    });
+    if(isNew||item.qty!==undefined)doc.qty=Math.max(0,Math.min(1000000,Number(item.qty)||0));
+    if(item.photo!==undefined)doc.photo=storePhoto_(ctx,item.photo)||"";
+    upsert_("Inventory",{id,json:JSON.stringify(doc),updated:new Date(ctx.now).toISOString()});
+    bump_();ctx.log(me.name,isNew?"add stock item":"edit stock item",name,String(doc.qty));
+    return publicState(ctx,me);
+  },
+  invDelete(ctx,token,id){
+    const me=needUser(ctx,token);needMgr(me,"remove a stock item");
+    const row=findRow_("Inventory",str(id,40));if(row){deleteRow_("Inventory",row.id);ctx.log(me.name,"remove stock item",row.id,"")}
+    bump_();return publicState(ctx,me);
+  },
+  // moves = [{id, delta}] : issued (minus), returned or bought extra (plus). Never below zero. Perishable items are not counted.
+  invMove(ctx,token,moves,why){
+    const me=needUser(ctx,token);
+    if(!Array.isArray(moves)||!moves.length||moves.length>40)fail("Nothing to save.");
+    moves.forEach(m=>{
+      const id=str(m&&m.id,40),d=Number(m&&m.delta);
+      if(!id||!isFinite(d)||d===0||Math.abs(d)>100000)return;
+      if(d>0&&!isMgr(me)&&!SEE_ALL.includes(me.role)&&String(why||"").indexOf("return")!==0)return;
+      const row=findRow_("Inventory",id);if(!row)return;
+      const doc=parse_(row.json);if(doc.perishable)return;
+      const before=Number(doc.qty)||0;doc.qty=Math.max(0,Math.round((before+d)*1000)/1000);
+      upsert_("Inventory",{id,json:JSON.stringify(doc),updated:new Date(ctx.now).toISOString()});
+      ctx.log(me.name,"stock "+(d>0?"in":"out"),doc.name,before+" -> "+doc.qty+" ("+str(why,60)+")");
+    });
+    bump_();return publicState(ctx,me);
+  },
+
   approve(ctx,token,name,role){
     const me=needAdmin(ctx,token);const u=ctx.DB.Users.find(x=>x.name===name);if(!u)fail("Request not found.");
     if(u.name===me.name&&role!=="admin")fail("You can't change your own role.");
@@ -280,6 +323,7 @@ const COLS={
   Photos:["id","n","chunk"],
   Log:["time","who","action","item","detail"],
   Config:["key","json"],
+  Inventory:["id","json","updated"],
 };
 function sheet_(name){
   const ss=SpreadsheetApp.getActiveSpreadsheet();
