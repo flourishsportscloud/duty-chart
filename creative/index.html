@@ -114,7 +114,7 @@ button.row:active,div.row.tap:active{background:var(--fill)}
 .ev-top .d{color:var(--mute);font-size:13px;white-space:nowrap}
 .ev-next{color:var(--mute);font-size:13px;margin:3px 0 10px}
 .pipe{display:flex;gap:4px}
-.pipe i{flex:1;height:5px;border-radius:3px;background:var(--fill)}
+.pipe i{flex:1;height:7px;border-radius:4px;background:var(--fill)}
 .pipe i.done{background:#34c759}.pipe i.doing{background:var(--accent)}.pipe i.ready{background:#ff9f0a}.pipe i.na{background:transparent;border:1px dashed var(--line)}.pipe i.late{background:#ff3b30}
 .phase{margin:18px 0 6px 4px;font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .step{padding:12px 16px;display:flex;gap:12px;align-items:flex-start}
@@ -188,7 +188,7 @@ details.acc[open]>summary::after{transform:rotate(45deg)}
 @media(min-width:720px){.selbar{bottom:24px}}
 .lg{padding:2px 16px 14px;color:var(--mute);font-size:13.5px;display:grid;gap:8px}
 .lg ol{margin:0;padding-left:20px;display:grid;gap:2px}
-.lg .key{display:flex;gap:12px;flex-wrap:wrap}.lg .key i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}
+.lg.key{display:flex;gap:14px;flex-wrap:wrap;grid-template-columns:none}.lg.key i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:5px}
 .tile.static{cursor:default}
 .login{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;padding:20px}
 .login form{width:min(380px,100%);background:var(--surface);border-radius:22px;box-shadow:var(--shadow);padding:26px 22px;display:grid;gap:14px}
@@ -242,6 +242,14 @@ body{background:radial-gradient(1200px 400px at 50% -120px,#dfe6f5,transparent),
 .card{border-top:3px solid rgba(201,162,75,.0)}
 .ev,.row{transition:background .15s}.ev:hover,.row:hover{background:#f4f7fc}
 .pill.blue{background:rgba(25,52,95,.1);color:#19345F}
+.tgtabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;position:sticky;top:56px;z-index:5;background:var(--bg)}
+.tgtabs button{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:12px;background:#fff;border:1px solid var(--line);font-weight:600;font-size:14px;color:#19345F}
+.tgtabs button b{font-size:12px;background:var(--fill);border-radius:999px;padding:1px 8px}
+.tgtabs button.on{background:#19345F;color:#fff;border-color:#19345F;box-shadow:inset 0 -3px 0 var(--gold)}.tgtabs button.on b{background:rgba(255,255,255,.2)}
+.trow{border-bottom:1px solid var(--line)}.trow:last-child{border-bottom:0}.tact{display:flex;gap:6px;padding:0 16px 10px;flex-wrap:wrap;align-items:center}
+.tact select{width:auto;padding:5px 10px;font-size:13px;border-radius:8px}
+.pjh{padding:8px 16px;background:var(--fill);font-weight:700;font-size:13px;color:#19345F;letter-spacing:.02em}
+.tg h2{font-size:15px}.tgc.over{outline:2px dashed var(--gold)}
 </style>
 </head>
 <body>
@@ -312,8 +320,17 @@ async function hubPull(){
   const ch=new Set();
   (d.docs||[]).forEach(x=>{if(x.del)delete HUB.docs[x.path];else HUB.docs[x.path]=x.data;ch.add(x.path.split("/")[0]);if(x.ts>HUB.since)HUB.since=x.ts});
   if(ch.size)fireCols([...ch]);
-  if(d.empty&&d.me.edit&&!HUB.seeded){HUB.seeded=true;await hubSeed()}
+  if(d.me.edit&&!HUB.seeded){HUB.seeded=true;if(d.empty)await hubSeed();else if(!HUB.docs["meta/seed2"])await hubTopUp()}
   return d;
+}
+async function hubTopUp(){
+  try{
+    const r=await fetch("seed.json?v="+Date.now());if(!r.ok)return;
+    const seed=await r.json(),miss=seed.filter(x=>x.path.indexOf("tasks/")!==0&&!HUB.docs[x.path]);
+    for(let i=0;i<miss.length;i+=8){await apiCall("write",[miss.slice(i,i+8).map(x=>({op:"set",path:x.path,data:x.data}))])}
+    await apiCall("write",[[{op:"set",path:"meta/seed2",data:{at:Date.now(),n:miss.length}}]]);
+    await hubPull();if(miss.length)toast(miss.length+" events and records restored");
+  }catch(e){}
 }
 async function hubSeed(){
   try{
@@ -355,7 +372,12 @@ const hubDb={
   doc:p=>({set:d=>hubWrite([{op:"set",path:p,data:d}]),update:d=>hubWrite([{op:"update",path:p,data:d}]),delete:()=>hubWrite([{op:"delete",path:p}])})
 };
 const claude={use:async()=>{await hubPull();if(!HUB.poll)HUB.poll=setInterval(()=>{if(!document.hidden&&!HUB.busy&&!HUB.buf.length)hubPull().then(()=>setSync("live",HUB.edit?"Live":"View only")).catch(()=>setSync("err","Offline"))},8000);return hubDb}};
-document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.calpick){t.checked?calPick.add(t.dataset.calpick):calPick.delete(t.dataset.calpick);refreshCal()}});
+const SEC_OF={pre:"Pre-Primary",post:"Posting",design:"Design Tasks",proj:"Projects",shoot:"Shoot"};
+async function moveTask(id,g){const t=tasks.find(x=>x.id===id);if(!t||!db||!SEC_OF[g])return;try{await db.doc("tasks/"+id).update({section:SEC_OF[g],updatedAt:Date.now()});toast("Moved to "+(TGS.find(x=>x[0]===g)||[])[1])}catch(x){toast("Move failed")}}
+document.addEventListener("dragstart",e=>{const r=e.target.closest&&e.target.closest("[data-dragid]");if(r){e.dataTransfer.setData("text/plain",r.dataset.dragid);e.dataTransfer.effectAllowed="move"}});
+document.addEventListener("dragover",e=>{if(e.target.closest&&e.target.closest("[data-dropgrp]"))e.preventDefault()});
+document.addEventListener("drop",e=>{const z=e.target.closest&&e.target.closest("[data-dropgrp]");if(!z)return;e.preventDefault();const id=e.dataTransfer.getData("text/plain");if(id)moveTask(id,z.dataset.dropgrp)});
+document.addEventListener("change",e=>{const m=e.target&&e.target.dataset&&e.target.dataset.moveid;if(m&&e.target.value){moveTask(m,e.target.value);return}const t=e.target;if(t&&t.dataset&&t.dataset.calpick){t.checked?calPick.add(t.dataset.calpick):calPick.delete(t.dataset.calpick);refreshCal()}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&HUB.tok&&!HUB.busy)hubPull().catch(()=>{})});
 function hubLogout(msg){
   clearInterval(HUB.poll);HUB.poll=0;HUB.tok="";lsSet("cd_tok","");HUB.docs={};HUB.since=0;HUB.seeded=false;db=null;closeSheet();
@@ -551,10 +573,16 @@ function taskRow(t,showRole){
     <div class="main"><div class="t">${esc(t.title)}</div><div class="sub">${bits.join("")}</div></div>
     <div class="trail">${["todo","done"].includes(s)?"":`<span class="pill ${STKIND[s]}">${STAT[s]}</span>`}${ma?`<button class="btn sm ${ma[1]}" data-act="run" data-a="${ma[2]}" data-id="${t.id}">${ma[0]}</button>`:""}</div></div>`;
 }
+const TGS=[["pre","Pre-Primary","Pre-Primary",["Pre-Primary","Pre-Primary Reels"]],["post","Posting","Posting",["Posting","Ready to Post"]],["design","Design Tasks","Design Tasks",["Design Tasks","Photo Editing"]],["proj","Projects","Projects",["Projects","Reel Projects","Group Tasks"]],["shoot","Shooting","Shoot",["Shoot","Reels"]]];
+const tgOf=t=>{const sc=t.section||"";const g=TGS.find(x=>x[3].indexOf(sc)>=0);return g?g[0]:(t.role===R_C?"shoot":"design")};
+function guessProj(t){if(t.project)return t.project;const x=(t.title||"").toLowerCase();
+  const R=[[/legacy|\bll\b/,"Legacy League"],[/speaker|series|ffp/,"Speaker Series & FFP"],[/diwali|christmas|festival|day\b/,"Festivals & Days"],[/staff|coach|uniform|dean/,"Staff & Coaches"],[/apna ghar|blind|visit|farm/,"Social Visits"],[/department|group|skill|language|music/,"Departments & Courses"],[/pre\b|nursery|kinder/,"Pre-Primary"]];
+  for(const r of R)if(r[0].test(x))return r[1];return "Other projects"}
 function filteredTasks(){
   const q=F.q.toLowerCase();
   return tasks.filter(t=>{
     if(F.role!=="All"&&norm(t)!==F.role)return false;
+    if((F.tg||"all")!=="all"&&tgOf(t)!==F.tg)return false;
     const s=eff(t);
     if(F.status==="open"&&!isOpen(t))return false;
     if(F.status==="late"&&!isLate(t))return false;
@@ -568,20 +596,27 @@ function vTasks(){
   const list=filteredTasks(),so={rejected:0,approval:1,ready:1.5,editing:1.8,shooting:1.9,working:2,todo:3,approved:4,done:5};
   const rk=t=>(t.rankDate===today()&&t.rank)?t.rank:99;
   const cmp=(a,b)=>rk(a)-rk(b)||so[eff(a)]-so[eff(b)]||(a.due||"9999").localeCompare(b.due||"9999");
-  const g={};list.forEach(t=>(g[t.section||"General"]=g[t.section||"General"]||[]).push(t));
-  const keys=Object.keys(g).sort((a,b)=>{const ia=SECORDER.indexOf(a),ib=SECORDER.indexOf(b);return(ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b)});
-  const body=keys.map(k=>{
-    const arr=g[k].sort(cmp),np=arr.filter(t=>!t.project),pj={};arr.filter(t=>t.project).forEach(t=>(pj[t.project]=pj[t.project]||[]).push(t));
-    return `<div class="group"><h2>${esc(k)}</h2><span class="n">${arr.length}</span></div><div class="card">${np.map(t=>taskRow(t,F.role==="All"?1:2)).join("")}${Object.keys(pj).map(n=>`<div class="row" style="background:var(--fill);padding:8px 16px"><div class="main"><div class="t" style="font-size:13px">${esc(n)}</div></div><span class="dim" style="font-size:12px">${pj[n].filter(x=>!isOpen(x)).length}/${pj[n].length} done</span></div>`+pj[n].map(t=>taskRow(t,F.role==="All"?1:2)).join("")).join("")}</div>`;
-  }).join("");
+  const all=tasks.filter(t=>true),cnt=k=>all.filter(t=>isOpen(t)&&(k==="all"||tgOf(t)===k)).length;
+  const tg=F.tg||"all";
+  const row=t=>`<div class="trow" draggable="true" data-dragid="${t.id}">${taskRow(t,F.role==="All"?1:2)}
+    <div class="tact"><select data-moveid="${t.id}" aria-label="Move to"><option value="">Move to…</option>${TGS.map(x=>`<option value="${x[0]}" ${tgOf(t)===x[0]?"disabled":""}>${x[1]}</option>`).join("")}</select>
+    <button class="btn sm ghost" data-act="edtask" data-id="${t.id}">Edit</button><button class="btn sm ghost" data-act="deltaskrow" data-id="${t.id}" style="color:var(--bad)">Delete</button></div></div>`;
+  const groups=TGS.filter(g=>tg==="all"||g[0]===tg).map(g=>{
+    const arr=list.filter(t=>tgOf(t)===g[0]).sort(cmp);
+    let inner="";
+    if(g[0]==="proj"){const pj={};arr.forEach(t=>(pj[guessProj(t)]=pj[guessProj(t)]||[]).push(t));
+      inner=Object.keys(pj).sort().map(n=>`<div class="pjh">${esc(n)} <span class="n">${pj[n].length}</span></div>${pj[n].map(row).join("")}`).join("")}
+    else inner=arr.map(row).join("");
+    return `<div class="group tg" data-dropgrp="${g[0]}"><h2>${esc(g[1])}</h2><span class="n">${arr.length}</span></div><div class="card tgc" data-dropgrp="${g[0]}">${inner||'<div class="empty">Nothing here. Drag a task in or use Move to.</div>'}</div>`}).join("");
   const st=[["open","Open"],["late","Overdue"],["approval","Approval"],["ready","Ready"],["rejected","Sent back"],["done","Done"],["all","All"]];
-  return `<div class="page-h"><div><h1>Tasks</h1><div class="sub">${list.length} shown</div></div><div class="sp"></div><button class="btn ghost sm" data-act="tdsync">From Task Desk</button><button class="btn" data-act="newtask">New task</button></div>
+  return `<div class="page-h"><div><h1>Tasks</h1><div class="sub">${list.length} shown · drag a task onto a heading to move it</div></div><div class="sp"></div><button class="btn ghost sm" data-act="tdsync">From Task Desk</button><button class="btn" data-act="newtask">New task</button></div>
+  <div class="tgtabs">${[["all","All"],...TGS.map(x=>[x[0],x[1]])].map(x=>`<button class="${tg===x[0]?"on":""}" data-act="ftg" data-v="${x[0]}">${x[1]}<b>${cnt(x[0])}</b></button>`).join("")}</div>
   <div class="bar">
     <div class="seg" role="tablist">${["All",...ROLES].map(r=>`<button class="${F.role===r?"on":""}" data-act="frole" data-v="${esc(r)}">${r==="All"?"Everyone":RS[r]}</button>`).join("")}</div>
     <div class="chips">${st.map(x=>`<button class="chip ${F.status===x[0]?"on":""}" data-act="fstat" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
     <input type="search" id="tq" data-act="tq" placeholder="Search tasks" value="${esc(F.q)}" aria-label="Search tasks">
   </div>
-  ${body||`<div class="card"><div class="empty">No tasks match. Change the filter or add a task.</div></div>`}`;
+  ${groups||`<div class="card"><div class="empty">No tasks match.</div></div>`}`;
 }
 function taskSheet(id){
   const t=id?tasks.find(x=>x.id===id):null;
@@ -1054,6 +1089,9 @@ document.addEventListener("click",async e=>{
   if(a==="name"){nameSheet();return}
   if(a==="signout"){hubLogout("");return}
   if(a==="jump"){F.status=el.dataset.st;F.role="All";F.q="";go("tasks");return}
+  if(a==="ftg"){F.tg=el.dataset.v;render();return}
+  if(a==="edtask"){e.stopPropagation();taskSheet(id);return}
+  if(a==="deltaskrow"){e.stopPropagation();if(pendDel===id){pendDel=null;try{await db.doc("tasks/"+id).delete();toast("Removed")}catch(x){toast("Remove failed")}}else{pendDel=id;el.textContent="Tap again to delete";setTimeout(()=>{if(pendDel===id){pendDel=null;render()}},3500)}return}
   if(a==="frole"){F.role=el.dataset.v;render();return}
   if(a==="fstat"){F.status=el.dataset.v;render();return}
   if(a==="tq"||a==="evkind")return;
