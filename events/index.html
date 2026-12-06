@@ -346,6 +346,9 @@ body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))
 .stabs button{flex:1;border:0;background:none;border-radius:12px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--muted);display:grid;gap:1px;justify-items:center;line-height:1.15}
 .stabs button b{font-size:15px;color:var(--ink)}
 .stabs button[aria-pressed=true]{background:linear-gradient(135deg,#6A358F,#E8266B);color:#fff}.stabs button[aria-pressed=true] b{color:#fff}
+.gh{display:flex;align-items:center;gap:8px;background:linear-gradient(135deg,#E8266B,#b3124f);color:#fff;border-radius:14px;padding:8px 12px;margin:14px 0 8px;box-shadow:0 6px 14px rgba(232,38,107,.25)}
+.gh i{width:26px;height:26px;border-radius:99px;background:#fff;color:#E8266B;display:grid;place-items:center;font-style:normal;font-weight:800}
+.gh b{flex:1;font-size:15px}.gh span{font-size:11.5px;font-weight:700;opacity:.9}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -484,11 +487,12 @@ function strip(cur){
   return '<div class="pstrip">'+ids.map(function(x){return '<button class="pst'+(x===cur?' on':'')+'" data-act="hperson" data-id="'+x+'">'+av(x,'')+'<span>'+esc(fn1(x))+'</span></button>'}).join('')+'</div>';
 }
 function tabOf(t){var m=/ · Tab: ([^·]+)/.exec(t.note||'');return m?m[1].trim():''}
-function groupPj(list){
-  var g={},ord=[],any=list.some(function(t){return t.project&&S.PJ[t.project]});
-  if(!any)return '<div class="trs">'+list.map(pjRow).join('')+'</div>';
-  list.forEach(function(t){var k=t.project&&S.PJ[t.project]?(S.PJ[t.project].name||'General'):'General';if(!g[k]){g[k]=[];ord.push(k)}g[k].push(t)});
-  return ord.map(function(k){return '<div class="gv"><b>'+esc(k)+'</b> · '+g[k].length+'</div><div class="trs">'+g[k].map(pjRow).join('')+'</div>'}).join('');
+function isDesk(t){return /Director.s Desk/.test(t.note||'')||/ · Tab:/.test(t.note||'')}
+function gHead(k,n,own){return '<div class="gh"><i>'+esc(own).charAt(0)+'</i><b>'+esc(own)+'</b><span>'+n+' task'+(n===1?'':'s')+'</span></div>'}
+function groupBy(list,keyf,label){
+  var g={},ord=[];list.forEach(function(t){keyf(t).forEach(function(k){if(!g[k]){g[k]=[];ord.push(k)}g[k].push(t)})});
+  ord.sort(function(a,b){return (a===S.me?-1:b===S.me?1:0)});
+  return ord.map(function(k){return gHead(k,g[k].length,label(k))+'<div class="trs">'+g[k].map(pjRow).join('')+'</div>'}).join('');
 }
 function personPage(pid){
   var l=linked(pid),f=S.hpf||'all',col=PJC[hue(pid)],me=pid===S.me,w=me?'me':fn1(pid),t3=S.pt||'to';
@@ -498,19 +502,31 @@ function personPage(pid){
   h+='<header class="ph" style="--c:'+col+'"><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(me?(S.admin?'Director':'My tasks'):nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
   function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
   var self=function(t){return t.by===pid&&has(t,pid)};
-  var TO=l.filter(function(t){return has(t,pid)&&!self(t)}),SE=l.filter(self),BY=l.filter(function(t){return t.by===pid&&!has(t,pid)});
-  var tabs=[['to',me?'Given to me':'Given to '+w,TO],['self',me?'My self tasks':w+'’s to-do',SE],['by',me?'Given by me':'Given by '+w,BY]];
+  var DK=l.filter(function(t){return has(t,pid)&&!self(t)&&isDesk(t)});
+  var TO=l.filter(function(t){return has(t,pid)&&!self(t)&&!isDesk(t)}),SE=l.filter(self),BY=l.filter(function(t){return t.by===pid&&!has(t,pid)});
+  var tabs=[['to',me?'Given to me':'Given to '+w,TO],['desk','Director Desk',DK],['self',me?'My self tasks':w+'’s to-do',SE],['by',me?'Given by me':'Given by '+w,BY]];
+  if(me&&S.admin)tabs.splice(1,1);
+  if(!tabs.some(function(x){return x[0]===t3}))t3='to';
   h+='<div class="stabs">'+tabs.map(function(x){var n=x[2].filter(function(t){return isOpen(t)||stOf(t)==='review'}).length;return '<button data-act="spt" data-v="'+x[0]+'" aria-pressed="'+(t3===x[0])+'"><span>'+esc(x[1])+'</span><b>'+n+'</b></button>'}).join('')+'</div>';
   h+='<div class="scroll">'+[['all','All'],['open','Open'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   var cur=tabs.filter(function(x){return x[0]===t3})[0],L=cur[2].filter(ok).sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
+  if(t3==='desk'){
+    var tc={},tn=[];DK.filter(function(t){return stOf(t)!=='declined'}).forEach(function(t){var k=tabOf(t)||'General';if(!tc[k]){tc[k]=0;tn.push(k)}tc[k]++});
+    if(S.ptab&&!tc[S.ptab])S.ptab='';
+    tn.sort(function(a,b){return a==='General'?-1:b==='General'?1:0});
+    if(tn.length)h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'</div>';
+    if(S.ptab)L=L.filter(function(t){return (tabOf(t)||'General')===S.ptab});
+  }
   if(me&&S.admin&&t3==='to'){var ap=S.tasks.filter(function(t){return stOf(t)==='review'});if(ap.length)h+='<div class="sh rev"><h3>Waiting for your approval</h3><span>'+ap.length+'</span></div><div class="trs">'+ap.map(pjRow).join('')+'</div>'}
-  if(!L.length)h+='<div class="empty"><b>Nothing here</b>'+(t3==='to'?'No task has been given to '+w+' yet.':t3==='self'?'No self task yet. Write one below.':w+' has not given a task to anyone yet.')+'</div>';
-  else if(t3==='to'){var gg={},ord=[];L.forEach(function(t){var k=t.by||'?';if(!gg[k]){gg[k]=[];ord.push(k)}gg[k].push(t)});
-    ord.forEach(function(k){h+='<div class="gv">from <b>'+esc(k===S.me?'you':fn1(k))+'</b> · '+gg[k].length+'</div><div class="trs">'+gg[k].map(pjRow).join('')+'</div>'})}
-  else h+=groupPj(L);
+  var emp={to:'No task has been given to '+w+' by anyone yet.',desk:'Nothing from the Director Desk for '+w+' yet.',self:'No to-do yet.',by:w+' has not given a task to anyone yet.'};
+  if(!L.length)h+='<div class="empty"><b>Nothing here</b>'+emp[t3]+'</div>';
+  else if(t3==='to')h+=groupBy(L,function(t){return [t.by||'?']},function(k){return k===S.me?'You':nm(k)});
+  else if(t3==='by')h+=groupBy(L,function(t){return (t.assignees||[]).length?t.assignees:['?']},function(k){return k===S.me?'You':nm(k)});
+  else h+='<div class="trs">'+L.map(pjRow).join('')+'</div>';
   h+='<div class="hint">Tap the circle to mark done · swipe → to finish · ✕ to delete · tap a task for details</div>';
-  if(t3==='self'&&me)h+=qaForm('data-who="'+pid+'" data-self="1"','Type a to-do…','Write a to-do for '+(me?'yourself':w));
+  if(t3==='self'&&me)h+=qaForm('data-who="'+pid+'"','Type a to-do…','Write a to-do for yourself');
   else if(t3==='to'&&!me)h+=qaForm('data-who="'+pid+'"','Type the task for '+w+'…','Write a task for '+w);
+  else if(t3==='desk'&&!me)h+=qaForm('data-who="'+pid+'" data-desk="'+esc(S.ptab||'General')+'"','Type the task for '+w+'…','Director Desk'+(S.ptab?' · '+S.ptab:'')+' — task for '+w);
   return h;
 }
 var PJC=['#6A358F','#E8266B','#F4AB42','#5DBBE6','#0f766e','#2563eb','#C9962B','#d9801a'];
@@ -1204,7 +1220,7 @@ document.addEventListener('submit',function(e){
   var f=e.target;if(f.id!=='qa')return;e.preventDefault();
   var i=$('#qa-t'),title=i.value.trim();if(!title)return;
   var pj=f.dataset.pj||'',me=f.dataset.who||S.pjp||S.me;i.value='';
-  wapi('ev_set',['tasks/'+uid(),{title:title,note:'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
+  wapi('ev_set',['tasks/'+uid(),{title:title,note:f.dataset.desk?"From the Director's Desk · Tab: "+f.dataset.desk:'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
 });
 /* swipe right on a task row = done */
 (function(){var sx=0,sy=0,el=null,dx=0,moved=false;
@@ -1390,7 +1406,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206121803',buildT=0;
+var BUILD='20261206123123',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
