@@ -208,6 +208,25 @@ body.inpage .toast{bottom:calc(86px + env(safe-area-inset-bottom))}
 .lgc input:focus{border-color:var(--purple)}
 .lgc button{width:100%;margin-top:10px;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#1b3a6b,var(--purple));color:#fff;font:800 15px Manrope,system-ui,sans-serif}
 .lgc button:disabled{opacity:.6}
+
+/* ===== laptop / desktop layout ===== */
+.dlm{padding:6px 16px 0;position:relative;z-index:1}.dlm button{background:none;border:0;color:#fff;font:700 12px Manrope,system-ui,sans-serif;opacity:.85;padding:4px 0}
+@media(min-width:900px){
+ body{background:#e9edf5}
+ #app{max-width:1180px;margin:0 auto;background:var(--bg);min-height:100vh;box-shadow:0 0 40px rgba(16,38,74,.08)}
+ .hero{padding:22px 0 24px}
+ .hero .top,.hero .hi,.hero .dlh{padding-left:28px;padding-right:28px}
+ .dls{flex-wrap:wrap;overflow:visible;padding:0 28px 4px;gap:12px;scroll-snap-type:none}
+ .dc{flex:0 0 calc(25% - 9px);max-width:none}
+ .dc.none{flex-basis:100%}
+ .sec{padding:26px 28px 12px}
+ .cg2{grid-template-columns:repeat(3,1fr);gap:14px;padding:0 28px}
+ .nav{left:50%;right:auto;transform:translateX(-50%);width:560px;max-width:100%;border-radius:20px 20px 0 0;border:1px solid var(--line);border-bottom:0}
+ .sheet{max-width:640px;border-radius:26px;margin:5vh auto}
+ .sbg{align-items:center}
+}
+@media(min-width:1280px){.cg2{grid-template-columns:repeat(4,1fr)}.dc{flex:0 0 calc(20% - 10px)}}
+@media(max-width:480px){.dc{flex-basis:78%}}
 </style>
 </head>
 <body>
@@ -320,6 +339,7 @@ async function sync(first){
     if(e.code==='auth')needLogin(e.message);
     else{online=false;dbOn=false;if(first)render()}
   }}
+try{window.matchMedia('(min-width:900px)').addEventListener('change',()=>{if(typeof render==='function'&&!sheet)render()})}catch(e){}
 function boot(){
   clearInterval(pollT);
   if(!API){showLogin('Server not connected yet.');return}
@@ -430,11 +450,12 @@ function trow(t,o){o=o||{};const c=catOf(t.cat),s=stat(t);
 /* ===== home: hero + deadline strip ===== */
 function dlStrip(){
   const open=S.tasks.filter(isOpen),od=open.filter(t=>stat(t)==='overdue').sort(byDue),up=open.filter(t=>t.due&&stat(t)!=='overdue').sort(byDue);
-  const tdy=open.filter(t=>dayKey(t.due)===todayKey()).length,list=od.concat(up).slice(0,10);
+  const wide=window.matchMedia('(min-width:900px)').matches,lim=new Date();lim.setDate(lim.getDate()+7);const limK=toIso(lim).slice(0,10);
+  const tdy=open.filter(t=>dayKey(t.due)===todayKey()).length,list=wide?od.concat(up).slice(0,12):od.concat(up.filter(t=>dayKey(t.due)<=limK)).slice(0,6);
   let h=`<div class="dlh"><b>⏰ Deadlines</b>${od.length?`<em>${od.length} overdue</em>`:''}${tdy?`<u>${tdy} today</u>`:''}</div><div class="dls">`;
   h+=list.length?list.map(t=>{const c=catOf(t.cat),late=stat(t)==='overdue';
-    return `<button class="dc${late?' late':''}" style="--c:${c.color}" data-act="open" data-id="${t.id}"><span class="dd">${late?'● '+esc(lateTxt(t))+' · ':''}${esc(fDT(t.due))}</span><b>${esc(t.title)}</b><small>${esc(c.name)}</small></button>`}).join(''):`<div class="dc none">No deadlines coming up</div>`;
-  return h+'</div>';
+    return `<button class="dc${late?' late':''}" style="--c:${c.color}" data-act="open" data-id="${t.id}"><span class="dd">${late?'● '+esc(lateTxt(t))+' · ':''}${esc(fDT(t.due))}</span><b>${esc(t.title)}</b><small>${esc(c.name)}</small></button>`}).join(''):`<div class="dc none">No deadlines in the next 7 days</div>`;
+  return h+'</div>'+(!wide&&(od.length+up.length)>list.length?`<div class="dlm"><button data-act="nav" data-v="when">See all ${od.length+up.length} deadlines →</button></div>`:'');
 }
 function heroHtml(){
   return `<header class="hero"><div class="top"><div class="logo"><img src="${LOGO}" alt="FIS"></div><div class="ttl"><small>Flourish International School</small><h1>Director's Task Desk</h1></div>
