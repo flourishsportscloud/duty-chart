@@ -66,6 +66,7 @@ h1,h2,h3,p{margin:0}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;min-height:34px;font-size:13px;font-weight:600;color:var(--muted)}
 .chip[aria-pressed=true]{background:var(--navy);color:var(--on-navy);border-color:var(--navy)}
+.htabs{position:sticky;top:0;z-index:6;background:var(--bg,#f7f7fb);padding:8px 0 6px;margin:0 0 8px}
 .scroll{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.scroll::-webkit-scrollbar{display:none}.scroll .chip{white-space:nowrap}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .seg button{border:0;background:none;padding:10px 6px;font-weight:600;font-size:13px;color:var(--muted);min-height:42px}
@@ -510,15 +511,59 @@ function projTiles(){
   if(!l.length)return h+'<div class="empty"><b>No projects yet</b>Create a project such as Children’s Day, then add tasks to it.</div>';
   return h+'<div class="cts">'+l.map(pjTile).join('')+'</div>';
 }
+
+/* ---------- Home tabs: Home | Self notes | one tab per person who gave me tasks | Director ---------- */
+function isDirId(x){return x==='harsh'||x==='rahul'}
+function giverKey(t){return isDirId(t.by)?'dir':(t.by||'?')}
+function giverList(key){return S.tasks.filter(function(t){return has(t,S.me)&&t.by!==S.me&&giverKey(t)===key&&stOf(t)!=='declined'})}
+function giverKeys(){
+  var c={};S.tasks.forEach(function(t){if(has(t,S.me)&&t.by&&t.by!==S.me&&stOf(t)!=='declined'){var k=giverKey(t);if(k==='dir'&&isDirId(S.me)&&!S.tasks.some(function(x){return x===t}))return;c[k]=1}});
+  var ks=Object.keys(c).filter(function(k){return k!=='dir'&&k!=='?'});
+  ks.sort(function(a,b){var la=giverList(a),lb=giverList(b);var oa=la.filter(isOver).length,ob=lb.filter(isOver).length;return (ob-oa)||(lb.length-la.length)});
+  if(c.dir)ks.push('dir');
+  return ks;
+}
+function giverName(k){return k==='dir'?'Director':fn1(k)}
+function htabsHtml(){
+  var ks=giverKeys();if(S.ht&&S.ht!=='notes'&&ks.indexOf(S.ht)<0)S.ht='';
+  var openN=S.notes.filter(nOpen).length;
+  function b(v,label,badge,hot){return '<button class="chip" data-act="htab" data-v="'+v+'" aria-pressed="'+((S.ht||'')===v)+'">'+label+(badge?' · '+badge:'')+(hot?' <u style="color:#d11a4a;text-decoration:none">●</u>':'')+'</button>'}
+  var h='<div class="scroll htabs">'+b('','🏠 Home',0,false)+b('notes','📝 Self notes',openN,false);
+  ks.forEach(function(k){var l=giverList(k),o=l.filter(function(t){return isOpen(t)||stOf(t)==='review'}).length,ov=l.filter(isOver).length;h+=b(k,esc(giverName(k)),o,ov>0)});
+  return h+'</div>';
+}
+function giverSummary(){
+  var ks=giverKeys();if(!ks.length)return '';
+  var h='<div class="sh"><h3>Given to me by</h3><span class="grow"></span><span>who gave what, deadlines</span></div><div class="cts">';
+  ks.forEach(function(k){var l=giverList(k),op=l.filter(function(t){return isOpen(t)||stOf(t)==='review'}),ov=l.filter(isOver).length;
+    var nx=op.filter(function(t){return t.date}).sort(sortDue)[0];
+    h+='<button class="ct pp" style="--c:'+PJC[hue(k)]+'" data-act="htab" data-v="'+k+'">'+(k==='dir'?'<i class="ci">D</i>':av(k,'lg'))+'<b>'+esc(giverName(k))+'</b><span>'+(op.length?op.length+' open':'Nothing open')+(ov?' · <u>'+ov+' overdue</u>':'')+(nx?' · next '+esc(fdate(nx.date)):'')+'</span></button>'});
+  return h+'</div>';
+}
+function giverPage(k){
+  var l=giverList(k),open=l.filter(function(t){return isOpen(t)||stOf(t)==='review'}),ov=l.filter(isOver),done=l.filter(function(t){return stOf(t)==='done'});
+  var h='<header class="ph" style="--c:'+PJC[hue(k)]+'"><i class="ci">'+esc(giverName(k).charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+(k==='dir'?'Director':esc(nm(k)))+'</h2><div class="sub">gave you '+l.length+' · '+open.length+' open · '+ov.length+' overdue · '+done.length+' done</div></div></header>';
+  var rest=open.filter(function(t){return !isOver(t)}).sort(sortDue);
+  h+=sec('Overdue',ov.sort(sortDue),'bad');
+  h+=sec('Open · by deadline',rest.filter(function(t){return stOf(t)!=='review'}),'');
+  h+=sec('Submitted · waiting for review',rest.filter(function(t){return stOf(t)==='review'}),'rev');
+  h+=sec('Done',done.sort(function(a,b){return sortDue(b,a)}).slice(0,10),'');
+  if(!l.length)h+='<div class="empty"><b>Nothing from '+esc(giverName(k))+'</b></div>';
+  return h;
+}
 function homeHtml(){
   if(S.dp&&S.P[S.dp])return personPage(S.dp);
+  var ht=htabsHtml();
+  if(S.ht==='notes')return ht+notesPage();
+  if(S.ht)return ht+giverPage(S.ht);
   var a=attn(),td=new Date(),mine=S.tasks.filter(function(t){return has(t,S.me)});
   var working=mine.filter(function(t){return stOf(t)==='working'}).length;
   var line=a.count?('You have '+a.count+' thing'+(a.count>1?'s':'')+' that need'+(a.count>1?'':'s')+' you. Sorted by urgency below.'):(a.today.length?('A calm day: '+a.today.length+' task'+(a.today.length>1?'s':'')+' due today and nothing overdue.'):'You are all clear. Nothing is overdue or waiting for you.');
-  var h='<div class="hero"><div class="hi">'+DOW[td.getDay()]+', '+td.getDate()+' '+MON[td.getMonth()]+'</div><h2>'+greet()+', '+esc(fn1(S.me))+'</h2><p>'+line+'</p>';
+  var h=ht+'<div class="hero"><div class="hi">'+DOW[td.getDay()]+', '+td.getDate()+' '+MON[td.getMonth()]+'</div><h2>'+greet()+', '+esc(fn1(S.me))+'</h2><p>'+line+'</p>';
   h+='<div class="tiles"><button class="tile" data-act="go" data-v="today"><b>'+a.today.length+'</b><span>Due today</span></button><button class="tile'+(a.over.length?' hot':'')+'" data-act="go" data-v="over"><b>'+a.over.length+'</b><span>Overdue</span></button><button class="tile" data-act="go" data-v="working"><b>'+working+'</b><span>Working</span></button><button class="tile'+(a.approve.length?' hot':'')+'" data-act="go" data-v="approve"><b>'+a.approve.length+'</b><span>To approve</span></button></div></div>';
   var gm=S.tasks.filter(function(t){return has(t,S.me)&&(isOpen(t)||stOf(t)==='review')}).length,gb=S.tasks.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length;
   h+='<div class="two"><button class="gt" style="--c:#6A358F" data-act="go" data-v="mine"><b>'+gm+'</b><span>Given to me</span></button><button class="gt" style="--c:#E8266B" data-act="go" data-v="byme"><b>'+gb+'</b><span>Given by me</span></button></div>';
+  h+=giverSummary();
   h+='<div class="sh"><h3>People</h3><span class="grow"></span><span>tap to see tasks together</span></div><div class="cts">'+hpPeople().map(personTile).join('')+'</div>';
   if(a.approve.length){
     h+='<section class="grp"><div class="sh rev"><h3>Waiting for your approval</h3><span>'+a.approve.length+'</span></div><div class="cards">'+a.approve.map(function(t){
@@ -1103,6 +1148,7 @@ document.addEventListener('click',function(e){
   if(act==='period'){S.period=v;paint();return}
   if(act==='dpg'){S.dpg=v;paint();return}
   if(act==='mx'){S.mx=!S.mx;paint();return}
+  if(act==='htab'){S.ht=v||'';S.dp='';paint();window.scrollTo(0,0);return}
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
   if(act==='hperson'){S.view='home';S.dp=id;S.hpf='all';paint();window.scrollTo(0,0);return}
