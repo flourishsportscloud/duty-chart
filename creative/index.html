@@ -639,8 +639,8 @@ function vTasks(){
   </div>
   ${groups}`;
 }
-function tabTasks(g){
-  F.scopeTasks=false;const l=filteredTasks().filter(t=>tgOf(t)===g).sort((a,b)=>(a.tdId?0:1)-(b.tdId?0:1)||(a.due||"9999").localeCompare(b.due||"9999"));F.scopeTasks=true;
+function tabTasks(g,flt){
+  F.scopeTasks=false;const l=filteredTasks().filter(t=>tgOf(t)===g&&(!flt||flt(t))).sort((a,b)=>(a.tdId?0:1)-(b.tdId?0:1)||(a.due||"9999").localeCompare(b.due||"9999"));F.scopeTasks=true;
   return l.length?`<div class="card">${l.map(trRow).join("")}</div>`:`<div class="card"><div class="empty">No tasks here. Tasks moved here or copied from the Director's Task Desk appear in this list.</div></div>`}
 function taskSheet(id){
   const t=id?tasks.find(x=>x.id===id):null;
@@ -986,18 +986,28 @@ function teamSheet(){
 }
 
 /* ---------- Pre-Primary (kindergarten) ---------- */
-const KGT=["Colours","Shapes","Alphabet","Numbers","Rhymes & songs","Teaching activity","Day life","Other"];
+const reelTopics=()=>tasks.filter(t=>t.tdCat==="Pre reels");
+const kgTopics=()=>[...new Set([...reelTopics().map(t=>String(t.title).trim()),...kg.map(c=>c.topic).filter(Boolean),"Other"])];
+let kgPreTopic="";
 const KGC=["PG","Nursery","LKG","UKG","All pre-primary"];
 const KGS=[["editing","Editing"],["approval","Needs approval"],["approved","Approved"],["posted","Posted"]];
 const KGSL=Object.fromEntries(KGS);
-const kgSel=new Set(),KF={tab:"shoots",st:"all",topic:"All",q:""};let kgMarkIds=[],kgMakeIds=[];
+const kgSel=new Set(),KF={tab:"topics",st:"all",topic:"All",q:""};let kgMarkIds=[],kgMakeIds=[];
 const kgSt=c=>c.vid&&kgv.some(v=>v.id===c.vid)?"video":c.ed?"edited":"shot";
 function vKg(){
   const t=today(),shotToday=kg.filter(c=>c.date===t).length,need=kg.filter(c=>kgSt(c)==="shot").length,edited=kg.filter(c=>kgSt(c)==="edited").length,vp=kgv.filter(v=>v.st!=="posted").length;
   const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Shoots, edits and videos for PG to UKG</div></div><div class="sp"></div><button class="btn" data-act="kgnew">Add shoot</button></div>
   <div class="tiles"><div class="tile static"><b>${shotToday}</b><span>Shot today</span></div><div class="tile static ${need?"warn":""}"><b>${need}</b><span>Waiting for edit</span></div><div class="tile static"><b>${edited}</b><span>Edited, not in a video</span></div><div class="tile static"><b>${vp}</b><span>Videos in progress</span></div></div>
-  <div class="bar" style="margin-top:12px"><div class="seg">${[["shoots","Shoots ("+kg.length+")"],["videos","Videos ("+kgv.length+")"],["tasks","Tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre").length+")"]].map(x=>`<button class="${KF.tab===x[0]?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
-  if(KF.tab==="tasks")return head+tabTasks("pre");
+  <div class="bar" style="margin-top:12px"><div class="seg">${[["topics","Reel topics ("+reelTopics().filter(isOpen).length+")"],["shoots","Shoots ("+kg.length+")"],["videos","Videos ("+kgv.length+")"],["tasks","Other tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre"&&t.tdCat!=="Pre reels").length+")"]].map(x=>`<button class="${KF.tab===x[0]?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
+  if(KF.tab==="topics"){
+    const rt=reelTopics().slice().sort((a,b)=>(isOpen(b)-isOpen(a))||String(a.title).localeCompare(String(b.title)));
+    const rowT=tk=>{const nm=String(tk.title).trim(),cl=kg.filter(c=>c.topic===nm),sh=cl.filter(c=>kgSt(c)==="shot").length,ed=cl.filter(c=>kgSt(c)==="edited").length,vd=cl.filter(c=>kgSt(c)==="video").length,done=!isOpen(tk);
+      return `<div class="trow"><div class="row"><div class="main" data-act="kgtopicgo" data-v="${esc(nm)}" role="button" tabindex="0"><div class="t">${esc(nm)}</div><div class="sub">${cl.length?`<span>${sh} shot, waiting for edit</span><span>${ed} edited</span><span>${vd} in a video</span>`:'<span>Not shot yet</span>'}</div></div>
+      <div class="trail"><span class="pill ${done?"ok":cl.length?"blue":"warn"}">${done?"Done":cl.length?"In progress":"To shoot"}</span><button class="btn sm" data-act="kgnewt" data-v="${esc(nm)}">Add shoot</button></div></div>
+      <div class="tact"><span class="src">Director's Task Desk · Pre reels</span><select data-moveid="${tk.id}" aria-label="Move to"><option value="">Move to…</option>${TGS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn sm ghost" data-act="edtask" data-id="${tk.id}">Edit</button><button class="btn sm ghost" data-act="deltaskrow" data-id="${tk.id}" style="color:var(--bad)">Delete</button></div></div>`};
+    return head+`<div class="group"><h2>Reel topics</h2><span class="n">${rt.filter(isOpen).length} to do</span></div><div class="card">${rt.length?rt.map(rowT).join(""):'<div class="empty">No reel topics yet. Add them in the Director\'s Task Desk under Pre reels and they appear here by themselves.</div>'}</div>`;
+  }
+  if(KF.tab==="tasks")return head+tabTasks("pre",t=>t.tdCat!=="Pre reels");
   if(KF.tab==="videos"){
     const arr=kgv.slice().sort((a,b)=>(a.st==="posted")-(b.st==="posted")||(b.createdAt||0)-(a.createdAt||0));
     return head+(arr.length?`<div class="card">${arr.map(v=>`<button class="row" data-act="kgvid" data-id="${v.id}"><div class="main"><div class="t">${esc(v.title)}</div><div class="sub"><span>${(v.clips||[]).length} clips</span>${v.by?`<span>Edited by ${esc(v.by)}</span>`:""}${v.due&&v.st!=="posted"?`<span class="${v.due<t?"late":""}">Approval due ${fmtD(v.due)}</span>`:""}${v.st==="posted"&&v.postedOn?`<span>Posted ${fmtD(v.postedOn)}</span>`:""}</div></div><div class="trail"><span class="pill ${v.st==="posted"?"ok":v.st==="approval"?"warn":"blue"}">${KGSL[v.st]||"Editing"}</span></div></button>`).join("")}</div>`:`<div class="card"><div class="empty">No videos yet. On the Shoots tab, tick edited clips and tap Make video.</div></div>`);
@@ -1014,7 +1024,7 @@ function vKg(){
   const body=days.map(d=>{const it=list.filter(c=>(c.date||"")===d);return `<div class="group"><h2>${d===t?"Today · "+fmtD(d):d?fmtDW(d):"No date"}</h2><span class="n">${it.length} shot · ${it.filter(c=>kgSt(c)!=="shot").length} edited</span></div><div class="card">${it.map(row).join("")}</div>`}).join("");
   const stSeg=[["all","All"],["shot","Needs edit"],["edited","Edited"],["video","In video"]];
   return head+`<div class="bar"><div class="seg">${stSeg.map(x=>`<button class="${KF.st===x[0]?"on":""}" data-act="kgst" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
-    <div class="chips">${["All",...KGT].map(x=>`<button class="chip ${KF.topic===x?"on":""}" data-act="kgtopic" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <div class="chips">${["All",...kgTopics()].map(x=>`<button class="chip ${KF.topic===x?"on":""}" data-act="kgtopic" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
     <input type="search" id="kgq" placeholder="Search clips" value="${esc(KF.q)}"></div>
   ${list.length?body:`<div class="card"><div class="empty">${kg.length?"Nothing matches these filters.":"No shoots yet. Tap Add shoot and list what was shot today."}</div></div>`}
   ${kgSel.size?`<div class="selbar"><span>${kgSel.size} selected</span><button class="btn sm" data-act="kgmark">Mark edited</button><button class="btn sm ok" data-act="kgmake">Make video</button><button class="btn sm ghost" data-act="kgclear">Clear</button></div>`:""}`;
@@ -1023,7 +1033,7 @@ function kgForm(id){
   const c=id?kg.find(x=>x.id===id):null;
   openSheet(c?"Edit shoot":"Add shoot",()=>`<form class="form" data-act="savekg" data-id="${id||""}">
     <label class="f">${c?"What was shot":"What was shot (one line for each clip)"}${c?`<input type="text" id="kTitle" required maxlength="140" value="${esc(c.title)}">`:`<textarea id="kTitle" rows="4" required placeholder="Blue colour&#10;Red colour&#10;Letter A song"></textarea>`}</label>
-    <div class="grid2"><label class="f">Topic<select id="kTopic">${KGT.map(x=>`<option ${c&&c.topic===x?"selected":""}>${esc(x)}</option>`).join("")}</select></label>
+    <div class="grid2"><label class="f">Topic<select id="kTopic">${kgTopics().map(x=>`<option ${(c?c.topic:kgPreTopic)===x?"selected":""}>${esc(x)}</option>`).join("")}</select></label>
     <label class="f">Class<select id="kCls">${KGC.map(x=>`<option ${c&&c.cls===x?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
     <div class="grid2"><label class="f">Shot on<input type="date" id="kDate" required value="${esc(c?c.date||today():today())}"></label>
     <label class="f">Shot by<input type="text" id="kBy" maxlength="60" value="${esc(c?c.by||"":me())}" placeholder="Name"></label></div>
@@ -1250,8 +1260,10 @@ document.addEventListener("click",async e=>{
     render();return}
   if(a==="kgtab"){KF.tab=el.dataset.v;render();return}
   if(a==="kgst"){KF.st=el.dataset.v;render();return}
+  if(a==="kgnewt"){kgPreTopic=el.dataset.v;kgForm(null);return}
+  if(a==="kgtopicgo"){KF.tab="shoots";KF.topic=el.dataset.v;KF.st="all";render();return}
   if(a==="kgtopic"){KF.topic=el.dataset.v;render();return}
-  if(a==="kgnew"){kgForm(null);return}
+  if(a==="kgnew"){kgPreTopic="";kgForm(null);return}
   if(a==="kgedit"){kgForm(id);return}
   if(a==="kgclip"){kgClipSheet(id);return}
   if(a==="kgsel"){kgSel.has(id)?kgSel.delete(id):kgSel.add(id);render();return}
