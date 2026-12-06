@@ -8,7 +8,7 @@ function renderSet(){
   const roleSel = cur => { const s = el("select"); ALL_ROLES.forEach(r => { const o = el("option", null, ROLE_LABEL[r]); o.value = r; if (r === cur) o.selected = true; s.appendChild(o); }); return s; };
   const row = u => {
     const c = el("div","urow"); const n = el("div","un", u.name);
-    n.appendChild(el("small", null, ROLE_LABEL[u.role] + " · " + (u.status === "active" ? "active" : u.status === "reset" ? "password reset, waiting for a new password" : "waiting for approval")));
+    n.appendChild(el("small", null, ROLE_LABEL[u.role] + " · " + (u.status === "active" ? "active" : u.status === "reset" ? "password reset, waiting for a new password" : u.status === "left" ? "left the school · login closed" : "waiting for approval")));
     c.appendChild(n);
     if (u.status === "pending") {
       const s = roleSel(u.role);

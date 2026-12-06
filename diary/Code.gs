@@ -118,6 +118,7 @@ const API={
     const role=ROLES.includes(wantRole)?wantRole:"cm";
     const existing=DB.Users.find(x=>x.name.toLowerCase()===name.toLowerCase());
     if(existing&&existing.status==="active")fail(name+" already has a login. Use Log in, or ask the admin to reset the password.");
+    if(existing&&existing.status==="left")fail("This login is closed. Please contact the office.");
     const noAdmin=!DB.Users.some(u=>u.role==="admin"&&u.status==="active");
     const wasReset=!!existing&&existing.status==="reset";
     const salt=ctx.H.salt();
@@ -137,6 +138,7 @@ const API={
 
   login(ctx,name,pw){
     const u=ctx.DB.Users.find(x=>x.name.toLowerCase()===str(name,40).toLowerCase());
+    if(u&&u.status==="left")fail("This login is closed. Please contact the office.");
     if(u&&u.status==="reset")fail("Your password was reset. Use “First time? Set password” to choose a new one.");
     if(!u||!u.hash)fail("No login for this name yet. Use “First time? Set password”.");
     if(hashPw(ctx.H,u.salt,String(pw||""))!==u.hash)fail("Wrong password.");
