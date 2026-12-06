@@ -299,6 +299,12 @@ table.ppl th { background: var(--navy); color: #fff; font-size: 12.5px; padding:
 table.ppl td { padding: 9px 6px; border-top: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
 table.ppl tr.nil td { background: #fbe0dc; color: #8c2116; font-weight: 700; } table.ppl tr.noret td:nth-child(4) { background: #fdf0d2; color: #8a5a00; font-weight: 700; }
 table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 600; }
+.meter { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.meter .mt { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; } .meter .mt b { font-size: 18px; }
+.meter .mb { height: 12px; border-radius: 999px; background: #e7e3d8; overflow: hidden; } .meter .mb i { display: block; height: 100%; border-radius: 999px; }
+.meter .ms { font-size: 13px; color: var(--muted); }
+.mg i { background: #1f7048; } .ma i { background: #c98a1b; } .mr i { background: #b3261e; } .mn i { background: #9aa3b5; }
+.mg .mt b { color: #1f7048; } .ma .mt b { color: #8a5a00; } .mr .mt b { color: #b3261e; }
 </style>
 </head>
 <body>
@@ -837,9 +843,9 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
   }
   function peopleData() {
     var P = perSets(DPER), m = {}, names = [];
-    function p(n) { n = String(n || "").trim(); if (!n) return null; var k = n.toLowerCase(); return m[k] || (m[k] = { name: n, comp: 0, found: 0, ret: 0, round: 0 }); }
+    function p(n) { n = String(n || "").trim(); if (!n) return null; var k = n.toLowerCase(); return m[k] || (m[k] = { name: n, comp: 0, found: 0, foundRet: 0, ret: 0, round: 0 }); }
     P.comps.forEach(function (c) { var x = p(c.loggedBy); if (x) x.comp++; });
-    P.found.forEach(function (f) { var x = p(f.loggedBy || f.foundBy); if (x) x.found++; });
+    P.found.forEach(function (f) { var x = p(f.loggedBy || f.foundBy); if (x) { x.found++; if (f.status === "returned") x.foundRet++; } });
     P.ret.forEach(function (f) { var x = p(f.returnedBy); if (x) x.ret++; });
     S.found.forEach(function (f) { if (f.shownOn && inPer(f.shownOn, DPER)) { var x = p(f.shownBy); if (x) x.round++; } });
     (S.users || []).forEach(function (u) { names.push(u.name); });
@@ -848,13 +854,31 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
       var wl = w.toLowerCase(), hit = Object.keys(m).filter(function (k) { return k.split(/\s+/)[0] === wl; });
       if (hit.length) return;
       var full = names.filter(function (n) { return n && String(n).trim().toLowerCase().split(/\s+/)[0] === wl; })[0] || w;
-      m[String(full).trim().toLowerCase()] = { name: String(full).trim(), comp: 0, found: 0, ret: 0, round: 0 };
+      m[String(full).trim().toLowerCase()] = { name: String(full).trim(), comp: 0, found: 0, foundRet: 0, ret: 0, round: 0 };
     });
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return (b.comp + b.found + b.ret + b.round) - (a.comp + a.found + a.ret + a.round) || a.name.localeCompare(b.name); });
   }
   function stockAlert(P) {
     var n = P.stock.length;
     return n && !P.ret.length ? '<div class="alertbar">' + n + " items are in stock and none were returned in this period.</div>" : "";
+  }
+  function pct(a, b) { return b > 0 ? Math.round(100 * a / b) : null; }
+  function mcls(v) { return v == null ? "mn" : v >= 60 ? "mg" : v >= 30 ? "ma" : "mr"; }
+  function meter(title, v, sub) {
+    return '<div class="meter ' + mcls(v) + '"><div class="mt"><span>' + esc(title) + "</span><b>" + (v == null ? "No data" : v + "%") + '</b></div><div class="mb"><i style="width:' + (v || 0) + '%"></i></div><div class="ms">' + esc(sub) + "</div></div>";
+  }
+  function floorRate(d) { return pct(d.ret.length, d.ret.length + d.stock.length); }
+  function personRate(x) { return pct(x.foundRet, x.found); }
+  function meterHtml() {
+    var fd = floorData(), pp = peopleData(), P = perSets(DPER), cl = P.comps.filter(function (c) { return c.status !== "open"; }).length;
+    var h = '<div class="rsub">Green 60% and above, amber 30 to 59%, red below 30%. Floor return rate = returned items out of returned plus still in stock. Staff return rate = items they logged as found that have been returned.</div>' +
+      meter("Whole school: return rate", pct(P.ret.length, P.ret.length + P.stock.length), P.ret.length + " returned, " + P.stock.length + " still in stock") +
+      meter("Whole school: complaints settled", pct(cl, P.comps.length), cl + " of " + P.comps.length + " complaints matched or closed") +
+      '<div class="rhead k-ret"><h2>Floors and departments</h2></div>';
+    h += FLOORS.map(function (fl, i) { var d = fd[i], cs = d.comp.filter(function (c) { return c.status !== "open"; }).length; return meter(fl[0], floorRate(d), d.ret.length + " returned, " + d.stock.length + " in stock · complaints settled " + cs + " of " + d.comp.length); }).join("");
+    h += '<div class="rhead k-found"><h2>Staff</h2></div>';
+    h += pp.map(function (x) { return meter(x.name, personRate(x), x.found ? x.foundRet + " of " + x.found + " found items returned · handed over " + x.ret : "Nothing logged as found · handed over " + x.ret); }).join("");
+    return h;
   }
   function floorsHtml() {
     var fd = floorData(), P = perSets(DPER);
@@ -870,16 +894,16 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
   }
   function peopleHtml() {
     var pp = peopleData(), P = perSets(DPER);
-    return stockAlert(P) + '<div class="rsub">Who logged complaints, found items and returned items in this period. Red row: nothing logged. Amber return box: no item returned.</div><table class="ppl"><thead><tr><th>Staff</th><th>Complaints</th><th>Found</th><th>Returned</th><th>Round</th></tr></thead><tbody>' +
+    return stockAlert(P) + '<div class="rsub">Who logged complaints, found items and returned items in this period. Red row: nothing logged. Amber return box: no item returned.</div><table class="ppl"><thead><tr><th>Staff</th><th>Complaints</th><th>Found</th><th>Returned</th><th>Round</th><th>Return %</th></tr></thead><tbody>' +
       pp.map(function (x) {
         var nil = !(x.comp + x.found + x.ret + x.round), cls = nil ? "nil" : x.ret === 0 ? "noret" : "";
-        return '<tr class="' + cls + '"><td>' + esc(x.name) + (nil ? "<small>Nothing logged</small>" : "") + "</td><td>" + x.comp + "</td><td>" + x.found + "</td><td>" + x.ret + "</td><td>" + x.round + "</td></tr>";
+        return '<tr class="' + cls + '"><td>' + esc(x.name) + (nil ? "<small>Nothing logged</small>" : "") + "</td><td>" + x.comp + "</td><td>" + x.found + "</td><td>" + x.ret + "</td><td>" + x.round + "</td><td>" + (personRate(x) == null ? "-" : personRate(x) + "%") + "</td></tr>";
       }).join("") + "</tbody></table>";
   }
   function renderRound() {
     saveView();
     var r = F.round, h = '<div class="stack"><div class="datehead"><b>' + esc(longToday()) + "</b><span>Floor round</span></div>" + perBar() +
-      segHtml([["floors", "Floors"], ["people", "People"], ["show", "Show Items"]], RT, "data-rt", "tabs");
+      segHtml([["floors", "Floors"], ["people", "People"], ["meter", "Meter"], ["show", "Show Items"]], RT, "data-rt", "tabs");
     if (RT === "show") {
       h += '<div class="filters" data-fkey="round"><input type="search" data-rk="q" placeholder="Search items" value="' + esc(r.q) + '" aria-label="Search items">' +
         '<div class="field"><label for="fr-loc">Floor or location</label><select id="fr-loc" data-rk="loc">' + opts(LOCS, r.loc, "All floors and locations") + "</select></div>" +
@@ -888,7 +912,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
         '<div id="flist" class="stack"></div></div>';
       $("#screen").innerHTML = h; fixStrip(); renderList(); return;
     }
-    h += (RT === "people" ? peopleHtml() : floorsHtml()) + '<button type="button" class="btn gold block" data-act="shareimg">Share summary as image (WhatsApp)</button></div>';
+    h += (RT === "people" ? peopleHtml() : RT === "meter" ? meterHtml() : floorsHtml()) + '<button type="button" class="btn gold block" data-act="shareimg">Share summary as image (WhatsApp)</button></div>';
     $("#screen").innerHTML = h; fixStrip();
   }
   function summaryImage() {
@@ -921,8 +945,8 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
         });
         c.textAlign = "left"; y += 30;
       }
-      table("Floor wise", ["Floor", "Complaints", "Found", "Returned", "In stock"], FLOORS.map(function (fl, i) { var d = fd[i]; return [fl[0], d.comp.length, d.found.length, d.ret.length, d.stock.length]; }), function (r) { return r[1] + r[2] + r[3] === 0 ? "nil" : r[3] === 0 ? "noret" : ""; });
-      table("Staff wise", ["Staff", "Complaints", "Found", "Returned", "Round"], shown.map(function (x) { return [x.name, x.comp, x.found, x.ret, x.round]; }), function (r) { return !(r[1] + r[2] + r[3] + r[4]) ? "nil" : r[3] === 0 ? "noret" : ""; });
+      table("Floor wise", ["Floor", "Complaints", "Found", "Returned", "In stock", "Return %"], FLOORS.map(function (fl, i) { var d = fd[i], r = floorRate(d); return [fl[0], d.comp.length, d.found.length, d.ret.length, d.stock.length, r == null ? "-" : r + "%"]; }), function (r) { return r[1] + r[2] + r[3] === 0 ? "nil" : r[3] === 0 ? "noret" : ""; });
+      table("Staff wise", ["Staff", "Complaints", "Found", "Returned", "Round", "Return %"], shown.map(function (x) { var r = personRate(x); return [x.name, x.comp, x.found, x.ret, x.round, r == null ? "-" : r + "%"]; }), function (r) { return !(r[1] + r[2] + r[3] + r[4]) ? "nil" : r[3] === 0 ? "noret" : ""; });
       if (extra > 0) { c.fillStyle = "#5a6478"; c.font = "24px sans-serif"; c.fillText("and " + extra + " more staff", pad, y); y += 40; }
       c.fillStyle = "#5a6478"; c.font = "22px sans-serif"; c.fillText("Red: nothing logged. Amber: nothing returned. FIS Lost and Found Desk.", pad, H - 36);
       cv.toBlob(function (b) {
