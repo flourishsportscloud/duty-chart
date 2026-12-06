@@ -663,7 +663,7 @@ const UNITS=[
  {id:'S9',wing:'S',label:'Class 9',sec:'A · B'},{id:'S10',wing:'S',label:'Class 10',sec:'A · B'},{id:'S11',wing:'S',label:'Class 11',sec:'A'}
 ];
 const WING={K:{name:'Pre-Primary · Nursery, LKG, UKG',mgr:'Head',short:'Head',lab:'Pre-Primary'},P:{name:'Primary · Classes 1–5',mgr:'Program Manager',short:'PM',lab:'Primary'},S:{name:'Secondary · Classes 6–11',mgr:'CM Head',short:'CMH',lab:'Secondary'}};
-const ALIAS={saba:'Sabah',sabha:'Sabah',divya:'Divyanshi'};
+const ALIAS={saba:'Sabah',sabha:'Sabah',divya:'Divyanshi',sahita:'Sarita',shaili:'Shelly'};
 const cmList=n=>String(n||'').split(/[,\/&]/).map(x=>x.trim()).filter(Boolean);
 const DUTY_H=9;
 const DEFAULT_ROSTER={K1:{cm:'Neha, Rashmi',reviewer:'Chandni'},K2:{cm:'Neha, Rashmi',reviewer:'Chandni'},K3:{cm:'Neha, Rashmi',reviewer:'Chandni'},P1:{cm:'Yashika',reviewer:'Sanjana'},P2:{cm:'Manisha',reviewer:'Sanjana'},P3:{cm:'Vijayaraj',reviewer:'Neetu'},P4:{cm:'Komal',reviewer:'Divyanshi'},P5:{cm:'Mansi',reviewer:'Diksha'},S6:{cm:'Manisha',reviewer:'Sabah'},S7:{cm:'Rashmi',reviewer:'Sabah'},S8:{cm:'Tanushri',reviewer:'Sabah'},S9:{cm:'Mansi',reviewer:'Sabah'},S10:{cm:'Pooja',reviewer:'Sabah'},S11:{cm:'Upinder',reviewer:'Sabah'}};
@@ -676,10 +676,22 @@ const DAY_TEMPLATE=[
 ];
 const MATERIALS=['Book','Notebook','Assignment','Test','Diary','Other'];
 const NAV=[{id:'board',label:'Day Plan'},{id:'desks',label:'Desks'},{id:'dash',label:'Dashboard'},{id:'setup',label:'Team & Setup'}];
-const ROLE_LABEL={admin:'Admin',head:'Head (PM / CMH / PL)',cm:'Class Manager',guest:'Guest (view only)'};
-const ADMINS=['Harshada','Rahul','Santosh','Sarita','Shubhangi','Garima','Poonam','Sharda','Karishma','Sabah','Asha','Neetu','Divyanshi','Diksha','Shelly'];
+const ROLE_LABEL={admin:'Head',head:'PM / PL / CMH',cm:'Class Manager',guest:'Guest (view only)'};
+
 const SEC_ALL='6 7 8 9 10 11';
 const ALL11='nursery lkg ukg 1 2 3 4 5 6 7 8 9 10 11';
+const LEFT=['pooja','tanushri','tanushree','neetu','poonam','kapil'];
+const isLeft=n=>LEFT.indexOf(String(n||'').trim().toLowerCase())>=0;
+const HEADS=['Rahul','Santosh','Sarita','Sharda','Shubhangi','Neha','Rashmi'];
+const PMS=[['Asha',ALL11],['Chandni',''],['Diksha',''],['Divyanshi',''],['Garima','8 9 11'],['Karishma',ALL11],['Shelly',''],['Sabah',SEC_ALL],['Sanjana','']];
+function staffList(){
+  const base=((S.staff&&S.staff.list)||DEFAULT_STAFF).filter(x=>x.name&&!isLeft(x.name)||!x.name);
+  const out=[],seen={};
+  base.forEach(x=>{const n=ALIAS[String(x.name||'').toLowerCase()]||x.name;const k=String(n||'').toLowerCase();if(k&&seen[k])return;if(k)seen[k]=1;out.push({name:n,role:x.role,units:x.units})});
+  const put=(n,role,u)=>{const k=n.toLowerCase();const i=out.findIndex(x=>String(x.name).toLowerCase()===k);if(i<0)out.push({name:n,role:role,units:u});else{out[i].role=role;if(role==='admin')out[i].units=ALL11;else if(!String(out[i].units||'').trim())out[i].units=u}};
+  HEADS.forEach(n=>put(n,'admin',ALL11));PMS.forEach(x=>put(x[0],'head',x[1]));
+  return out;
+}
 const DEFAULT_STAFF=[['Harshada',''],['Rahul',ALL11],['Santosh',ALL11],['Sarita',ALL11],['Shubhangi',ALL11],['Garima','8 9 11'],['Poonam',SEC_ALL],['Sharda',ALL11],['Karishma',ALL11],['Sabah',SEC_ALL],['Asha',ALL11],['Neetu',''],['Divyanshi',''],['Diksha',''],['Shelly',''],['Kapil',ALL11,'head']].map(x=>({name:x[0],role:x[2]||'admin',units:x[1]}));
 const ALL_IDS=UNITS.map(u=>u.id);
 const FIS_THEME={navy:'#1F2D5A',gold:'#E3A94F',purple:'#5F3585',mag:'#C2385B'};
@@ -728,14 +740,14 @@ function applyTheme(){
 }
 
 /* ---------- roster ---------- */
-function roster(u){const c=S.cfg[u]||{},d=DEFAULT_ROSTER[u]||{};return {cm:c.cm!=null?c.cm:(d.cm||''),reviewer:c.reviewer!=null?c.reviewer:(d.reviewer||'')}}
+function roster(u){const c=S.cfg[u]||{},d=DEFAULT_ROSTER[u]||{};const cl=v=>String(v||'').split(',').map(x=>x.trim()).filter(x=>x&&!isLeft(x)).join(', ');return {cm:cl(c.cm!=null?c.cm:(d.cm||'')),reviewer:cl(c.reviewer!=null?c.reviewer:(d.reviewer||''))}}
 
 /* ---------- people and permissions ---------- */
 function parseUnits(tx){tx=String(tx||'').toLowerCase();if(/all/.test(tx))return ALL_IDS.slice();const out=[],add=id=>{if(unitById(id)&&out.indexOf(id)<0)out.push(id)};(tx.match(/\d+/g)||[]).forEach(n=>add((+n<=5?'P':'S')+(+n)));if(/nurs/.test(tx)||/pre/.test(tx))add('K1');if(/lkg/.test(tx)||/pre/.test(tx))add('K2');if(/ukg/.test(tx)||/pre/.test(tx))add('K3');return out}
 function people(){
   const map={};
   const add=(name,role,units)=>{name=String(name||'').trim();if(ALIAS[name.toLowerCase()])name=ALIAS[name.toLowerCase()];if(!name)return;const k=role+'|'+name.toLowerCase();const p=map[k]||(map[k]={name:name,role:role,units:[]});units.forEach(u=>{if(p.units.indexOf(u)<0)p.units.push(u)})};
-  ((S.staff&&S.staff.list)||DEFAULT_STAFF).forEach(x=>{const r=x.role==='director'?'admin':x.role==='pl'||x.role==='cmh'?'head':x.role;add(x.name,r,r==='admin'?ALL_IDS:parseUnits(x.units));if(r==='admin'&&parseUnits(x.units).length)add(x.name,'head',parseUnits(x.units))});
+  staffList().forEach(x=>{const r=x.role==='director'?'admin':x.role==='pl'||x.role==='cmh'?'head':x.role;add(x.name,r,r==='admin'?ALL_IDS:parseUnits(x.units));if(r==='admin'&&parseUnits(x.units).length)add(x.name,'head',parseUnits(x.units))});
   UNITS.forEach(u=>{const r=roster(u.id);cmList(r.cm).forEach(n=>add(n,'cm',[u.id]));add(r.reviewer,'head',[u.id])});
   const order={admin:0,head:1,cm:2};
   return Object.keys(map).map(k=>map[k]).sort((a,b)=>order[a.role]-order[b.role]||a.name.localeCompare(b.name));
@@ -849,7 +861,7 @@ function writeCfg(units){
     if(S.cfgKnown)await ref.update({units:units});else{await ref.set({units:units});S.cfgKnown=true}
   });
 }
-function readStaff(){const out=[];let i=0;while(document.getElementById('st-n-'+i)){out.push({name:document.getElementById('st-n-'+i).value.trim(),role:document.getElementById('st-r-'+i).value,units:document.getElementById('st-u-'+i).value.trim()});i++}return out.length?out:((S.staff&&S.staff.list)||DEFAULT_STAFF)}
+function readStaff(){const out=[];let i=0;while(document.getElementById('st-n-'+i)){out.push({name:document.getElementById('st-n-'+i).value.trim(),role:document.getElementById('st-r-'+i).value,units:document.getElementById('st-u-'+i).value.trim()});i++}return out.length?out:staffList()}
 function writeStaff(list){if(!S.db)return Promise.resolve();return queue('staff',async()=>{await S.db.doc('config/staff').set({list:list});S.staff={list:list}})}
 function writeTheme(t){
   if(!S.db)return Promise.resolve();
@@ -1394,19 +1406,20 @@ function personDetail(name){
   return h+'</div></div>';
 }
 function whoBars(ps,which){
-  const cms=[],hds=[];ps.forEach(p=>{if(p.role==='cm'&&p.units.length&&cms.indexOf(p.name)<0)cms.push(p.name);if(p.role==='head'&&p.units.length&&hds.indexOf(p.name)<0)hds.push(p.name)});
+  const cms=[],hds=[],tops=[];ps.forEach(p=>{if(p.role==='cm'&&p.units.length&&cms.indexOf(p.name)<0)cms.push(p.name);if(p.role==='head'&&p.units.length&&hds.indexOf(p.name)<0&&HEADS.indexOf(p.name)<0)hds.push(p.name)});
+  HEADS.forEach(n=>tops.push(ALIAS[n.toLowerCase()]||n));
   const row=(label,arr)=>arr.length?'<div class="wrow"><span class="wl">'+label+'</span><div class="wchips">'+arr.map(n=>'<button class="cpc'+(S.who===n?' on':'')+'" data-act="who" data-v="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div></div>':'';
-  return '<div class="whobar2" role="group" aria-label="Choose person"><button class="cpc'+(!S.who?' on':'')+'" data-act="who" data-v="">Everyone</button>'+(which!=='head'?row('Class Managers',cms):'')+(which!=='cm'?row('PM / PL / Heads',hds):'')+'</div>';
+  return '<div class="whobar2" role="group" aria-label="Choose person"><button class="cpc'+(!S.who?' on':'')+'" data-act="who" data-v="">Everyone</button>'+(which!=='head'?row('Class Managers',cms):'')+(which!=='cm'?row('PM / PL / CMH',hds):'')+(which==='all'||which==='both'?row('Heads',tops):'')+'</div>';
 }
 function renderPerf(ps){
-  let cms=ps.filter(p=>p.role==='cm'&&p.units.length),hs=ps.filter(p=>p.role==='head'&&p.units.length);
+  let cms=ps.filter(p=>p.role==='cm'&&p.units.length),hs=ps.filter(p=>p.role==='head'&&p.units.length&&HEADS.indexOf(p.name)<0);
   if(S.who){cms=cms.filter(p=>p.name===S.who);hs=hs.filter(p=>p.name===S.who)}
   const tot=perfOf(gatherRows(scopeUnits()));
   let h=secHead('Performance','Checking % = copies checked ÷ copies allocated · '+rangeLabel());
   h+='<div class="seg" style="margin:0 0 10px"><button class="cpc'+(S.range!=='week'?' on':'')+'" data-act="range" data-v="day">'+dayShort(S.date)+'</button><button class="cpc'+(S.range==='week'?' on':'')+'" data-act="range" data-v="week">Last 7 days</button></div>';
   h+='<div class="pcard" style="margin-bottom:12px"><div class="pc-top"><div class="av">★</div><div><b>'+(S.who?esc(S.who):'Everyone')+'</b><div class="note">All Class Managers together</div></div></div>'+cmPerfHtml(tot)+'</div>';
   h+='<div class="note" style="margin:4px 0 8px"><b>Class Managers</b> · tap a name to see what they did</div><div class="pgrid">'+cms.map(p=>{const t=perfOf(cmRows(p));return '<button class="pcard pbtn" data-act="person" data-v="'+esc(p.name)+'"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+unitsOf(p).map(u=>u.label).join(', ')+'</div></div></div>'+cmPerfHtml(t)+'</button>'}).join('')+'</div>';
-  h+='<div class="note" style="margin:14px 0 8px"><b>PM / PL / Heads</b> · reviews and errors found</div><div class="pgrid">'+hs.map(p=>'<button class="pcard pbtn" data-act="person" data-v="'+esc(p.name)+'"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+unitsOf(p).map(u=>u.label).join(', ')+'</div></div></div>'+headPerfHtml(p)+'</button>').join('')+'</div>';
+  h+='<div class="note" style="margin:14px 0 8px"><b>PM / PL / CMH</b> · reviews and errors found</div><div class="pgrid">'+hs.map(p=>'<button class="pcard pbtn" data-act="person" data-v="'+esc(p.name)+'"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+unitsOf(p).map(u=>u.label).join(', ')+'</div></div></div>'+headPerfHtml(p)+'</button>').join('')+'</div>';
   return h;
 }
 function renderExec(){
@@ -1495,7 +1508,7 @@ function renderSetup(){
     h+=secHead(w[1]+' · class team');
     h+='<div class="tgrid">'+UNITS.filter(u=>u.wing===w[0]).map(u=>{const r=roster(u.id);return '<div class="card tcard"><h3>'+esc(u.label)+'</h3><div class="field"><label for="cfg-cm-'+u.id+'">Class Manager (two names: separate with a comma)</label><input id="cfg-cm-'+u.id+'" type="text" value="'+esc(r.cm)+'" placeholder="Name"'+(dir?'':' disabled')+'></div><div class="field"><label for="cfg-rv-'+u.id+'">Head (PM / CMH / PL)</label><input id="cfg-rv-'+u.id+'" type="text" value="'+esc(r.reviewer)+'" placeholder="Name"'+(dir?'':' disabled')+'></div></div>'}).join('')+'</div>';
   });
-  const st=((S.staff&&S.staff.list)||DEFAULT_STAFF).map(x=>({name:x.name,role:x.role==='director'?'admin':x.role==='pl'||x.role==='cmh'?'head':x.role,units:x.units}));
+  const st=staffList().map(x=>({name:x.name,role:x.role==='director'?'admin':x.role==='pl'||x.role==='cmh'?'head':x.role,units:x.units}));
   h+=secHead('Admins and extra heads','Admins see everything. Type class numbers if the person is also a head of those classes, for example 6 7 8');
   h+='<div class="card" id="stafflist">'+st.map((x,i)=>'<div class="srow2"><div class="field"><label for="st-n-'+i+'">Name</label><input id="st-n-'+i+'" type="text" value="'+esc(x.name)+'"'+(dir?'':' disabled')+'></div><div class="field"><label for="st-r-'+i+'">Role</label><select id="st-r-'+i+'"'+(dir?'':' disabled')+'><option value="admin"'+(x.role==='admin'?' selected':'')+'>Admin</option><option value="head"'+(x.role==='head'?' selected':'')+'>Head (PM / CMH / PL)</option></select></div><div class="field"><label for="st-u-'+i+'">Head of classes</label><input id="st-u-'+i+'" type="text" value="'+esc(x.units||'')+'" placeholder="6 7 8"'+(dir?'':' disabled')+'></div></div>').join('')+(dir?'<div class="row"><button class="btn ghost small" data-act="staff-add">+ Add person</button></div>':'')+'</div>';
   if(dir)h+='<div class="row gap"><button class="btn gold" data-act="cfg-save">Save team</button></div>';
