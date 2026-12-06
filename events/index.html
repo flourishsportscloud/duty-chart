@@ -309,13 +309,22 @@ label.l{font-weight:800;letter-spacing:.8px}
 .tm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:3px;font-weight:600}
 .qa{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:29;max-width:620px;margin:0 auto;display:flex;align-items:center;background:#fff;border-radius:99px;padding:6px 6px 6px 18px;box-shadow:0 8px 26px rgba(16,38,74,.2)}
 .qa input{flex:1;border:0!important;background:transparent!important;min-height:44px;outline:0;padding:0;font-size:16px;font-weight:600;box-shadow:none}
-.qa button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;font-size:20px}
+.qr button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;font-size:20px}
 body:has(.qa) .wrap{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .gt{border:0;border-radius:22px;padding:16px;text-align:left;color:#fff;display:grid;gap:2px;background:var(--c);background:linear-gradient(160deg,var(--c),color-mix(in srgb,var(--c) 60%,#10264a));box-shadow:var(--sh)}
 .gt b{font:700 34px/1 var(--serif)}.gt span{font-weight:800;font-size:13px;opacity:.95}
 .ct.pp .av{border-color:#fff;box-shadow:0 6px 14px rgba(16,38,74,.18)}
+
+.cap{font:800 10.5px var(--sans);letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin:2px 4px -6px}
+.qa{display:grid;gap:8px;border-radius:24px;padding:12px 12px 10px 14px;box-shadow:0 -6px 30px rgba(16,38,74,.28),0 10px 26px rgba(16,38,74,.2);border:2px solid var(--c,#e7e9f2)}
+.qh{font:800 12px var(--sans);color:var(--navy);letter-spacing:.3px}
+.qd{display:flex;gap:6px;overflow-x:auto}.qd .chip{padding:4px 11px;min-height:30px;font-size:12px;white-space:nowrap}
+.qr{display:flex;align-items:center;gap:8px}
+.qr input{flex:1;border:0!important;background:#f3f4f9!important;border-radius:99px!important;min-height:44px;padding:0 16px;font-size:16px;font-weight:600}
+.qa{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -425,31 +434,47 @@ function sec(title,list,cls,o,sub){
 
 /* ---------- Home ---------- */
 function greet(){var h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
-function linked(pid){return S.tasks.filter(function(t){return (t.by===S.me&&has(t,pid))||(t.by===pid&&has(t,S.me))})}
+function linked(pid){
+  if(S.admin)return S.tasks.filter(function(t){return has(t,pid)||t.by===pid});
+  return S.tasks.filter(function(t){return (t.by===S.me&&has(t,pid))||(t.by===pid&&has(t,S.me))});
+}
 function hpPeople(){
-  var c={},o={};S.tasks.forEach(function(t){var op=(isOpen(t)||stOf(t)==='review')?1:0;
-    if(t.by===S.me)(t.assignees||[]).forEach(function(x){if(x!==S.me){c[x]=(c[x]||0)+1;o[x]=(o[x]||0)+op}});
-    if(has(t,S.me)&&t.by&&t.by!==S.me){c[t.by]=(c[t.by]||0)+1;o[t.by]=(o[t.by]||0)+op}});
-  var ids=Object.keys(c).filter(function(x){return S.P[x]}).sort(function(a,b){return (o[b]-o[a])||(c[b]-c[a])});
-  ids=ids.slice(0,6);
+  var c={},o={};
+  function add(x,op){if(!x||x===S.me||!S.P[x])return;c[x]=(c[x]||0)+1;o[x]=(o[x]||0)+op}
+  S.tasks.forEach(function(t){var op=(isOpen(t)||stOf(t)==='review')?1:0;
+    if(S.admin){(t.assignees||[]).forEach(function(x){add(x,op)});if(t.by&&!has(t,t.by))add(t.by,0)}
+    else{if(t.by===S.me)(t.assignees||[]).forEach(function(x){add(x,op)});if(has(t,S.me))add(t.by,op)}});
+  var ids=Object.keys(c).sort(function(a,b){return (o[b]-o[a])||(c[b]-c[a])});
+  ids=ids.slice(0,S.admin?12:6);
   S.people.forEach(function(m){if(ids.length<6&&m.id!==S.me&&ids.indexOf(m.id)<0)ids.push(m.id)});
   return ids;
 }
 function personTile(pid){
-  var l=linked(pid),to=l.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length,fr=l.filter(function(t){return t.by===pid&&(isOpen(t)||stOf(t)==='review')}).length,ov=l.filter(isOver).length;
-  return '<button class="ct pp" style="--c:'+PJC[hue(pid)]+'" data-act="hperson" data-id="'+pid+'">'+av(pid,'lg')+'<b>'+esc(fn1(pid))+'</b><span>'+(to?to+' given':'')+(to&&fr?' · ':'')+(fr?fr+' for me':'')+(!to&&!fr?'No open tasks':'')+(ov?' · <u>'+ov+' late</u>':'')+'</span></button>';
+  var l=linked(pid),open=l.filter(function(t){return has(t,pid)&&(isOpen(t)||stOf(t)==='review')}).length,ov=l.filter(function(t){return has(t,pid)&&isOver(t)}).length;
+  return '<button class="ct pp" style="--c:'+PJC[hue(pid)]+'" data-act="hperson" data-id="'+pid+'">'+av(pid,'lg')+'<b>'+esc(fn1(pid))+'</b><span>'+(open?open+' open':'No open tasks')+(ov?' · <u>'+ov+' late</u>':'')+'</span></button>';
+}
+function qaForm(attrs,ph,label){
+  var td=today();
+  return '<form class="qa" id="qa" '+attrs+' autocomplete="off"><div class="qh">✍️ '+esc(label)+'</div><div class="qd" id="qd">'+[['Today',0],['Tomorrow',1],['3 days',3],['1 week',7]].map(function(x,i){return '<button type="button" class="chip" data-act="qd" data-v="'+addDays(td,x[1])+'" aria-pressed="'+(i===0)+'">'+x[0]+'</button>'}).join('')+'</div><div class="qr"><input type="text" id="qa-t" placeholder="'+esc(ph)+'" enterkeyhint="send"><button type="submit" aria-label="Send">➤</button></div></form>';
 }
 function personPage(pid){
   var l=linked(pid),f=S.hpf||'all',col=PJC[hue(pid)];
-  var to=l.filter(function(t){return t.by===S.me&&isOpen(t)}).length,fr=l.filter(function(t){return t.by===pid&&isOpen(t)}).length,d=l.filter(function(t){return stOf(t)==='done'}).length,pct=l.length?Math.round(d*100/l.length):0;
-  var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">Tasks between you and '+esc(fn1(pid))+'</div></div><div class="pm"><span>'+to+' given by you · '+fr+' given to you · '+d+' done</span><em class="pb"><i style="width:'+pct+'%"></i></em></div></header>';
-  h+='<div class="scroll">'+[['all','All'],['to','Given by me'],['from','Given to me'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
-  var sh=l.filter(function(t){var st=stOf(t);if(st==='declined')return false;
-    return f==='all'?true:f==='to'?t.by===S.me:f==='from'?t.by===pid:f==='over'?isOver(t):st==='done'});
-  sh.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
+  var mine=l.filter(function(t){return has(t,pid)});
+  var open=mine.filter(function(t){return isOpen(t)||stOf(t)==='review'}).length,ov=mine.filter(isOver).length,d=mine.filter(function(t){return stOf(t)==='done'}).length,pct=mine.length?Math.round(d*100/mine.length):0;
+  var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">Everything given to '+esc(fn1(pid))+', and by '+esc(fn1(pid))+'</div></div><div class="pm"><span>'+open+' open · '+ov+' overdue · '+d+' done</span><em class="pb"><i style="width:'+pct+'%"></i></em></div></header>';
+  h+='<div class="scroll">'+[['all','All'],['open','Open'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
+  var G=[],map={};
+  function put(k,title,t){if(!map[k]){map[k]={title:title,list:[]};G.push(map[k])}map[k].list.push(t)}
+  l.filter(ok).forEach(function(t){
+    if(has(t,pid))put('g'+(t.by||'?'),t.by===S.me?'Given by you':('Given by '+fn1(t.by||'?')),t);
+    else put('o','Given by '+fn1(pid)+' to others',t)});
+  G.sort(function(a,b){return (a.title==='Given by you'?-1:b.title==='Given by you'?1:0)||(/others$/.test(a.title)-/others$/.test(b.title))});
+  if(!G.length)h+='<div class="empty"><b>Nothing here</b>No tasks to show. Write one below for '+esc(fn1(pid))+'.</div>';
+  G.forEach(function(g){g.list.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
+    h+='<section class="grp"><div class="sh"><h3>'+esc(g.title)+'</h3><span>'+g.list.length+'</span></div><div class="trs">'+g.list.map(pjRow).join('')+'</div></section>'});
   h+='<div class="hint">Tap the circle to mark done · swipe → to finish · tap a task for details</div>';
-  h+=sh.length?'<div class="trs">'+sh.map(pjRow).join('')+'</div>':'<div class="empty"><b>Nothing here</b>Type a task below to give '+esc(fn1(pid))+' something to do.</div>';
-  h+='<form class="qa" id="qa" data-who="'+pid+'" autocomplete="off"><input type="text" id="qa-t" placeholder="Give '+esc(fn1(pid))+' a task…" enterkeyhint="send"><button type="submit" aria-label="Add">➤</button></form>';
+  h+=qaForm('data-who="'+pid+'"','Type the task for '+fn1(pid)+'…','Write a task for '+fn1(pid));
   return h;
 }
 var PJC=['#6A358F','#E8266B','#F4AB42','#5DBBE6','#0f766e','#2563eb','#C9962B','#d9801a'];
@@ -482,7 +507,7 @@ function homeHtml(){
   h+=sec('Rework requested',a.rework,'rw');
   h+=sec('Overdue',a.over,'bad');
   h+=sec('Due today',a.today,'');
-  var ur=a.unread.filter(function(t){return a.approve.indexOf(t)<0&&a.rework.indexOf(t)<0&&a.over.indexOf(t)<0&&a.today.indexOf(t)<0});
+  var ur=a.unread.filter(function(t){return !isClosed(t)&&a.approve.indexOf(t)<0&&a.rework.indexOf(t)<0&&a.over.indexOf(t)<0&&a.today.indexOf(t)<0});
   h+=sec('New messages',ur.slice(0,5),'');
   h+=sec('Coming up this week',a.soon.slice(0,5),'',null,'next 7 days');
   if(!a.count&&!a.today.length&&!ur.length&&!a.soon.length)h+='<div class="empty"><b>All clear ✓</b>No pending tasks. New tasks allocated to you will appear here.</div>';
@@ -527,8 +552,8 @@ function tasksHtml(){
   var list=base.filter(function(t){var s=stOf(t);return S.flt==='all'||(S.flt==='open'&&(s==='todo'||s==='working'||s==='rework'||s==='review'))||(S.flt==='review'&&s==='review')||(S.flt==='done'&&(s==='done'||s==='declined'))});
   var h='<div class="seg"><button data-act="scope" data-v="me" aria-pressed="'+(S.scope==='me')+'">Given to me</button><button data-act="scope" data-v="by" aria-pressed="'+(S.scope==='by')+'">Given by me</button><button data-act="scope" data-v="notes" aria-pressed="false">My notes</button></div>';
   h+=pf;
-  h+='<div class="scroll">'+[['deadline','By deadline'],['person',S.scope==='me'?'By who gave':'By person'],['project','By project'],['status','By status']].map(function(x){return '<button class="chip" data-act="grp" data-v="'+x[0]+'" aria-pressed="'+(S.group===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
-  h+='<div class="scroll">'+[['open','Open'],['review','In review'],['done','Done'],['all','All']].map(function(x){return '<button class="chip" data-act="flt" data-v="'+x[0]+'" aria-pressed="'+(S.flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  h+='<div class="cap">Group tasks by</div><div class="scroll">'+[['deadline','Due date'],['person',S.scope==='me'?'Who gave':'Given to'],['project','Project'],['status','Status']].filter(function(x){return x[0]!=='project'||S.projects.length}).map(function(x){return '<button class="chip" data-act="grp" data-v="'+x[0]+'" aria-pressed="'+(S.group===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  h+='<div class="cap">Show only</div><div class="scroll">'+[['open','Open'],['review','In review'],['done','Done'],['all','All']].map(function(x){return '<button class="chip" data-act="flt" data-v="'+x[0]+'" aria-pressed="'+(S.flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
   if(!list.length)return h+'<div class="empty"><b>Nothing here</b>'+(S.scope==='me'?'No tasks match this filter.':'You have not given any task yet. Tap + to allocate one.')+'</div>';
   groupTasks(list,S.group,S.scope).forEach(function(g){
     var hd=(S.group==='person')?'<span class="pers" style="margin:0">'+av(g.key==='?'?'':g.key,'sm')+'</span> '+esc(g.title):esc(g.title);
@@ -553,7 +578,7 @@ function pjRow(t){
   var s=stOf(t),over=isOver(t),di=dueInfo(t),a=has(t,S.me),owner=t.by===S.me||S.admin,can=(a||owner)&&s!=='done'&&s!=='declined'&&s!=='review';
   return '<article class="tr s-'+s+(over?' over':'')+'" data-act="open" data-id="'+t.id+'" data-sw="'+(can?1:0)+'">'+
    '<button class="rk" data-act="ck" data-id="'+t.id+'" aria-label="'+(s==='done'?'Done':'Mark done')+'">'+(s==='done'?'✓':'')+'</button>'+
-   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲</span>':'')+'</div><div class="tm">'+avs(t.assignees,'sm')+'<span>'+(t.by?esc(fn1(t.by))+' → ':'')+esc(names(t.assignees))+'</span>'+(s==='review'?'<span class="st rev">In review</span>':s==='rework'?'<span class="st rw">Rework</span>':s==='working'?'<span class="st work">Working</span>':'')+(unread(t)?'<span class="dot"></span>':'')+'</div></div>'+
+   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲</span>':'')+'</div><div class="tm">'+avs(t.assignees,'sm')+'<span>'+(t.by?esc(fn1(t.by))+' → ':'')+esc(names(t.assignees))+'</span>'+stChip(t)+(unread(t)&&!isClosed(t)?'<span class="dot"></span>':'')+'</div><div class="tm"><span>📅 '+esc(fdate(t.date))+(t.time?' · '+esc(ftime(t.time)):'')+'</span></div></div>'+
    '<span class="pill '+di.c+'">'+esc(di.x)+'</span></article>';
 }
 function projectDetail(p){
@@ -572,7 +597,7 @@ function projectDetail(p){
   h+='<div class="hint">Tap the circle to mark done · swipe → to finish · tap a task for details</div>';
   if(!sh.length)h+='<div class="empty"><b>'+(l.length?'Nothing here':'No tasks yet')+'</b>'+(l.length?'Try another filter.':'Type a task below and press send.')+'</div>';
   else h+='<div class="trs">'+sh.map(pjRow).join('')+'</div>';
-  h+='<form class="qa" id="qa" data-pj="'+p.id+'" autocomplete="off"><input type="text" id="qa-t" placeholder="Add a task to '+esc(p.title)+'…" enterkeyhint="send"><button type="submit" aria-label="Add">➤</button></form>';
+  h+=qaForm('data-pj="'+p.id+'"','Type a task for this project…','Add a task to '+p.title);
   return h;
 }
 
@@ -1045,6 +1070,7 @@ document.addEventListener('click',function(e){
   if(act==='dback'){S.dp='';paint();return}
   if(act==='hperson'){S.view='home';S.dp=id;S.hpf='all';paint();window.scrollTo(0,0);return}
   if(act==='hpf'){S.hpf=v;paint();return}
+  if(act==='qd'){[].forEach.call(a.parentNode.children,function(b){b.setAttribute('aria-pressed',b===a)});return}
   if(act==='members'){membersSheet();return}
   if(act==='nnew'||act==='nnew-x'){closeSheet();noteForm();return}
   if(act==='nedit'){var nn=S.notes.filter(function(x){return x.id===id})[0];if(nn)noteForm(nn);return}
@@ -1081,7 +1107,7 @@ document.addEventListener('submit',function(e){
   var f=e.target;if(f.id!=='qa')return;e.preventDefault();
   var i=$('#qa-t'),title=i.value.trim();if(!title)return;
   var pj=f.dataset.pj||'',me=f.dataset.who||S.pjp||S.me;i.value='';
-  wapi('ev_set',['tasks/'+uid(),{title:title,note:'',project:pj,date:today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
+  wapi('ev_set',['tasks/'+uid(),{title:title,note:'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
 });
 /* swipe right on a task row = done */
 (function(){var sx=0,sy=0,el=null,dx=0,moved=false;
@@ -1267,7 +1293,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206091938',buildT=0;
+var BUILD='20261206092402',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
