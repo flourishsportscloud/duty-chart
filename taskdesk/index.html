@@ -458,6 +458,7 @@ function trow(t,o){o=o||{};const c=catOf(t.cat),s=stat(t);
    <div class="tkm"><div class="tt"><span class="nm"></span><b contenteditable="true" spellcheck="false" enterkeyhint="done" data-ttl="${t.id}">${esc(t.title)}</b></div>
     ${(()=>{const tb=c.tabs||[],tg=t.tab&&tb.indexOf(t.tab)>=0?t.tab:'';let h='';if(o.cat)h+=`<small class="cb"><i style="background:${c.color}"></i>${esc(c.name)}</small>`;
       if(tg&&o.tag!==false)h+=`<small class="cb tgd" data-act="move" data-id="${t.id}"><i style="background:${c.color}"></i>${o.cat?'':esc(c.name)+' · '}${esc(tg)}</small>`;
+      if(t.tpdone&&t.status!=='done')h+=`<small class="cb" style="background:#dcfce7;color:#166534">✓ Done by staff · confirm</small>`;
       return h})()}</div>
    ${chips.join('')}
    <span class="dg" data-drag="${t.id}" title="Tap for details · drag to move">⠿</span></div></div>`}
@@ -641,8 +642,8 @@ async function tpSync(){
   try{
     const d=await tpApi('ev_data',[TP.rev]);TP.ok=true;
     if(!d.same){TP.rev=d.rev;TP.members=d.members||[];TP.tasks={};(d.tasks||[]).forEach(t=>TP.tasks[t.id]=t);
-      const fin=S.tasks.filter(t=>t.link&&TP.tasks[t.link]&&TP.tasks[t.link].status==='done'&&t.status!=='done');
-      if(fin.length)apply(st=>{fin.forEach(f=>{const x=st.tasks.find(y=>y.id===f.id);if(x){x.status='done';x.doneAt=toIso(new Date());x.doneRemark=x.doneRemark||'Completed in Tasks & Projects'}})},true);
+      const fin=S.tasks.filter(t=>t.link&&TP.tasks[t.link]&&TP.tasks[t.link].status==='done'&&t.status!=='done'&&!t.tpdone);
+      if(fin.length)apply(st=>{fin.forEach(f=>{const x=st.tasks.find(y=>y.id===f.id);if(x){x.tpdone=toIso(new Date());(x.remarks=x.remarks||[]).push({who:'Tasks & Projects',at:toIso(new Date()),text:'Marked done by staff — waiting for your confirmation'})}})},true);
       else softRender()}
   }catch(e){if(e.login){TP.tok='';TP.ok=false;try{localStorage.removeItem(TPK)}catch(x){}}}
   TP.busy=false;tpAuto()}
@@ -652,8 +653,15 @@ const TPA={busy:false};
 const tpLinksGet=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tplinks')||'{}')||{}}catch(e){return {}}};
 const tpLinksSet=o=>{try{localStorage.setItem('fis-taskdesk-tplinks',JSON.stringify(o))}catch(e){}};
 let tpT=null;
-const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(t.tab?' · Tab: '+t.tab:'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
+const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(tpTab(t)?' · Tab: '+tpTab(t):'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
 const tpN=x=>String(x||'').trim().toLowerCase();
+/* Which person a whole Desk category belongs to in Tasks & Projects, and the tab (heading) it shows under there */
+const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'}};
+const tpRoute=t=>TPROUTE[tpN((S.cats.find(c=>c.id===t.cat)||{}).name)]||null;
+const tpTab=t=>{const r=tpRoute(t);return t.tab||(r?r.tab:'')};
+function tpIds(t,cn){const ids=[];const add=n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)};
+  (t.to||[]).forEach(add);if(!ids.length){const r=tpRoute(t);if(r)add(r.p);else if(cn)add(cn)}return ids}
+
 function tpMember(n){n=tpN(n);if(!n)return null;return TP.members.find(m=>tpN(m.name)===n)||TP.members.find(m=>tpN(m.name).split(' ')[0]===n.split(' ')[0])||null}
 async function tpAuto(){
   if(TPA.busy||!TP.ok||!TOKEN||!TP.members.length)return;TPA.busy=true;
@@ -663,8 +671,7 @@ async function tpAuto(){
     /* Desk -> Tasks & Projects */
     for(const t of S.tasks.slice()){
       if(t.link||t.status==='done'||String(t.id).indexOf('tp-')===0)continue;
-      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=[];
-      (t.to||[]).concat(cn?[cn]:[]).forEach(n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)});
+      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=tpIds(t,cn);
       if(!ids.length)continue;
       const key='ds-'+String(t.id).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,26);
       const dt=t.due&&t.due.length>=10?t.due.slice(0,10):'',tm=t.due&&t.due.length>10?t.due.slice(11,16):'';
@@ -684,15 +691,14 @@ async function tpAuto(){
       apply(st=>{add.forEach(k=>{
         const names=(k.assignees||[]).map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);if(!names.length)return;
         names.forEach(n=>{if(st.people.indexOf(n)<0)st.people.push(n)});
-        const cat=st.cats.find(c=>names.some(n=>tpN(c.name)===tpN(n)||tpN(c.name)===tpN(n).split(' ')[0]))||st.cats.find(c=>/admin|general|other/i.test(c.name))||st.cats[0];
-        st.tasks.push({id:'tp-'+k.id,title:k.title,cat:cat?cat.id:'',by:DIRECTOR,to:names,due:(k.date||'')+(k.date?'T'+(k.time||'18:00'):''),pri:k.priority==='high'?'High':'Medium',status:k.status==='todo'?'todo':'working',project:'',img:'',remarks:[{who:'Tasks & Projects',at:toIso(new Date()),text:'Given in Tasks & Projects'}],createdAt:toIso(new Date()),sec:'',link:k.id})})},true);
+        const rt=Object.keys(TPROUTE).find(q=>names.some(n=>tpN(TPROUTE[q].p)===tpN(n)||tpN(TPROUTE[q].p).split(' ')[0]===tpN(n).split(' ')[0])),tb=/ · Tab: ([^·]+)/.exec(k.note||''),cat=(rt&&st.cats.find(c=>tpN(c.name)===rt))||st.cats.find(c=>names.some(n=>tpN(c.name)===tpN(n)||tpN(c.name)===tpN(n).split(' ')[0]))||st.cats.find(c=>/admin|general|other/i.test(c.name))||st.cats[0];
+        st.tasks.push({id:'tp-'+k.id,title:k.title,cat:cat?cat.id:'',by:DIRECTOR,to:names,due:(k.date||'')+(k.date?'T'+(k.time||'18:00'):''),pri:k.priority==='high'?'High':'Medium',status:k.status==='todo'?'todo':'working',project:'',img:'',remarks:[{who:'Tasks & Projects',at:toIso(new Date()),text:'Given in Tasks & Projects'}],createdAt:toIso(new Date()),sec:'',tab:tb?tb[1].trim():'',link:k.id})})},true);
     }
     /* edits and moves in the Desk -> same task in Tasks & Projects (Desk is the master for ds- tasks) */
     for(const t of S.tasks.slice()){
       if(!t.link||String(t.link).indexOf('ds-')!==0||t.status==='done')continue;
       const k=TP.tasks[t.link];if(!k||k.status==='done'||k.status==='declined')continue;
-      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=[];
-      (t.to||[]).concat(cn?[cn]:[]).forEach(n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)});
+      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=tpIds(t,cn);
       if(!ids.length)continue;
       const dt=t.due&&t.due.length>=10?t.due.slice(0,10):'',tm=t.due&&t.due.length>10?t.due.slice(11,16):'';
       const fl={};
