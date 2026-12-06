@@ -812,7 +812,7 @@ function evForm(id){
 
 /* ---------- Copy the Director's Task Desk categories into Creative Desk ---------- */
 const TD_API="https://script.google.com/macros/s/AKfycbytvxtZDDpGgu4W3r7JxqfTNfuxWkNcWe6_1O_wVuOrdlAM6eWQs-z7lVH7RDgWD7hy5Q/exec";
-const TD_MAP={"pre primary":[R_D,"Pre-Primary"],"pre primary task":[R_D,"Pre-Primary"],"pre reels":[R_C,"Pre-Primary Reels"],"posting":[R_D,"Posting"],"cinematographer":[R_C,"Shoot"],"design":[R_D,"Design Tasks"],"graphic":[R_D,"Design Tasks"]};
+const TD_MAP={"pre reels":[R_C,"Pre-Primary Reels"],"posting":[R_D,"Posting"],"cinematographer":[R_C,"Shoot"],"design":[R_D,"Design Tasks"],"graphic":[R_D,"Design Tasks"]};
 let tdBusy=false;
 async function tdSync(manual){
   if(tdBusy||!db||!HUB.edit)return;
@@ -825,7 +825,7 @@ async function tdSync(manual){
     if(!j.ok){if(manual)toast("Task Desk could not be read");return}
     const d=j.data||{},cats={};((d.meta&&d.meta.cats)||[]).forEach(c=>cats[c.id]=c.name);
     const have={};tasks.forEach(t=>{if(t.tdId)have[t.tdId]=t});
-    const add=[],upd=[];
+    const add=[],upd=[],rm=tasks.filter(t=>t.tdId&&/^pre primary( task)?$/i.test(String(t.tdCat||"").trim()));
     (d.tasks||[]).forEach(t=>{
       const m=TD_MAP[String(cats[t.cat]||"").trim().toLowerCase()];if(!m||!t.id||!t.title)return;
       const ex=have[t.id];
@@ -833,6 +833,7 @@ async function tdSync(manual){
       else if(ex.tdCat==="Graphic"&&ex.section==="Projects")upd.push({id:ex.id,data:{section:"Design Tasks",updatedAt:Date.now()}});
       else if(t.status==="done"&&ex.status!=="done")upd.push({id:ex.id,data:{status:"done",doneAt:Date.now(),updatedAt:Date.now()}});
     });
+    if(rm.length){try{await Promise.all(rm.map(t=>db.doc("tasks/"+t.id).delete()))}catch(e){}}
     if(add.length||upd.length){
       await Promise.all([...add.map(x=>db.doc("tasks/"+x.id).set(x.data)),...upd.map(x=>db.doc("tasks/"+x.id).update(x.data))]);
       toast(add.length?add.length+" task"+(add.length>1?"s":"")+" copied from the Director's Task Desk":"Task Desk done items updated");
