@@ -814,6 +814,7 @@ function evForm(id){
 const TD_API="https://script.google.com/macros/s/AKfycbytvxtZDDpGgu4W3r7JxqfTNfuxWkNcWe6_1O_wVuOrdlAM6eWQs-z7lVH7RDgWD7hy5Q/exec";
 const TD_MAP={"pre reels":[R_C,"Pre-Primary Reels"],"posting":[R_D,"Posting"],"cinematographer":[R_C,"Shoot"],"design":[R_D,"Design Tasks"],"graphic":[R_D,"Design Tasks"]};
 let tdBusy=false;
+async function tdTomb(id){const t=tasks.find(x=>x.id===id);if(!t||!t.tdId)return;const ids=((HUB.docs["meta/tddel"]||{}).ids||[]).filter(x=>x!==t.tdId);ids.push(t.tdId);try{await db.doc("meta/tddel").set({ids:ids.slice(-400),at:Date.now()})}catch(e){}}
 async function tdSync(manual){
   if(tdBusy||!db||!HUB.edit)return;
   let tok="";try{tok=localStorage.getItem("fis-taskdesk-tok")||""}catch(e){}
@@ -824,12 +825,13 @@ async function tdSync(manual){
     const j=await r.json();
     if(!j.ok){if(manual)toast("Task Desk could not be read");return}
     const d=j.data||{},cats={};((d.meta&&d.meta.cats)||[]).forEach(c=>cats[c.id]=c.name);
-    const have={};tasks.forEach(t=>{if(t.tdId)have[t.tdId]=t});
+    const have={};tasks.forEach(t=>{if(t.tdId)have[t.tdId]=t});((HUB.docs["meta/tddel"]||{}).ids||[]).forEach(i=>{if(!have[i])have[i]={tomb:1}});
     const add=[],upd=[],rm=tasks.filter(t=>t.tdId&&/^pre primary( task)?$/i.test(String(t.tdCat||"").trim()));
     (d.tasks||[]).forEach(t=>{
       const m=TD_MAP[String(cats[t.cat]||"").trim().toLowerCase()];if(!m||!t.id||!t.title)return;
       const ex=have[t.id];
       if(!ex)add.push({id:"td_"+t.id,data:{title:String(t.title).trim(),role:m[0],section:m[1],status:t.status==="done"?"done":"todo",priority:t.pri==="High"?"high":"normal",due:String(t.due||"").slice(0,10),given:today(),createdAt:Date.now(),by:"Director's Task Desk",tdId:t.id,tdCat:cats[t.cat]}});
+      else if(ex.tomb){}
       else if(ex.tdCat==="Graphic"&&ex.section==="Projects")upd.push({id:ex.id,data:{section:"Design Tasks",updatedAt:Date.now()}});
       else if(t.status==="done"&&ex.status!=="done")upd.push({id:ex.id,data:{status:"done",doneAt:Date.now(),updatedAt:Date.now()}});
     });
@@ -1218,7 +1220,7 @@ document.addEventListener("click",async e=>{
   if(a==="rng"){RNG=el.dataset.v;lsSet("cd_rng",RNG);render();return}
   if(a==="ftg"){F.tg=el.dataset.v;render();return}
   if(a==="edtask"){e.stopPropagation();taskSheet(id);return}
-  if(a==="deltaskrow"){e.stopPropagation();if(pendDel===id){pendDel=null;try{await db.doc("tasks/"+id).delete();toast("Removed")}catch(x){toast("Remove failed")}}else{pendDel=id;el.textContent="Tap again to delete";setTimeout(()=>{if(pendDel===id){pendDel=null;render()}},3500)}return}
+  if(a==="deltaskrow"){e.stopPropagation();if(pendDel===id){pendDel=null;try{await tdTomb(id);await db.doc("tasks/"+id).delete();toast("Removed")}catch(x){toast("Remove failed")}}else{pendDel=id;el.textContent="Tap again to delete";setTimeout(()=>{if(pendDel===id){pendDel=null;render()}},3500)}return}
   if(a==="frole"){F.role=el.dataset.v;render();return}
   if(a==="fstat"){F.status=el.dataset.v;render();return}
   if(a==="tq"||a==="evkind")return;
@@ -1227,7 +1229,7 @@ document.addEventListener("click",async e=>{
   if(a==="newtask"){taskSheet(null);return}
   if(a==="tdsync"){tdSync(true);return}
   if(a==="deltask"){
-    if(pendDel===id){pendDel=null;try{await db.doc("tasks/"+id).delete();closeSheet()}catch(x){toast("Remove failed")}}
+    if(pendDel===id){pendDel=null;try{await tdTomb(id);await db.doc("tasks/"+id).delete();closeSheet()}catch(x){toast("Remove failed")}}
     else{pendDel=id;el.textContent="Tap again to delete"}return}
   if(a==="event"){stepOpen.clear();eventSheet(id);return}
   if(a==="newevent"){evForm(null);return}
