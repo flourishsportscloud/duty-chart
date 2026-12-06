@@ -652,6 +652,7 @@ const TPA={busy:false};
 const tpLinksGet=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tplinks')||'{}')||{}}catch(e){return {}}};
 const tpLinksSet=o=>{try{localStorage.setItem('fis-taskdesk-tplinks',JSON.stringify(o))}catch(e){}};
 let tpT=null;
+const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(t.tab?' · Tab: '+t.tab:'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
 const tpN=x=>String(x||'').trim().toLowerCase();
 function tpMember(n){n=tpN(n);if(!n)return null;return TP.members.find(m=>tpN(m.name)===n)||TP.members.find(m=>tpN(m.name).split(' ')[0]===n.split(' ')[0])||null}
 async function tpAuto(){
@@ -667,7 +668,7 @@ async function tpAuto(){
       if(!ids.length)continue;
       const key='ds-'+String(t.id).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,26);
       const dt=t.due&&t.due.length>=10?t.due.slice(0,10):'',tm=t.due&&t.due.length>10?t.due.slice(11,16):'';
-      try{await tpApi('ev_set',['tasks/'+key,{title:t.title,note:('From the Director\'s Desk'+(cn?' · '+cn:'')+(dt?'':' · no deadline set in Desk')).slice(0,1000),date:dt||today,time:tm,assignees:ids,priority:t.pri==='High'?'high':'normal',approval:false}])}
+      try{await tpApi('ev_set',['tasks/'+key,{title:t.title,note:tpNote(t,cn,dt),date:dt||today,time:tm,assignees:ids,priority:t.pri==='High'?'high':'normal',approval:false}])}
       catch(e){if(!/exist|already|taken/i.test(e.message||''))continue}
       const names=ids.map(i=>(TP.members.find(m=>m.id===i)||{}).name);
       apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.link=key;x.to=names;if(x.status!=='done')x.status='working'},true);TP.rev='';
@@ -700,6 +701,7 @@ async function tpAuto(){
       if(dt&&tm&&tm!==(k.time||''))fl.time=tm;
       const pr=t.pri==='High'?'high':'normal';if(pr!==(k.priority||'normal'))fl.priority=pr;
       if(ids.slice().sort().join()!==(k.assignees||[]).slice().sort().join())fl.assignees=ids;
+      const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn;
       if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev=''}catch(e){}}
     }
     /* a task given in Tasks & Projects: its changes come into the Desk (T&P is the master for tp- tasks) */
@@ -884,7 +886,7 @@ const H={
    const cat=(S.cats.find(c=>c.id===t.cat)||{}).name||'',names=sheet.sel.map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
    const id='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);el.disabled=true;
    try{
-     await tpApi('ev_set',['tasks/'+id,{title:t.title,note:('From the Director\'s Desk'+(cat?' · '+cat:'')).slice(0,1000),date:sheet.date,time:sheet.time,assignees:sheet.sel,priority:t.pri==='High'?'high':'normal',approval:!!sheet.approval}]);
+     await tpApi('ev_set',['tasks/'+id,{title:t.title,note:tpNote(t,cat,'x'),date:sheet.date,time:sheet.time,assignees:sheet.sel,priority:t.pri==='High'?'high':'normal',approval:!!sheet.approval}]);
      const nm=names.join(', ');
      apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.link=id;x.to=names;x.status=x.status==='done'?'done':'working';(x.remarks=x.remarks||[]).push({who:me,at:toIso(new Date()),text:'Assigned in Tasks & Projects to '+nm+' (deadline '+sheet.date+')'})});
      TP.rev='';closeSheet();toast('Assigned to '+nm);tpSync()

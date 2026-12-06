@@ -479,6 +479,7 @@ function strip(cur){
   var ids=hpPeople(true);
   return '<div class="pstrip">'+ids.map(function(x){return '<button class="pst'+(x===cur?' on':'')+'" data-act="hperson" data-id="'+x+'">'+av(x,'')+'<span>'+esc(fn1(x))+'</span></button>'}).join('')+'</div>';
 }
+function tabOf(t){var m=/ · Tab: ([^·]+)/.exec(t.note||'');return m?m[1].trim():''}
 function personPage(pid){
   var l=linked(pid),f=S.hpf||'all',col=PJC[hue(pid)];
   var mine=l.filter(function(t){return has(t,pid)});
@@ -486,8 +487,15 @@ function personPage(pid){
   var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
   h+=strip(pid);
   h+='<div class="scroll">'+[['all','All'],['open','Open'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
-  function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
-  var A=l.filter(function(t){return has(t,pid)&&ok(t)}),B=l.filter(function(t){return t.by===pid&&!has(t,pid)&&ok(t)});
+  var allA=l.filter(function(t){return has(t,pid)&&stOf(t)!=='declined'}),tc={},tn=[];
+  allA.forEach(function(t){var k=tabOf(t)||'General';if(!tc[k]){tc[k]=0;tn.push(k)}tc[k]++});
+  if(S.ptab&&!tc[S.ptab])S.ptab='';
+  if(tn.length>1||(tn.length===1&&tn[0]!=='General')){
+    tn.sort(function(a,b){return a==='General'?-1:b==='General'?1:0});
+    h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All · '+allA.length+'</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'</div>';
+  }
+  function ok(t,nt){var st=stOf(t);if(st==='declined')return false;if(!nt&&S.ptab&&(tabOf(t)||'General')!==S.ptab)return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
+  var A=l.filter(function(t){return has(t,pid)&&ok(t)}),B=l.filter(function(t){return t.by===pid&&!has(t,pid)&&ok(t,1)});
   function srt(x){return x.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)})}
   h+='<section class="grp"><div class="sh"><h3>Given to '+esc(fn1(pid))+'</h3><span>'+A.length+' task'+(A.length===1?'':'s')+'</span></div>';
   if(!A.length)h+='<div class="empty"><b>Nothing given to '+esc(fn1(pid))+'</b>Write a task below.</div>';
@@ -1151,7 +1159,8 @@ document.addEventListener('click',function(e){
   if(act==='htab'){S.ht=v||'';S.dp='';paint();window.scrollTo(0,0);return}
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
-  if(act==='hperson'){S.view='home';S.dp=id;S.hpf='all';paint();window.scrollTo(0,0);return}
+  if(act==='ptab'){S.ptab=v||'';paint();return}
+  if(act==='hperson'){if(S.dp!==id)S.ptab='';S.view='home';S.dp=id;S.hpf='all';paint();window.scrollTo(0,0);return}
   if(act==='hpf'){S.hpf=v;paint();return}
   if(act==='qd'){[].forEach.call(a.parentNode.children,function(b){b.setAttribute('aria-pressed',b===a)});return}
   if(act==='members'){membersSheet();return}
