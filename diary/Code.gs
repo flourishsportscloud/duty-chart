@@ -83,7 +83,15 @@ function publicState(ctx,me,to,have){
   };
 }
 
+/* Announcements app: these Diary logins get its admin without the Duty Chart PIN */
+const ANN_ADMINS=["rahul yadav","vaishali","shubhangi"];   // full name, or first name (matches "Vaishali …")
 const API={
+  annAdmin(ctx,token){
+    const me=needUser(ctx,token),n=String(me.name).trim().toLowerCase().replace(/\s+/g," ");
+    if(!ANN_ADMINS.some(a=>n===a||(a.indexOf(" ")<0&&n.split(" ")[0]===a)))fail("Announcements admin is not open for "+me.name+".");
+    const k=PropertiesService.getScriptProperties().getProperty("ANN_ADMIN_KEY");if(!k)fail("Announcements admin is not set up yet.");
+    return {key:k,name:me.name};
+  },
   // ---- student records for Teacher Preparation & Checking (certificates, library, awards) ----
   scaps(ctx){return {students:1}},
   sroster(ctx,token){needUser(ctx,token);return sRoster_()},

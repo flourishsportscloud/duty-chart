@@ -92,6 +92,9 @@ function setSetting_(name, value) {
   if (i >= 0) sh.getRange(i + 1, 2).setNumberFormat('@').setValue(String(value));
   else sh.appendRow([name, String(value)]);
 }
+/* Announcements only: a separate admin key (Settings row 'Announcements admin key'), handed by the Diary server
+   to the named announcement admins after they sign in with their Diary password. It does not open the Duty Chart. */
+function annOk_(pin) { if (checkPin(pin)) return true; const k = settings_()['Announcements admin key']; return !!k && k.length >= 20 && clean_(pin) === k; }
 function checkPin(pin) { const want = settings_()['Edit PIN']; return !!want && clean_(pin) === want; }
 function getVer() { return Number(settings_()['Data version'] || 0); }
 
@@ -426,7 +429,7 @@ function annMark(id, name, kind) {
   } finally { lock.releaseLock(); }
 }
 function annSave(pin, a) {
-  if (!checkPin(pin)) throw new Error('Wrong PIN');
+  if (!annOk_(pin)) throw new Error('Wrong PIN');
   a = a || {}; const s = annSheets_();
   const types = ['Notice', 'Circular', 'SMS'];
   const o = { type: types.indexOf(a.type) >= 0 ? a.type : 'Notice', title: clean_(a.title).slice(0, 160), body: String(a.body || '').slice(0, 6000),
@@ -443,14 +446,14 @@ function annSave(pin, a) {
   } finally { lock.releaseLock(); }
 }
 function annDel(pin, id) {
-  if (!checkPin(pin)) throw new Error('Wrong PIN');
+  if (!annOk_(pin)) throw new Error('Wrong PIN');
   const s = annSheets_(), n = s.a.getLastRow(); if (n < 2) return false;
   const ids = s.a.getRange(2, 1, n - 1, 1).getValues().map(function (r) { return clean_(r[0]); }), i = ids.indexOf(clean_(id));
   if (i < 0) return false;
   const o = JSON.parse(s.a.getRange(i + 2, 2).getValue()); o.del = Date.now(); s.a.getRange(i + 2, 2, 1, 2).setValues([[JSON.stringify(o), new Date()]]);
   return true;
 }
-function annReport(pin) { if (!checkPin(pin)) throw new Error('Wrong PIN'); return annLog_(); }
+function annReport(pin) { if (!annOk_(pin)) throw new Error('Wrong PIN'); return annLog_(); }
 
 /* PDF attachments for announcements: stored as text pieces in the "Announcement Files" tab (no Drive access needed) */
 const T_ANNF = 'Announcement Files';
@@ -460,7 +463,7 @@ function annFileSheet_() {
   return f;
 }
 function annFilePut(pin, fid, part, data) {
-  if (!checkPin(pin)) throw new Error('Wrong PIN');
+  if (!annOk_(pin)) throw new Error('Wrong PIN');
   fid = clean_(fid); if (!/^f[a-z0-9]{4,20}$/.test(fid)) throw new Error('Bad file id');
   data = String(data || ''); if (!/^[A-Za-z0-9+\/=]*$/.test(data)) throw new Error('Bad file data');
   const rows = []; for (let i = 0; i < data.length; i += 45000) rows.push([fid, Number(part) * 1000 + rows.length, data.slice(i, i + 45000)]);
