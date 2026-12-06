@@ -311,6 +311,11 @@ label.l{font-weight:800;letter-spacing:.8px}
 .qa input{flex:1;border:0!important;background:transparent!important;min-height:44px;outline:0;padding:0;font-size:16px;font-weight:600;box-shadow:none}
 .qa button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--pink),var(--purple));color:#fff;font-size:20px}
 body:has(.qa) .wrap{padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gt{border:0;border-radius:22px;padding:16px;text-align:left;color:#fff;display:grid;gap:2px;background:var(--c);background:linear-gradient(160deg,var(--c),color-mix(in srgb,var(--c) 60%,#10264a));box-shadow:var(--sh)}
+.gt b{font:700 34px/1 var(--serif)}.gt span{font-weight:800;font-size:13px;opacity:.95}
+.ct.pp .av{border-color:#fff;box-shadow:0 6px 14px rgba(16,38,74,.18)}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -412,7 +417,7 @@ function taskCard(t,o){
   }
   return h+'</div></article>';
 }
-function cards(list,o){return '<div class="cards">'+list.map(function(t){return taskCard(t,o)}).join('')+'</div>'}
+function cards(list,o){return '<div class="trs">'+list.map(pjRow).join('')+'</div>'}
 function sec(title,list,cls,o,sub){
   if(!list.length)return '';
   return '<section class="grp"><div class="sh '+(cls||'')+'"><h3>'+title+'</h3><span>'+(sub||list.length+' task'+(list.length>1?'s':''))+'</span></div>'+cards(list,o)+'</section>';
@@ -420,6 +425,33 @@ function sec(title,list,cls,o,sub){
 
 /* ---------- Home ---------- */
 function greet(){var h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
+function linked(pid){return S.tasks.filter(function(t){return (t.by===S.me&&has(t,pid))||(t.by===pid&&has(t,S.me))})}
+function hpPeople(){
+  var c={},o={};S.tasks.forEach(function(t){var op=(isOpen(t)||stOf(t)==='review')?1:0;
+    if(t.by===S.me)(t.assignees||[]).forEach(function(x){if(x!==S.me){c[x]=(c[x]||0)+1;o[x]=(o[x]||0)+op}});
+    if(has(t,S.me)&&t.by&&t.by!==S.me){c[t.by]=(c[t.by]||0)+1;o[t.by]=(o[t.by]||0)+op}});
+  var ids=Object.keys(c).filter(function(x){return S.P[x]}).sort(function(a,b){return (o[b]-o[a])||(c[b]-c[a])});
+  ids=ids.slice(0,6);
+  S.people.forEach(function(m){if(ids.length<6&&m.id!==S.me&&ids.indexOf(m.id)<0)ids.push(m.id)});
+  return ids;
+}
+function personTile(pid){
+  var l=linked(pid),to=l.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length,fr=l.filter(function(t){return t.by===pid&&(isOpen(t)||stOf(t)==='review')}).length,ov=l.filter(isOver).length;
+  return '<button class="ct pp" style="--c:'+PJC[hue(pid)]+'" data-act="hperson" data-id="'+pid+'">'+av(pid,'lg')+'<b>'+esc(fn1(pid))+'</b><span>'+(to?to+' given':'')+(to&&fr?' · ':'')+(fr?fr+' for me':'')+(!to&&!fr?'No open tasks':'')+(ov?' · <u>'+ov+' late</u>':'')+'</span></button>';
+}
+function personPage(pid){
+  var l=linked(pid),f=S.hpf||'all',col=PJC[hue(pid)];
+  var to=l.filter(function(t){return t.by===S.me&&isOpen(t)}).length,fr=l.filter(function(t){return t.by===pid&&isOpen(t)}).length,d=l.filter(function(t){return stOf(t)==='done'}).length,pct=l.length?Math.round(d*100/l.length):0;
+  var h='<header class="ph" style="--c:'+col+'"><button class="pbk" data-act="dback" aria-label="Back">‹</button><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(nm(pid))+'</h2><div class="sub">Tasks between you and '+esc(fn1(pid))+'</div></div><div class="pm"><span>'+to+' given by you · '+fr+' given to you · '+d+' done</span><em class="pb"><i style="width:'+pct+'%"></i></em></div></header>';
+  h+='<div class="scroll">'+[['all','All'],['to','Given by me'],['from','Given to me'],['over','Overdue'],['done','Done']].map(function(x){return '<button class="chip" data-act="hpf" data-v="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  var sh=l.filter(function(t){var st=stOf(t);if(st==='declined')return false;
+    return f==='all'?true:f==='to'?t.by===S.me:f==='from'?t.by===pid:f==='over'?isOver(t):st==='done'});
+  sh.sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
+  h+='<div class="hint">Tap the circle to mark done · swipe → to finish · tap a task for details</div>';
+  h+=sh.length?'<div class="trs">'+sh.map(pjRow).join('')+'</div>':'<div class="empty"><b>Nothing here</b>Type a task below to give '+esc(fn1(pid))+' something to do.</div>';
+  h+='<form class="qa" id="qa" data-who="'+pid+'" autocomplete="off"><input type="text" id="qa-t" placeholder="Give '+esc(fn1(pid))+' a task…" enterkeyhint="send"><button type="submit" aria-label="Add">➤</button></form>';
+  return h;
+}
 var PJC=['#6A358F','#E8266B','#F4AB42','#5DBBE6','#0f766e','#2563eb','#C9962B','#d9801a'];
 function pjCol(id){return PJC[hue(id)]}
 function pjTile(p){var s=pjStats(p),op=s.n-s.d;
@@ -431,12 +463,15 @@ function projTiles(){
   return h+'<div class="cts">'+l.map(pjTile).join('')+'</div>';
 }
 function homeHtml(){
+  if(S.dp&&S.P[S.dp])return personPage(S.dp);
   var a=attn(),td=new Date(),mine=S.tasks.filter(function(t){return has(t,S.me)});
   var working=mine.filter(function(t){return stOf(t)==='working'}).length;
   var line=a.count?('You have '+a.count+' thing'+(a.count>1?'s':'')+' that need'+(a.count>1?'':'s')+' you. Sorted by urgency below.'):(a.today.length?('A calm day: '+a.today.length+' task'+(a.today.length>1?'s':'')+' due today and nothing overdue.'):'You are all clear. Nothing is overdue or waiting for you.');
   var h='<div class="hero"><div class="hi">'+DOW[td.getDay()]+', '+td.getDate()+' '+MON[td.getMonth()]+'</div><h2>'+greet()+', '+esc(fn1(S.me))+'</h2><p>'+line+'</p>';
   h+='<div class="tiles"><button class="tile" data-act="go" data-v="today"><b>'+a.today.length+'</b><span>Due today</span></button><button class="tile'+(a.over.length?' hot':'')+'" data-act="go" data-v="over"><b>'+a.over.length+'</b><span>Overdue</span></button><button class="tile" data-act="go" data-v="working"><b>'+working+'</b><span>Working</span></button><button class="tile'+(a.approve.length?' hot':'')+'" data-act="go" data-v="approve"><b>'+a.approve.length+'</b><span>To approve</span></button></div></div>';
-  h+=projTiles();
+  var gm=S.tasks.filter(function(t){return has(t,S.me)&&(isOpen(t)||stOf(t)==='review')}).length,gb=S.tasks.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length;
+  h+='<div class="two"><button class="gt" style="--c:#6A358F" data-act="go" data-v="mine"><b>'+gm+'</b><span>Given to me</span></button><button class="gt" style="--c:#E8266B" data-act="go" data-v="byme"><b>'+gb+'</b><span>Given by me</span></button></div>';
+  h+='<div class="sh"><h3>People</h3><span class="grow"></span><span>tap to see tasks together</span></div><div class="cts">'+hpPeople().map(personTile).join('')+'</div>';
   if(a.approve.length){
     h+='<section class="grp"><div class="sh rev"><h3>Waiting for your approval</h3><span>'+a.approve.length+'</span></div><div class="cards">'+a.approve.map(function(t){
       var m=(t.msgs||[]).filter(function(x){return x.kind==='submit'}).slice(-1)[0];
@@ -518,7 +553,7 @@ function pjRow(t){
   var s=stOf(t),over=isOver(t),di=dueInfo(t),a=has(t,S.me),owner=t.by===S.me||S.admin,can=(a||owner)&&s!=='done'&&s!=='declined'&&s!=='review';
   return '<article class="tr s-'+s+(over?' over':'')+'" data-act="open" data-id="'+t.id+'" data-sw="'+(can?1:0)+'">'+
    '<button class="rk" data-act="ck" data-id="'+t.id+'" aria-label="'+(s==='done'?'Done':'Mark done')+'">'+(s==='done'?'✓':'')+'</button>'+
-   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲</span>':'')+'</div><div class="tm">'+avs(t.assignees,'sm')+'<span>'+esc(names(t.assignees))+'</span>'+(s==='review'?'<span class="st rev">In review</span>':s==='rework'?'<span class="st rw">Rework</span>':s==='working'?'<span class="st work">Working</span>':'')+(unread(t)?'<span class="dot"></span>':'')+'</div></div>'+
+   '<div class="tb"><div class="tt">'+esc(t.title)+(t.priority==='high'?' <span class="flag">▲</span>':'')+'</div><div class="tm">'+avs(t.assignees,'sm')+'<span>'+(t.by?esc(fn1(t.by))+' → ':'')+esc(names(t.assignees))+'</span>'+(s==='review'?'<span class="st rev">In review</span>':s==='rework'?'<span class="st rw">Rework</span>':s==='working'?'<span class="st work">Working</span>':'')+(unread(t)?'<span class="dot"></span>':'')+'</div></div>'+
    '<span class="pill '+di.c+'">'+esc(di.x)+'</span></article>';
 }
 function projectDetail(p){
@@ -625,7 +660,7 @@ function paint(){
   if(!S.tok){S.lastH='';authView();$('#bar').hidden=true;return}
   var a=document.activeElement;if(a&&a.tagName==='SELECT'&&!$('#ov').hidden)return;
   var app=$('#app'),title=S.view==='team'&&!S.admin?'My report':TITLES[S.view]||'';
-  var inPj=S.view==='projects'&&S.pj&&S.PJ[S.pj];
+  var inPj=(S.view==='projects'&&S.pj&&S.PJ[S.pj])||(S.view==='home'&&S.dp&&S.P[S.dp]);
   var h=inPj?'':'<div class="hdr"><div class="mono">FIS</div><h1><small>Flourish International School</small>'+esc(title)+'</h1><button class="me" data-act="members">'+av(S.me,'sm')+esc(fn1(S.me))+'</button></div>';
   if(S.demo)h+='<div class="demo"><span>Demo mode · sample data stored only in this browser</span><span><button class="btn sm" data-act="members">Switch person</button> <button class="btn sm ghost" data-act="demoreset">Reset demo</button></span></div>';
   if(S.err)h+='<div class="banner">'+esc(S.err)+'</div>';
@@ -997,6 +1032,7 @@ document.addEventListener('click',function(e){
   if(act==='lb'){openLb(id);return}
   if(act==='nav'){S.view=v;S.dp='';if(v!=='projects')S.pj='';paint();window.scrollTo(0,0);return}
   if(act==='go'&&v==='notes'){S.view='tasks';S.scope='notes';paint();window.scrollTo(0,0);return}
+  if(act==='go'&&(v==='mine'||v==='byme')){S.view='tasks';S.scope=v==='mine'?'me':'by';S.group='deadline';S.flt='open';S.fp='';paint();window.scrollTo(0,0);return}
   if(act==='go'){S.view='tasks';S.scope=v==='approve'?'by':'me';S.group='deadline';S.flt=v==='approve'?'review':'open';paint();window.scrollTo(0,0);return}
   if(act==='scope'){S.scope=v;S.fp='';paint();return}
   if(act==='fp'){S.fp=id||'';paint();return}
@@ -1007,6 +1043,8 @@ document.addEventListener('click',function(e){
   if(act==='mx'){S.mx=!S.mx;paint();return}
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
+  if(act==='hperson'){S.view='home';S.dp=id;S.hpf='all';paint();window.scrollTo(0,0);return}
+  if(act==='hpf'){S.hpf=v;paint();return}
   if(act==='members'){membersSheet();return}
   if(act==='nnew'||act==='nnew-x'){closeSheet();noteForm();return}
   if(act==='nedit'){var nn=S.notes.filter(function(x){return x.id===id})[0];if(nn)noteForm(nn);return}
@@ -1042,7 +1080,7 @@ function finishTask(id){wapi('ev_act',[id,'submit',{}]).then(function(d){upsert(
 document.addEventListener('submit',function(e){
   var f=e.target;if(f.id!=='qa')return;e.preventDefault();
   var i=$('#qa-t'),title=i.value.trim();if(!title)return;
-  var pj=f.dataset.pj,me=S.pjp||S.me;i.value='';
+  var pj=f.dataset.pj||'',me=f.dataset.who||S.pjp||S.me;i.value='';
   wapi('ev_set',['tasks/'+uid(),{title:title,note:'',project:pj,date:today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
 });
 /* swipe right on a task row = done */
@@ -1229,7 +1267,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261203024457',buildT=0;
+var BUILD='20261206091938',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
