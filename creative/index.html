@@ -258,6 +258,7 @@ body{background:radial-gradient(1200px 400px at 50% -120px,#dfe6f5,transparent),
 .rnglab{color:var(--mute);font-size:13.5px;font-weight:600}
 .tgtabs{position:static}
 .src{font-size:11.5px;font-weight:700;color:#6A358F;background:rgba(106,53,143,.1);border-radius:999px;padding:3px 10px}
+.phs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 14px 14px}.phb{border:1px solid var(--line,#d9dee8);background:#fff;border-radius:12px;padding:9px 6px;font:600 13px/1.2 inherit;color:#64748b;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}.phb small{font-size:10.5px;font-weight:500;min-height:12px}.phb.ok{background:#e8f6ee;border-color:#9bd3b2;color:#17703f}.phb.nx{background:#19345F;border-color:#19345F;color:#fff}@media(max-width:420px){.phb{font-size:12px;padding:8px 2px}}
 </style>
 </head>
 <body>
@@ -1002,24 +1003,38 @@ const KGS=[["editing","Editing"],["approval","Needs approval"],["approved","Appr
 const KGSL=Object.fromEntries(KGS);
 const kgSel=new Set(),KF={tab:"topics",st:"all",topic:"All",q:""};let kgMarkIds=[],kgMakeIds=[];
 const kgSt=c=>c.vid&&kgv.some(v=>v.id===c.vid)?"video":c.ed?"edited":"shot";
+const PH=[["shoot","Shoot"],["edit","Edit"],["appr","Approval"],["post","Post"]];
+const phOf=t=>t.ph||{};
+const phStage=t=>{const p=phOf(t);return p.post?"posted":p.appr?"ready":p.edit?"approval":p.shoot?"editing":"toshoot"};
+const topMore=new Set();
+function phRow(tk,full){
+  const p=phOf(tk),st=phStage(tk),nm=String(tk.title).trim();
+  const next=PH.find(x=>!p[x[0]]);
+  const chips=PH.map(x=>{const d=p[x[0]],isN=next&&next[0]===x[0];
+    return `<button class="phb ${d?"ok":isN?"nx":""}" data-act="kgph" data-id="${tk.id}" data-k="${x[0]}">${d?"✓ ":""}${x[1]}<small>${d?fmtD(d):(isN?"tap when done":"")}</small></button>`}).join("");
+  return `<div class="trow"><div class="row"><div class="main"><div class="t">${esc(nm)}</div></div><div class="trail"><button class="btn sm ghost" data-act="topmore" data-id="${tk.id}" aria-label="More">⋯</button></div></div>
+  <div class="phs">${chips}</div>
+  ${topMore.has(tk.id)?`<div class="tact"><button class="btn sm ghost" data-act="edtask" data-id="${tk.id}">Edit</button><button class="btn sm ghost" data-act="deltaskrow" data-id="${tk.id}" style="color:var(--bad)">Delete</button></div>`:""}</div>`;
+}
 function vKg(){
-  const t=today(),shotToday=kg.filter(c=>c.date===t).length,need=kg.filter(c=>kgSt(c)==="shot").length,edited=kg.filter(c=>kgSt(c)==="edited").length,vp=kgv.filter(v=>v.st!=="posted").length;
-  const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Shoots, edits and videos for PG to UKG</div></div><div class="sp"></div><button class="btn" data-act="kgnew">Add shoot</button></div>
-  <div class="tiles"><div class="tile static"><b>${shotToday}</b><span>Shot today</span></div><div class="tile static ${need?"warn":""}"><b>${need}</b><span>Waiting for edit</span></div><div class="tile static"><b>${edited}</b><span>Edited, not in a video</span></div><div class="tile static"><b>${vp}</b><span>Videos in progress</span></div></div>
-  <div class="bar" style="margin-top:12px"><div class="seg">${[["topics","Reel topics ("+reelTopics().filter(isOpen).length+")"],["shoots","Shoots ("+kg.length+")"],["videos","Videos ("+kgv.length+")"],["tasks","Other tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre"&&t.tdCat!=="Pre reels").length+")"]].map(x=>`<button class="${KF.tab===x[0]?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
-  if(KF.tab==="topics"){
-    const rt=reelTopics().slice().sort((a,b)=>(isOpen(b)-isOpen(a))||String(a.title).localeCompare(String(b.title)));
-    const rowT=tk=>{const nm=String(tk.title).trim(),cl=kg.filter(c=>c.topic===nm),sh=cl.filter(c=>kgSt(c)==="shot").length,ed=cl.filter(c=>kgSt(c)==="edited").length,vd=cl.filter(c=>kgSt(c)==="video").length,done=!isOpen(tk);
-      return `<div class="trow"><div class="row"><div class="main" data-act="kgtopicgo" data-v="${esc(nm)}" role="button" tabindex="0"><div class="t">${esc(nm)}</div><div class="sub">${cl.length?`<span>${sh} shot, waiting for edit</span><span>${ed} edited</span><span>${vd} in a video</span>`:'<span>Not shot yet</span>'}</div></div>
-      <div class="trail"><span class="pill ${done?"ok":cl.length?"blue":"warn"}">${done?"Done":cl.length?"In progress":"To shoot"}</span><button class="btn sm" data-act="kgnewt" data-v="${esc(nm)}">Add shoot</button></div></div>
-      <div class="tact"><span class="src">Director's Task Desk · Pre reels</span><select data-moveid="${tk.id}" aria-label="Move to"><option value="">Move to…</option>${TGS.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join("")}</select><button class="btn sm ghost" data-act="edtask" data-id="${tk.id}">Edit</button><button class="btn sm ghost" data-act="deltaskrow" data-id="${tk.id}" style="color:var(--bad)">Delete</button></div></div>`};
-    return head+`<div class="group"><h2>Reel topics</h2><span class="n">${rt.filter(isOpen).length} to do</span></div><div class="card">${rt.length?rt.map(rowT).join(""):'<div class="empty">No reel topics yet. Add them in the Director\'s Task Desk under Pre reels and they appear here by themselves.</div>'}</div>`;
-  }
+  const rt=reelTopics(),cnt=k=>rt.filter(t=>phStage(t)===k).length;
+  const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Each reel topic: Shoot → Edit → Approval → Post</div></div></div>
+  <div class="tiles"><div class="tile static ${cnt("toshoot")?"warn":""}"><b>${cnt("toshoot")}</b><span>To shoot</span></div><div class="tile static"><b>${cnt("editing")}</b><span>Editing</span></div><div class="tile static"><b>${cnt("approval")}</b><span>Waiting approval</span></div><div class="tile static"><b>${cnt("ready")}</b><span>Ready to post</span></div></div>
+  <div class="bar" style="margin-top:12px"><div class="seg">${[["topics","Reel topics ("+rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").length+")"],["videos","Videos ("+rt.filter(t=>phOf(t).appr).length+")"],["tasks","Other tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre"&&t.tdCat!=="Pre reels").length+")"]].map(x=>`<button class="${(KF.tab===x[0]||(x[0]==="topics"&&KF.tab==="shoots"))?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
   if(KF.tab==="tasks")return head+tabTasks("pre",t=>t.tdCat!=="Pre reels");
   if(KF.tab==="videos"){
-    const arr=kgv.slice().sort((a,b)=>(a.st==="posted")-(b.st==="posted")||(b.createdAt||0)-(a.createdAt||0));
-    return head+(arr.length?`<div class="card">${arr.map(v=>`<button class="row" data-act="kgvid" data-id="${v.id}"><div class="main"><div class="t">${esc(v.title)}</div><div class="sub"><span>${(v.clips||[]).length} clips</span>${v.by?`<span>Edited by ${esc(v.by)}</span>`:""}${v.due&&v.st!=="posted"?`<span class="${v.due<t?"late":""}">Approval due ${fmtD(v.due)}</span>`:""}${v.st==="posted"&&v.postedOn?`<span>Posted ${fmtD(v.postedOn)}</span>`:""}</div></div><div class="trail"><span class="pill ${v.st==="posted"?"ok":v.st==="approval"?"warn":"blue"}">${KGSL[v.st]||"Editing"}</span></div></button>`).join("")}</div>`:`<div class="card"><div class="empty">No videos yet. On the Shoots tab, tick edited clips and tap Make video.</div></div>`);
+    const ap=rt.filter(t=>phOf(t).appr),rd=ap.filter(t=>!phOf(t).post).sort((a,b)=>phOf(a).appr.localeCompare(phOf(b).appr)),ps=ap.filter(t=>phOf(t).post).sort((a,b)=>phOf(b).post.localeCompare(phOf(a).post));
+    const vrow=t=>{const p=phOf(t);return `<div class="trow"><div class="row"><div class="main"><div class="t">${esc(t.title)}</div><div class="sub"><span>Shot ${fmtD(p.shoot||p.edit||p.appr)}</span><span>Edited ${fmtD(p.edit||p.appr)}</span><span>Approved ${fmtD(p.appr)}</span>${p.post?`<span>Posted ${fmtD(p.post)}</span>`:""}</div></div><div class="trail">${p.post?`<span class="pill ok">Posted</span>`:`<button class="btn sm" data-act="kgph" data-id="${t.id}" data-k="post">Mark posted</button>`}</div></div></div>`};
+    return head+`<div class="group"><h2>Ready to post</h2><span class="n">${rd.length}</span></div><div class="card">${rd.length?rd.map(vrow).join(""):'<div class="empty">Nothing waiting. Approved topics show up here.</div>'}</div>
+    <div class="group"><h2>Posted</h2><span class="n">${ps.length}</span></div><div class="card">${ps.length?ps.map(vrow).join(""):'<div class="empty">Nothing posted yet.</div>'}</div>`;
   }
+  const rest=rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").sort((a,b)=>String(a.title).localeCompare(String(b.title)));
+  return head+`<div class="group"><h2>Reel topics</h2><span class="n">${rest.length} in progress</span></div><div class="card">${rest.length?rest.map(t=>phRow(t)).join(""):`<div class="empty">${rt.length?"All topics are approved. See the Videos tab.":"No reel topics yet. Add them in the Director's Task Desk under Pre reels and they appear here by themselves."}</div>`}</div>`;
+}
+function vKgOld(){
+  const t=today();
+  const head="";
+  const KFo=KF;
   const list=kg.filter(c=>{
     {const bw=backWin();if(bw&&!inWin(c.date,bw))return false}
     if(KF.st!=="all"&&kgSt(c)!==KF.st)return false;
@@ -1267,6 +1282,13 @@ document.addEventListener("click",async e=>{
     try{setSync("busy","Removing");await Promise.all(ids.map(i=>db.doc("events/"+i).delete()));evSel.clear();F.evSelMode=false;setSync("live","Live");toast(ids.length+" removed")}catch(x){setSync("err","Remove failed");toast("Remove failed. Try again.")}
     render();return}
   if(a==="kgtab"){KF.tab=el.dataset.v;render();return}
+  if(a==="topmore"){topMore.has(id)?topMore.delete(id):topMore.add(id);render();return}
+  if(a==="kgph"&&db){
+    const tk=tasks.find(x=>x.id===id);if(!tk)return;const k=el.dataset.k,ph=Object.assign({},phOf(tk)),ks=PH.map(x=>x[0]),ix=ks.indexOf(k),d=today();
+    if(ph[k]){ks.slice(ix).forEach(x=>delete ph[x])}else{ks.slice(0,ix+1).forEach(x=>{if(!ph[x])ph[x]=d})}
+    const data={ph,updatedAt:Date.now(),status:ph.post?"done":"todo"};if(ph.post)data.doneAt=Date.now();
+    try{await db.doc("tasks/"+id).update(data);toast(ph[k]?PH[ix][1]+" done · "+fmtD(ph[k]):PH[ix][1]+" cleared")}catch(x){toast("Save failed")}
+    return}
   if(a==="kgst"){KF.st=el.dataset.v;render();return}
   if(a==="kgnewt"){kgPreTopic=el.dataset.v;kgForm(null);return}
   if(a==="kgtopicgo"){KF.tab="shoots";KF.topic=el.dataset.v;KF.st="all";render();return}
