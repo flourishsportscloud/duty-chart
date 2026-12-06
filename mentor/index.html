@@ -284,6 +284,7 @@ const secsOf=c=>Object.keys(ROSTER).filter(k=>+k.slice(0,-1)===c).map(k=>k.slice
 const segClasses=s=>s==='P'?[1,2,3,4,5]:[6,7,8,9,10,11];
 const segOf=sec=>+sec.slice(0,-1)<=5?'P':'S';
 const isAdmin=()=>{const a=(CFG.admins&&CFG.admins.length?CFG.admins:ADMIN_DEF).map(first);return a.includes(first(ME))};
+const DEAN_DEF=['Shubhangi'];const isDean=()=>{const a=(CFG.deans&&CFG.deans.length?CFG.deans:DEAN_DEF).map(first);return a.includes(first(ME))};const isSeeAll=()=>isAdmin()||isDean();
 /* ---------- network / sync ---------- */
 async function call(fn,args){
   if(!API_URL){const x=new Error('offline');x.net=1;throw x}
@@ -361,7 +362,7 @@ function streakAt(sec,subj,s,upto){
   for(const t of ts){const p=pctOf(t,s);if(p==null)continue;st=isLow(t,s)?st+1:0;if(t===upto||(upto&&t.p===upto.p))return st}
   return st;
 }
-function mineSet(){const s=new Set();const who=(U.mentor&&isAdmin())?U.mentor:ME;if(!who)return s;const f=first(who);Object.keys(ROSTER).forEach(sec=>{const c=+sec.slice(0,-1);subjectsFor(c).forEach(x=>{if(first(teacherOf(sec,x.n))===f)s.add(sec+'|'+x.n)})});return s}
+function mineSet(){const s=new Set();const who=(U.mentor&&isSeeAll())?U.mentor:ME;if(!who)return s;const f=first(who);Object.keys(ROSTER).forEach(sec=>{const c=+sec.slice(0,-1);subjectsFor(c).forEach(x=>{if(first(teacherOf(sec,x.n))===f)s.add(sec+'|'+x.n)})});return s}
 /* ---------- chrome ---------- */
 const TABS=[['check','✎','Check'],['dash','▦','Dashboard'],['rep','▤','Reports'],['stu','☺','Student History'],['set','⚙','Setup']];
 const curSec=()=>U.cls+U.sec;
@@ -374,7 +375,7 @@ const IC={check:'<svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 
 IC.rec=IC.rep;IC.men=IC.stu;
 const NAV=[['Record',[['check','Check','Record checks and marks'],['rec','Class Record','Complete record of a section: books, notebooks, assignments, tests']]],['Insights',[['dash','Dashboard','Rates, trends and what needs attention'],['rep','Reports','Defaulters, summaries and report cards'],['stu','Student History','Search a student and open the record']]],['Admin',[['men','Mentors','Pick a mentor to see their classes, dashboard and reports'],['set','Setup','Teachers, items, lessons and preview']]]];
 const TITLES={};NAV.forEach(g=>g[1].forEach(t=>TITLES[t[0]]=[t[1],t[2]]));
-function roleOf(){if(isAdmin())return 'Director';const p=PLDEF.find(x=>first(x.n)===first(ME));if(p)return p.t;if(cmOf().length)return 'Class Manager';if(mineSet().size)return 'Teacher';return 'Staff'}
+function roleOf(){if(isAdmin())return 'Director';if(isDean())return 'Dean';const p=PLDEF.find(x=>first(x.n)===first(ME));if(p)return p.t;if(cmOf().length)return 'Class Manager';if(mineSet().size)return 'Teacher';return 'Staff'}
 function chrome(){
   ensureSel();
   $('segSw').innerHTML='<button class="chip" data-seg="P" aria-pressed="'+(U.seg==='P')+'">Primary 1–5</button><button class="chip" data-seg="S" aria-pressed="'+(U.seg==='S')+'">Secondary 6–11</button>';
@@ -384,7 +385,7 @@ function chrome(){
   const _sAll=_dr?(_sc==='seg'||_sc==='cls'):!!(U.sall||U.call),_act=U.tab==='rep'?'rsec':'sec';
   $('secRow').innerHTML=(_all?'<button class="chip sm" data-act="sall" aria-pressed="'+(_sAll&&!_rm)+'">All</button>':'')+secsOf(U.cls).map(s=>'<button class="chip sm" data-act="'+_act+'" data-v="'+s+'" aria-pressed="'+(U.tab==='rep'?(!!_rm&&U.rsecs.includes(U.cls+s)):(s===U.sec&&!_sAll&&!_sp))+'">'+s+'<small>'+nOf(U.cls+s)+'</small></button>').join('');
   let open=0;try{open=followItems().filter(x=>x.c!=='A').length}catch(e){}
-  $('bn').innerHTML=NAV.map(g=>'<div class="nsec">'+g[0]+'</div>'+g[1].filter(t=>t[0]!=='men'||isAdmin()).map(t=>'<button class="navb" data-act="tab" data-v="'+t[0]+'" aria-selected="'+(U.tab===t[0])+'">'+IC[t[0]]+'<span>'+t[1]+'</span>'+(t[0]==='rep'&&open?'<span class="cnt">'+(open>999?'999+':open)+'</span>':'')+'</button>').join('')).join('');
+  $('bn').innerHTML=NAV.map(g=>'<div class="nsec">'+g[0]+'</div>'+g[1].filter(t=>t[0]!=='men'||isSeeAll()).map(t=>'<button class="navb" data-act="tab" data-v="'+t[0]+'" aria-selected="'+(U.tab===t[0])+'">'+IC[t[0]]+'<span>'+t[1]+'</span>'+(t[0]==='rep'&&open?'<span class="cnt">'+(open>999?'999+':open)+'</span>':'')+'</button>').join('')).join('');
   const T=TITLES[U.tab]||['',''];$('pgT').textContent=T[0];$('pgS').textContent=T[1];
   const ini=(ME||'?').split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
   $('meBtn').innerHTML='<span class="av">'+esc(ini)+'</span><span style="min-width:0"><b>'+esc(ME||'Sign in')+'</b><small>'+esc(roleOf())+'</small></span>';
@@ -567,8 +568,8 @@ function overlayHTML(){
 function renderSheet(){const el=$('sheet');if(!el)return;el.innerHTML=overlayHTML();document.body.classList.toggle('lock',!!el.innerHTML);
   const i=$('smk');if(i)setTimeout(()=>{i.focus();i.select()},60)}
 /* ---------- DASHBOARD ---------- */
-function scopeOpts(){const o=[];if(plSet().size)o.push(['pl',(!PLDEF.some(x=>first(x.n)===first(ME))&&cmOf().length)?'My CM classes':'My PL classes']);if(mineSet().size)o.push(['mine',(U.mentor&&isAdmin())?U.mentor+'’s classes':'My classes']);o.push(['sec','Section '+curSec()]);o.push(['cls','Class '+U.cls+' · all sections']);o.push(['seg',U.seg==='P'?'All Primary':'All Secondary']);if(isAdmin())o.push(['all','Whole school']);return o}
-function scopeNow(){if(U.tab==='dash'||U.tab==='rep'){const sp=U.special===undefined?(plSet().size?'pl':mineSet().size?'mine':(isAdmin()?'seg':null)):U.special;if(sp&&(sp==='seg'||scopeOpts().some(x=>x[0]===sp)))return sp;return U.call?'seg':U.sall?'cls':'sec'}const o=scopeOpts().map(x=>x[0]);if(!U.scope||!o.includes(U.scope))U.scope=plSet().size?'pl':mineSet().size?'mine':(isAdmin()?'seg':'sec');return U.scope}
+function scopeOpts(){const o=[];if(plSet().size)o.push(['pl',(!PLDEF.some(x=>first(x.n)===first(ME))&&cmOf().length)?'My CM classes':'My PL classes']);if(mineSet().size)o.push(['mine',(U.mentor&&isSeeAll())?U.mentor+'’s classes':'My classes']);o.push(['sec','Section '+curSec()]);o.push(['cls','Class '+U.cls+' · all sections']);o.push(['seg',U.seg==='P'?'All Primary':'All Secondary']);if(isSeeAll())o.push(['all','Whole school']);return o}
+function scopeNow(){if(U.tab==='dash'||U.tab==='rep'){const sp=U.special===undefined?(plSet().size?'pl':mineSet().size?'mine':(isSeeAll()?'seg':null)):U.special;if(sp&&(sp==='seg'||scopeOpts().some(x=>x[0]===sp)))return sp;return U.call?'seg':U.sall?'cls':'sec'}const o=scopeOpts().map(x=>x[0]);if(!U.scope||!o.includes(U.scope))U.scope=plSet().size?'pl':mineSet().size?'mine':(isSeeAll()?'seg':'sec');return U.scope}
 function cutoff(){if(U.per==='all')return '';if(U.per==='custom')return U.rfrom||'';const d=new Date();d.setDate(d.getDate()-(+U.per));return isoD(d)}
 function inScope(r,ignorePer){
   const sc=scopeNow(),rp=U.tab==='rep',rs=rp&&U.rsecs&&U.rsecs.length;
@@ -595,7 +596,7 @@ const zero=()=>({C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0});
 const pcell=t=>{const m=t.C+t.I+t.N;return m?Math.round(t.C/(t.C+t.I+t.N)*100)+'%':'—'};
 function trow(label,t,extra){return '<tr><td>'+label+'</td><td class="n">'+(extra==null?'':extra)+'</td><td class="n" style="color:var(--ok)"><b>'+t.C+'</b></td><td class="n" style="color:var(--ic)"><b>'+t.I+'</b></td><td class="n" style="color:var(--ns)"><b>'+t.N+'</b></td><td class="n">'+t.A+'</td><td class="n">'+t.P+'</td><td class="n"><b>'+pcell(t)+'</b></td></tr>'}
 const THEAD='<tr><th></th><th class="n">Checks</th><th class="n">✓</th><th class="n">IC</th><th class="n">NS</th><th class="n">A</th><th class="n">Unmkd</th><th class="n">Done</th></tr>';
-function mBar(){return (U.mentor&&isAdmin())?'<div class="card" style="padding:10px 14px"><div class="eh"><div><div class="small muted">Viewing mentor</div><b>'+esc(U.mentor)+'</b></div><button class="btn ghost sm" data-act="mback">‹ All mentors</button></div></div>':''}
+function mBar(){return (U.mentor&&isSeeAll())?'<div class="card" style="padding:10px 14px"><div class="eh"><div><div class="small muted">Viewing mentor</div><b>'+esc(U.mentor)+'</b></div><button class="btn ghost sm" data-act="mback">‹ All mentors</button></div></div>':''}
 function viewMen(){
   const m=new Map();Object.keys(ROSTER).forEach(sec=>{const c=+sec.slice(0,-1);subjectsFor(c).forEach(x=>{const t=teacherOf(sec,x.n);if(!t)return;const k=first(t);if(!m.has(k))m.set(k,{n:t,secs:new Set(),subs:new Set(),dept:new Set()});const o=m.get(k);o.secs.add(sec);o.subs.add(x.n);o.dept.add(x.d||'')})});
   const L=[...m.values()].sort((a,b)=>a.n.localeCompare(b.n));
@@ -870,7 +871,7 @@ function lowControls(k){
 const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · last 7 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject month','One subject, one class · last 30 days'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
 const XS=a=>Array.isArray(a)?a:[];
 let XSC=null;
-function xScope(){const who=(U.mentor&&isAdmin())?U.mentor:ME;if(isAdmin()&&!U.mentor)return{m:'all',who};const mine=new Set([...mineSet()].map(x=>{const i=x.indexOf('|');return x.slice(0,i)+'|'+canon(x.slice(i+1))})),secs=(U.mentor&&isAdmin())?new Set():plSet();return{m:secs.size?'sec':(mine.size?'mine':'none'),mine,secs,who}}
+function xScope(){const who=(U.mentor&&isSeeAll())?U.mentor:ME;if(isSeeAll()&&!U.mentor)return{m:'all',who};const mine=new Set([...mineSet()].map(x=>{const i=x.indexOf('|');return x.slice(0,i)+'|'+canon(x.slice(i+1))})),secs=(U.mentor&&isSeeAll())?new Set():plSet();return{m:secs.size?'sec':(mine.size?'mine':'none'),mine,secs,who}}
 const xOk=(sec,subj)=>XSC.m==='all'||XSC.secs.has(sec)||XSC.mine.has(sec+'|'+canon(subj));
 const xSecOk=sec=>XSC.m==='all'||XSC.secs.has(sec)||[...XSC.mine].some(k=>k.startsWith(sec+'|'));
 const xSubs=cs=>subjUniq(cs.reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n)))),[]));
@@ -1413,6 +1414,7 @@ function viewSet(){
   h+='<div class="card"><h3>Items checked · Class '+U.cls+'</h3><div class="small muted" style="margin-bottom:8px">Tap to switch an item on or off for each subject (applies to the whole class).</div>'+subjectsFor(U.cls).map(x=>{const cur=itemsFor(U.cls,x.n);return '<div style="margin-bottom:8px"><b>'+esc(x.n)+'</b><div class="row" style="margin-top:4px">'+ITEMS.map(i=>'<button class="chip sm" data-act="titem" data-n="'+esc(x.n)+'" data-i="'+esc(i)+'" aria-pressed="'+cur.includes(i)+'">'+esc(IT_SHORT[i])+'</button>').join('')+'</div></div>'}).join('')+'</div>';
   h+='<div class="card"><h3>Lessons</h3><div class="small muted" style="margin-bottom:8px">Paste rows from the academic planner: <b>Class, Subject, Lesson no, Title</b> (one per line). Teachers then pick the lesson from a list. '+Object.keys(LESSONS).length+' subject lists loaded.</div><textarea id="lsTxt" rows="5" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px" placeholder="3, Science, 6, Reproduction in Plants"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" data-act="lsimport">Import lessons</button><button class="btn ghost sm" data-act="lsclear">Clear all</button></div></div>';
   h+='<div class="card"><h3>Admins</h3><div class="small muted" style="margin-bottom:6px">Names that can edit this Setup (comma separated).</div><input id="adm" value="'+esc((CFG.admins&&CFG.admins.length?CFG.admins:ADMIN_DEF).join(', '))+'" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="admsave">Save</button></div></div>';
+  h+='<div class="card"><h3>Dean</h3><div class="small muted" style="margin-bottom:6px">Sees everything the Director sees (dashboards, reports, mentors). Cannot change Setup. Comma separated.</div><input id="dnn" value="'+esc((CFG.deans&&CFG.deans.length?CFG.deans:DEAN_DEF).join(', '))+'" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px"><div class="row" style="margin-top:8px"><button class="btn sm" data-act="deansave">Save</button></div></div>';
   return h;
 }
 /* ---------- sample data (trial mode) ---------- */
@@ -1585,7 +1587,7 @@ document.addEventListener('click',ev=>{
     case'titem':{CFG.items=CFG.items||{};const k=U.cls+'|'+D.n;let cu=itemsFor(U.cls,D.n).slice();cu=cu.includes(D.i)?cu.filter(x=>x!==D.i):cu.concat([D.i]);cu=ITEMS.filter(x=>cu.includes(x));if(!cu.length){toast('Keep at least one item');break}CFG.items[k]=cu;saveCfg();render();break}
     case'lsimport':{const tx=$('lsTxt').value.split('\n');let k=0;tx.forEach(l=>{const p=l.split(',');if(p.length<4)return;const c=p[0].trim(),sub=p[1].trim(),no=p[2].trim(),ti=p.slice(3).join(',').trim();if(!c||!sub||!no)return;const key=c+'|'+sub;(LESSONS[key]=LESSONS[key]||[]).push([no,ti]);k++});if(k){saveLessons();toast(k+' lessons added')}else toast('No valid rows found');render();break}
     case'lsclear':if(sure('ls')){LESSONS={};saveLessons();render()}break;
-    case'admsave':CFG.admins=$('adm').value.split(',').map(x=>x.trim()).filter(Boolean);saveCfg();toast('Saved');break;
+    case'deansave':CFG.deans=$('dnn').value.split(',').map(x=>x.trim()).filter(Boolean);saveCfg();toast('Saved');break;case'admsave':CFG.admins=$('adm').value.split(',').map(x=>x.trim()).filter(Boolean);saveCfg();toast('Saved');break;
   }
 });
 document.addEventListener('input',ev=>{
