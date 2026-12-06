@@ -208,6 +208,24 @@ body.inpage .toast{bottom:calc(86px + env(safe-area-inset-bottom))}
 .lgc input:focus{border-color:var(--purple)}
 .lgc button{width:100%;margin-top:10px;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#1b3a6b,var(--purple));color:#fff;font:800 15px Manrope,system-ui,sans-serif}
 .lgc button:disabled{opacity:.6}
+
+/* select & move */
+.selh{padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;flex-wrap:wrap}
+.selh .hint{margin:0}
+.selh button{border:1.5px solid #c9d1e6;background:#fff;color:#1F2D5A;border-radius:12px;padding:8px 14px;font:800 13px Manrope,system-ui,sans-serif;cursor:pointer}
+.tk.pick{cursor:pointer;gap:12px;padding-left:12px}
+.tk.pick .sbx{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid #b8c0d6;display:grid;place-items:center;color:#fff;font-weight:900}
+.tk.pick.on{outline:2.5px solid var(--c);background:#f6f8ff}
+.tk.pick.on .sbx{background:var(--c);border-color:var(--c)}
+#selbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:85;gap:8px;align-items:center;flex-wrap:wrap;padding:12px max(14px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));background:#0b1d3f;color:#fff;box-shadow:0 -8px 24px rgba(0,0,0,.2)}
+#selbar span{flex:1 1 auto;font:600 14px Manrope,system-ui,sans-serif}
+#selbar .btn{flex:none;min-height:42px}
+#selbar .btn[disabled]{opacity:.45}
+body.selmode #cmpw{display:none!important}
+body.selmode main.pg{padding-bottom:110px}
+.dzh{flex:1 1 100%;color:#cdd6ea;font:800 11px Manrope,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin-top:4px}
+.cp small{opacity:.6;font-weight:700;margin-left:4px}
+@media (min-width:900px){#selbar{left:50%;right:auto;transform:translateX(-50%);bottom:18px;border-radius:18px;width:min(760px,94vw)}}
 </style>
 </head>
 <body>
@@ -216,7 +234,7 @@ body.inpage .toast{bottom:calc(86px + env(safe-area-inset-bottom))}
 <nav class="nav" id="nav"></nav>
 <button class="fab" id="fab" data-act="newTask" aria-label="New task">＋</button>
 <div id="sheet"></div>
-<div id="dropbar"></div>
+<div id="dropbar"></div><div id="selbar"></div>
 <script>
 /* ===== constants ===== */
 const LS="fis-taskdesk-hub-v1";
@@ -252,6 +270,7 @@ function toast(m,undoable){document.querySelectorAll('.toast').forEach(x=>x.remo
 function defState(){return{cats:DEF_CATS.map((c,i)=>({id:'c'+i,name:c[0],color:c[1]})),people:[DIRECTOR],projects:[],tasks:[]}}
 function loadLocal(){try{if(!localStorage.getItem('fis-taskdesk-tok'))return defState();const s=JSON.parse(localStorage.getItem(LS));if(s&&s.cats&&s.tasks){s.people=s.people||[DIRECTOR];s.projects=s.projects||[];return s}}catch(e){}return defState()}
 const metaOf=s=>({cats:s.cats,people:s.people,projects:s.projects,seeded:!!s.seeded});
+let SEL=null;/* Set of task ids while choosing several tasks to move */
 const catOf=id=>S.cats.find(c=>c.id===id)||{id:'',name:'Uncategorised',color:'#94a3b8'};
 const taskOf=id=>S.tasks.find(t=>t.id===id);
 
@@ -386,10 +405,19 @@ function sheetSetup(){return `<div class="sh-h"><div><b>Setup</b><small>Categori
   <div><label class="l">People (staff & managers)</label>${S.people.map(p=>`<div class="cl"><input class="inp" value="${esc(p)}" data-chg="pname" data-old="${esc(p)}" ${p===DIRECTOR?'readonly':''}>${p===DIRECTOR?'':`<button class="x" data-act="delPerson" data-v="${esc(p)}">🗑</button>`}</div>`).join('')}
   <div class="cl"><input class="inp" id="np2" placeholder="New person"><button class="btn pri" data-act="addPerson" style="flex:none">Add</button></div></div></div>
   <div class="sh-f"><button class="btn pri" data-act="close">Close</button></div>`}
+function sheetBulk(){
+  const n=SEL?SEL.size:0,give=sheet.give;
+  const items=give?S.people.map(p=>`<button class="cp" style="--c:${avc(p)}" data-act="bkGive" data-v="${esc(p)}">${esc(p)}</button>`).join('')
+    :S.cats.map(k=>`<button class="cp" style="--c:${k.color}" data-act="bkCat" data-v="${k.id}">${esc(k.name)} <small>${S.tasks.filter(t=>t.cat===k.id).length}</small></button>`).join('');
+  return `<div class="sh-h"><div><b>${give?'Hand over':'Move'} ${n} task${n===1?'':'s'}</b><small>${give?'Tap the person who should do them':'Tap the folder they belong in'}</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  <div class="cpick">${items}</div>
+  ${give?'':`<div><label class="l">Or a new folder</label><div class="cl"><input class="inp" id="bk-new" placeholder="e.g. Admin" enterkeyhint="done"><button class="btn pri" data-act="bkNew" style="flex:none">Create &amp; move</button></div></div>`}
+  </div>`}
 function sheetMove(){
   const t=taskOf(sheet.id);if(!t)return '';
   const chip=(items,sel,act,multi)=>items.map(i=>`<button class="cp${(multi?sel.includes(i.v):sel===i.v)?' on':''}"${i.c?` style="--c:${i.c}"`:''} data-act="${act}" data-v="${esc(i.v)}">${esc(i.l)}</button>`).join('');
-  return `<div class="sh-h"><div><b>${esc(t.title)}</b><small>Swipe a task → for Done · drag ⠿ onto a category to move it</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  return `<div class="sh-h"><div><b>${esc(t.title)}</b><small>Change folder, person or deadline – no retyping</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  <div><label class="l">Folder (tap to move)</label><div class="cpick">${chip(S.cats.map(k=>({v:k.id,l:k.name,c:k.color})),t.cat||'','mvCat',false)}</div></div>
   <div><label class="l">Assigned to (tap to add / remove)</label><div class="cpick">${chip(S.people.map(p=>({v:p,l:p})),t.to||[],'mvTo',true)}</div></div>
   <div><label class="l">Deadline · ${esc(fDT(t.due))}</label><div class="qd"><button data-act="mvDue" data-v="0">Today 5 PM</button><button data-act="mvDue" data-v="1">Tomorrow</button><button data-act="mvDue" data-v="3">+3 days</button><button data-act="mvDue" data-v="7">+1 week</button><button data-act="mvDue" data-v="none">No deadline</button></div><input class="inp" type="datetime-local" data-chg="mvdt" value="${esc(t.due)}"></div>
   <div><label class="l">Status</label><div class="seg"><button data-act="mvStat" data-v="todo" class="${t.status==='todo'?'on':''}" data-vv="todo">Not started</button><button data-act="mvStat" data-v="working" class="${t.status==='working'?'on':''}" data-vv="working">Working</button><button data-act="mvStat" data-v="done" class="${t.status==='done'?'on':''}" data-vv="done">Done ✓</button></div></div>
@@ -416,6 +444,8 @@ const SVG={cats:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8"
 
 /* ===== task row ===== */
 function trow(t,o){o=o||{};const c=catOf(t.cat),s=stat(t);
+  if(SEL){const on=SEL.has(t.id);return `<div class="tkw"><div class="tk t-${s} pick${on?' on':''}" style="--c:${c.color}" data-act="selTog" data-id="${t.id}">
+   <span class="sbx">${on?'✓':''}</span><div class="tkm"><div class="tt"><b>${esc(t.title)}</b></div><small class="cb"><i style="background:${c.color}"></i>${esc(c.name)}${(t.to||[]).length?' · '+esc(t.to.join(', ')):''}</small></div></div></div>`}
   const chips=[];
   if(s==='working')chips.push(`<span class="ch wk" data-act="move" data-id="${t.id}">Working</span>`);
   if(t.due&&s!=='done')chips.push(`<span class="ch${s==='overdue'?' late':''}" data-act="move" data-id="${t.id}">${esc(shortDue(t))}</span>`);
@@ -485,7 +515,8 @@ function pageHead(){
 function pageBody(){
   const I=pageInfo(),l=I.list.filter(ftr).sort(srt);
   let h=`<div class="fl">${[['all','All'],['open','Open'],['overdue','Overdue'],['done','Done']].map(([k,t])=>`<button class="${fStat===k?'on':''}" data-act="fStat" data-v="${k}">${t}</button>`).join('')}</div>`;
-  h+=`<div class="hint">${page.k==='cat'?'Drag ⠿ onto a category to move':'Drag ⠿ onto a name to hand over'} · swipe → done · tap ⠿ for details</div>`;
+  h+=SEL?`<div class="selh"><b>Tap tasks to choose them</b><button data-act="selAll">${l.length&&l.every(t=>SEL.has(t.id))?'Clear all':'Choose all '+l.length}</button></div>`
+   :`<div class="selh"><span class="hint">Drag ⠿ onto a folder to move · swipe → done · tap ⠿ for details</span>${l.length?'<button data-act="selOn">☑ Select &amp; move</button>':''}</div>`;
   h+=l.length?`<div class="list">${l.map(t=>trow(t,{cat:page.k==='person'})).join('')}</div>`:`<div class="empty">${I.list.length?'Nothing in this filter':'No tasks yet'}${page.v===NONE?'':'<br><small>Type below to add one</small>'}</div>`;
   return h;
 }
@@ -513,6 +544,7 @@ function addFromComposer(){
 function render(){
   dirty=false;
   if(page&&page.k==='cat'&&!S.cats.some(k=>k.id===page.id))page=null;
+  if(!page)SEL=null;
   if(page&&page.k==='person'&&page.v!==NONE&&!S.people.includes(page.v))page=null;
   const y=window.scrollY,inPage=!!page;
   document.body.classList.toggle('inpage',inPage);
@@ -520,6 +552,9 @@ function render(){
   const nav=$('nav');nav.style.display=inPage?'none':'grid';nav.innerHTML=inPage?'':navHtml();
   $('fab').style.display=inPage?'none':'grid';
   renderComposer();
+  const sb=$('selbar');if(SEL&&inPage){const n=SEL.size;sb.style.display='flex';document.body.classList.add('selmode');
+    sb.innerHTML=`<span><b>${n}</b> chosen</span><button class="btn pri" data-act="selMove"${n?'':' disabled'}>Move to folder…</button>${page.k==='person'?`<button class="btn" data-act="selGive"${n?'':' disabled'}>Hand over…</button>`:''}<button class="btn" data-act="selOff">Cancel</button>`}
+  else{sb.style.display='none';sb.innerHTML='';document.body.classList.remove('selmode')}
   window.scrollTo(0,y);
 }
 
@@ -532,6 +567,9 @@ window.addEventListener('popstate',()=>{
   if(k==='s'){sheet=null;$('sheet').innerHTML='';if(dirty)render()}
   else if(k==='p'){page=null;render();window.scrollTo(0,homeY)}
 });
+function bulkCat(cid){const ids=[...SEL];apply(s=>{s.tasks.forEach(x=>{if(ids.includes(x.id))x.cat=cid})});
+  SEL=null;closeSheetNow();render();toast(ids.length+' moved to '+catOf(cid).name,true)}
+function closeSheetNow(){if(sheet)closeSheet()}
 function openSheet(s){const had=!!sheet;sheet=s;sheetT=Date.now();renderSheet();if(!had)pushH('s')}
 function closeSheet(){if(!sheet)return;sheet=null;$('sheet').innerHTML='';popH('s');if(dirty)render()}
 function newDraft(pre){const due=(function(){const d=new Date();d.setHours(17,0,0,0);if(d.getTime()<Date.now())d.setDate(d.getDate()+1);return toIso(d)})();
@@ -555,7 +593,7 @@ function sheetMenu(){return `<div class="sh-h"><div><b>More</b><small>${dbOn?'�
   <button class="mi" data-act="signout"><i>⎋</i><span><b>Sign out</b><small>Signed in as ${esc(WHO||me)}</small></span></button></div>`}
 function renderSheet(){
   if(!sheet){$('sheet').innerHTML='';return}
-  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,cre:sheetCre,assign:sheetAssign}[sheet.type]();
+  const body={task:sheetTask,move:sheetMove,bulk:sheetBulk,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,cre:sheetCre,assign:sheetAssign}[sheet.type]();
   const sc=document.querySelector('#sheet .sh-b');const y=sc?sc.scrollTop:0;
   $('sheet').innerHTML=`<div class="sbg" data-act="bg"><div class="sheet${sheet.type==='task'&&sheet.isNew&&!sheet.more?' compact':''}">${body}</div></div>`;
   const n=document.querySelector('#sheet .sh-b');if(n&&y)n.scrollTop=y;
@@ -795,6 +833,19 @@ const H={
  more(){sheet.more=true;renderSheet()},
  move(el,e){if(e&&e.stopPropagation)e.stopPropagation();openSheet({type:'move',id:el.dataset.id})},
  mvOpen(el){const t=taskOf(el.dataset.id);if(t)openSheet({type:'task',isNew:false,d:clone(t)})},
+ mvCat(el){const id=sheet.id,v=el.dataset.v;apply(s=>{s.tasks.find(y=>y.id===id).cat=v});toast('Moved to '+catOf(v).name,true);renderSheet()},
+ selOn(){SEL=new Set();render()},
+ selOff(){SEL=null;render()},
+ selTog(el){const id=el.dataset.id;SEL.has(id)?SEL.delete(id):SEL.add(id);render()},
+ selAll(){const l=pageInfo().list.filter(ftr);if(l.every(t=>SEL.has(t.id)))SEL.clear();else l.forEach(t=>SEL.add(t.id));render()},
+ selMove(){if(SEL&&SEL.size)openSheet({type:'bulk'})},
+ selGive(){if(SEL&&SEL.size)openSheet({type:'bulk',give:true})},
+ bkCat(el){bulkCat(el.dataset.v)},
+ bkNew(){const n=($('bk-new').value||'').trim();if(!n)return;const ex=S.cats.find(k=>k.name.trim().toLowerCase()===n.toLowerCase());
+   if(ex){bulkCat(ex.id);return}const id='c'+uid();apply(s=>{s.cats.push({id:id,name:n,color:AVC[s.cats.length%AVC.length]})},true);bulkCat(id)},
+ bkGive(el){const v=el.dataset.v,ids=[...SEL],from=page&&page.k==='person'&&page.v!==NONE?page.v:null;
+   apply(s=>{s.tasks.forEach(x=>{if(!ids.includes(x.id))return;let to=(x.to||[]).filter(p=>p!==from);if(!to.includes(v))to.push(v);x.to=to})});
+   SEL=null;closeSheetNow();render();toast(ids.length+' handed over to '+v,true)},
  mvTo(el){const id=sheet.id,v=el.dataset.v;apply(s=>{const x=s.tasks.find(y=>y.id===id),a=(x.to||[]).slice(),i=a.indexOf(v);i>=0?a.splice(i,1):a.push(v);x.to=a});renderSheet()},
  mvDue(el){const id=sheet.id,v=el.dataset.v;apply(s=>{s.tasks.find(x=>x.id===id).due=v==='none'?'':addDays(+v,17)});renderSheet()},
  mvStat(el){const id=sheet.id,v=el.dataset.v;apply(s=>{const x=s.tasks.find(y=>y.id===id);x.status=v;x.doneAt=v==='done'?(x.doneAt||toIso(new Date())):''});renderSheet()},
@@ -872,9 +923,10 @@ window.addEventListener('pointercancel',()=>endSwipe(false));
 let drag=null;
 function dropTargets(){
   if(page&&page.k==='cat')return S.cats.map(k=>`<div class="dz" style="--c:${k.color}" data-drop="cat:${k.id}">${esc(k.name)}</div>`).join('');
-  if(page&&page.k==='person')return S.people.map(p=>`<div class="dz" style="--c:${avc(p)}" data-drop="person:${esc(p)}">${esc(p)}</div>`).join('');
-  if(view==='when')return WHEN.filter(w=>w[0]!=='over').map(w=>`<div class="dz" data-drop="when:${w[0]}">${w[1]}</div>`).join('');
-  return '';
+  const fold='<div class="dzh">Move to folder</div>'+S.cats.map(k=>`<div class="dz" style="--c:${k.color}" data-drop="cat:${k.id}">${esc(k.name)}</div>`).join('');
+  if(page&&page.k==='person')return fold+'<div class="dzh">Hand over to</div>'+S.people.map(p=>`<div class="dz" style="--c:${avc(p)}" data-drop="person:${esc(p)}">${esc(p)}</div>`).join('');
+  if(view==='when')return '<div class="dzh">Deadline</div>'+WHEN.filter(w=>w[0]!=='over').map(w=>`<div class="dz" data-drop="when:${w[0]}">${w[1]}</div>`).join('')+fold;
+  return fold;
 }
 document.addEventListener('pointerdown',e=>{const h=e.target.closest&&e.target.closest('[data-drag]');if(!h)return;
   drag={id:h.dataset.drag,x:e.clientX,y:e.clientY,on:false,row:h.closest('.tkw'),from:(page&&page.k==='person'&&page.v!==NONE)?page.v:null};
