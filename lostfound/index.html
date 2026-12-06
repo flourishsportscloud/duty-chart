@@ -270,6 +270,35 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .sync { align-self: flex-start; border: 0; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; margin: -6px 0 0; }
 .sync.ok { background: #e3f3ea; color: #1f7048; } .sync.warn { background: #fdf0d2; color: #8a5a00; } .sync.bad { background: #fbe0dc; color: #a22b1d; }
 .upd { position: fixed; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--navy); color: #fff; border: 2px solid var(--gold); border-radius: 12px; padding: 12px; font-weight: 700; }
+
+/* date strip, tabs, floor round, summary */
+.dstripw { display: flex; align-items: center; gap: 4px; }
+.dnav { flex: none; width: 36px; min-height: 52px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; font-size: 24px; font-weight: 700; color: var(--navy); }
+.dstrip { display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; flex: 1 1 auto; padding: 2px; scrollbar-width: none; }
+.dstrip::-webkit-scrollbar { display: none; }
+.dday { flex: none; width: 44px; min-height: 52px; scroll-snap-align: end; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 2px 0; }
+.dday small { font-size: 11px; color: var(--muted); font-weight: 600; line-height: 1.1; }
+.dday b { font-size: 17px; line-height: 1.2; color: var(--ink); }
+.dday.sun b { color: #a22b1d; }
+.dday.tdy { border-color: var(--gold); box-shadow: inset 0 -3px 0 var(--gold); }
+.dday.on { background: var(--navy); border-color: var(--navy); }
+.dday.on b, .dday.on small { color: #fff; }
+.seg.five button { font-size: 13px; padding: 0 2px; }
+.seg.tabs button { font-size: 14px; min-height: 48px; line-height: 1.15; }
+.seg.tabs button span { display: block; font-size: 17px; font-weight: 700; }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fcard { text-align: left; border: 1px solid var(--line); border-top: 5px solid var(--gold); border-radius: 14px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 3px 10px rgba(14,33,73,0.06); }
+.fcard.sel { background: #eef2fb; border-color: var(--navy); box-shadow: 0 0 0 3px var(--gold); }
+.fcard h3 { font-size: 16px; } .fcard small { color: var(--muted); font-size: 12.5px; }
+.fcard .fn { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 13px; }
+.fcard .fn b { font-size: 20px; display: block; line-height: 1.1; }
+.fcard .fn .z { color: #a22b1d; }
+.alertbar { padding: 12px 14px; border-radius: 12px; background: #fbe0dc; color: #8c2116; font-weight: 700; border-left: 6px solid #a22b1d; }
+table.ppl { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14.5px; }
+table.ppl th { background: var(--navy); color: #fff; font-size: 12.5px; padding: 8px 6px; text-align: center; } table.ppl th:first-child, table.ppl td:first-child { text-align: left; padding-left: 10px; }
+table.ppl td { padding: 9px 6px; border-top: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+table.ppl tr.nil td { background: #fbe0dc; color: #8c2116; font-weight: 700; } table.ppl tr.noret td:nth-child(4) { background: #fdf0d2; color: #8a5a00; font-weight: 700; }
+table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -345,7 +374,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   }
   function rerenderPh() {
     if (!S.me) return;
-    if (S.route === "home" || S.route === "complaints" || S.route === "found" || S.route.indexOf("r-") === 0) renderScreen(); else renderList();
+    if (S.route === "home" || S.route === "complaints" || S.route === "found" || S.route === "round" || S.route.indexOf("r-") === 0) renderScreen(); else renderList();
     if (S.caseId) renderCase();
   }
   function label(list, key) { for (var i = 0; i < list.length; i++) if (list[i][0] === key) return list[i][1]; return key || ""; }
@@ -579,8 +608,8 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
   });
   function initBack() { try { if (!history.state) { history.replaceState({ lfRoot: 1 }, ""); history.pushState({ lfTop: 1 }, ""); } } catch (e) {} }
   var VIEWK = "lf-view";
-  function saveView() { try { sessionStorage.setItem(VIEWK, JSON.stringify({ p: DPER, f: DFROM, t: DTO, s: RSEL, c: RCAT, r: RST })); } catch (e) {} }
-  function loadView() { try { var v = JSON.parse(sessionStorage.getItem(VIEWK) || "null"); if (v) { DPER = v.p || DPER; DFROM = v.f || ""; DTO = v.t || ""; RSEL = v.s || RSEL; RCAT = v.c || ""; RST = v.r || ""; } } catch (e) {} }
+  function saveView() { try { sessionStorage.setItem(VIEWK, JSON.stringify({ p: DPER, f: DFROM, t: DTO, s: RSEL, c: RCAT, r: RST, d: DSET })); } catch (e) {} }
+  function loadView() { try { var v = JSON.parse(sessionStorage.getItem(VIEWK) || "null"); if (v) { DPER = v.p || DPER; DFROM = v.f || ""; DTO = v.t || ""; RSEL = v.s || RSEL; RCAT = v.c || ""; RST = v.r || ""; DSET = v.d || []; if (DPER === "range") DPER = "today"; if (DPER === "dates" && !DSET.length) DPER = "today"; } } catch (e) {} }
   function setupSW() {
     if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
     navigator.serviceWorker.register("sw.js").then(function (reg) {
@@ -778,16 +807,134 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     } else if (S.route === "history") {
       box.innerHTML = '<div class="stack"><div class="screenhead"><h2>History</h2><button type="button" class="btn" data-act="export">Export all records (CSV)</button></div>' + filterBar("history", H_STAT) + '<div class="list" id="flist"></div></div>';
       renderList();
-    } else if (S.route === "round") {
-      var r = F.round;
-      box.innerHTML = '<div class="stack"><div class="screenhead"><h2>Floor round</h2></div>' +
-        '<div class="filters" data-fkey="round"><input type="search" data-rk="q" placeholder="Search items" value="' + esc(r.q) + '" aria-label="Search items">' +
+    } else if (S.route === "round") renderRound();
+  }
+
+  /* ---------- floor round: floor-wise and person-wise accountability ---------- */
+  var FLOORS = [["Ground floor (LGF)", "Pre-Primary · PG to UKG"], ["1st floor", "Primary · Classes 1 to 5"], ["2nd floor", "Classes 6 to 11"], ["Other places", "3rd floor, playground, canteen, bus, others"]];
+  var WATCH = ["Suman", "Asha", "Sanjana", "Diksha", "Divyanshi", "Upendra", "Saba"];
+  function classFloor(c) {
+    c = String(c || "").trim().toLowerCase(); if (!c) return -1;
+    if (/^(pg|play|nur|lkg|ukg|pre|kg)/.test(c)) return 0;
+    var m = c.match(/(\d+)/); if (m) { var n = +m[1]; if (n >= 1 && n <= 5) return 1; if (n >= 6 && n <= 11) return 2; }
+    return -1;
+  }
+  function locFloor(l) { return !l ? -1 : l === "Ground floor" ? 0 : l === "1st floor" ? 1 : l === "2nd floor" ? 2 : 3; }
+  function floorOf(kind, r) {
+    var lf = locFloor(r.location), cf;
+    if (kind === "comp") { cf = classFloor(r.reporterClass); return cf >= 0 ? cf : (locFloor(r.lastSeenPlace) >= 0 ? locFloor(r.lastSeenPlace) : 3); }
+    if (kind === "ret") { cf = classFloor(r.collectedClass || r.classOnItem); return cf >= 0 ? cf : (lf >= 0 ? lf : 3); }
+    if (lf >= 0 && lf < 3) return lf;
+    cf = classFloor(r.classOnItem); return cf >= 0 ? cf : 3;
+  }
+  function floorData() {
+    var P = perSets(DPER), out = [0, 1, 2, 3].map(function () { return { comp: [], found: [], ret: [], stock: [] }; });
+    P.comps.forEach(function (c) { out[floorOf("comp", c)].comp.push(c); });
+    P.found.forEach(function (f) { out[floorOf("found", f)].found.push(f); });
+    P.ret.forEach(function (f) { out[floorOf("ret", f)].ret.push(f); });
+    P.stock.forEach(function (f) { out[floorOf("found", f)].stock.push(f); });
+    return out;
+  }
+  function peopleData() {
+    var P = perSets(DPER), m = {}, names = [];
+    function p(n) { n = String(n || "").trim(); if (!n) return null; var k = n.toLowerCase(); return m[k] || (m[k] = { name: n, comp: 0, found: 0, ret: 0, round: 0 }); }
+    P.comps.forEach(function (c) { var x = p(c.loggedBy); if (x) x.comp++; });
+    P.found.forEach(function (f) { var x = p(f.loggedBy || f.foundBy); if (x) x.found++; });
+    P.ret.forEach(function (f) { var x = p(f.returnedBy); if (x) x.ret++; });
+    S.found.forEach(function (f) { if (f.shownOn && inPer(f.shownOn, DPER)) { var x = p(f.shownBy); if (x) x.round++; } });
+    (S.users || []).forEach(function (u) { names.push(u.name); });
+    S.found.forEach(function (f) { names.push(f.loggedBy, f.returnedBy, f.shownBy); }); S.comps.forEach(function (c) { names.push(c.loggedBy); });
+    WATCH.forEach(function (w) {
+      var wl = w.toLowerCase(), hit = Object.keys(m).filter(function (k) { return k.split(/\s+/)[0] === wl; });
+      if (hit.length) return;
+      var full = names.filter(function (n) { return n && String(n).trim().toLowerCase().split(/\s+/)[0] === wl; })[0] || w;
+      m[String(full).trim().toLowerCase()] = { name: String(full).trim(), comp: 0, found: 0, ret: 0, round: 0 };
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return (b.comp + b.found + b.ret + b.round) - (a.comp + a.found + a.ret + a.round) || a.name.localeCompare(b.name); });
+  }
+  function stockAlert(P) {
+    var n = P.stock.length;
+    return n && !P.ret.length ? '<div class="alertbar">' + n + " items are in stock and none were returned in this period.</div>" : "";
+  }
+  function floorsHtml() {
+    var fd = floorData(), P = perSets(DPER);
+    var h = stockAlert(P) + '<div class="fgrid">' + FLOORS.map(function (fl, i) {
+      var d = fd[i], z = function (n) { return n ? "" : ' class="z"'; };
+      return '<button type="button" class="fcard' + (FLR === i ? " sel" : "") + '" data-flr="' + i + '"><h3>' + esc(fl[0]) + "</h3><small>" + esc(fl[1]) + '</small><span class="fn"><span' + z(d.comp.length) + "><b>" + d.comp.length + "</b>Complaints</span><span" + z(d.found.length) + "><b>" + d.found.length + "</b>Found</span><span" + z(d.ret.length) + "><b>" + d.ret.length + "</b>Returned</span><span><b>" + d.stock.length + "</b>In stock</span></span></button>";
+    }).join("") + "</div>";
+    if (FLR < 0) return h + '<div class="rsub">Tap a floor to see its complaints, found items and returns. Red zero means nothing was logged.</div>';
+    var d = fd[FLR], list = d[FK].slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    return h + '<div class="rhead k-' + FK + '"><h2>' + esc(FLOORS[FLR][0]) + "</h2><span>" + list.length + "</span></div>" +
+      segHtml([["comp", "Complaints", d.comp.length], ["found", "Found", d.found.length], ["ret", "Returned", d.ret.length], ["stock", "In Stock", d.stock.length]], FK, "data-fkind", "tabs") +
+      (list.length ? '<div class="list">' + list.slice(0, RMAX).map(function (r) { return reportRow(FK === "stock" ? "found" : FK, r); }).join("") + "</div>" + (list.length > RMAX ? '<button type="button" class="btn block" data-more="1">Show 50 more (' + (list.length - RMAX) + " left)</button>" : "") : emptyBox("Nothing here", "No records on this floor for this period."));
+  }
+  function peopleHtml() {
+    var pp = peopleData(), P = perSets(DPER);
+    return stockAlert(P) + '<div class="rsub">Who logged complaints, found items and returned items in this period. Red row: nothing logged. Amber return box: no item returned.</div><table class="ppl"><thead><tr><th>Staff</th><th>Complaints</th><th>Found</th><th>Returned</th><th>Round</th></tr></thead><tbody>' +
+      pp.map(function (x) {
+        var nil = !(x.comp + x.found + x.ret + x.round), cls = nil ? "nil" : x.ret === 0 ? "noret" : "";
+        return '<tr class="' + cls + '"><td>' + esc(x.name) + (nil ? "<small>Nothing logged</small>" : "") + "</td><td>" + x.comp + "</td><td>" + x.found + "</td><td>" + x.ret + "</td><td>" + x.round + "</td></tr>";
+      }).join("") + "</tbody></table>";
+  }
+  function renderRound() {
+    saveView();
+    var r = F.round, h = '<div class="stack"><div class="datehead"><b>' + esc(longToday()) + "</b><span>Floor round</span></div>" + perBar() +
+      segHtml([["floors", "Floors"], ["people", "People"], ["show", "Show Items"]], RT, "data-rt", "tabs");
+    if (RT === "show") {
+      h += '<div class="filters" data-fkey="round"><input type="search" data-rk="q" placeholder="Search items" value="' + esc(r.q) + '" aria-label="Search items">' +
         '<div class="field"><label for="fr-loc">Floor or location</label><select id="fr-loc" data-rk="loc">' + opts(LOCS, r.loc, "All floors and locations") + "</select></div>" +
         '<label class="check"><input type="checkbox" data-rk="hideShown"' + (r.hideShown ? " checked" : "") + "><span>Hide items already shown today</span></label>" +
         '<label class="check"><input type="checkbox" data-rk="restricted"' + (r.restricted ? " checked" : "") + "><span>Include restricted items</span></label></div>" +
         '<div id="flist" class="stack"></div></div>';
-      renderList();
+      $("#screen").innerHTML = h; fixStrip(); renderList(); return;
     }
+    h += (RT === "people" ? peopleHtml() : floorsHtml()) + '<button type="button" class="btn gold block" data-act="shareimg">Share summary as image (WhatsApp)</button></div>';
+    $("#screen").innerHTML = h; fixStrip();
+  }
+  function summaryImage() {
+    var fd = floorData(), pp = peopleData(), P = perSets(DPER), W = 1080, pad = 40, cap = 18;
+    var shown = pp.slice(0, cap), extra = pp.length - shown.length;
+    var H = 230 + (P.stock.length && !P.ret.length ? 90 : 0) + 80 + 60 + 4 * 62 + 40 + 80 + 60 + shown.length * 62 + (extra > 0 ? 50 : 0) + 90;
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var c = cv.getContext("2d");
+    function fit(t, w) { t = String(t); while (t.length > 1 && c.measureText(t).width > w) t = t.slice(0, -2) + "…"; return t; }
+    function paint(logo) {
+      c.fillStyle = "#fbf8f1"; c.fillRect(0, 0, W, H);
+      var g = c.createLinearGradient(0, 0, W, 0); g.addColorStop(0, "#0b1b3d"); g.addColorStop(1, "#17356b"); c.fillStyle = g; c.fillRect(0, 0, W, 190);
+      c.fillStyle = "#c99d3d"; c.fillRect(0, 190, W, 8);
+      var tx = pad; if (logo) { c.fillStyle = "#fff"; c.fillRect(pad, 30, 120, 120); c.drawImage(logo, pad + 6, 36, 108, 108); tx = pad + 150; }
+      c.fillStyle = "#fff"; c.font = "bold 46px sans-serif"; c.textBaseline = "alphabetic"; c.fillText("Lost and Found: Day Summary", tx, 90);
+      c.font = "28px sans-serif"; c.fillStyle = "#f1d88f"; c.fillText(fit(perLabel(), W - tx - pad), tx, 138);
+      var y = 230;
+      if (P.stock.length && !P.ret.length) { c.fillStyle = "#fbe0dc"; c.fillRect(pad, y - 10, W - 2 * pad, 70); c.fillStyle = "#8c2116"; c.font = "bold 28px sans-serif"; c.fillText(P.stock.length + " items in stock. None returned in this period.", pad + 18, y + 35); y += 90; }
+      function table(title, heads, rows, flag) {
+        c.fillStyle = "#0b1b3d"; c.font = "bold 32px sans-serif"; c.fillText(title, pad, y + 30); y += 50;
+        var cw = (W - 2 * pad - 380) / (heads.length - 1);
+        c.fillStyle = "#0b1b3d"; c.fillRect(pad, y, W - 2 * pad, 52); c.fillStyle = "#fff"; c.font = "bold 22px sans-serif";
+        heads.forEach(function (hd, i) { c.textAlign = i ? "center" : "left"; c.fillText(hd, i ? pad + 380 + cw * (i - 0.5) : pad + 14, y + 34); }); y += 52;
+        rows.forEach(function (r, ri) {
+          var f = flag(r, ri); c.fillStyle = f === "nil" ? "#fbe0dc" : "#fff"; c.fillRect(pad, y, W - 2 * pad, 62); c.strokeStyle = "#dcd6c8"; c.strokeRect(pad, y, W - 2 * pad, 62);
+          r.forEach(function (v, i) {
+            var amber = f === "noret" && i === 3; if (amber) { c.fillStyle = "#fdf0d2"; c.fillRect(pad + 380 + cw * 2, y + 1, cw, 60); }
+            c.fillStyle = f === "nil" ? "#8c2116" : amber ? "#8a5a00" : "#1c2433"; c.font = (i ? "bold 28px" : "26px") + " sans-serif"; c.textAlign = i ? "center" : "left";
+            c.fillText(i ? v : fit(v, 340), i ? pad + 380 + cw * (i - 0.5) : pad + 14, y + 41);
+          }); y += 62;
+        });
+        c.textAlign = "left"; y += 30;
+      }
+      table("Floor wise", ["Floor", "Complaints", "Found", "Returned", "In stock"], FLOORS.map(function (fl, i) { var d = fd[i]; return [fl[0], d.comp.length, d.found.length, d.ret.length, d.stock.length]; }), function (r) { return r[1] + r[2] + r[3] === 0 ? "nil" : r[3] === 0 ? "noret" : ""; });
+      table("Staff wise", ["Staff", "Complaints", "Found", "Returned", "Round"], shown.map(function (x) { return [x.name, x.comp, x.found, x.ret, x.round]; }), function (r) { return !(r[1] + r[2] + r[3] + r[4]) ? "nil" : r[3] === 0 ? "noret" : ""; });
+      if (extra > 0) { c.fillStyle = "#5a6478"; c.font = "24px sans-serif"; c.fillText("and " + extra + " more staff", pad, y); y += 40; }
+      c.fillStyle = "#5a6478"; c.font = "22px sans-serif"; c.fillText("Red: nothing logged. Amber: nothing returned. FIS Lost and Found Desk.", pad, H - 36);
+      cv.toBlob(function (b) {
+        if (!b) { toast("Could not make the image."); return; }
+        var file = null; try { file = new File([b], "lost-found-summary.png", { type: "image/png" }); } catch (e) {}
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Lost and Found day summary" }).catch(function () {}); return; }
+        var u = URL.createObjectURL(b), a = document.createElement("a"); a.href = u; a.download = "lost-found-summary.png"; document.body.appendChild(a); a.click(); a.remove();
+        $("#lbimg").src = u; $("#lb").hidden = false; toast("Image saved. Press and hold it to share on WhatsApp.");
+      }, "image/png");
+    }
+    var im = new Image(), done = false; function go1(ok) { if (done) return; done = true; paint(ok ? im : null); }
+    im.onload = function () { go1(true); }; im.onerror = function () { go1(false); }; setTimeout(function () { go1(false); }, 1500); im.src = "fis-logo.jpeg";
   }
   function renderList() {
     var box = $("#flist");
@@ -870,21 +1017,26 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     return out.sort(function (a, b) { return a.p - b.p; });
   }
   /* ---------- dashboard and reports ---------- */
-  var DPER = "today", DFROM = "", DTO = "", RCAT = "", RST = "";
-  var PERS = [["today", "Today"], ["week", "7 Days"], ["month", "1 Month"], ["range", "Calendar"]];
+  var DPER = "today", DFROM = "", DTO = "", RCAT = "", RST = "", RFT = "", DSET = [], DSCR = null, RT = "floors", FLR = -1, FK = "comp";
+  var PERS = [["all", "All Days"], ["today", "Today"], ["yday", "Yesterday"], ["week", "7 Days"], ["month", "1 Month"]];
   var RKINDS = { comp: ["Lost Complaints", "comp"], found: ["Items Found in Campus", "found"], ret: ["Returned", "ret"], stock: ["Stock in Hand", "stock"] };
   function perRange(per) {
     var t = today(), d;
     if (per === "today") return [t, t];
+    if (per === "yday") { d = new Date(); d.setDate(d.getDate() - 1); return [dstr(d), dstr(d)]; }
+    if (per === "dates") { var q = DSET.slice().sort(); return q.length ? [q[0], q[q.length - 1]] : [t, t]; }
     if (per === "week") { d = new Date(); d.setDate(d.getDate() - 6); return [dstr(d), t]; }
     if (per === "month") { d = new Date(); d.setDate(d.getDate() - 29); return [dstr(d), t]; }
     if (per === "range") { var a = DFROM || t, b = DTO || t; return a <= b ? [a, b] : [b, a]; }
     return ["0000-01-01", "9999-12-31"];
   }
-  function inPer(date, per) { if (!date) return false; var r = perRange(per); return date >= r[0] && date <= r[1]; }
+  function inPer(date, per) { if (!date) return false; if (per === "dates") return DSET.indexOf(date) >= 0; var r = perRange(per); return date >= r[0] && date <= r[1]; }
   function perLabel() {
     var r = perRange(DPER);
     if (DPER === "today") return "Today, " + fmtDate(r[0]);
+    if (DPER === "yday") return "Yesterday, " + fmtDate(r[0]);
+    if (DPER === "all") return "All days till today";
+    if (DPER === "dates") return DSET.length ? DSET.length + (DSET.length === 1 ? " date: " : " dates: ") + DSET.slice().sort().map(fmtDate).join(", ") : "Tap dates in the strip";
     return fmtDate(r[0]) + " to " + fmtDate(r[1]) + (DPER === "week" ? " (last 7 days)" : DPER === "month" ? " (last 30 days)" : "");
   }
   function retDate(f) { return f.returnedAt ? dstr(new Date(f.returnedAt)) : ""; }
@@ -951,13 +1103,22 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       (ph ? '<img class="thumb" src="' + ph + '" alt="">' : '<div class="nothumb">' + (!isC && hasPh(r.photos) ? "Loading" : "No photo") + "</div>") +
       '<div class="rpb"><div class="rptop"><h3>' + esc(r.title) + '</h3></div><div class="tags">' + st + due + "</div><dl class=\"rpdl\">" + rows + "</dl></div></a>";
   }
-  function perBar() {
-    return '<div class="perbar"><div class="seg" role="group" aria-label="Report period">' + PERS.map(function (p) {
-      return '<button type="button" data-dper="' + p[0] + '" aria-pressed="' + (DPER === p[0]) + '">' + p[1] + "</button>";
-    }).join("") + "</div>" +
-      (DPER === "range" ? '<div class="dates"><label>From<input type="date" data-dfrom value="' + esc(perRange("range")[0]) + '"></label><label>To<input type="date" data-dto value="' + esc(perRange("range")[1]) + '"></label></div>' : "") +
-      '<div class="perlab">' + esc(perLabel()) + "</div></div>";
+  function segHtml(tabs, cur, attr, cls) {
+    return '<div class="seg ' + (cls || "") + '" role="group">' + tabs.map(function (p) {
+      return '<button type="button" ' + attr + '="' + p[0] + '" aria-pressed="' + (cur === p[0]) + '">' + (p[2] != null ? "<span>" + p[2] + "</span>" : "") + p[1] + "</button>";
+    }).join("") + "</div>";
   }
+  function perBar() {
+    var wk = ["S", "M", "T", "W", "T", "F", "S"], mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], strip = "", i, d, ds, on, t = today();
+    for (i = 29; i >= 0; i--) {
+      d = new Date(); d.setDate(d.getDate() - i); ds = dstr(d); on = DPER === "dates" && DSET.indexOf(ds) >= 0;
+      strip += '<button type="button" class="dday' + (on ? " on" : "") + (d.getDay() === 0 ? " sun" : "") + (ds === t ? " tdy" : "") + '" data-dday="' + ds + '" aria-pressed="' + on + '"><small>' + (d.getDate() === 1 ? mo[d.getMonth()] : wk[d.getDay()]) + "</small><b>" + d.getDate() + "</b></button>";
+    }
+    return '<div class="perbar">' + segHtml(PERS, DPER, "data-dper", "five") +
+      '<div class="dstripw"><button type="button" class="dnav" data-dnav="-1" aria-label="Earlier days">&#8249;</button><div class="dstrip" id="dstrip">' + strip + '</div><button type="button" class="dnav" data-dnav="1" aria-label="Later days">&#8250;</button></div>' +
+      '<div class="perlab">' + esc(perLabel()) + (DPER === "dates" && DSET.length ? ' <button type="button" class="linkbtn" data-dclear="1">Clear</button>' : "") + "</div></div>";
+  }
+  function fixStrip() { var el = $("#dstrip"); if (el) el.scrollLeft = DSCR == null ? el.scrollWidth : DSCR; }
   var RSEL = "comp", RMAX = 50;
   function longToday() { try { return new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } catch (e) { return today(); } }
   function listBlock(kind, inHome) {
@@ -977,8 +1138,13 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     } else {
       list = list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
       if (kind === "comp") {
-        extra = '<div class="chips">' + [["", "All"], ["open", "Open"], ["matched", "Matched"], ["closed", "Closed"]].map(function (x) { return '<button type="button" class="chip" data-rst="' + x[0] + '" aria-pressed="' + (RST === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>";
+        var cn = function (st) { return list.filter(function (c) { return !st || c.status === st; }).length; };
+        extra = segHtml([["open", "Open", cn("open")], ["matched", "Matched", cn("matched")], ["closed", "Closed", cn("closed")], ["", "All", cn("")]], RST, "data-rst", "tabs");
         if (RST) list = list.filter(function (c) { return c.status === RST; });
+      } else if (kind === "found") {
+        var fn = function (st) { return list.filter(function (f) { return !st || (st === "in_stock" ? (f.status === "in_stock" || f.status === "ready") : f.status === st); }).length; };
+        extra = segHtml([["", "All Logged", fn("")], ["in_stock", "In Stock", fn("in_stock")], ["returned", "Returned", fn("returned")]], RFT, "data-rft", "tabs");
+        if (RFT) list = list.filter(function (f) { return RFT === "in_stock" ? (f.status === "in_stock" || f.status === "ready") : f.status === RFT; });
       }
       note = perLabel();
     }
@@ -1013,13 +1179,13 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       tile("stock", P.stock.length, "Stock in Hand", stockAdded + " added in period · " + openC + " complaints open") + "</div>" +
       (S.canWrite ? '<div class="quick"><button type="button" class="btn primary" data-act="log-found">Log Found Item</button><button type="button" class="btn gold" data-act="log-comp">Log Lost Complaint</button></div>' : '<div class="notice">Type your name to log items and complaints.</div>') +
       '<div id="homelist">' + listBlock(RSEL, true) + "</div>" + recentHanded() +
-      '<div class="actions"><button type="button" class="btn small" data-act="export">Export all records (CSV)</button>' + (demo && S.isAdmin ? '<button type="button" class="btn small danger" data-act="demo-delete">Delete demo records</button>' : "") + (!demo && S.isAdmin && !S.found.length && !S.comps.length ? '<button type="button" class="btn small" data-act="demo-load">Load demo records</button>' : "") + "</div></div>";
+      '<div class="actions"><button type="button" class="btn small" data-act="export">Export all records (CSV)</button>' + (demo && S.isAdmin ? '<button type="button" class="btn small danger" data-act="demo-delete">Delete demo records</button>' : "") + (!demo && S.isAdmin && !S.found.length && !S.comps.length ? '<button type="button" class="btn small" data-act="demo-load">Load demo records</button>' : "") + "</div></div>"; fixStrip();
   }
   function renderReport(kind) {
     saveView();
     var tab = S.route === "complaints" || S.route === "found";
     $("#screen").innerHTML = '<div class="stack"><div class="datehead"><b>' + esc(longToday()) + "</b><span>" + RKINDS[kind][0] + "</span></div>" + perBar() +
-      (S.canWrite ? '<div class="quick"><button type="button" class="btn ' + (kind === "comp" ? "gold" : "primary") + '" data-act="' + (kind === "comp" ? "log-comp" : "log-found") + '">' + (kind === "comp" ? "Log Lost Complaint" : "Log Found Item") + "</button></div>" : "") + listBlock(kind, false) + "</div>";
+      (S.canWrite ? '<div class="quick"><button type="button" class="btn ' + (kind === "comp" ? "gold" : "primary") + '" data-act="' + (kind === "comp" ? "log-comp" : "log-found") + '">' + (kind === "comp" ? "Log Lost Complaint" : "Log Found Item") + "</button></div>" : "") + listBlock(kind, false) + "</div>"; fixStrip();
   }
 
   /* ---------- case screen ---------- */
@@ -1490,7 +1656,20 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
       if (S.route === r) renderScreen(); go(r); return;
     }
     var dpb = ev.target.closest("[data-dper]");
-    if (dpb) { RMAX = 50; DPER = dpb.getAttribute("data-dper"); if (DPER === "range" && !DFROM) { DFROM = perRange("week")[0]; DTO = today(); } renderScreen(); return; }
+    if (dpb) { RMAX = 50; DPER = dpb.getAttribute("data-dper"); DSET = []; DSCR = null; renderScreen(); return; }
+    var dd = ev.target.closest("[data-dday]");
+    if (dd) { var dv = dd.getAttribute("data-dday"), ix = DSET.indexOf(dv), se = $("#dstrip"); if (se) DSCR = se.scrollLeft; if (DPER !== "dates") DSET = []; if (ix < 0) DSET.push(dv); else DSET.splice(ix, 1); DPER = DSET.length ? "dates" : "today"; RMAX = 50; renderScreen(); return; }
+    var dn = ev.target.closest("[data-dnav]");
+    if (dn) { var sn = $("#dstrip"); if (sn) { var dl = (+dn.getAttribute("data-dnav")) * Math.round(sn.clientWidth * 0.9); try { sn.scrollBy({ left: dl, behavior: "smooth" }); } catch (e) { sn.scrollLeft += dl; } } return; }
+    if (ev.target.closest("[data-dclear]")) { DSET = []; DPER = "today"; DSCR = null; renderScreen(); return; }
+    var rtb = ev.target.closest("[data-rt]");
+    if (rtb) { RT = rtb.getAttribute("data-rt"); RMAX = 50; renderScreen(); return; }
+    var flb = ev.target.closest("[data-flr]");
+    if (flb) { var fi = +flb.getAttribute("data-flr"); FLR = FLR === fi ? -1 : fi; RMAX = 50; renderScreen(); return; }
+    var fkb = ev.target.closest("[data-fkind]");
+    if (fkb) { FK = fkb.getAttribute("data-fkind"); RMAX = 50; renderScreen(); return; }
+    var rfb = ev.target.closest("[data-rft]");
+    if (rfb) { RFT = rfb.getAttribute("data-rft"); RMAX = 50; renderScreen(); return; }
     var sb = ev.target.closest("[data-sel]");
     if (sb) { RMAX = 50; RSEL = sb.getAttribute("data-sel"); RCAT = sb.getAttribute("data-cat") || ""; RST = ""; renderScreen(); var hl = $("#homelist"); if (hl && hl.scrollIntoView) hl.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     var rb = ev.target.closest("[data-r]");
@@ -1525,6 +1704,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
     else if (a === "tick") tick(id);
     else if (a === "show-proof") showProof(id);
     else if (a === "export") exportCsv();
+    else if (a === "shareimg") summaryImage();
     else if (a === "demo-delete") demoDeleteSheet();
     else if (a === "name") nameSheet();
     else if (a === "logout") { if (mine().length) toast("Some changes are not sent yet. Connect to the internet first, then log out."); else logout(false); }
