@@ -135,6 +135,21 @@ button{cursor:pointer}
 .chip.late[aria-pressed="false"]{color:var(--open);border-color:var(--open)}
 :root[data-theme="dark"] .chip[aria-pressed="true"]{background:var(--navy-2);border-color:var(--gold-b)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip[aria-pressed="true"]{background:var(--navy-2);border-color:var(--gold-b)}}
+.frow{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;min-width:0}
+.frow .chips{min-width:0;flex-wrap:wrap;overflow:visible;gap:6px}
+.frow .chip{padding:6px 11px;font-size:12.5px}
+.frow select{font-size:14px;padding:10px 10px}
+.flbl{font:700 10.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.frow.sel{grid-template-columns:1fr 1fr;gap:10px}
+.frow.sel label{display:grid;gap:4px;min-width:0}
+.frow.dates{align-items:end}
+.dpair{display:flex;gap:10px;flex-wrap:wrap}
+.dpair label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.dpair input{width:auto}
+.fhint{margin:-4px 0 0 70px;font-size:12.5px;color:var(--ink-2)}
+.fsum{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--ink-2)}
+.cgroup{margin:10px 0 6px;font:700 10.5px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.cgroups .cpick{margin-bottom:2px}
 .datef{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .datef label{font:600 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
 input[type=text],input[type=password],input[type=date],input[type=search],select,textarea,input[type=file]{
@@ -380,13 +395,7 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
     <nav class="tabs" id="tabs" role="group" aria-label="View"></nav>
     <div class="fbar" id="filters">
       <div class="search"><input type="search" id="q" placeholder="Search complaints, areas, vendors, names" autocomplete="off" aria-label="Search complaints"></div>
-      <div class="chips" id="chips" role="group" aria-label="Filter by status"></div>
-      <div class="chips" id="cats" role="group" aria-label="Filter by category"></div>
-      <div class="datef" id="datef">
-        <label for="d-filter">Show date</label>
-        <input type="date" id="d-filter">
-        <button class="btn" id="d-clear" type="button" hidden>All dates</button>
-      </div>
+      <div id="fpanel"></div>
     </div>
     <main id="list"></main>
   </div>
@@ -402,7 +411,7 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
       <button type="button" class="btn" id="f-close">Close</button>
     </div>
     <div class="field">
-      <span class="lbl" id="kind-lbl">What are you logging?</span>
+      <span class="lbl" id="kind-lbl">What are you logging? (repair, purchase, damage…)</span>
       <div class="kinds" id="f-kind" role="group" aria-labelledby="kind-lbl"></div>
     </div>
     <div class="field">
@@ -415,8 +424,8 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
       <div class="presets" id="f-zones"></div>
     </div>
     <div class="field">
-      <span class="lbl" id="cat-lbl">Category</span>
-      <div class="cpick" id="f-cats" role="group" aria-labelledby="cat-lbl"></div>
+      <span class="lbl" id="cat-lbl">Department — which kind of work is it?</span>
+      <div class="cgroups" id="f-cats" role="group" aria-labelledby="cat-lbl"></div>
     </div>
     <div class="field">
       <label for="f-text" id="f-text-lbl">What needs fixing</label>
@@ -473,12 +482,20 @@ var FLOOR_NAME={};FLOORS.forEach(function(f){FLOOR_NAME[f.k]=f.n;});
 var AREAS=['Classroom','Girls washroom','Boys washroom','Staff room','Corridor','Office','Lab','Stairs'];
 var ZONES=['Playground','Gate','Parking','Garden','Boundary','Terrace'];
 var STORES=['Main store','Sports store','Book store','Stationery store'];
-var CATS=['CCTV','Computer lab','Digital board','Electric','Machinery','Wifi','Vendors','Others'];
-var KINDS={complaint:'Complaint',task:'Management task',vendor:'Vendor repair'};
-var KIND_SUB={complaint:'Something is broken or not working',task:'Work assigned by management',vendor:'A job for an outside vendor'};
-var KIND_TITLE={complaint:'Log a complaint',task:'Assign a management task',vendor:'Log a vendor repair'};
-var KIND_SUBMIT={complaint:'Log complaint',task:'Assign task',vendor:'Log vendor repair'};
-var KIND_TAG={task:'Mgmt task',vendor:'Vendor repair'};
+var CAT_GROUPS=[
+  ['Electrical and technology',['Electrical','Electronics','CCTV & Camera','Digital Board','Computer Lab','Wi-Fi & Network','Machinery']],
+  ['Civil work and fittings',['Plumbing','Carpentry & Wood','Furniture','Masonry & Civil','Tiles & Flooring','Walls & Plaster','Painting','Iron & Welding']],
+  ['Anything else',['Others']]
+];
+var CATS=[];CAT_GROUPS.forEach(function(g){g[1].forEach(function(c){CATS.push(c);});});
+var OLD_CATS={'CCTV':'CCTV & Camera','Computer lab':'Computer Lab','Digital board':'Digital Board','Electric':'Electrical','Wifi':'Wi-Fi & Network','Vendors':'Others'};
+function catOf(v){v=OLD_CATS[v]||v;return CATS.indexOf(v)>-1?v:'Others';}
+var KINDS={complaint:'Repair',purchase:'Purchase',damage:'Damage',task:'Management task',vendor:'Vendor job'};
+var KIND_SUB={complaint:'Something is broken or not working',purchase:'Something new has to be bought',damage:'Something was damaged or broken',task:'Work assigned by management',vendor:'A job for an outside vendor'};
+var KIND_TITLE={complaint:'Log a repair',purchase:'Log a purchase',damage:'Log a damage',task:'Assign a management task',vendor:'Log a vendor job'};
+var KIND_SUBMIT={complaint:'Log repair',purchase:'Log purchase',damage:'Log damage',task:'Assign task',vendor:'Log vendor job'};
+var KIND_TAG={purchase:'Purchase',damage:'Damage',task:'Management task',vendor:'Vendor job'};
+var KIND_TEXT={complaint:'What needs fixing',purchase:'What has to be bought',damage:'What was damaged',task:'What needs to be done',vendor:'What the vendor needs to do'};
 var STATUS={open:'Open',working:'Working',done:'Done'};
 var PRIOS=['urgent','normal','low'];
 var PRIO_LABEL={urgent:'Urgent',normal:'Normal',low:'Low'};
@@ -493,7 +510,7 @@ function setToken(t){token=(t||'').trim();try{if(token)localStorage.setItem('dmr
 
 var S={ver:0,
   me:null,users:[],vendors:[],complaints:{},extra:{},days:{},today:'',cutoff:'',
-  ready:false,view:'',drill:'',status:'all',cat:'all',date:'',q:'',perfDays:30,authMode:'login',
+  ready:false,view:'',drill:'',status:'all',cat:'all',kind:'all',dpre:'all',dfrom:'',dto:'',dopen:false,floorF:'all',vendorF:'all',q:'',perfDays:30,authMode:'login',
   drafts:{},expanded:new Set(),confirm:'',dirty:false,form:null,photos:{},
   pending:0,epoch:0,team:[],directors:[],remarkOpen:new Set(),lastTouch:0,limit:50,vc:null,ic:null,lastSig:'',sig:'',offline:false,failMsg:'',storeFull:false,lastSync:0,needRender:false
 };
@@ -883,7 +900,7 @@ function items(){
       else if(date&&doneDate)took=Math.max(0,daysBetween(date,doneDate))*864e5;
     }
     out.push({id:id,floor:FLOOR_KEYS.indexOf(c.floor)>-1?c.floor:'CAMPUS',area:c.area||'',text:c.text||'',
-      cat:CATS.indexOf(c.category)>-1?c.category:'Others',kind:KINDS[c.kind]?c.kind:'complaint',
+      cat:catOf(c.category),kind:KINDS[c.kind]?c.kind:'complaint',
       vendor:c.vendor||'',date:date,age:age,at:c.at||'',atMs:atMs,by:c.by||'',hasPhoto:!!c.hasPhoto,hasDonePhoto:!!c.hasDonePhoto,thread:c.thread||[],
       st:st,prio:prio,hot:st!=='done'&&(prio==='urgent'||age>=3),
       remark:c.remark||'',eta:c.eta||'',due:due,deadline:deadline,estimated:!!due,
@@ -1250,7 +1267,7 @@ function drillSpec(key){
     case 'resolved':return {title:'Recently resolved',sub:'Newest first, with logged and resolved times',test:function(i){return i.st==='done';},mode:'done'};
     case 'floor':return {title:FLOOR_NAME[v]||v,sub:'Pending at this location, most urgent first',test:function(i){return P(i)&&i.floor===v;},mode:'pending'};
     case 'cat':return {title:v,sub:'All entries in this category, pending first',test:function(i){return i.cat===v;},mode:'mixed'};
-    case 'kind':return {title:KINDS[v]+'s',sub:'All entries of this type, pending first',test:function(i){return i.kind===v;},mode:'mixed'};
+    case 'kind':return {title:KINDS[v],sub:'All entries of this type, pending first',test:function(i){return i.kind===v;},mode:'mixed'};
     case 'age':{
       var r={today:[0,0,'Pending since today'],'1-2':[1,2,'Pending 1–2 days'],'3-7':[3,7,'Pending 3–7 days'],'8+':[8,9999,'Pending 8 days or more']}[v]||[0,9999,'Pending'];
       return {title:r[2],sub:'Grouped by how long they have waited',test:function(i){return P(i)&&i.age>=r[0]&&i.age<=r[1];},mode:'pending'};
@@ -1283,7 +1300,7 @@ function trendPanel(all){
   days.forEach(function(d){max=Math.max(max,logged[d]||0,resolved[d]||0);});
   var cols=days.map(function(d){
     var l=logged[d]||0,r=resolved[d]||0,wd=parseKey(d).toLocaleDateString('en-GB',{weekday:'narrow'});
-    return h('button',{type:'button',class:'tcol'+(d===today?' today':''),'aria-label':fmtShort(d)+': '+l+' logged, '+r+' resolved. Show this date',onclick:function(){S.date=d;S.status='all';S.cat='all';S.q='';navigate('date','');}},
+    return h('button',{type:'button',class:'tcol'+(d===today?' today':''),'aria-label':fmtShort(d)+': '+l+' logged, '+r+' resolved. Show this date',onclick:function(){S.dpre='range';S.dfrom=d;S.dto=d;S.dopen=true;S.status='all';S.cat='all';S.kind='all';S.q='';loadRange(d,d);navigate('date','');}},
       h('div',{class:'pair'},h('i',{style:'height:'+Math.max(l?6:0,Math.round(l/max*100))+'%'}),h('i',{class:'r',style:'height:'+Math.max(r?6:0,Math.round(r/max*100))+'%'})),
       h('div',{class:'dl'},wd,h('br'),String(parseKey(d).getDate())));
   });
@@ -1344,23 +1361,24 @@ function dash(all){
       h('span',{class:'num'},String(c.n),c.hot?h('span',{class:'h'},' · '+c.hot+' hot'):null));
   })));
 
-  out.push(secHead('Department status',h('span',{class:'gcount'},CATS.filter(function(c){return !pend.some(function(i){return i.cat===c;});}).length+' of '+CATS.length+' clear')));
-  var cells=CATS.map(function(c){
+  var dstat=CATS.map(function(c){
     var g=all.filter(function(i){return i.cat===c;}),p=g.filter(function(i){return i.st!=='done';});
-    var hot=p.filter(function(i){return i.hot;}).length;
-    var cls=!p.length?'ok':(hot?'bad':'warn');
-    return h('button',{type:'button',class:'dcell '+cls,onclick:function(){openDrill('cat:'+c);}},h('span',{class:'dn'},c),
-      h('span',{class:'ds'},!p.length?'No issue':p.length+' pending'+(hot?' · '+hot+' hot':'')),
-      g.length?h('span',{class:'dd'},(g.length-p.length)+' done of '+g.length):null);
+    return {c:c,g:g,p:p,hot:p.filter(function(i){return i.hot;}).length};
   });
-  ['task','vendor'].forEach(function(k){
-    var g=all.filter(function(i){return i.kind===k;});
-    if(!g.length)return;
-    var tp=g.filter(function(i){return i.st!=='done';});
-    cells.push(h('button',{type:'button',class:'dcell '+(tp.length?'warn':'ok'),onclick:function(){openDrill('kind:'+k);}},h('span',{class:'dn'},KINDS[k]+'s'),
-      h('span',{class:'ds'},tp.length?tp.length+' pending':'All done'),h('span',{class:'dd'},(g.length-tp.length)+' done of '+g.length)));
-  });
-  out.push(h('div',{class:'dept'},cells));
+  out.push(secHead('Departments',h('span',{class:'gcount'},dstat.filter(function(x){return !x.p.length;}).length+' of '+CATS.length+' clear')));
+  dstat.sort(function(x,y){return (y.hot-x.hot)||(y.p.length-x.p.length)||(y.g.length-x.g.length);});
+  out.push(h('div',{class:'dept'},dstat.map(function(x){
+    var cls=!x.p.length?'ok':(x.hot?'bad':'warn');
+    return h('button',{type:'button',class:'dcell '+cls,onclick:function(){openDrill('cat:'+x.c);}},h('span',{class:'dn'},x.c),
+      h('span',{class:'ds'},!x.p.length?'No issue':x.p.length+' pending'+(x.hot?' · '+x.hot+' hot':'')),
+      x.g.length?h('span',{class:'dd'},(x.g.length-x.p.length)+' done of '+x.g.length):null);
+  })));
+  out.push(secHead('By type',h('span',{class:'gcount'},'repair, purchase, damage…')));
+  out.push(h('div',{class:'dept'},Object.keys(KINDS).map(function(k){
+    var g=all.filter(function(i){return i.kind===k;}),tp=g.filter(function(i){return i.st!=='done';});
+    return h('button',{type:'button',class:'dcell '+(tp.length?'warn':'ok'),onclick:function(){openDrill('kind:'+k);}},h('span',{class:'dn'},KINDS[k]),
+      h('span',{class:'ds'},tp.length?tp.length+' pending':(g.length?'All done':'None')),g.length?h('span',{class:'dd'},(g.length-tp.length)+' done of '+g.length):null);
+  })));
 
   out.push(secHead('How long items have waited',h('span',{class:'gcount'},'pending only')));
   var buckets=[['today','Since today'],['1-2','1–2 days'],['3-7','3–7 days'],['8+','8+ days']];
@@ -1390,11 +1408,11 @@ function dash(all){
 function slug(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');}
 function adminView(){
   var out=[];
-  out.push(secHead('Who can update',h('span',{class:'gcount'},'no passwords')));
+  out.push(secHead('People',h('span',{class:'gcount'},'no passwords')));
   var t=h('textarea',{id:'teamList',rows:'5',maxlength:'1000',placeholder:'One name per line'});t.value=S.team.join('\n');
   var d=h('textarea',{id:'dirList',rows:'3',maxlength:'500',placeholder:'One name per line'});d.value=S.directors.join('\n');
-  out.push(h('div',{class:'field'},h('label',{for:'teamList'},'Maintenance team (can change status, remarks, photos)'),t));
-  out.push(h('div',{class:'field',style:'margin-top:12px'},h('label',{for:'dirList'},'Directors (see performance score)'),d));
+  out.push(h('div',{class:'field'},h('label',{for:'teamList'},'Who can update (maintenance team: status, remarks, repair time, photos)'),t));
+  out.push(h('div',{class:'field',style:'margin-top:12px'},h('label',{for:'dirList'},'Director (sees everything and the performance score)'),d));
   out.push(h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn primary',type:'button',id:'teamSave',onclick:function(){
     write('saveTeam',[token,t.value.split('\n'),d.value.split('\n')]).then(function(ok){if(ok)toast('Saved');});
   }},'Save names')));
@@ -1475,35 +1493,14 @@ function render(){
   var filt=S.view==='date'||S.view==='floor'||S.view==='vendor';
   $('filters').hidden=!filt;
   if(document.activeElement!==$('q')&&$('q').value!==S.q)$('q').value=S.q;
-  replace($('chips'),CHIPS.map(function(c){
-    return h('button',{class:'chip'+(c[0]==='overdue'?' late':''),type:'button','aria-pressed':String(S.status===c[0]),onclick:function(){S.status=c[0];S.limit=PAGE;render();}},
-      c[1],h('span',{class:'n'},String(n[c[0]])));
-  }));
-  var cn={all:all.length};CATS.forEach(function(c){cn[c]=0;});Object.keys(KINDS).forEach(function(k){cn['@'+k]=0;});
-  all.forEach(function(i){cn[i.cat]++;cn['@'+i.kind]++;});
-  var catList=[['all','All categories']].concat(CATS.map(function(c){return [c,c];})).concat([['@task','Mgmt tasks'],['@vendor','Vendor repairs']]);
-  replace($('cats'),catList.map(function(c){
-    return h('button',{class:'chip',type:'button','aria-pressed':String(S.cat===c[0]),onclick:function(){S.cat=c[0];S.limit=PAGE;render();}},
-      c[1],h('span',{class:'n'},String(cn[c[0]])));
-  }));
-  $('d-filter').value=S.date;$('d-clear').hidden=!S.date;
-  $('d-filter').max=TODAY();
-
-  var list=all.filter(function(i){
-    if(S.status==='pending'&&i.st==='done')return false;
-    if(S.status==='overdue'&&!i.overdue)return false;
-    if(S.status!=='all'&&S.status!=='pending'&&S.status!=='overdue'&&i.st!==S.status)return false;
-    if(S.date&&i.date!==S.date)return false;
-    if(S.cat.charAt(0)==='@'){if(i.kind!==S.cat.slice(1))return false;}
-    else if(S.cat!=='all'&&i.cat!==S.cat)return false;
-    return matchesQ(i);
-  });
+  var list=all;
+  if(filt)list=renderFilters(all);
 
   var frag=[],blocks=[];
   if(S.view==='dash')frag=S.drill?drillView(all):dash(all);
   else if(S.view==='admin')frag=adminView();
   else if(!all.length)frag.push(h('p',{class:'empty'},'No complaints yet.'+(canLog()?' Tap “New request” to add the first one.':'')));
-  else if(!list.length)frag.push(h('p',{class:'empty'},S.date&&!S.days[S.date]&&S.date<S.cutoff?'Loading that day…':'Nothing matches this filter.'));
+  else if(!list.length)frag.push(h('p',{class:'empty'},loadingRange?'Loading older days…':'Nothing matches this filter.'));
   else if(S.view==='date'){
     var byDate={};
     list.forEach(function(i){var k=i.date||'undated';(byDate[k]=byDate[k]||[]).push(i);});
@@ -1549,17 +1546,113 @@ function renderWho(){
 $('list').addEventListener('focusout',function(){setTimeout(maybeRender,4200);});
 var qT=0;$('q').addEventListener('input',function(){var v=this.value.trim();clearTimeout(qT);qT=setTimeout(function(){S.q=v;S.limit=PAGE;render();},250);});
 
-/* ---------- date jump beyond the 45-day window ---------- */
-async function pickDate(d){
-  S.date=DATE_RE.test(d)?d:'';
-  render();
-  if(S.date&&S.cutoff&&S.date<S.cutoff&&!S.days[S.date]){
-    try{var r=await api('day',[token,S.date]);S.days[S.date]=true;Object.assign(S.extra,r.complaints);S.ver++;render();}
-    catch(e){toast(e.message);}
-  }
+/* ---------- filters: one clear bar on top of By date, Location and Vendor ---------- */
+// older days are loaded one by one when a chosen date range reaches back past the 45-day window
+var loadingRange=false;
+async function loadRange(from,to){
+  if(!S.cutoff||!from)return;
+  var last=to&&to<S.cutoff?to:addDays(S.cutoff,-1),d=from,calls=0;
+  if(from>=S.cutoff||loadingRange)return;
+  loadingRange=true;
+  try{
+    while(d<=last&&calls<62){
+      if(!S.days[d]){var r=await api('day',[token,d]);S.days[d]=true;Object.assign(S.extra,r.complaints);calls++;}
+      d=addDays(d,1);
+    }
+    S.ver++;render();
+  }catch(e){toast(e.message);}
+  loadingRange=false;
 }
-$('d-filter').addEventListener('change',function(){pickDate(this.value);});
-$('d-clear').addEventListener('click',function(){pickDate('');});
+function dateRange(){
+  var t=TODAY();
+  if(S.dpre==='today')return [t,t];
+  if(S.dpre==='7')return [addDays(t,-6),t];
+  if(S.dpre==='30')return [addDays(t,-29),t];
+  if(S.dpre==='range')return [S.dfrom||'0000-00-00',S.dto||'9999-99-99'];
+  return null;
+}
+function setDate(pre){S.dpre=pre;S.limit=PAGE;if(pre!=='range'){S.dfrom='';S.dto='';}render();}
+function fRow(label,kids){return h('div',{class:'frow'},h('span',{class:'flbl'},label),kids);}
+function fChip(text,n,on,fn,cls){
+  return h('button',{type:'button',class:'chip'+(cls?' '+cls:''),'aria-pressed':String(on),onclick:fn},text,n==null?null:h('span',{class:'n'},String(n)));
+}
+function renderFilters(all){
+  var rng=dateRange(),views=S.view;
+  var dims=['d','f','v','s','c','k','q'],cnt={};
+  dims.forEach(function(x){cnt[x]={};});
+  var vend={};
+  all.forEach(function(i){
+    var ok={d:!rng||(i.date>=rng[0]&&i.date<=rng[1]),f:views!=='floor'||S.floorF==='all'||i.floor===S.floorF,
+      v:views!=='vendor'||S.vendorF==='all'||(S.vendorF==='@none'?!i.vendor:i.vendor===S.vendorF),
+      s:S.status==='all'||(S.status==='pending'?i.st!=='done':S.status==='overdue'?i.overdue:i.st===S.status),
+      c:S.cat==='all'||i.cat===S.cat,k:S.kind==='all'||i.kind===S.kind,q:matchesQ(i)};
+    i._ok=ok;
+    var fails=dims.filter(function(x){return !ok[x];});
+    var keys={d:'',f:i.floor,v:i.vendor||'@none',s:null,c:i.cat,k:i.kind,q:''};
+    // count an item under each dimension when it passes every OTHER filter
+    dims.forEach(function(x){
+      if(fails.length>1||(fails.length===1&&fails[0]!==x))return;
+      if(x==='s'){var m=cnt.s;m.all=(m.all||0)+1;if(i.st!=='done')m.pending=(m.pending||0)+1;if(i.overdue)m.overdue=(m.overdue||0)+1;m[i.st]=(m[i.st]||0)+1;}
+      else if(x==='f'||x==='v'||x==='c'||x==='k'){var kk=keys[x];cnt[x][kk]=(cnt[x][kk]||0)+1;cnt[x].all=(cnt[x].all||0)+1;}
+    });
+    if(i.vendor)vend[i.vendor]=1;
+  });
+  var list=all.filter(function(i){return i._ok.d&&i._ok.f&&i._ok.v&&i._ok.s&&i._ok.c&&i._ok.k&&i._ok.q;});
+  var rows=[];
+
+  // 1. date bar (Today / 7 days / 1 month / pick dates)
+  var dchips=[['today','Today'],['7','Last 7 days'],['30','Last 1 month'],['all','All dates']].map(function(p){
+    return fChip(p[1],null,S.dpre===p[0],function(){S.dopen=false;setDate(p[0]);});
+  });
+  dchips.push(fChip('Pick dates',null,S.dpre==='range',function(){S.dopen=!S.dopen;if(S.dopen&&S.dpre!=='range')S.dpre='range';render();},'pick'));
+  rows.push(fRow('Date',h('div',{class:'chips'},dchips)));
+  if(S.dopen||S.dpre==='range'){
+    var f=h('input',{type:'date',id:'d-from',value:S.dfrom,max:TODAY(),'aria-label':'From date'});
+    var t=h('input',{type:'date',id:'d-to',value:S.dto,max:TODAY(),'aria-label':'To date'});
+    var apply=function(){S.dfrom=f.value;S.dto=t.value;if(S.dfrom&&S.dto&&S.dfrom>S.dto){var x=S.dfrom;S.dfrom=S.dto;S.dto=x;}S.dpre='range';S.limit=PAGE;loadRange(S.dfrom,S.dto);render();};
+    f.addEventListener('change',apply);t.addEventListener('change',apply);
+    rows.push(h('div',{class:'frow dates'},h('span',{class:'flbl'},'Calendar'),h('div',{class:'dpair'},
+      h('label',null,'From',f),h('label',null,'To',t))));
+  }
+
+  // 2. what this tab is about
+  if(views==='floor'){
+    var fc=[fChip('All floors',cnt.f.all||0,S.floorF==='all',function(){S.floorF='all';S.limit=PAGE;render();})];
+    FLOORS.forEach(function(fl){
+      fc.push(fChip(fl.k==='STORE'?'Storage':fl.k==='OUTDOOR'?'Outdoor':fl.k==='CAMPUS'?'Campus':fl.k,cnt.f[fl.k]||0,S.floorF===fl.k,function(){S.floorF=fl.k;S.limit=PAGE;render();}));
+    });
+    rows.push(fRow('Floor',h('div',{class:'chips'},fc)));
+    if(S.floorF!=='all')rows.push(h('p',{class:'fhint'},FLOOR_NAME[S.floorF]));
+  }else if(views==='vendor'){
+    var names=vendorNames().slice();Object.keys(vend).forEach(function(v){if(names.indexOf(v)<0)names.push(v);});
+    var vc=[fChip('All vendors',cnt.v.all||0,S.vendorF==='all',function(){S.vendorF='all';S.limit=PAGE;render();})];
+    names.forEach(function(v){vc.push(fChip(v,cnt.v[v]||0,S.vendorF===v,function(){S.vendorF=v;S.limit=PAGE;render();}));});
+    vc.push(fChip('No vendor yet',cnt.v['@none']||0,S.vendorF==='@none',function(){S.vendorF='@none';S.limit=PAGE;render();}));
+    rows.push(fRow('Vendor',h('div',{class:'chips'},vc)));
+  }
+
+  // 3. status
+  rows.push(fRow('Status',h('div',{class:'chips'},CHIPS.map(function(c){
+    return fChip(c[1],cnt.s[c[0]]||0,S.status===c[0],function(){S.status=c[0];S.limit=PAGE;render();},c[0]==='overdue'?'late':'');
+  }))));
+
+  // 4. department and type as two labelled drop-downs
+  var dsel=h('select',{id:'f-dept','aria-label':'Department'},[h('option',{value:'all'},'All departments')].concat(
+    CAT_GROUPS.map(function(g){return h('optgroup',{label:g[0]},g[1].map(function(c){return h('option',{value:c,selected:S.cat===c},c+' ('+(cnt.c[c]||0)+')');}));})));
+  dsel.value=S.cat;
+  dsel.addEventListener('change',function(){S.cat=this.value;S.limit=PAGE;render();});
+  var ksel=h('select',{id:'f-type','aria-label':'Type'},[h('option',{value:'all'},'All types')].concat(
+    Object.keys(KINDS).map(function(k){return h('option',{value:k,selected:S.kind===k},KINDS[k]+' ('+(cnt.k[k]||0)+')');})));
+  ksel.value=S.kind;
+  ksel.addEventListener('change',function(){S.kind=this.value;S.limit=PAGE;render();});
+  rows.push(h('div',{class:'frow sel'},h('label',null,h('span',{class:'flbl'},'Department'),dsel),h('label',null,h('span',{class:'flbl'},'Type'),ksel)));
+
+  var active=S.dpre!=='all'||S.status!=='all'||S.cat!=='all'||S.kind!=='all'||S.q||(views==='floor'&&S.floorF!=='all')||(views==='vendor'&&S.vendorF!=='all');
+  rows.push(h('div',{class:'fsum'},h('span',null,'Showing '+list.length+' of '+all.length),
+    active?h('button',{type:'button',class:'linkbtn',onclick:function(){S.dpre='all';S.dfrom='';S.dto='';S.dopen=false;S.status='all';S.cat='all';S.kind='all';S.floorF='all';S.vendorF='all';S.q='';$('q').value='';S.limit=PAGE;render();}},'Clear all filters'):null));
+  replace($('fpanel'),rows);
+  return list;
+}
 
 /* ---------- log / edit sheet ---------- */
 var sheet=$('sheet'),form=$('form');
@@ -1580,15 +1673,20 @@ function renderKindPick(){
 function syncKind(){
   var k=S.form.kind;
   if(!S.form.edit){$('sheet-title').textContent=KIND_TITLE[k];$('f-submit').textContent=KIND_SUBMIT[k];}
-  $('f-text-lbl').textContent=k==='task'?'What needs to be done':k==='vendor'?'What the vendor needs to do':'What needs fixing';
+  $('f-text-lbl').textContent=KIND_TEXT[k];
   var showV=isMgr()&&k==='vendor';
   $('f-vendor-wrap').hidden=!showV;
   if(showV)replace($('f-vendor-list'),vendorNames().map(function(v){return h('option',{value:v});}));
 }
 function renderCatPick(){
-  replace($('f-cats'),CATS.map(function(c){
-    return h('button',{type:'button','aria-pressed':String(S.form.cat===c),'data-cat':c,onclick:function(){S.form.cat=c;renderCatPick();}},c);
-  }));
+  var out=[];
+  CAT_GROUPS.forEach(function(g){
+    out.push(h('p',{class:'cgroup'},g[0]));
+    out.push(h('div',{class:'cpick'},g[1].map(function(c){
+      return h('button',{type:'button','aria-pressed':String(S.form.cat===c),'data-cat':c,onclick:function(){S.form.cat=c;renderCatPick();}},c);
+    })));
+  });
+  replace($('f-cats'),out);
 }
 function renderPriPick(){
   replace($('f-pri'),PRIOS.map(function(p){
@@ -1597,7 +1695,7 @@ function renderPriPick(){
 }
 function showErr(msg){var e=$('f-err');e.textContent=msg;e.hidden=!msg;}
 function openSheet(edit){
-  S.form={floor:edit?edit.floor:'',kind:edit?edit.kind:'complaint',cat:edit?edit.cat:'Others',priority:edit?edit.prio:'normal',photo:null,edit:edit||null};
+  S.form={floor:edit?edit.floor:'',kind:edit?edit.kind:'complaint',cat:edit?edit.cat:'',priority:edit?edit.prio:'normal',photo:null,edit:edit||null};
   $('sheet-title').textContent=edit?'Edit entry':KIND_TITLE.complaint;
   $('f-submit').textContent=edit?'Save changes':KIND_SUBMIT.complaint;$('f-submit').disabled=false;
   $('f-area').value=edit?edit.area:'';$('f-text').value=edit?edit.text:'';$('f-photo').value='';
@@ -1636,6 +1734,7 @@ form.addEventListener('submit',function(e){
   e.preventDefault();
   var text=$('f-text').value.trim();
   if(!S.form.floor){showErr('Pick the floor, Outdoor, or Campus-wide.');return;}
+  if(!S.form.cat){showErr('Pick the department, for example Electrical, Plumbing or Painting.');return;}
   if(!text){showErr('Describe what needs to be done.');$('f-text').focus();return;}
   var date=$('f-date').value;
   if(!$('f-date-wrap').hidden&&!DATE_RE.test(date)){showErr('Pick a valid date.');return;}
@@ -1660,7 +1759,7 @@ form.addEventListener('submit',function(e){
     if(isMgr()&&base.kind==='vendor'&&vendor)base.vendor=vendor;
     if(S.form.photo){base.photo=S.form.photo;rememberPhoto(base.id,S.form.photo);}
     enqueue('addComplaint',['@T',base],{silent:true});
-    msg=S.form.kind==='task'?'Task assigned':S.form.kind==='vendor'?'Vendor repair logged':'Complaint logged';
+    msg=({task:'Task assigned',vendor:'Vendor job logged',purchase:'Purchase logged',damage:'Damage logged'})[S.form.kind]||'Repair logged';
   }
   closeSheet();S.needRender=true;
   toast(msg+(navigator.onLine===false?' — will send when you are online':''));

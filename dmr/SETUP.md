@@ -20,7 +20,7 @@ Roles come from names, set in **Admin → Who can update**:
 
 | Who | Can do |
 |---|---|
-| Maintenance team (default Anoop, Rahul, Jay, Shubhangi, Sarita) | Change status, remark, repair time, vendor, completion photo; edit the team and vendor lists |
+| Maintenance team (default Anoop, Rahul, Jay, Saurabh, Vaishali, Harshvardhan) | Change status, remark, repair time, vendor, completion photo; edit the team and vendor lists |
 | Director (default Harsh Yadav) | See everything and the performance score |
 | Everyone else (PLs, PMs, CMs, any staff) | Log requests, follow status, add 2nd/3rd remarks, send reminders (WhatsApp) |
 

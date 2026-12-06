@@ -1,19 +1,23 @@
 /* ===== Daily Maintenance Record — server logic (runs inside Google Apps Script) =====
    No passwords: a person picks or types their name. The Config lists decide the role:
-   - team (default Anoop, Rahul, Jay, Shubhangi, Sarita): can change status, remark, repair time, vendor, completion photo
+   - team (default Anoop, Rahul, Jay, Saurabh, Vaishali, Harshvardhan): can change status, remark, repair time, vendor, completion photo
    - directors (default Harsh Yadav): see everything and the performance score
    - everyone else: can log requests with photo and location, add remarks, send reminders
    Every write is recorded in the Log sheet with the name used. This is trust-based: it suits an internal school link.
    Photos are kept in a private Drive folder and are sent only through this script.
 */
 const FLOORS=["LGF","GF","1F","2F","3F","STORE","OUTDOOR","CAMPUS"];
-const CATS=["CCTV","Computer lab","Digital board","Electric","Machinery","Wifi","Vendors","Others"];
-const KINDS=["complaint","task","vendor"];
+// departments = the kind of work / trade (not vendors). Old names are mapped so old records still load and save.
+const CATS=["Electrical","Electronics","CCTV & Camera","Digital Board","Computer Lab","Wi-Fi & Network","Machinery",
+  "Plumbing","Carpentry & Wood","Furniture","Masonry & Civil","Tiles & Flooring","Walls & Plaster","Painting","Iron & Welding","Others"];
+const OLD_CATS={"CCTV":"CCTV & Camera","Computer lab":"Computer Lab","Digital board":"Digital Board","Electric":"Electrical","Wifi":"Wi-Fi & Network","Vendors":"Others"};
+function catOf(v){v=String(v==null?"":v);return OLD_CATS[v]||v}
+const KINDS=["complaint","purchase","damage","task","vendor"]; // complaint = Repair
 const PRIOS=["urgent","normal","low"];
 const STATUSES=["open","working","done"];
 const ROLES=["staff","manager","director"];
-const DEFAULT_VENDORS=["Raju ji (carpenter)","Rahul ji (AC)","CCTV","Intercom"];
-const DEFAULT_TEAM=["Anoop","Rahul","Jay","Shubhangi","Sarita"];
+const DEFAULT_VENDORS=["Raju ji (carpenter)","Rahul ji (AC)"];
+const DEFAULT_TEAM=["Anoop","Rahul","Jay","Saurabh","Vaishali","Harshvardhan"];
 const DEFAULT_DIRECTORS=["Harsh Yadav"];
 const MAX_THREAD=60;
 const WINDOW_DAYS=45;        // state() sends open items plus everything from the last 45 days
@@ -64,7 +68,7 @@ function vendorsOf(DB){
 }
 function threadOf(c){try{const t=JSON.parse(c.thread||"[]");return Array.isArray(t)?t:[]}catch(e){return []}}
 function pubComplaint(c){
-  return {id:c.id,floor:c.floor,area:c.area,text:c.text,category:c.category,kind:c.kind,priority:c.priority,vendor:c.vendor,date:c.date,
+  return {id:c.id,floor:c.floor,area:c.area,text:c.text,category:catOf(c.category),kind:c.kind,priority:c.priority,vendor:c.vendor,date:c.date,
     hasPhoto:!!c.photo,hasDonePhoto:!!c.donePhoto,thread:threadOf(c),by:c.by,at:c.at,status:c.status,remark:c.remark,eta:c.eta,etaDays:c.etaDays,etaSet:c.etaSet,doneDate:c.doneDate,doneAt:c.doneAt};
 }
 // a cheap fingerprint of everything a phone can see: if it has not changed, the phone does not need the data again
@@ -95,7 +99,7 @@ function applyLogged(rec,P){
   if("floor" in P)rec.floor=pick(P.floor,FLOORS,"the location");
   if("area" in P)rec.area=str(P.area,80);
   if("text" in P){const t=str(P.text,400);if(!t)fail("Describe what needs fixing.");rec.text=t}
-  if("category" in P)rec.category=pick(P.category,CATS,"a category");
+  if("category" in P)rec.category=pick(catOf(P.category),CATS,"a department");
   if("kind" in P)rec.kind=pick(P.kind,KINDS,"the type");
   if("priority" in P)rec.priority=pick(P.priority,PRIOS,"the priority");
 }
