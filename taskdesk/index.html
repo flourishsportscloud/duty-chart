@@ -324,12 +324,12 @@ function boot(){
   clearInterval(pollT);
   if(!API){showLogin('Server not connected yet.');return}
   if(!TOKEN){showLogin('');return}
-  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);crSync();setInterval(()=>{if(!document.hidden)crSync()},30000);
+  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);crSync();setInterval(()=>{if(!document.hidden)crSync()},30000);tpSync();setInterval(()=>{if(!document.hidden)tpSync()},30000);
   if(window.FIS&&FIS.setPending)FIS.setPending(Object.keys(outbox).length)}
 function needLogin(msg){try{localStorage.removeItem(TOK)}catch(e){}TOKEN=null;clearInterval(pollT);showLogin(msg&&!/log in again/i.test(msg)?msg:'Please sign in again.')}
 function signOut(){
-  try{localStorage.removeItem(TOK);localStorage.removeItem(LS)}catch(e){}
-  TOKEN=null;revSeen='';clearInterval(pollT);S=defState();undo=[];page=null;render();showLogin('')}
+  try{localStorage.removeItem(TOK);localStorage.removeItem(LS);localStorage.removeItem(TPK)}catch(e){}
+  TP.tok='';TP.members=[];TP.tasks={};TP.rev='';TOKEN=null;revSeen='';clearInterval(pollT);S=defState();undo=[];page=null;render();showLogin('')}
 function showLogin(msg){
   let o=document.getElementById('lgov');if(o)o.remove();
   o=document.createElement('div');o.id='lgov';
@@ -343,7 +343,7 @@ function showLogin(msg){
   const go=async()=>{const n=document.getElementById('lgn').value.trim(),p=document.getElementById('lgp').value,b=document.getElementById('lgb'),er=document.getElementById('lgerr');
     if(!n||!p){er.textContent='Type your name and password.';return}
     b.disabled=true;b.textContent='Signing in…';er.textContent='';
-    try{TOKEN=null;const r=await api('login',[n,p]);TOKEN=r.token;try{localStorage.setItem(TOK,TOKEN)}catch(e){}setWho(r.name);o.remove();S=loadLocal();boot()}
+    try{TOKEN=null;const r=await api('login',[n,p]);TOKEN=r.token;try{localStorage.setItem(TOK,TOKEN)}catch(e){}setWho(r.name);await tpLogin(n,p);o.remove();S=loadLocal();boot()}
     catch(e){TOKEN=null;b.disabled=false;b.textContent='Sign in';er.textContent=e.message}};
   document.getElementById('lgb').onclick=go;
   document.getElementById('lgp').onkeydown=e=>{if(e.key==='Enter')go()}}
@@ -359,7 +359,7 @@ function sheetTask(){
   const opts=(arr,sel)=>arr.map(a=>`<option value="${esc(a.v)}"${a.v===sel?' selected':''}>${esc(a.l)}</option>`).join('');
   return `<div class="sh-h"><div><b>${isNew?'New task':'Task details'}</b><small>${isNew?'Add title, tick a category and who — that is all':'Changes save automatically'}</small></div><button class="x" data-act="close">✕</button></div>
   <div class="sh-b">
-   ${d.sec?`<div class="note opt" style="margin:0">📌 From Director's Action Plan: ${esc(d.sec)}</div>`:''}<div><label class="l">Task</label><input class="inp" id="f-title" data-chg="title" value="${esc(d.title)}" placeholder="What needs to be done?"></div>
+   ${!isNew?linkNote(d):''}${(!isNew&&!d.link)?`<button class="btn" data-act="asOpen" data-id="${d.id}" style="width:100%">Assign to staff →</button>`:''}${d.sec?`<div class="note opt" style="margin:0">📌 From Director's Action Plan: ${esc(d.sec)}</div>`:''}<div><label class="l">Task</label><input class="inp" id="f-title" data-chg="title" value="${esc(d.title)}" placeholder="What needs to be done?"></div>
    <div><label class="l">Category</label><div class="cpick">${chips(S.cats.map(k=>({v:k.id,l:k.name,c:k.color})),d.cat,'fCatPick')}</div></div>
    <div><label class="l">Assign to (tap several)</label><div class="cpick">${chips(S.people.map(p=>({v:p,l:p})),d.to,'fTo',true)}</div></div>
    <div class="opt"><label class="l">Assigned by</label><select class="inp" data-chg="by">${opts(S.people.map(p=>({v:p,l:p})),d.by)}</select></div>
@@ -393,7 +393,7 @@ function sheetMove(){
   <div><label class="l">Assigned to (tap to add / remove)</label><div class="cpick">${chip(S.people.map(p=>({v:p,l:p})),t.to||[],'mvTo',true)}</div></div>
   <div><label class="l">Deadline · ${esc(fDT(t.due))}</label><div class="qd"><button data-act="mvDue" data-v="0">Today 5 PM</button><button data-act="mvDue" data-v="1">Tomorrow</button><button data-act="mvDue" data-v="3">+3 days</button><button data-act="mvDue" data-v="7">+1 week</button><button data-act="mvDue" data-v="none">No deadline</button></div><input class="inp" type="datetime-local" data-chg="mvdt" value="${esc(t.due)}"></div>
   <div><label class="l">Status</label><div class="seg"><button data-act="mvStat" data-v="todo" class="${t.status==='todo'?'on':''}" data-vv="todo">Not started</button><button data-act="mvStat" data-v="working" class="${t.status==='working'?'on':''}" data-vv="working">Working</button><button data-act="mvStat" data-v="done" class="${t.status==='done'?'on':''}" data-vv="done">Done ✓</button></div></div>
-  </div><div class="sh-f"><button class="btn" data-act="mvOpen" data-id="${t.id}">Full details · remarks · image</button><button class="btn pri" data-act="close">Done</button></div>`}
+  ${linkNote(t)}</div><div class="sh-f"><button class="btn" data-act="mvOpen" data-id="${t.id}">Full details · remarks · image</button>${t.link?'':`<button class="btn" data-act="asOpen" data-id="${t.id}">Assign to staff →</button>`}<button class="btn pri" data-act="close">Done</button></div>`}
 
 /* ===== view helpers ===== */
 const NONE='__none';
@@ -551,16 +551,58 @@ function sheetMenu(){return `<div class="sh-h"><div><b>More</b><small>${dbOn?'�
   <button class="mi" data-act="copyPlan"><i>⎘</i><span><b>Copy plan</b><small>All tasks as text, by category</small></span></button>
   <button class="mi" data-act="setup"><i>⚙</i><span><b>Setup</b><small>Categories, colours and people</small></span></button>
   <button class="mi" data-act="data"><i>⋯</i><span><b>Data &amp; backup</b><small>Backup and restore</small></span></button>
+  <button class="mi" data-act="tpOpen"><i>🗂</i><span><b>Tasks &amp; Projects</b><small>Staff tasks, projects and approvals</small></span></button>
   <button class="mi" data-act="signout"><i>⎋</i><span><b>Sign out</b><small>Signed in as ${esc(WHO||me)}</small></span></button></div>`}
 function renderSheet(){
   if(!sheet){$('sheet').innerHTML='';return}
-  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr}[sheet.type]();
+  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,assign:sheetAssign}[sheet.type]();
   const sc=document.querySelector('#sheet .sh-b');const y=sc?sc.scrollTop:0;
   $('sheet').innerHTML=`<div class="sbg" data-act="bg"><div class="sheet${sheet.type==='task'&&sheet.isNew&&!sheet.more?' compact':''}">${body}</div></div>`;
   const n=document.querySelector('#sheet .sh-b');if(n&&y)n.scrollTop=y;
 }
 
 /* ===== events ===== */
+/* ===== Tasks & Projects bridge =====
+   The Director's Desk lives inside Tasks & Projects. Signing in here also signs in there (same Diary password), so a Desk task can be
+   handed to staff as a real Tasks & Projects task (deadline, chat, approval) and its status comes back here. */
+const TPAPI="https://script.google.com/macros/s/AKfycbw4OG5V07zPUjbFvfZr7-9YpcAG6W7cSJ6cJ84nY_chPehLlH0Tezv-jVsV95eExJv4/exec";
+const TPK='fis-taskdesk-tptok';
+const TP={tok:'',members:[],tasks:{},rev:'',ok:false,busy:false};
+try{TP.tok=localStorage.getItem(TPK)||''}catch(e){}
+async function tpApi(fn,args,tok){
+  let r;try{r=await fetch(TPAPI,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],token:tok===undefined?TP.tok:tok})})}
+  catch(e){throw new Error('No connection.')}
+  let j;try{j=await r.json()}catch(e){throw new Error('Tasks & Projects did not answer.')}
+  if(!j.ok){const er=new Error(j.err||'Could not reach Tasks & Projects');er.login=!!j.login;throw er}
+  return j.v}
+async function tpLogin(n,p){try{const v=await tpApi('login_diary',[n,p],'');TP.tok=v.token;try{localStorage.setItem(TPK,TP.tok)}catch(e){}}catch(e){TP.tok=''}}
+async function tpSync(){
+  if(!TP.tok||TP.busy||!TOKEN)return;TP.busy=true;
+  try{
+    const d=await tpApi('ev_data',[TP.rev]);TP.ok=true;
+    if(!d.same){TP.rev=d.rev;TP.members=d.members||[];TP.tasks={};(d.tasks||[]).forEach(t=>TP.tasks[t.id]=t);
+      const fin=S.tasks.filter(t=>t.link&&TP.tasks[t.link]&&TP.tasks[t.link].status==='done'&&t.status!=='done');
+      if(fin.length)apply(st=>{fin.forEach(f=>{const x=st.tasks.find(y=>y.id===f.id);if(x){x.status='done';x.doneAt=toIso(new Date());x.doneRemark=x.doneRemark||'Completed in Tasks & Projects'}})},true);
+      else softRender()}
+  }catch(e){if(e.login){TP.tok='';TP.ok=false;try{localStorage.removeItem(TPK)}catch(x){}}}
+  TP.busy=false}
+const TPST={todo:'Not started',working:'Working',review:'Waiting for approval',rework:'Rework asked',done:'Done',declined:'Declined'};
+function linkNote(t){
+  if(!t.link)return '';const k=TP.tasks[t.link];
+  return `<div class="note opt" style="margin:0">🔗 In Tasks &amp; Projects${k?': <b>'+esc(TPST[k.status]||k.status)+'</b>':''} · <a href="../events/" style="color:inherit;font-weight:700">Open</a></div>`}
+function sheetAssign(){
+  const t=taskOf(sheet.id);if(!t)return '';
+  const noTp=!TP.tok||!TP.members.length;
+  const chip=TP.members.map(m=>`<button class="cp${sheet.sel.includes(m.id)?' on':''}" data-act="asTo" data-v="${esc(m.id)}">${esc(m.name)}</button>`).join('');
+  return `<div class="sh-h"><div><b>Assign to staff</b><small>${esc(t.title)}</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  ${noTp?`<div class="note opt" style="margin:0">${TP.tok?'Loading the staff list…':'To assign, sign out once and sign in again with your Diary password. That connects Tasks &amp; Projects.'}</div>`:`
+  <div><label class="l">Who (tap several)</label><div class="cpick">${chip}</div></div>
+  <div><label class="l">Deadline</label><div class="qd"><button data-act="asQd" data-v="0">Today</button><button data-act="asQd" data-v="1">Tomorrow</button><button data-act="asQd" data-v="3">+3 days</button><button data-act="asQd" data-v="7">+1 week</button></div>
+   <input class="inp" type="date" id="as-d" value="${esc(sheet.date)}"><input class="inp" type="time" id="as-t" value="${esc(sheet.time)}" style="margin-top:6px"></div>
+  <div class="opt"><label style="font-weight:700"><input type="checkbox" id="as-a"${sheet.approval?' checked':''}> Needs my approval when done</label></div>`}
+  </div><div class="sh-f"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="asGo"${noTp?' disabled':''}>Assign</button></div>`}
+function asRead(){if(!sheet||sheet.type!=='assign')return;const d=document.getElementById('as-d'),tt=document.getElementById('as-t'),a=document.getElementById('as-a');if(d)sheet.date=d.value;if(tt)sheet.time=tt.value;if(a)sheet.approval=a.checked}
+
 /* ===== Creative Desk feed (read-only, live) =====
    Reads the Creative Desk server with the sign-in the Creative Desk page keeps on this phone (same site), so nothing is typed twice. */
 const CRAPI="https://script.google.com/macros/s/AKfycbwek1-AcaiZehKufDyIfe0jkFQl4vc4922IV_e618Jt74TPwSemyWuQultoMfqVH7hQ4A/exec";
@@ -660,6 +702,22 @@ const H={
  close(){closeSheet()},
  bg(el,e){if(e.target!==el||Date.now()-sheetT<450)return;closeSheet()},
  signout(){signOut()},
+ tpOpen(){location.href='../events/'},
+ asOpen(el){const t=taskOf(el.dataset.id);if(!t)return;const d=new Date();d.setDate(d.getDate()+1);const dd=t.due?t.due.slice(0,10):d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+   sheet=null;openSheet({type:'assign',id:t.id,sel:[],date:dd,time:t.due&&t.due.length>10?t.due.slice(11,16):'',approval:false});tpSync()},
+ asTo(el){asRead();const v=el.dataset.v,i=sheet.sel.indexOf(v);i>=0?sheet.sel.splice(i,1):sheet.sel.push(v);renderSheet()},
+ asQd(el){asRead();const d=new Date();d.setDate(d.getDate()+(+el.dataset.v));sheet.date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');renderSheet()},
+ async asGo(el){asRead();const t=taskOf(sheet.id);if(!t)return;
+   if(!sheet.sel.length){toast('Pick at least one person');return}
+   if(!sheet.date){toast('Pick a deadline');return}
+   const cat=(S.cats.find(c=>c.id===t.cat)||{}).name||'',names=sheet.sel.map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
+   const id='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);el.disabled=true;
+   try{
+     await tpApi('ev_set',['tasks/'+id,{title:t.title,note:('From the Director\'s Desk'+(cat?' · '+cat:'')).slice(0,1000),date:sheet.date,time:sheet.time,assignees:sheet.sel,priority:t.pri==='High'?'high':'normal',approval:!!sheet.approval}]);
+     const nm=names.join(', ');
+     apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.link=id;x.to=names;x.status=x.status==='done'?'done':'working';(x.remarks=x.remarks||[]).push({who:me,at:toIso(new Date()),text:'Assigned in Tasks & Projects to '+nm+' (deadline '+sheet.date+')'})});
+     TP.rev='';closeSheet();toast('Assigned to '+nm);tpSync()
+   }catch(e){el.disabled=false;toast(e.message||'Could not assign')}},
  restore(){try{const j=JSON.parse($('f-restore').value);if(!j.cats||!j.tasks)throw 0;apply(s=>{s.cats=j.cats;s.tasks=j.tasks;s.people=j.people||[DIRECTOR];s.projects=j.projects||[]});closeSheet();toast('Backup restored')}catch(e){toast('That is not a valid backup')}},
  more(){sheet.more=true;renderSheet()},
  move(el,e){if(e&&e.stopPropagation)e.stopPropagation();openSheet({type:'move',id:el.dataset.id})},

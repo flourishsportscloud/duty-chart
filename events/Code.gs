@@ -6,7 +6,7 @@
  * Only people on the access list (config/members) can log in. Admins (the Director) see the dashboard of everyone.
  */
 const TZ = 'Asia/Kolkata', TOKEN_DAYS = 120;
-const TEAM = [['jay','Jay',0],['anup','Anup',0],['rahul','Rahul Yadav',1],['harsh','Harsh Yadav',0],['saurabh','Saurabh',0],['asha','Asha',0],['sanjana','Sanjana',0],['vishali','Vishali',0],['shubhangi','Shubhangi',0],['chandan','Chandan',0],['neha','Neha',0]];
+const TEAM = [['jay','Jay',0],['anup','Anup',0],['rahul','Rahul Yadav',1],['harsh','Harsh Yadav',1],['saurabh','Saurabh',0],['asha','Asha',0],['sanjana','Sanjana',0],['vishali','Vishali',0],['shubhangi','Shubhangi',0],['chandan','Chandan',0],['neha','Neha',0]];
 function fail(m){ throw new Error(m); }
 function props_(){ return PropertiesService.getScriptProperties(); }
 function own_(){
@@ -57,8 +57,26 @@ function login_(name, pw){
   let m = list.filter(x => norm_(x.name) === name)[0];
   if(!m){ const f = list.filter(x => first_(x.name) === first_(name) && first_(name) === name.replace(/[^a-z]/g,'')); if(f.length === 1) m = f[0]; }
   if(!m || (suf && String(pw||'').trim().toLowerCase().replace(/\s+/g,'') !== first_(m.name) + suf)) fail('Wrong name or password, or your name is not on the access list. Ask the Director.');
+  return tokenFor_(m);
+}
+function tokenFor_(m){
   const body = m.name + '|' + (Date.now() + TOKEN_DAYS*864e5) + '|' + (props_().getProperty('TOKEN_VER') || '1');
   return {token: H_.b64(body) + '.' + H_.hmac(body, secret_()), name: m.name};
+}
+/* Director's Desk bridge: the Director's Desk page signs in with the Diary password; only these two names get a Tasks & Projects token this way. */
+const DIARY_API = 'https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec';
+const DESK_ADMINS = ['harsh yadav', 'rahul yadav'];
+function loginDiary_(name, pw){
+  name = String(name||'').trim().slice(0,60); if(!name || !pw) fail('Type your name and password.');
+  const r = UrlFetchApp.fetch(DIARY_API, {method:'post', contentType:'text/plain;charset=utf-8', payload: JSON.stringify({fn:'login', args:[name, String(pw)]}), muteHttpExceptions:true, followRedirects:true});
+  let j; try{ j = JSON.parse(r.getContentText()); }catch(e){ fail('The Diary login could not be reached. Try again.'); }
+  if(!j || j.ok === false || j.error || j.err) fail(String((j && (j.err || j.error)) || 'Wrong name or password.'));
+  const v = j.v || j.data || j.value || {}, me = (v.state && v.state.me) || v.me || {};
+  const nm = String(me.name || name).trim();
+  if(DESK_ADMINS.indexOf(norm_(nm)) < 0) fail('Only the Director and Rahul Yadav.');
+  const m = members_().filter(x => norm_(x.name) === norm_(nm))[0];
+  if(!m) fail('Your name is not on the Tasks & Projects access list.');
+  return tokenFor_(m);
 }
 
 /* ---------- document store (one row per document) ---------- */
@@ -177,6 +195,7 @@ function snapshot_(rev){     // the whole list, kept in the script cache until a
 
 const API = {
   login: login_,
+  login_diary: loginDiary_,
   login_info(){ return {pw: !!String(props_().getProperty('STAFF_SUFFIX') || ''), names: members_().map(m => m.name)}; },
   ev_data(u, since){
     const rev = String(props_().getProperty('REV') || '0');
@@ -394,7 +413,7 @@ function doPost(e){
     const args = req.args || [];
     const rid = WRITES_[req.fn] && /^[a-z0-9]{6,40}$/.test(String(req.rid || '')) ? 'R_' + req.rid : '';
     if(rid){ try{ const hit = CacheService.getScriptCache().get(rid); if(hit) return out(JSON.parse(hit)); }catch(x){} }   // the same save sent twice is applied once
-    const v = (req.fn === 'login' || req.fn === 'login_info') ? fn.apply(null, args) : fn.apply(null, [user_(req.token)].concat(args));
+    const v = (req.fn === 'login' || req.fn === 'login_info' || req.fn === 'login_diary') ? fn.apply(null, args) : fn.apply(null, [user_(req.token)].concat(args));
     const res = {ok: true, v: v};
     if(rid){ try{ const j = JSON.stringify(res); CacheService.getScriptCache().put(rid, j.length < 90000 ? j : JSON.stringify({ok: true, v: {dup: 1}}), 21600); }catch(x){} }
     return out(res);
@@ -406,6 +425,14 @@ function setup(){
   secret_(); DOCS(); IMGS(); LOG();
   if(!get_('config/members')) put_('config/members', {list: TEAM.map(t => ({id: t[0], name: t[1], admin: !!t[2]}))}, 'setup');
   Logger.log('Ready. Data sheet: ' + own_().getUrl() + ' · STAFF_SUFFIX is ' + (props_().getProperty('STAFF_SUFFIX') ? 'set' : 'NOT set (add it under Project Settings > Script properties)'));
+}
+/* Run once from the editor: makes Harsh Yadav (Director) an admin too, on the live access list. */
+function makeHarshAdmin(){
+  const d = get_('config/members'); const list = ((d && d.list) || []).map(m => norm_(m.name) === 'harsh yadav' ? Object.assign({}, m, {admin: true}) : m);
+  put_('config/members', {list: list}, 'admin-grant');
+  try{ CacheService.getScriptCache().remove('MEM'); }catch(e){}
+  try{ props_().setProperty('MEM_BAK', JSON.stringify(list)); }catch(e){}
+  Logger.log('Admins: ' + list.filter(m => m.admin).map(m => m.name).join(', '));
 }
 function signOutEveryone(){ const p = props_(); p.setProperty('TOKEN_VER', String(Number(p.getProperty('TOKEN_VER') || '1') + 1)); }
 /* Tiny sample photos used only by "Load sample data". */
