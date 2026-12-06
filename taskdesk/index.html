@@ -555,7 +555,7 @@ function sheetMenu(){return `<div class="sh-h"><div><b>More</b><small>${dbOn?'�
   <button class="mi" data-act="signout"><i>⎋</i><span><b>Sign out</b><small>Signed in as ${esc(WHO||me)}</small></span></button></div>`}
 function renderSheet(){
   if(!sheet){$('sheet').innerHTML='';return}
-  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,assign:sheetAssign}[sheet.type]();
+  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,cre:sheetCre,assign:sheetAssign}[sheet.type]();
   const sc=document.querySelector('#sheet .sh-b');const y=sc?sc.scrollTop:0;
   $('sheet').innerHTML=`<div class="sbg" data-act="bg"><div class="sheet${sheet.type==='task'&&sheet.isNew&&!sheet.more?' compact':''}">${body}</div></div>`;
   const n=document.querySelector('#sheet .sh-b');if(n&&y)n.scrollTop=y;
@@ -607,7 +607,7 @@ function asRead(){if(!sheet||sheet.type!=='assign')return;const d=document.getEl
    Reads the Creative Desk server with the sign-in the Creative Desk page keeps on this phone (same site), so nothing is typed twice. */
 const CRAPI="https://script.google.com/macros/s/AKfycbwek1-AcaiZehKufDyIfe0jkFQl4vc4922IV_e618Jt74TPwSemyWuQultoMfqVH7hQ4A/exec";
 const CR={docs:{},since:0,ok:false,err:'',busy:false,at:0};
-const CRCATS=[['pre','Pre-Primary','#E8266B','Reels, shoots and videos'],['post','Posting','#0d9488','Ready to post'],['designer','Designer','#6A358F','All work for the designer'],['cine','Cinematographer','#2563eb','All work for the cinematographer'],['design','Design','#F4AB42','Designs and photo edits']];
+const CRCATS=[['pre','Pre-Primary','#E8266B','Reels, shoots and videos'],['post','Posting','#0d9488','Ready to post'],['designer','Designer','#6A358F','Designs, photo edits, projects'],['cine','Cinematographer','#2563eb','Shoots and reels (not Pre-Primary)']];
 const crTok=()=>{try{return localStorage.getItem('cd_tok')||''}catch(e){return ''}};
 async function crSync(){
   if(CR.busy)return;const tok=crTok();
@@ -627,13 +627,24 @@ function crList(col){
   const out=[];Object.keys(CR.docs).forEach(p=>{if(p.indexOf(col+'/')===0){const d=CR.docs[p];if(d)out.push(Object.assign({id:p.slice(col.length+1)},d))}});return out}
 const crStepDeps={notice:[],design:[],npub:['notice'],dpost:['design'],ashoot:[],shoot:['ashoot'],pedit:['shoot'],vedit:['shoot'],aedit:['pedit','vedit'],fpost:['pedit','vedit','aedit']};
 const crStepL={design:['Prepare designs','Graphic Designer'],dpost:['Post designs','Social Media'],ashoot:['Approve shoot plan','Admin'],shoot:['Shoot','Cinematographer'],pedit:['Edit photos','Graphic Designer'],vedit:['Edit video','Cinematographer'],aedit:['Approve edits','Admin'],fpost:['Final post','Social Media'],notice:['Write notice','Admin'],npub:['Publish notice','Admin']};
+function crBucket(t){
+  const sec=t.section||'',role=t.role||'',st=t.status||'todo';
+  if(/^pre-primary/i.test(sec))return 'pre';
+  if(sec==='Ready to Post'||sec==='Posting'||st==='ready'||st==='approved')return 'post';
+  if(/cinematograph/i.test(role))return 'cine';
+  return 'designer'}
+const crOwnName={pre:['pre-primary'],post:['posting'],designer:['designer','graphic','design'],cine:['cinematographer']};
+function crOwn(k){
+  const ids=S.cats.filter(c=>crOwnName[k].indexOf(String(c.name||'').trim().toLowerCase())>=0).map(c=>c.id);
+  return S.tasks.filter(t=>ids.indexOf(t.cat)>=0&&t.status!=='done').map(t=>({own:1,id:t.id,t:t.title,sub:'Director’s task'+((t.to||[]).length?' · '+t.to.join(', '):''),due:String(t.due||'').slice(0,10),late:!!t.due&&String(t.due).slice(0,10)<todayKey()}))}
 function crItems(){
-  const T=todayKey(),R={pre:[],post:[],designer:[],cine:[],design:[]};
+  const T=todayKey(),R={pre:[],post:[],designer:[],cine:[]};
   const add=(k,o)=>{o.late=!!o.due&&o.due<T;R[k].push(o)};
   crList('tasks').forEach(t=>{
     const st=t.status||'todo';
     if(st==='done'||st==='rejected')return;
     if(t.recurring==='daily')return;
+<<<<<<< Updated upstream
     const o={t:t.title||'(untitled)',sub:[t.section,t.role,({working:'In progress',shooting:'Shooting',editing:'Editing',approval:'Waiting for approval',ready:'Ready to post',approved:'Approved'})[st]].filter(Boolean).join(' · '),due:String(t.due||'').slice(0,10)};
     if(/^Pre-Primary/.test(t.section||''))add('pre',o);
     if(t.section==='Posting')add('post',o);
@@ -641,6 +652,10 @@ function crItems(){
     if(t.role!=='Cinematographer')add('designer',o);
     if(t.role==='Cinematographer')add('cine',o);
     if(['Design Tasks','Photo Editing','Projects'].indexOf(t.section)>=0)add('design',o);
+=======
+    const o={cr:1,id:t.id,t:t.title||'(untitled)',sub:[t.section,t.role,({working:'In progress',shooting:'Shooting',editing:'Editing',approval:'Waiting for approval',ready:'Ready to post',approved:'Approved'})[st]].filter(Boolean).join(' · '),due:String(t.due||'').slice(0,10),raw:t};
+    add(crBucket(t),o);
+>>>>>>> Stashed changes
   });
   const fin=x=>x&&(x.st==='done'||x.st==='na');
   crList('events').forEach(ev=>{
@@ -650,10 +665,9 @@ function crItems(){
       if(fin(s)||s.st==='na')return;
       if(!(crStepDeps[k]||[]).every(d=>fin(steps[d])||(!steps[d]&&(d==='ashoot'||d==='aedit'))))return;
       const L=crStepL[k]||[k,''],o={t:(ev.title||'Event')+' — '+L[0],sub:'Event · '+L[1]+(ev.date?' · '+ev.date:''),due:String(s.due||'').slice(0,10)};
-      if(L[1]==='Graphic Designer')add('designer',o);
-      if(L[1]==='Cinematographer')add('cine',o);
-      if(k==='design'||k==='pedit')add('design',o);
       if(k==='dpost'||k==='fpost')add('post',o);
+      else if(L[1]==='Cinematographer')add('cine',o);
+      else if(L[1]==='Graphic Designer')add('designer',o);
     });
   });
   const kg=crList('kg'),kv=crList('kgvideos');
@@ -666,6 +680,7 @@ function crItems(){
     const o={t:v.title||'Video',sub:'Pre-Primary video · '+lab+(v.by?' · '+v.by:''),due:v.st==='approved'?'':String(v.due||'').slice(0,10)};
     if(v.st==='approved')add('post',o);else add('pre',o);
   });
+  Object.keys(R).forEach(k=>{R[k]=crOwn(k).concat(R[k])});
   Object.keys(R).forEach(k=>R[k].sort((a,b)=>(b.late-a.late)||((a.due||'9999')<(b.due||'9999')?-1:1)));
   return R;
 }
@@ -679,15 +694,40 @@ function crBlock(){
     return `<button class="ct" style="--c:${c}" data-act="crOpen" data-id="${k}"><span class="ic">${esc(Array.from(n)[0])}</span>${o?`<em class="od">${o}</em>`:''}<b>${esc(n)}</b><small>${l.length} open${o?` · ${o} late`:''}</small></button>`}).join('')+'</div>';
   return h;
 }
+
+async function crWrite(ops){
+  const tok=crTok();if(!tok)throw new Error('Open Creative Desk once and sign in.');
+  const r=await fetch(CRAPI,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'write',args:[ops],code:tok})});
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'Could not save');
+  ops.forEach(o=>{if(o.op==='delete')delete CR.docs[o.path];else CR.docs[o.path]=Object.assign({},CR.docs[o.path]||{},o.data)});
+  return j.data}
+const crMove={pre:t=>({section:'Pre-Primary Reels'}),post:t=>({section:'Ready to Post'}),
+  cine:t=>({role:'Cinematographer',section:(/^pre-primary|^ready to post|^posting/i.test(t.section||'')?'Reels':t.section)}),
+  designer:t=>({role:/cinematograph/i.test(t.role||'')?'Graphic Designer':(t.role||'Graphic Designer'),section:(/^pre-primary|^ready to post|^posting/i.test(t.section||'')?'Design Tasks':t.section)})};
+function sheetCre(){
+  const d=sheet.d,chip=CRCATS.map(c=>`<button class="cp${sheet.bk===c[0]?' on':''}" style="--c:${c[2]}" data-act="creBk" data-v="${c[0]}">${esc(c[1])}</button>`).join('');
+  return `<div class="sh-h"><div><b>Edit Creative task</b><small>${esc([d.section,d.role].filter(Boolean).join(' · '))}</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  <div><label class="l">Task</label><input class="inp" id="cre-t" value="${esc(sheet.title)}"></div>
+  <div><label class="l">Move to</label><div class="cpick">${chip}</div></div>
+  <div class="opt"><label class="l">Due date</label><input class="inp" type="date" id="cre-d" value="${esc(sheet.due)}"></div></div>
+  <div class="sh-f"><button class="btn del" data-act="creDel">${sheet.del?'Tap again to delete':'🗑 Delete'}</button><button class="btn" data-act="creDone">✓ Done</button><button class="btn pri" data-act="creSave">Save</button></div>`}
+function creRead(){const t=document.getElementById('cre-t'),d=document.getElementById('cre-d');if(t)sheet.title=t.value;if(d)sheet.due=d.value}
 function sheetCr(){
   const k=sheet.id,c=CRCATS.find(x=>x[0]===k)||CRCATS[0],l=crItems()[c[0]];
   const f=d=>{if(!d)return '';const x=new Date(d+'T00:00');return x.getDate()+' '+MON[x.getMonth()]};
-  return `<div class="sh-h"><div><b>${esc(c[1])}</b><small>${l.length} open · from Creative Desk, updates by itself</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b" style="padding:0">${l.map(i=>`<div class="tk" style="padding:12px 16px;border-bottom:1px solid #eef1f5"><b style="display:block;font-size:14.5px;line-height:1.3">${esc(i.t)}</b><small style="color:#64748b">${esc(i.sub)}${i.due?` · <span style="${i.late?'color:#e11d48;font-weight:700':''}">${i.late?'was due ':'due '}${f(i.due)}</span>`:''}</small></div>`).join('')||'<div class="empty">Nothing open here ✓</div>'}</div><div class="sh-f"><a class="btn pri" style="text-align:center;text-decoration:none" href="../creative/">Open Creative Desk</a></div>`}
+  return `<div class="sh-h"><div><b>${esc(c[1])}</b><small>${l.length} open · tap a task to edit, move or delete</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b" style="padding:0">${l.map(i=>`<div class="tk" style="padding:12px 16px;border-bottom:1px solid #eef1f5"${i.own||i.cr?` data-act="${i.own?'mvOpen':'crEdit'}" data-id="${esc(i.id)}"`:''}><b style="display:block;font-size:14.5px;line-height:1.3">${esc(i.t)}</b><small style="color:#64748b">${esc(i.sub)}${i.due?` · <span style="${i.late?'color:#e11d48;font-weight:700':''}">${i.late?'was due ':'due '}${f(i.due)}</span>`:''}</small></div>`).join('')||'<div class="empty">Nothing open here ✓</div>'}</div><div class="sh-f"><a class="btn" style="text-align:center;text-decoration:none" href="../creative/">Open Creative Desk</a><button class="btn pri" data-act="close">Close</button></div>`}
 
 const H={
  nav(el){view=el.dataset.v;page=null;render();window.scrollTo(0,0)},
  menu(){openSheet({type:'menu'})},
  crOpen(el){openSheet({type:'cr',id:el.dataset.id})},
+ crEdit(el){const id=el.dataset.id,t=CR.docs['tasks/'+id];if(!t)return;sheet=null;openSheet({type:'cre',id:id,d:t,bk:crBucket(t),title:t.title||'',due:String(t.due||'').slice(0,10),del:false})},
+ creBk(el){creRead();sheet.bk=el.dataset.v;renderSheet()},
+ async creSave(el){creRead();const t=CR.docs['tasks/'+sheet.id]||{},data=Object.assign({title:sheet.title.trim()||t.title,due:sheet.due||''},crMove[sheet.bk](t));
+   el.disabled=true;try{await crWrite([{op:'update',path:'tasks/'+sheet.id,data:data}]);closeSheet();toast('Saved in Creative Desk');crSync()}catch(e){el.disabled=false;toast(e.message)}},
+ async creDone(el){el.disabled=true;try{await crWrite([{op:'update',path:'tasks/'+sheet.id,data:{status:'done'}}]);closeSheet();toast('Marked done');crSync()}catch(e){el.disabled=false;toast(e.message)}},
+ async creDel(el){creRead();if(!sheet.del){sheet.del=true;renderSheet();return}
+   el.disabled=true;try{await crWrite([{op:'delete',path:'tasks/'+sheet.id}]);closeSheet();toast('Deleted');crSync()}catch(e){el.disabled=false;toast(e.message)}},
  openCat(el){homeY=window.scrollY;page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  openPerson(el){homeY=window.scrollY;page={k:'person',v:el.dataset.v};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  back(){const y=homeY;page=null;popH('p');render();window.scrollTo(0,y)},
