@@ -291,6 +291,7 @@ function localDate(x){x=x||new Date();return x.getFullYear()+"-"+q2(x.getMonth()
 const today=()=>localDate();
 const addDays=(d,n)=>{const x=new Date(d+"T00:00");x.setDate(x.getDate()+n);return localDate(x)};
 const fmtD=d=>d?new Date(d+"T00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"";
+const evSpan=ev=>ev.dateEnd&&ev.dateEnd>ev.date?fmtDW(ev.date)+" – "+fmtDW(ev.dateEnd):fmtDW(ev.date);
 const fmtDW=d=>d?new Date(d+"T00:00").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}):"";
 const dayDiff=d=>Math.round((new Date(d+"T00:00")-new Date(today()+"T00:00"))/864e5);
 const rel=d=>{const n=dayDiff(d);return n===0?"Today":n===1?"Tomorrow":n===-1?"Yesterday":n>0?"In "+n+" days":(-n)+" days ago"};
@@ -731,7 +732,7 @@ function vEvents(){
     const p=evProg(ev),dn=p[0]===p[1];
     if(F.evShow==="active"&&dn)return false;if(F.evShow==="done"&&!dn)return false;
     if(F.evRole!=="All"&&!ESTEPS.some(s=>s.r===F.evRole&&!fin(stOf(ev,s.k))))return false;
-    const w=fwdWin();if(w){const t0=today(),openDue=ESTEPS.some(x=>{const st=stOf(ev,x.k);return !fin(st)&&st.due&&(inWin(st.due,w)||(RNG!=="yest"&&st.due<t0))});if(!inWin(ev.date,w)&&!openDue)return false}
+    const w=fwdWin();if(w){const t0=today(),openDue=ESTEPS.some(x=>{const st=stOf(ev,x.k);return !fin(st)&&st.due&&(inWin(st.due,w)||(RNG!=="yest"&&st.due<t0))});if(!inWin(ev.date,w)&&!(ev.dateEnd&&ev.date<=w[1]&&ev.dateEnd>=w[0])&&!openDue)return false}
     return true;
   }).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const upcoming=list.filter(e=>!e.date||e.date>=today()),past=list.filter(e=>e.date&&e.date<today());
@@ -741,7 +742,7 @@ function vEvents(){
     const late=sts.filter(x=>isOver(ev,x.s.k)).length,on=evSel.has(ev.id);
     const kl=ev.kind==="internal"?'<span class="pill">Internal</span>':ev.kind==="extra"?'<span class="pill blue">Extra</span>':"";
     return `<button class="ev" data-act="${sel?"evpick":"event"}" data-id="${ev.id}">
-      <div class="ev-top">${sel?`<span class="kgck ${on?"on":""}">${CHECK}</span>`:""}<div class="t">${esc(ev.title)} ${kl}</div><div class="d">${fmtDW(ev.date)}${ev.date?" · "+rel(ev.date):""}</div></div>
+      <div class="ev-top">${sel?`<span class="kgck ${on?"on":""}">${CHECK}</span>`:""}<div class="t">${esc(ev.title)} ${kl}</div><div class="d">${evSpan(ev)}${ev.date?" · "+rel(ev.date):""}</div></div>
       <div class="ev-next">${p[0]===p[1]?"All steps complete":next?`Next: ${esc(next.s.l)}${stepOwner(ev,next.s.k)?" · "+esc(stepOwner(ev,next.s.k)):""}`:"Waiting on earlier steps"}${late?` · <span style="color:var(--bad);font-weight:600">${late} overdue</span>`:""}</div>
       <div class="pipe" aria-label="${p[0]} of ${p[1]} steps done">${sts.map(x=>`<i title="${esc(x.s.s)}" class="${isOver(ev,x.s.k)?"late":x.st}"></i>`).join("")}</div></button>`;
   };
@@ -782,7 +783,7 @@ function eventSheetHTML(id){
   const nm=new Set(Object.values(team).filter(v=>typeof v==="string"&&v));events.forEach(e=>Object.values(e.steps||{}).forEach(s=>s.owner&&nm.add(s.owner)));
   return `<datalist id="evNames">${[...nm].map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
   <div style="margin:2px 4px 6px"><div style="font-size:24px;font-weight:700;letter-spacing:-.02em">${esc(ev.title)}</div>
-  <div class="dim" style="margin-top:2px">${fmtDW(ev.date)}${ev.date?" · "+rel(ev.date):""} · ${p[0]} of ${p[1]} steps done</div>
+  <div class="dim" style="margin-top:2px">${evSpan(ev)}${ev.date?" · "+rel(ev.date):""} · ${p[0]} of ${p[1]} steps done</div>
   ${ev.note?`<div class="dim" style="margin-top:6px">${esc(ev.note)}</div>`:""}${ev.club?`<div class="dim" style="margin-top:4px">Duty: ${esc(ev.club)}</div>`:""}${club.length?`<div class="dim" style="margin-top:4px">Combined duties: ${club.join("; ")}</div>`:""}</div>
   ${PHASES.map((ph,i)=>`<div class="phase">${ph}</div><div class="card">${ESTEPS.filter(s=>s.ph===i).map(row).join("")}</div>`).join("")}
   <div class="form-actions" style="margin-top:18px"><button class="btn ghost" data-act="editevent" data-id="${id}">Edit event</button><button class="btn bad" data-act="delevent" data-id="${id}">${pendDel===id?"Tap again to remove":"Remove event"}</button></div>`;
@@ -794,6 +795,7 @@ function evForm(id){
     <label class="f">What is this?<select id="eKind" data-act="evkind">${Object.keys(KINDS).map(k=>`<option value="${k}" ${(ev&&ev.kind||"event")===k?"selected":""}>${KINDS[k][0]}</option>`).join("")}</select></label>
     <label class="f">Name<input type="text" id="eTitle" required maxlength="140" value="${esc(ev?ev.title:"")}" placeholder="Annual Sports Day"></label>
     <label class="f">Date<input type="date" id="eDate" required value="${esc(ev?ev.date||"":"")}"></label>
+    <label class="f">Last day (only for events over several days)<input type="date" id="eDateEnd" value="${esc(ev?ev.dateEnd||"":"")}"></label>
     <label class="f">What to cover<input type="text" id="eNote" maxlength="200" value="${esc(ev?ev.note||"":"")}"></label>
     <label class="f">Who does what when duties are combined<input type="text" id="eClub" maxlength="200" value="${esc(ev?ev.club||"":"")}" placeholder="Designer also posts this time"></label>
     <div class="phase" style="margin:6px 0 0">Steps needed</div>
@@ -836,32 +838,91 @@ async function tdSync(manual){
 setInterval(()=>{if(!document.hidden&&db&&HUB.edit&&Object.keys(HUB.docs).length)tdSync(false)},60000);
 setTimeout(function w(){if(db&&HUB.edit&&Object.keys(HUB.docs).length)tdSync(false);else setTimeout(w,4000)},4000);
 
+
+/* ---------- Common-sense grouping of calendar events ----------
+   Same activity on several classes/days = ONE Creative Desk event (one design, one shoot, one edit, one post).
+   Different places or different programmes stay separate; class names are always written in the title/notes. */
+const CLS_ORDER=["PG","NUR","LKG","UKG","1","2","3","4","5","6","7","8","9","10","11"];
+function clsLabel(cl){
+  const a=[...new Set(cl)].sort((x,y)=>CLS_ORDER.indexOf(x)-CLS_ORDER.indexOf(y));
+  const pre=a.filter(x=>isNaN(x)),nm=a.filter(x=>!isNaN(x));
+  if(a.length>=14)return "";
+  let out=[];if(pre.length)out.push(pre.join(", "));
+  if(nm.length){const lo=nm[0],hi=nm[nm.length-1];out.push((nm.length>2&&(+hi-+lo+1===nm.length))?"Class "+lo+"–"+hi:(nm.length===1?"Class "+lo:"Class "+nm.join(", ")))}
+  return out.join(" + ");
+}
+function baseOf(e){
+  let t=String(e.title||"").replace(/\s*[–-]\s*(\d+|pg|nur(sery)?|lkg|ukg)\s*$/i,"").replace(/\s+/g," ").trim();
+  const l=t.toLowerCase();
+  if(/speaker session|professional visit|industry visit|social visit/.test(l))return{k:l.replace(/[^a-z0-9]+/g," ").trim()+"_"+e.date,d:t};
+  if(/^ll\b/.test(l))return{k:"ll",d:"Legacy League"};
+  if(/audition/.test(l)&&e.type==="music")return{k:"aud-md",d:"Music & Dance Auditions"};
+  if(/^pre[- ]annual sports day$|^pre[- ]primary sports day$/.test(l))return{k:"pre-sports",d:"Pre-Primary Sports Day"};
+  return{k:l.replace(/[^a-z0-9]+/g," ").trim(),d:t};
+}
+function groupPlanner(evs){
+  const by={};
+  evs.forEach(e=>{const b=baseOf(e);(by[b.k]=by[b.k]||{b:b,list:[]}).list.push(e)});
+  const out=[];
+  Object.keys(by).forEach(k=>{
+    const L=by[k].list.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);let cur=null;
+    L.forEach(e=>{
+      if(cur&&(new Date(e.date+"T00:00")-new Date(cur.last+"T00:00"))/864e5<=3){cur.list.push(e);cur.last=e.date}
+      else{cur={k:k,b:by[k].b,first:e.date,last:e.date,list:[e]};out.push(cur)}
+    });
+  });
+  return out.map(g=>{
+    const cls=[];g.list.forEach(e=>(e.classes||[]).forEach(c=>cls.push(String(c))));
+    let title=g.b.d;
+    if(g.k==="ll"){const sf=[...new Set(g.list.map(e=>String(e.title).replace(/^ll\s*[-–:]?\s*/i,"").trim()).filter(Boolean))];title="Legacy League"+(sf.length?" – "+sf.join(" & "):"")}
+    else{const cl=clsLabel(cls);if(cl&&g.list.length<=6&&!/audition/i.test(title))title+=" · "+cl}
+    const days={};g.list.forEach(e=>{(days[e.date]=days[e.date]||[]).push(e)});
+    let note="";
+    if(g.list.length>1){note=Object.keys(days).sort().map(d=>fmtDW(d)+": "+days[d].map(e=>(g.k==="aud-md"?String(e.title).replace(/\s*audition/i,"")+" ":"")+(clsLabel((e.classes||[]).map(String))||"All classes")).join("; ")).join("\n")}
+    else{const cl=clsLabel(cls);note=g.list[0].note||"";if(cl&&!title.includes(cl))note=(cl+(note?" · "+note:""))}
+    return{gk:g.k,key:g.k+"_"+g.first.replace(/-/g,""),title,first:g.first,last:g.last,note,type:g.list[0].type,ids:g.list.map(e=>e.id)};
+  });
+}
+function mkSteps(first,last){const st={};ESTEPS.forEach(s=>{st[s.k]={st:s.opt?"na":"todo",due:addDays(s.off>=1?last:first,s.off),owner:""}});return st}
+function groupDoc(g,by){return{title:g.title,date:g.first,dateEnd:g.last>g.first?g.last:"",note:g.note||"",club:"",kind:"event",steps:mkSteps(g.first,g.last),createdAt:Date.now(),by:by,gk:g.gk,fromCalendar:g.key}}
+const evTouched=ev=>ESTEPS.some(s=>{const x=(ev.steps||{})[s.k]||{};return x.st==="done"||x.st==="doing"||!!x.owner});
+function groupExists(g){return events.some(e=>e.gk===g.gk&&e.date&&e.date<=addDays(g.last,3)&&(e.dateEnd||e.date)>=addDays(g.first,-3))||events.some(e=>(e.title||"").toLowerCase().startsWith(g.title.toLowerCase())&&e.date===g.first)}
+async function plFetch(){
+  let tok="";try{tok=localStorage.getItem("fis-planner-tok")||""}catch(e){}
+  if(!tok)return{err:"Open Activity Planner once on this device and sign in, then try again."};
+  const r=await fetch(PL_API,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"get",args:[],code:tok})});
+  const j=await r.json();
+  if(!j.ok)return{err:j.auth?"Sign in again on Activity Planner, then retry.":"The calendar could not be read."};
+  const doc=j.data&&j.data.doc;if(!doc)return{err:"The calendar is empty."};
+  const evs=(typeof doc.events==="string"?JSON.parse(doc.events):(doc.events||[])).filter(e=>e&&e.id&&e.date&&e.title);
+  let cats={};try{cats=JSON.parse(doc.cats||"{}").custom||{}}catch(e){}
+  return{evs:evs,cats:cats};
+}
+
 /* ---------- Automatic calendar import (every upcoming Activity Planner event except exams) ---------- */
 let calAutoBusy=false;
 async function calAuto(){
   if(calAutoBusy||!db||!HUB.edit)return;
-  let tok="";try{tok=localStorage.getItem("fis-planner-tok")||""}catch(e){return}
-  if(!tok)return;
   calAutoBusy=true;
   try{
-    const r=await fetch(PL_API,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"get",args:[],code:tok})});
-    const j=await r.json();if(!j.ok)return;
-    const doc=j.data&&j.data.doc;if(!doc)return;
-    const evs=typeof doc.events==="string"?JSON.parse(doc.events):(doc.events||[]);
-    const seenDoc=HUB.docs["meta/calseen"]||{ids:[]},seen=new Set(seenDoc.ids||[]);
-    const have=new Set(events.map(e=>(e.date||"")+"|"+(e.title||"").trim().toLowerCase()));
-    const t0=today(),fresh=evs.filter(e=>e&&e.id&&e.date&&e.title&&e.type!=="exam"&&e.date>=t0&&!seen.has(e.id));
-    if(!fresh.length)return;
-    const add=fresh.filter(e=>!have.has(e.date+"|"+e.title.trim().toLowerCase()));
-    for(let i=0;i<add.length;i+=10){
-      await Promise.all(add.slice(i,i+10).map((e,k)=>{
-        const steps={};ESTEPS.forEach(s=>{steps[s.k]={st:s.opt?"na":"todo",due:addDays(e.date,s.off),owner:""}});
-        return db.doc("events/c"+String(e.id).replace(/[^A-Za-z0-9_]/g,"")+Date.now().toString(36)+k).set({title:e.title,date:e.date,note:e.note||"",club:"",kind:"event",steps,createdAt:Date.now(),by:"Activity Planner",fromCalendar:e.id});
-      }));
+    const f=await plFetch();if(f.err)return;
+    const t0=today();
+    let seen=new Set((HUB.docs["meta/calseen"]||{}).ids||[]);
+    if(!HUB.docs["meta/calgrp1"]){
+      const old=events.filter(e=>e.date&&e.date>=t0&&!e.gk&&(e.by==="Activity Planner"||e.fromCalendar)&&!evTouched(e));
+      for(let i=0;i<old.length;i+=20)await Promise.all(old.slice(i,i+20).map(e=>db.doc("events/"+e.id).delete()));
+      seen=new Set();
+      await db.doc("meta/calseen").set({ids:[],at:Date.now()});
+      await db.doc("meta/calgrp1").set({at:Date.now(),removed:old.length});
+      events=events.filter(e=>!old.some(o=>o.id===e.id));
     }
-    fresh.forEach(e=>seen.add(e.id));
-    await db.doc("meta/calseen").set({ids:[...seen],at:Date.now()});
-    if(add.length)toast(add.length+" events added from the calendar");
+    const groups=groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0)).filter(g=>!seen.has(g.key)&&!groupExists(g));
+    for(let i=0;i<groups.length;i+=10){
+      await Promise.all(groups.slice(i,i+10).map(g=>db.doc("events/cg_"+g.key).set(groupDoc(g,"Activity Planner"))));
+    }
+    const all=new Set([...seen]);groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0)).forEach(g=>all.add(g.key));
+    if(groups.length||all.size!==seen.size)await db.doc("meta/calseen").set({ids:[...all],at:Date.now()});
+    if(groups.length)toast(groups.length+" events grouped and added from the calendar");
   }catch(e){}
   finally{calAutoBusy=false}
 }
@@ -874,22 +935,15 @@ let calList=[],calPick=new Set(),calMsg="";
 const PL_TYPE={sports:"Sports",visit:"Visit",exam:"Exam",contest:"Contest",music:"Music",party:"Party",event:"Event",prize:"Prize",ohm:"OHM"};
 async function calLoad(){
   calMsg="Loading the calendar…";calList=[];calPick.clear();refreshCal();
-  let tok="";try{tok=localStorage.getItem("fis-planner-tok")||""}catch(e){}
-  if(!tok){calMsg="Open Activity Planner once on this device and sign in, then try again.";refreshCal();return}
   try{
-    const r=await fetch(PL_API,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"get",args:[],code:tok})});
-    const j=await r.json();
-    if(!j.ok){calMsg=j.auth?"Sign in again on Activity Planner, then retry.":"The calendar could not be read.";refreshCal();return}
-    const doc=j.data&&j.data.doc;let evs=[];
-    try{let cats={};try{cats=JSON.parse(doc.cats||"{}").custom||{}}catch(e){}
-      evs=(typeof doc.events==="string"?JSON.parse(doc.events):doc.events||[]).map(e=>Object.assign({},e,{tl:PL_TYPE[e.type]||(cats[e.type]&&cats[e.type].n)||"Event"}))}catch(e){}
-    const have=new Set(events.map(e=>(e.date||"")+"|"+(e.title||"").trim().toLowerCase()));
-    calList=evs.filter(e=>e.date&&e.date>=today()&&e.title&&!have.has(e.date+"|"+e.title.trim().toLowerCase())).sort((a,b)=>a.date.localeCompare(b.date));
+    const f=await plFetch();if(f.err){calMsg=f.err;refreshCal();return}
+    const t0=today();
+    calList=groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0)).filter(g=>!groupExists(g)).sort((a,b)=>a.first<b.first?-1:1).map(g=>Object.assign(g,{id:g.key}));
     calMsg=calList.length?"":"Every upcoming calendar event is already here.";refreshCal();
   }catch(e){calMsg="The calendar could not be reached.";refreshCal()}
 }
 function calBody(){
-  return `<div class="card">${calMsg?`<div class="empty">${esc(calMsg)}</div>`:calList.map(e=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-calpick="${esc(e.id)}" style="width:20px;height:20px;accent-color:var(--accent)" ${calPick.has(e.id)?"checked":""}><div class="main"><div class="t">${esc(e.title)}</div><div class="sub"><span>${fmtDW(e.date)}</span><span>${esc(e.tl)}</span>${(e.classes||[]).length?`<span>Class ${esc(e.classes.join(", "))}</span>`:""}</div></div></label>`).join("")}</div>
+  return `<div class="card">${calMsg?`<div class="empty">${esc(calMsg)}</div>`:calList.map(e=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-calpick="${esc(e.id)}" style="width:20px;height:20px;accent-color:var(--accent)" ${calPick.has(e.id)?"checked":""}><div class="main"><div class="t">${esc(e.title)}</div><div class="sub"><span>${e.last>e.first?fmtDW(e.first)+" – "+fmtDW(e.last):fmtDW(e.first)}</span>${e.ids.length>1?`<span>${e.ids.length} dates together</span>`:""}</div></div></label>`).join("")}</div>
   ${calList.length?`<div style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" data-act="calall">${calPick.size===calList.length?"Clear":"Select all"}</button><button class="btn" style="flex:1" data-act="caladd" ${calPick.size?"":"disabled"}>Add ${calPick.size||""} to Creative Desk</button></div>`:""}`;
 }
 function refreshCal(){if(sheet&&sheet.title==="From the calendar"){const b=$("#shB");if(b)b.innerHTML=calBody()}}
@@ -899,17 +953,13 @@ async function calAdd(){
   try{
     setSync("busy","Saving");
     const pick=calList.filter(e=>calPick.has(e.id));
-    await Promise.all(pick.map((e,i)=>{
-      const steps={};ESTEPS.forEach(s=>{steps[s.k]={st:s.opt?"na":"todo",due:addDays(e.date,s.off),owner:""}});
-      const nid="e"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5);
-      return db.doc("events/"+nid).set({title:e.title,date:e.date,note:e.note||"",club:"",kind:"event",steps,createdAt:Date.now(),by:me()||"",fromCalendar:e.id});
-    }));
+    await Promise.all(pick.map(g=>db.doc("events/cg_"+g.key).set(groupDoc(g,me()||""))));
     setSync("live","Live");closeSheet();toast(pick.length+" event"+(pick.length>1?"s":"")+" added");
   }catch(x){setSync("err","Save failed");toast("Save failed. Try again.")}
 }
 async function saveEvent(id){
   const title=$("#eTitle").value.trim(),date=$("#eDate").value;if(!title||!date){toast("Add a name and date");return}
-  const base={title,date,note:$("#eNote").value.trim(),club:$("#eClub").value.trim(),kind:$("#eKind").value};
+  const base={title,date,dateEnd:($("#eDateEnd")&&$("#eDateEnd").value>date)?$("#eDateEnd").value:"",note:$("#eNote").value.trim(),club:$("#eClub").value.trim(),kind:$("#eKind").value};
   if(!db){toast("Not connected. Event not saved.");return}
   try{
     setSync("busy","Saving");
