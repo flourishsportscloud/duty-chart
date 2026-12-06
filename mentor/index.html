@@ -391,6 +391,7 @@ function chrome(){
   $('syncSt').textContent=syncMsg;
   $('banner').innerHTML=API_URL?'':(SEED_DOCS?'<div class="banner">Imported records — real CAR and CCR data to date (Oct–Nov 2026). Records stay on this device until the server is connected.</div>':'<div class="banner">Not connected to the school server yet — marks saved now stay on this device only.</div>');
   $('ctx').classList.toggle('hide',U.tab==='set'||!!U.open);
+  ['clsRow','secRow'].forEach(i=>{const g=$(i)&&$(i).parentElement;if(g)g.classList.toggle('hide',U.tab==='rep')});
 }
 /* ---------- charts (inline SVG) ---------- */
 const heatC=p=>p==null?['#F3F5FA','#9AA5BE']:p>=85?['#BFE8D4','#0F7A50']:p>=70?['#E3F5EC','#1E9E6A']:p>=50?['#FDF1DC','#B97A0B']:['#FCE9EB','#D93A4B'];
@@ -659,7 +660,7 @@ function repPick(){
 }
 function repSub(){const o=scopeOpts().find(x=>x[0]===scopeNow());return (o?o[1]:'')+(U.dept?' · '+U.dept:'')+' · '+(U.per==='all'?'All dates':'Last '+U.per+' days')+' · '+fD(today())}
 function weekRange(w){const e=new Date();e.setHours(12,0,0,0);e.setDate(e.getDate()-7*w);const b=new Date(e);b.setDate(b.getDate()-6);return [isoD(b),isoD(e)]}
-function buildRep(k){if(k==='tst')k='card';
+function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return buildX(k);
   const es=docs('e').filter(e=>inScope(e)),ts=docs('t').filter(t=>inScope(t)),sub=repSub();
   if(k==='def'){
     const list=followItems().filter(x=>x.c!=='A'||U.incA).sort((a,b)=>secSort(a.e.sec,b.e.sec)||a.s-b.s||a.since-b.since);
@@ -865,12 +866,131 @@ function pairsOf(ts,bySub){const m={};ts.forEach(t=>{m[t.sec+'|'+t.subj]=[t.sec,
 function lowControls(k){
   const lv=U.lview||'cls',last=U.rlast||(k==='card'?'all':k==='cgrid'?'8':'5');
   return '<div class="card" style="padding:10px">'+(k==='chs'?kRow('Item','csitem',[['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.csitem||'Book'):'')+(k==='low'?kRow('View','lview',[['cls','Class-wise (who is weak)'],['sub','Subject-wise (all marks)']],lv):'')+(k==='cmp'?kRow('Subject','csub',perfSubs(secsInScope()).map(x=>[x,x]),U.csub||perfSubs(secsInScope())[0]||'')+kRow('Tests','pk',[['3','Last 3'],['5','Last 5'],['8','Last 8'],['20','All']],String(U.pk||5)):'')+(k==='low'||k==='card'||k==='cgrid'?kRow('Last','rlast',[['3','3 tests'],['4','4 tests'],['5','5 tests'],['10','10 tests'],['12','12 tests'],['15','15 tests'],['all','All']],last):'')+(k==='low'?kRow('Low in','lrule',lv==='cls'?[['1','1+ test'],['2','2+ tests'],['3','3+ tests']]:[['1','Any test'],['2','2+ in a row'],['3','3+ in a row']],String(U.lrule||1)):'')+kRow('Order','rord',[['asc','Oldest first'],['desc','Newest first']],U.rord||'asc')+'</div>'}
+/* ---------- LOCKED REPORT VIEWS (Reports tab) ---------- */
+const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · last 7 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject month','One subject, one class · last 30 days'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
+const XS=a=>Array.isArray(a)?a:[];
+function xAllCls(){return segClasses(U.seg).filter(c=>secsOf(c).length)}
+function xCls(){const all=xAllCls(),sel=XS(U.xcl).map(Number).filter(c=>all.includes(c));return sel.length?sel:all}
+function xLetters(cs){return [...new Set(cs.reduce((a,c)=>a.concat(secsOf(c)),[]))].sort()}
+function xSecs(cs,letters){const L=XS(letters);return cs.reduce((a,c)=>a.concat(secsOf(c).filter(l=>!L.length||L.includes(l)).map(l=>c+l)),[])}
+function xTeachers(){const m=new Map();Object.keys(ROSTER).forEach(sec=>{if(segOf(sec)!==U.seg)return;subjectsFor(+sec.slice(0,-1)).forEach(x=>{const t=teacherOf(sec,x.n);if(!t)return;const f=first(t);if(!m.has(f)||t.length>m.get(f).length)m.set(f,t)})});return [...m.values()].sort((a,b)=>a.localeCompare(b))}
+function xWin(m){return m?[dayAgo(29),today()]:weekRange(0)}
+const xE=(sec,subj,from,to)=>docs('e').filter(e=>e.sec===sec&&canon(e.subj)===canon(subj)&&e.date>=from&&e.date<=to);
+const xT=(sec,subj,from,to)=>docs('t').filter(t=>t.sec===sec&&canon(t.subj)===canon(subj)&&t.date>=from&&t.date<=to);
+const xDays=d=>Math.max(0,Math.floor((Date.parse(today())-Date.parse(d))/864e5));
+const XEH=['Date','Class','Subject','Item','Lesson','✓ Checked','IC','NS','Absent','● Received','Unmarked','Done','Defaulters'];
+const XTH=['Date','Class','Subject','Lesson','Max','Wrote','Average','Below min','Absent / not given','Unmarked'];
+function xEntRow(e){const t=tally(e),g=defOf(e),nm=[g.N.length?'NS: '+g.N.join(', '):'',g.I.length?'IC: '+g.I.join(', '):''].filter(Boolean).join('\n');return [fD(e.date),e.sec,e.subj,IT_SHORT[e.item]||e.item,lessonLabel(e),String(t.C),[String(t.I),t.I?R_AMB:''],[String(t.N),t.N?R_RED:''],String(t.A),[String(t.R),t.R?R_AMB:''],String(t.P),pcell(t),nm||'—']}
+function xTestRow(t){const q=tstat(t),a=testAvgM(t);return [fD(t.date),t.sec,t.subj,lessonLabel(t),String(t.max),String(q.k),a==null?'—':fmtN(a)+' / '+t.max,[String(q.low),q.low?R_RED:''],String(q.A+q.NG),String(q.P)]}
+const xSub=(es)=>{const t=zero();es.forEach(e=>addT(t,tally(e)));return t};
+function buildX(k){
+  const md=U.xmode||'both',E=docs('e'),R0=R_RED;
+  if(k==='xtw'){
+    const name=U.xtch||'',[from,to]=xWin(0);
+    if(!name)return{title:'Teacher week',sub:'Choose the teacher above',tables:[{cols:['Teacher'],rows:[],none:'Choose a teacher to see the last 7 days.'}]};
+    const f=first(name),pairs=[];Object.keys(ROSTER).sort(secSort).forEach(sec=>{if(segOf(sec)!==U.seg)return;subjectsFor(+sec.slice(0,-1)).forEach(x=>{if(first(teacherOf(sec,x.n))===f)pairs.push([sec,x.n])})});
+    let es=[],ts=[];pairs.forEach(p=>{es=es.concat(xE(p[0],p[1],from,to));ts=ts.concat(xT(p[0],p[1],from,to))});
+    const sort=(a,b)=>a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj);es.sort(sort);ts.sort(sort);
+    const tot=xSub(es),tables=[];
+    if(md!=='test')tables.push({h:'Notebook · Assignment · Book — '+es.length+' checks',cols:XEH,rows:es.map(xEntRow),none:'No checks recorded in the last 7 days for this teacher.'});
+    if(md!=='sub')tables.push({h:'Tests — '+ts.length,cols:XTH,rows:ts.map(xTestRow),none:'No tests recorded in the last 7 days for this teacher.'});
+    const secs=[...new Set(pairs.map(p=>p[0]))].sort(secSort);
+    return{title:'Teacher week — '+name,sub:fD(from)+' – '+fD(to)+' · '+[...new Set(pairs.map(p=>p[1]))].join(', ')+' · sections '+secs.join(', ')+' · '+es.length+' checks · done '+pcell(tot)+' · '+ts.length+' tests',tables};
+  }
+  if(k==='xsc'){
+    const cs=xCls(),[from,to]=xWin(0),subs=subjUniq(cs.reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n)),[])),sel=XS(U.xsb).filter(s=>subs.includes(s)),SB=sel.length?sel:(subs[0]?[subs[0]]:[]),tables=[];
+    cs.forEach(c=>{const secL=secsOf(c).map(l=>c+l);SB.forEach(sn=>{
+      const sb=subjectsFor(c).find(x=>canon(x.n)===canon(sn));if(!sb)return;
+      const D=secL.map(sec=>{const es=xE(sec,sb.n,from,to),ts=xT(sec,sb.n,from,to),t=xSub(es);let sum=0,kk=0,low=0;ts.forEach(x=>{const a=testStats(x).avg;if(a!=null){sum+=a;kk++}low+=tstat(x).low});return{sec,es,ts,t,done:rateOf(t),avg:kk?sum/kk:null,low}});
+      if(!D.some(d=>d.es.length||d.ts.length))return;
+      const bestD=Math.max(...D.map(d=>d.done==null?-1:d.done)),bestA=Math.max(...D.map(d=>d.avg==null?-1:d.avg)),mk=(v,b,txt)=>(v!=null&&v===b&&D.filter(d=>(txt==='d'?d.done:d.avg)!=null).length>1)?R_AMB:'';
+      const rows=[];
+      if(md!=='test'){rows.push(['Checks recorded'].concat(D.map(d=>String(d.es.length))));rows.push(['✓ Checked'].concat(D.map(d=>String(d.t.C))));rows.push(['Incomplete (IC)'].concat(D.map(d=>String(d.t.I))));rows.push(['Not submitted (NS)'].concat(D.map(d=>String(d.t.N))));rows.push(['● Received, awaiting check'].concat(D.map(d=>String(d.t.R))));rows.push(['Done'].concat(D.map(d=>[d.done==null?'—':Math.round(d.done)+'%',mk(d.done,bestD,'d')])))}
+      if(md!=='sub'){rows.push(['Tests held'].concat(D.map(d=>String(d.ts.length))));rows.push(['Average score'].concat(D.map(d=>[d.avg==null?'—':Math.round(d.avg)+'%',mk(d.avg,bestA,'a')])));rows.push(['Below minimum'].concat(D.map(d=>[String(d.low),d.low?R_RED:''])))}
+      tables.push({meta:{sec:'Class '+c,subj:sb.n,teacher:'',note:'last 7 days · '+(md==='sub'?'submissions':md==='test'?'tests':'submissions and tests')},cols:['Measure'].concat(D.map(d=>'Section '+d.sec.slice(-1)+' | '+(teacherOf(d.sec,sb.n)||'—'))),rows,none:''})})});
+    return{title:'Section comparison — '+(SB.join(', ')||'choose a subject'),sub:fD(from)+' – '+fD(to)+' · classes '+cs.join(', ')+' · highlighted = highest in the row',tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No records in the last 7 days for this choice.'}]};
+  }
+  if(k==='xrd'){
+    const cs=xCls(),secs=xSecs(cs,U.xsl),[from,to]=xWin(0),min=+(U.xmin||2),both=(U.xrm||'sub')==='both',tables=[];let nStu=0;
+    secs.sort(secSort).forEach(sec=>{
+      const es=E.filter(e=>e.sec===sec&&e.date>=from&&e.date<=to),ts=docs('t').filter(t=>t.sec===sec&&t.date>=from&&t.date<=to),rows=[];
+      for(let s=1;s<=nOf(sec);s++){
+        const sd=[];es.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>{const c=e.m[s];if(c&&c!=='A'&&isDue(e,c))sd.push(e.subj+' · '+(IT_SHORT[e.item]||e.item)+' · '+lessonLabel(e)+' ('+CODES[c].t+')')});
+        const td=[];if(both)ts.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{if(isLow(t,s))td.push(t.subj+' · '+shortL(t)+' · '+fmtN(t.m[s])+'/'+t.max)});
+        const a=sd.length>=min,b=both&&td.length>=min;if(!a&&!b)continue;
+        const r=[String(s),nameOf(sec,s),sd.length?sd.join('\n'):'—',[String(sd.length),sd.length>=min?R_RED:'']];if(both){r.push(td.length?td.join('\n'):'—');r.push([String(td.length),td.length>=min?R_RED:''])}rows.push(r)}
+      nStu+=rows.length;
+      tables.push({meta:{sec,subj:'Regular defaulters',teacher:'',note:rows.length+' student'+(rows.length===1?'':'s')+' · '+min+'+ times in the last 7 days'},cols:['No.','Student','Submission defaults | subject · item · lesson','Times'].concat(both?['Test results | below minimum','Times']:[]),rows,none:'No student defaulted '+min+' or more times in this section.'})});
+    return{title:'Regular defaulters — '+(both?'submissions and tests':'submissions'),sub:fD(from)+' – '+fD(to)+' · classes '+cs.join(', ')+' · '+nStu+' students · repeated '+min+'+ times · NS not submitted · IC incomplete · D due'+(both?' · tests: marks below minimum':''),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No sections in this choice.'}]};
+  }
+  if(k==='xsm'){
+    const cs=xAllCls(),c=cs.includes(+U.xc1)?+U.xc1:cs[0],subs=subjectsFor(c).map(x=>x.n),sn=subs.includes(U.xsb1)?U.xsb1:subs[0],secs=xSecs([c],U.xsl),[from,to]=xWin(1),tm=(U.xm2||'sub')==='test',tables=[];
+    if(!sn)return{title:'Subject month',sub:'',tables:[{cols:['Subject'],rows:[],none:'No subject for this class.'}]};
+    secs.forEach(sec=>{
+      if(tm){const L=xT(sec,sn,from,to).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);if(!L.length){tables.push({h:sec+' · '+sn+' · Tests',cols:['Student'],rows:[],none:'No tests in the last 30 days.'});return}
+        const rows=[];for(let s=1;s<=nOf(sec);s++){let sum=0,mx=0;const cells=L.map(t=>{const v=t.m[s];if(typeof v==='number'){sum+=v;mx+=+t.max;return[fmtN(v),isLow(t,s)?R_RED:'']}return v||'—'});rows.push([String(s),nameOf(sec,s)].concat(cells,[mx?fmtN(sum)+'/'+fmtN(mx):'—']))}
+        tables.push({meta:{sec,subj:sn,teacher:teacherOf(sec,sn)||'',note:L.length+' tests · marks · red = below minimum'},cols:['No.','Student'].concat(L.map(t=>shortL(t)+' | '+fD(t.date)+' | /'+t.max),['Total']),rows,none:''});return}
+      const av=itemsFor(c,sn);ITEMS.filter(i=>av.includes(i)&&i!=='Test Notebook').forEach(it=>{
+        const L=xE(sec,sn,from,to).filter(e=>e.item===it).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);if(!L.length)return;
+        const rows=[];for(let s=1;s<=nOf(sec);s++){let pe=0;const cells=L.map(e=>{const v=e.m[s];if(v==='C')return'✓';if(v==='I'||v==='N'||v==='W'){pe++;return[CODES[v].t,v==='N'?R_RED:R_AMB]}if(v==='R')return['●',R_AMB];if(v==='D'){pe++;return['D',R_RED]}return v==='A'?['A','prp']:v==='E'?'EX':'·'});rows.push([String(s),nameOf(sec,s)].concat(cells,[[String(pe),pe?R_RED:'']]))}
+        tables.push({meta:{sec,subj:sn,teacher:teacherOf(sec,sn)||'',note:(IT_SHORT[it]||it)+' · '+L.length+' check'+(L.length===1?'':'s')+' · ✓ checked · NS · IC · ● received · D due · A absent'},cols:['No.','Student'].concat(L.map(e=>shortL(e)+' | '+fD(e.date))).concat(['Pending']),rows,none:''})})});
+    return{title:'Subject month — Class '+c+' · '+sn,sub:fD(from)+' – '+fD(to)+' · '+(tm?'tests':'notebook, assignment and book checks')+' · oldest → newest',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nothing recorded in the last 30 days.'}]};
+  }
+  if(k==='xpc'){
+    const cs=xCls(),secs=xSecs(cs,[]).sort(secSort),by={};
+    secs.forEach(sec=>E.filter(e=>e.sec===sec).forEach(e=>{const t=tally(e);if(t.R>0||t.P>0){const tn=teacherOf(sec,e.subj)||'Teacher not set';(by[tn]=by[tn]||[]).push(e)}}));
+    const tables=Object.keys(by).sort((a,b)=>a.localeCompare(b)).map(tn=>{const L=by[tn].sort((a,b)=>a.date.localeCompare(b.date)||secSort(a.sec,b.sec));
+      return{meta:{sec:'Teacher',subj:tn,teacher:'',note:L.length+' check'+(L.length===1?'':'s')+' waiting · oldest first'},cols:['Date','Class','Subject','Item','Lesson','● Received, awaiting check','Not yet marked','Days waiting'],rows:L.map(e=>{const t=tally(e),d=xDays(e.date);return[fD(e.date),e.sec,e.subj,IT_SHORT[e.item]||e.item,lessonLabel(e),[String(t.R),t.R?R_AMB:''],String(t.P),[String(d),d>=3?R_RED:'']]}),none:''}});
+    return{title:'Pending checking',sub:'classes '+cs.join(', ')+' · work received but not yet checked, and marks still to enter · listed by teacher A–Z, not ranked · '+fD(today()),tables:tables.length?tables:[{cols:['Teacher'],rows:[],none:'Nothing is waiting to be checked.'}]};
+  }
+  if(k==='xls'){
+    const cs=xCls(),secs=xSecs(cs,[]).sort(secSort),N=+(U.xn||5),min=+(U.xmin2||2),sel=XS(U.xsb),tables=[];let nStu=0;
+    secs.forEach(sec=>{const rows=[];
+      [...new Set(docs('t').filter(t=>t.sec===sec).map(t=>canon(t.subj)))].sort().filter(sn=>!sel.length||sel.includes(sn)).forEach(sn=>{
+        const tl=docs('t').filter(t=>t.sec===sec&&canon(t.subj)===sn).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts).slice(-N);
+        for(let s=1;s<=nOf(sec);s++){const lows=tl.filter(t=>isLow(t,s)).length;if(lows>=min)rows.push({s,sn,lows,n:tl.length,marks:tl.map(t=>{const v=t.m[s];return typeof v==='number'?fmtN(v)+'/'+t.max+(isLow(t,s)?' ✗':''):(v||'—')}).join(' · ')})}});
+      rows.sort((a,b)=>b.lows-a.lows||a.s-b.s||a.sn.localeCompare(b.sn));nStu+=rows.length;
+      if(rows.length)tables.push({meta:{sec,subj:'Repeat low scorers',teacher:'',note:rows.length+' result'+(rows.length===1?'':'s')+' · below minimum in '+min+'+ of the last '+N+' tests'},cols:['No.','Student','Subject','Low in','Marks (oldest → newest) · ✗ = below minimum'],rows:rows.map(r=>[String(r.s),nameOf(sec,r.s),r.sn,[r.lows+' of '+r.n,R_RED],r.marks]),none:''})});
+    return{title:'Repeat low scorers',sub:'classes '+cs.join(', ')+' · '+(sel.length?sel.join(', '):'all subjects')+' · below minimum in '+min+'+ of the last '+N+' tests of each subject · '+nStu+' results',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nobody is below the minimum repeatedly in this choice.'}]};
+  }
+  if(k==='xcr'){
+    const cs=xAllCls(),c=cs.includes(+U.xc1)?+U.xc1:cs[0],secs=xSecs([c],U.xsl),NN=(U.xn2||'8')==='all'?1e9:+(U.xn2||8),tables=[];
+    secs.forEach(sec=>{const tl=docs('t').filter(t=>t.sec===sec).sort((a,b)=>a.date.localeCompare(b.date)||a.subj.localeCompare(b.subj)||a.ts-b.ts).slice(-NN);if(!tl.length)return;
+      const rows=[];for(let s=1;s<=nOf(sec);s++){let low=0;const cells=tl.map(t=>{const v=t.m[s];if(typeof v==='number'){const lw=isLow(t,s);if(lw)low++;return[fmtN(v),lw?R_RED:'']}return v||'—'});rows.push([String(s),nameOf(sec,s)].concat(cells,[[String(low),low?R_RED:'']]))}
+      tables.push({meta:{sec,subj:'Class report card',teacher:'',note:tl.length+' tests · all subjects · marks · red = below minimum'},cols:['No.','Student'].concat(tl.map(t=>fD(t.date)+' | '+shortL(t)+' | '+t.subj+' /'+t.max),['Below min']),rows,none:''})});
+    return{title:'Class report card — Class '+c,sub:'last '+(NN>1e8?'all':NN)+' tests of each section · date, lesson and subject on top · marks, not percentage · oldest → newest',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No tests recorded for this class yet.'}]};
+  }
+  if(k==='xds'){
+    const cs=xCls(),secs=xSecs(cs,[]).sort(secSort),d=U.xdate||today(),es=E.filter(e=>e.date===d&&secs.includes(e.sec)).sort((a,b)=>secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)),ts=docs('t').filter(t=>t.date===d&&secs.includes(t.sec)).sort((a,b)=>secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)),tot=xSub(es);
+    return{title:'Day summary — '+fDL(d),sub:'classes '+cs.join(', ')+' · '+es.length+' checks · done '+pcell(tot)+' · '+ts.length+' tests',tables:[
+      {h:'Notebook · Assignment · Book — '+es.length+' checks',cols:['Class','Subject','Item','Lesson','Teacher','✓ Checked','IC','NS','Absent','● Received','Unmarked','Done'],rows:es.map(e=>{const t=tally(e);return[e.sec,e.subj,IT_SHORT[e.item]||e.item,lessonLabel(e),teacherOf(e.sec,e.subj)||'—',String(t.C),[String(t.I),t.I?R_AMB:''],[String(t.N),t.N?R_RED:''],String(t.A),[String(t.R),t.R?R_AMB:''],String(t.P),pcell(t)]}),none:'Nothing was checked on this date.'},
+      {h:'Tests — '+ts.length,cols:['Class','Subject','Lesson','Teacher','Max','Wrote','Average','Below min','Absent / not given','Unmarked'],rows:ts.map(t=>{const q=tstat(t),a=testAvgM(t);return[t.sec,t.subj,lessonLabel(t),teacherOf(t.sec,t.subj)||'—',String(t.max),String(q.k),a==null?'—':fmtN(a)+' / '+t.max,[String(q.low),q.low?R_RED:''],String(q.A+q.NG),String(q.P)]}),none:'No test on this date.'}]};
+  }
+  return{title:'Report',sub:'',tables:[]};
+}
+function xChips(lab,g,all,cur,allBtn){return '<div class="frow"><span class="lab">'+lab+'</span><div class="fchips">'+(allBtn?'<button class="chip sm" data-act="rclr" data-g="'+g+'" aria-pressed="'+(!cur.length)+'">All</button>':'')+all.map(o=>'<button class="chip sm" data-act="rtog" data-g="'+g+'" data-v="'+esc(o[0])+'" aria-pressed="'+cur.includes(String(o[0]))+'">'+esc(o[1])+'</button>').join('')+'</div></div>'}
+function xPick(k){
+  const cAll=xAllCls(),clsCh=xChips('Classes','xcl',cAll.map(c=>[c,'Class '+c]),XS(U.xcl).map(String),1),cs=xCls();
+  const letCh=()=>xChips('Sections','xsl',xLetters(k==='xsm'||k==='xcr'?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:cs).map(l=>[l,l]),XS(U.xsl),1);
+  const one=(lab,key,opts,cur)=>kRow(lab,key,opts,cur);
+  const cOne=()=>{const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0];return one('Class','xc1',cAll.map(x=>[String(x),'Class '+x]),String(c))};
+  const modeRow=()=>one('Show','xmode',[['both','Submissions and tests'],['sub','Submissions only'],['test','Tests only']],U.xmode||'both');
+  let h='<div class="card" style="padding:10px">';
+  if(k==='xtw'){const T=xTeachers();h+='<div class="frow"><span class="lab">Teacher</span><select data-act="xsel" data-k="xtch" style="flex:1;min-width:200px;padding:9px;border:1px solid var(--line);border-radius:10px;font-size:15px"><option value="">Choose a teacher…</option>'+T.map(t=>'<option '+(U.xtch===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div>'+modeRow()}
+  else if(k==='xsc'){const subs=subjUniq(cs.reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n)),[]));if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+modeRow()}
+  else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+one('Defaulting','xmin',[['1','1+ times'],['2','2+ times'],['3','3+ times']],String(U.xmin||2))}
+  else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=subjectsFor(c).map(x=>x.n);h+=cOne()+letCh()+one('Subject','xsb1',subs.map(s=>[s,s]),subs.includes(U.xsb1)?U.xsb1:subs[0])+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')}
+  else if(k==='xpc'){h+=clsCh}
+  else if(k==='xls'){const subs=subjUniq(cs.reduce((a,c)=>a.concat(subjectsFor(c).map(x=>x.n)),[]));h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),1)+one('Last','xn',[['3','3 tests'],['5','5 tests'],['8','8 tests']],String(U.xn||5))+one('Low in','xmin2',[['2','2+ tests'],['3','3+ tests']],String(U.xmin2||2))}
+  else if(k==='xcr'){h+=cOne()+letCh()+one('Last','xn2',[['5','5 tests'],['8','8 tests'],['12','12 tests'],['all','All']],U.xn2||'8')}
+  else if(k==='xds'){h+='<div class="frow"><span class="lab">Date</span><input type="date" data-act="xsel" data-k="xdate" max="'+today()+'" value="'+esc(U.xdate||today())+'" style="padding:8px;border:1px solid var(--line);border-radius:10px;font-size:15px"></div>'+clsCh}
+  return h+'</div>';
+}
 function viewRep(){
-  let k=U.rep||'cls';if(k==='tst')k='card';let h=mBar()+filterBar()+repPick();
-  h+=RGROUPS.map(g=>'<div class="rgl">'+g[0]+'</div><div class="rgrid">'+g[1].map(o=>'<button class="rtile" data-act="rtype" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>').join('');
-  if(k==='low'||k==='card'||k==='chk'||k==='chs'||k==='cgrid'||k==='cmp')h+=lowControls(k);
+  let k=U.xv&&XV.some(v=>v[0]===U.xv)?U.xv:'xtw';
+  let h=mBar()+'<div class="rgrid">'+XV.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
   const R=buildRep(k);
-  h+=repBtns(k)+(k==='def'?'<div class="row noprint" style="margin-bottom:10px"><button class="chip sm" data-act="incA" aria-pressed="'+!!U.incA+'">Include absent</button></div>':'');
+  h+=repBtns(k);
   if(U.rtxt)h+='<div class="card noprint"><h4>Select all and copy</h4><textarea rows="8" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px" readonly>'+esc(U.rtxt)+'</textarea></div>';
   return h+repHTML(R);
 }
@@ -1317,7 +1437,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview'];
+const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
@@ -1473,6 +1593,7 @@ document.addEventListener('input',ev=>{
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='smk'){ev.preventDefault();const t=U.open&&DB[U.open.p];if(t){putDoc(t);const n=nOf(t.sec),s=U.ro;if(s<n){U.ro=s+1;renderSheet();const r=$('r'+(s+1));if(r)r.scrollIntoView({block:'center'})}else{U.ro=null;renderSheet();toast('All marks entered')}}}});
 document.addEventListener('change',ev=>{
   const el=ev.target,a=el.dataset&&el.dataset.act;
+  if(a==='xsel'){U[el.dataset.k]=el.value;render()}
   if(a==='rfrom'){U.rfrom=el.value;render()}
   if(a==='rto'){U.rto=el.value;render()}
   if(a==='note'){const e=U.open&&DB[U.open.p];if(e){(e.rm=e.rm||{})[el.dataset.s]=el.value.trim();putDoc(e)}}
