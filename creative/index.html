@@ -605,9 +605,14 @@ function filteredTasks(){
   return tasks.filter(t=>{
     if(F.role!=="All"&&norm(t)!==F.role)return false;
     if((F.tg||"all")!=="all"&&tgOf(t)!==F.tg)return false;
-    if(F.scopeTasks!==false){const w=fwdWin();if(w&&t.due&&isOpen(t)){const d=String(t.due).slice(0,10);if(!(inWin(d,w)||(RNG!=="yest"&&d<today())))return false}}
+    if(F.scopeTasks!==false&&RNG!=="all"){
+      const t0=today(),yd=addDays(t0,-1),d=String(t.due||"").slice(0,10),ms=t.postedAt||t.doneAt,dd=ms&&!isNaN(+ms)?localDate(new Date(+ms)):"",act=["working","shooting","editing","approval"].indexOf(t.status)>=0;
+      if(RNG==="yest"){if(!(d===yd||dd===yd))return false}
+      else if(RNG==="today"){if(!(d===t0||dd===t0||(d&&d<t0&&isOpen(t))||(act&&isOpen(t))))return false}
+      else{const w=fwdWin();if(d&&isOpen(t)&&!(inWin(d,w)||d<t0))return false}
+    }
     const s=eff(t);
-    if(F.status==="open"&&!isOpen(t))return false;
+    if(F.status==="open"&&!isOpen(t)&&!(F.scopeTasks!==false&&RNG==="yest"))return false;
     if(F.status==="late"&&!isLate(t))return false;
     if(["approval","ready","rejected"].includes(F.status)&&s!==F.status)return false;
     if(F.status==="done"&&isOpen(t))return false;
@@ -628,7 +633,7 @@ function vTasks(){
       inner=Object.keys(pj).sort().map(n=>`<div class="pjh">${esc(n)} <span class="n">${pj[n].length}</span></div>${pj[n].map(trRow).join("")}`).join("")}
     else{const td=arr.filter(t=>t.tdId),ot=arr.filter(t=>!t.tdId);
       inner=(td.length?`<div class="pjh">From the Director's Task Desk <span class="n">${td.length}</span></div>${td.map(trRow).join("")}`:"")+(ot.length?`<div class="pjh">Earlier Creative Desk tasks <span class="n">${ot.length}</span></div>${ot.map(trRow).join("")}`:"")}
-    return `<div class="group tg" data-dropgrp="${g[0]}"><h2>${esc(g[1])}</h2><span class="n">${arr.length}</span></div><div class="card tgc" data-dropgrp="${g[0]}">${inner||'<div class="empty">Nothing here for these dates. Undated tasks always show.</div>'}</div>`}).join("");
+    return `<div class="group tg" data-dropgrp="${g[0]}"><h2>${esc(g[1])}</h2><span class="n">${arr.length}</span></div><div class="card tgc" data-dropgrp="${g[0]}">${inner||'<div class="empty">Nothing for these dates. Tasks without a date show under 7 days, 1 month and All dates.</div>'}</div>`}).join("");
   const st=[["open","Open"],["late","Overdue"],["approval","Approval"],["ready","Ready"],["rejected","Sent back"],["done","Done"],["all","All"]];
   return `<div class="page-h"><div><h1>Tasks</h1><div class="sub">${list.length} shown · Pre-Primary tasks are in the Pre-Primary tab, posting tasks in Posts</div></div><div class="sp"></div><button class="btn ghost sm" data-act="tdsync">From Task Desk</button><button class="btn" data-act="newtask">New task</button></div>
   <div class="tgtabs">${[["all","All"],...TGS.filter(x=>TTAB.indexOf(x[0])>=0).map(x=>[x[0],x[1]])].map(x=>`<button class="${tg===x[0]?"on":""}" data-act="ftg" data-v="${x[0]}">${x[1]}<b>${cnt(x[0])}</b></button>`).join("")}</div>
