@@ -339,6 +339,7 @@ const hubDb={
   doc:p=>({set:d=>hubWrite([{op:"set",path:p,data:d}]),update:d=>hubWrite([{op:"update",path:p,data:d}]),delete:()=>hubWrite([{op:"delete",path:p}])})
 };
 const claude={use:async()=>{await hubPull();if(!HUB.poll)HUB.poll=setInterval(()=>{if(!document.hidden&&!HUB.busy&&!HUB.buf.length)hubPull().then(()=>setSync("live",HUB.edit?"Live":"View only")).catch(()=>setSync("err","Offline"))},8000);return hubDb}};
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.calpick){t.checked?calPick.add(t.dataset.calpick):calPick.delete(t.dataset.calpick);refreshCal()}});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&HUB.tok&&!HUB.busy)hubPull().catch(()=>{})});
 function hubLogout(msg){
   clearInterval(HUB.poll);HUB.poll=0;HUB.tok="";lsSet("cd_tok","");HUB.docs={};HUB.since=0;HUB.seeded=false;db=null;closeSheet();
@@ -670,7 +671,7 @@ function vEvents(){
       <div class="pipe" aria-label="${p[0]} of ${p[1]} steps done">${sts.map(x=>`<i title="${esc(x.s.s)}" class="${isOver(ev,x.s.k)?"late":x.st}"></i>`).join("")}</div></button>`;
   };
   const legend=`<div class="lg key" style="padding:0 4px;margin:0 0 12px">${[["#34c759","Done"],["var(--accent)","In progress"],["#ff9f0a","Ready to start"],["#ff3b30","Overdue"],["var(--faint)","Waiting"]].map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join("")}</div>`;
-  return `<div class="page-h"><div><h1>Events</h1><div class="sub">Notice to final post, step by step</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
+  return `<div class="page-h"><div><h1>Events</h1><div class="sub">Notice to final post, step by step</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="calsheet">From calendar</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
   ${legend}
   <div class="bar">
     <div class="seg">${[["active","In progress"],["done","Completed"],["all","All"]].map(x=>`<button class="${F.evShow===x[0]?"on":""}" data-act="evshow" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
@@ -724,6 +725,46 @@ function evForm(id){
     <div class="card">${ESTEPS.map(s=>`<label class="row" style="cursor:pointer"><input type="checkbox" id="eS_${s.k}" style="width:20px;height:20px;accent-color:var(--accent)" ${(!ev||stOf(ev,s.k).st!=="na")?"checked":""}><div class="main"><div class="t">${esc(s.l)}</div><div class="sub">${esc(s.r)}</div></div></label>`).join("")}</div>
     <div class="form-actions"><button class="btn" type="submit">Save</button></div></form>`,false);
   setTimeout(()=>{const f=$("#eTitle");if(f&&!ev)f.focus()},60);
+}
+
+/* ---------- Import from the Activity Planner calendar ---------- */
+const PL_API="https://script.google.com/macros/s/AKfycbzaUMPBjN-4w3sHhU50vrB_J2XRbujZ9TKgzq-mSqju0g7q_1bVWHG4zqrVa0GCwg/exec";
+let calList=[],calPick=new Set(),calMsg="";
+const PL_TYPE={sports:"Sports",visit:"Visit",exam:"Exam",contest:"Contest",music:"Music",party:"Party",event:"Event",prize:"Prize",ohm:"OHM"};
+async function calLoad(){
+  calMsg="Loading the calendar…";calList=[];calPick.clear();refreshCal();
+  let tok="";try{tok=localStorage.getItem("fis-planner-tok")||""}catch(e){}
+  if(!tok){calMsg="Open Activity Planner once on this device and sign in, then try again.";refreshCal();return}
+  try{
+    const r=await fetch(PL_API,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"get",args:[],code:tok})});
+    const j=await r.json();
+    if(!j.ok){calMsg=j.auth?"Sign in again on Activity Planner, then retry.":"The calendar could not be read.";refreshCal();return}
+    const doc=j.data&&j.data.doc;let evs=[];
+    try{let cats={};try{cats=JSON.parse(doc.cats||"{}").custom||{}}catch(e){}
+      evs=(typeof doc.events==="string"?JSON.parse(doc.events):doc.events||[]).map(e=>Object.assign({},e,{tl:PL_TYPE[e.type]||(cats[e.type]&&cats[e.type].n)||"Event"}))}catch(e){}
+    const have=new Set(events.map(e=>(e.date||"")+"|"+(e.title||"").trim().toLowerCase()));
+    calList=evs.filter(e=>e.date&&e.date>=today()&&e.title&&!have.has(e.date+"|"+e.title.trim().toLowerCase())).sort((a,b)=>a.date.localeCompare(b.date));
+    calMsg=calList.length?"":"Every upcoming calendar event is already here.";refreshCal();
+  }catch(e){calMsg="The calendar could not be reached.";refreshCal()}
+}
+function calBody(){
+  return `<div class="card">${calMsg?`<div class="empty">${esc(calMsg)}</div>`:calList.map(e=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-calpick="${esc(e.id)}" style="width:20px;height:20px;accent-color:var(--accent)" ${calPick.has(e.id)?"checked":""}><div class="main"><div class="t">${esc(e.title)}</div><div class="sub"><span>${fmtDW(e.date)}</span><span>${esc(e.tl)}</span>${(e.classes||[]).length?`<span>Class ${esc(e.classes.join(", "))}</span>`:""}</div></div></label>`).join("")}</div>
+  ${calList.length?`<div style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" data-act="calall">${calPick.size===calList.length?"Clear":"Select all"}</button><button class="btn" style="flex:1" data-act="caladd" ${calPick.size?"":"disabled"}>Add ${calPick.size||""} to Creative Desk</button></div>`:""}`;
+}
+function refreshCal(){if(sheet&&sheet.title==="From the calendar"){const b=$("#shB");if(b)b.innerHTML=calBody()}}
+function calSheet(){openSheet("From the calendar",calBody);calLoad()}
+async function calAdd(){
+  if(!db||!calPick.size)return;
+  try{
+    setSync("busy","Saving");
+    const pick=calList.filter(e=>calPick.has(e.id));
+    await Promise.all(pick.map((e,i)=>{
+      const steps={};ESTEPS.forEach(s=>{steps[s.k]={st:s.opt?"na":"todo",due:addDays(e.date,s.off),owner:""}});
+      const nid="e"+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5);
+      return db.doc("events/"+nid).set({title:e.title,date:e.date,note:e.note||"",club:"",kind:"event",steps,createdAt:Date.now(),by:me()||"",fromCalendar:e.id});
+    }));
+    setSync("live","Live");closeSheet();toast(pick.length+" event"+(pick.length>1?"s":"")+" added");
+  }catch(x){setSync("err","Save failed");toast("Save failed. Try again.")}
 }
 async function saveEvent(id){
   const title=$("#eTitle").value.trim(),date=$("#eDate").value;if(!title||!date){toast("Add a name and date");return}
@@ -975,6 +1016,9 @@ document.addEventListener("click",async e=>{
     else{pendDel=id;el.textContent="Tap again to delete"}return}
   if(a==="event"){stepOpen.clear();eventSheet(id);return}
   if(a==="newevent"){evForm(null);return}
+  if(a==="calsheet"){calSheet();return}
+  if(a==="calall"){if(calPick.size===calList.length)calPick.clear();else calList.forEach(x=>calPick.add(x.id));refreshCal();return}
+  if(a==="caladd"){calAdd();return}
   if(a==="editevent"){evForm(id);return}
   if(a==="delevent"){
     if(pendDel===id){pendDel=null;try{await db.doc("events/"+id).delete();closeSheet()}catch(x){toast("Remove failed")}}
