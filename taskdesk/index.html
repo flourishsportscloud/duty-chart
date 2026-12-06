@@ -324,7 +324,7 @@ function boot(){
   clearInterval(pollT);
   if(!API){showLogin('Server not connected yet.');return}
   if(!TOKEN){showLogin('');return}
-  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);
+  sync(true);pollT=setInterval(()=>{if(!document.hidden)sync(false)},15000);crSync();setInterval(()=>{if(!document.hidden)crSync()},30000);
   if(window.FIS&&FIS.setPending)FIS.setPending(Object.keys(outbox).length)}
 function needLogin(msg){try{localStorage.removeItem(TOK)}catch(e){}TOKEN=null;clearInterval(pollT);showLogin(msg&&!/log in again/i.test(msg)?msg:'Please sign in again.')}
 function signOut(){
@@ -447,7 +447,7 @@ function vCats(){
   let h=`<div class="sec"><h2>Categories</h2><span>Tap one to open it</span></div><div class="cg2">`;
   h+=S.cats.map(k=>{const l=S.tasks.filter(t=>t.cat===k.id),op=nOpen(l),o=nOver(l),dn=l.length-op;
     return `<button class="ct" style="--c:${k.color}" data-act="openCat" data-id="${k.id}"><span class="ic">${esc(Array.from(k.name)[0]||'?')}</span>${o?`<em class="od">${o}</em>`:''}<b>${esc(k.name)}</b><small>${op} open${dn?` · ${dn} done`:''}</small><i class="pb"><s style="width:${l.length?Math.round(dn/l.length*100):0}%"></s></i></button>`}).join('');
-  return h+`<button class="ct add" data-act="setup"><span class="ic">＋</span><b>New category</b><small>Name and colour</small></button></div>`;
+  return h+`<button class="ct add" data-act="setup"><span class="ic">＋</span><b>New category</b><small>Name and colour</small></button></div>`+crBlock();
 }
 function pTile(p,label){const l=mine(p),op=nOpen(l),o=nOver(l),c=p===NONE?'#64748b':avc(p);
   return `<button class="ct" style="--c:${c}" data-act="openPerson" data-v="${esc(p)}"><span class="av">${p===NONE?'？':esc(initials(p))}</span>${o?`<em class="od">${o}</em>`:''}<b>${esc(label||p)}</b><small>${op} open${l.length-op?` · ${l.length-op} done`:''}</small><i class="pb"><s style="width:${l.length?Math.round((l.length-op)/l.length*100):0}%"></s></i></button>`}
@@ -554,16 +554,97 @@ function sheetMenu(){return `<div class="sh-h"><div><b>More</b><small>${dbOn?'�
   <button class="mi" data-act="signout"><i>⎋</i><span><b>Sign out</b><small>Signed in as ${esc(WHO||me)}</small></span></button></div>`}
 function renderSheet(){
   if(!sheet){$('sheet').innerHTML='';return}
-  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu}[sheet.type]();
+  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr}[sheet.type]();
   const sc=document.querySelector('#sheet .sh-b');const y=sc?sc.scrollTop:0;
   $('sheet').innerHTML=`<div class="sbg" data-act="bg"><div class="sheet${sheet.type==='task'&&sheet.isNew&&!sheet.more?' compact':''}">${body}</div></div>`;
   const n=document.querySelector('#sheet .sh-b');if(n&&y)n.scrollTop=y;
 }
 
 /* ===== events ===== */
+/* ===== Creative Desk feed (read-only, live) =====
+   Reads the Creative Desk server with the sign-in the Creative Desk page keeps on this phone (same site), so nothing is typed twice. */
+const CRAPI="https://script.google.com/macros/s/AKfycbwek1-AcaiZehKufDyIfe0jkFQl4vc4922IV_e618Jt74TPwSemyWuQultoMfqVH7hQ4A/exec";
+const CR={docs:{},since:0,ok:false,err:'',busy:false,at:0};
+const CRCATS=[['pre','Pre-Primary','#E8266B','Reels, shoots and videos'],['post','Posting','#0d9488','Ready to post'],['designer','Designer','#6A358F','All work for the designer'],['cine','Cinematographer','#2563eb','All work for the cinematographer'],['design','Design','#F4AB42','Designs and photo edits']];
+const crTok=()=>{try{return localStorage.getItem('cd_tok')||''}catch(e){return ''}};
+async function crSync(){
+  if(CR.busy)return;const tok=crTok();
+  if(!tok){CR.ok=false;CR.err='connect';return}
+  CR.busy=true;
+  try{
+    const r=await fetch(CRAPI,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'pull',args:[CR.since],code:tok})});
+    const j=await r.json();
+    if(!j.ok){CR.ok=false;CR.err=j.auth?'connect':'down';return}
+    const d=j.data;let mx=CR.since;
+    (d.docs||[]).forEach(x=>{if(x.del)delete CR.docs[x.path];else CR.docs[x.path]=x.data;if(x.ts>mx)mx=x.ts});
+    CR.since=mx;CR.ok=true;CR.err='';CR.at=Date.now();
+  }catch(e){CR.err=CR.ok?'':'down'}
+  finally{CR.busy=false;dirty=true;if(!sheet&&!page&&!busyMain())render();else if(sheet&&sheet.type==='cr')renderSheet()}
+}
+function crList(col){
+  const out=[];Object.keys(CR.docs).forEach(p=>{if(p.indexOf(col+'/')===0){const d=CR.docs[p];if(d)out.push(Object.assign({id:p.slice(col.length+1)},d))}});return out}
+const crStepDeps={notice:[],design:[],npub:['notice'],dpost:['design'],ashoot:[],shoot:['ashoot'],pedit:['shoot'],vedit:['shoot'],aedit:['pedit','vedit'],fpost:['pedit','vedit','aedit']};
+const crStepL={design:['Prepare designs','Graphic Designer'],dpost:['Post designs','Social Media'],ashoot:['Approve shoot plan','Admin'],shoot:['Shoot','Cinematographer'],pedit:['Edit photos','Graphic Designer'],vedit:['Edit video','Cinematographer'],aedit:['Approve edits','Admin'],fpost:['Final post','Social Media'],notice:['Write notice','Admin'],npub:['Publish notice','Admin']};
+function crItems(){
+  const T=todayKey(),R={pre:[],post:[],designer:[],cine:[],design:[]};
+  const add=(k,o)=>{o.late=!!o.due&&o.due<T;R[k].push(o)};
+  crList('tasks').forEach(t=>{
+    const st=t.status||'todo';
+    if(st==='done'||st==='rejected')return;
+    if(t.recurring==='daily')return;
+    const o={t:t.title||'(untitled)',sub:[t.section,t.role,({working:'In progress',shooting:'Shooting',editing:'Editing',approval:'Waiting for approval',ready:'Ready to post',approved:'Approved'})[st]].filter(Boolean).join(' · '),due:String(t.due||'').slice(0,10)};
+    if(t.section==='Pre-Primary Reels')add('pre',o);
+    if(t.section==='Ready to Post'||st==='ready'||st==='approved')add('post',o);
+    if(t.role==='Graphic Designer')add('designer',o);
+    if(t.role==='Cinematographer')add('cine',o);
+    if(['Design Tasks','Photo Editing','Projects'].indexOf(t.section)>=0)add('design',o);
+  });
+  const fin=x=>x&&(x.st==='done'||x.st==='na');
+  crList('events').forEach(ev=>{
+    const steps=ev.steps||{};
+    Object.keys(crStepDeps).forEach(k=>{
+      const s=steps[k]||{st:'todo'};
+      if(fin(s)||s.st==='na')return;
+      if(!(crStepDeps[k]||[]).every(d=>fin(steps[d])||(!steps[d]&&(d==='ashoot'||d==='aedit'))))return;
+      const L=crStepL[k]||[k,''],o={t:(ev.title||'Event')+' — '+L[0],sub:'Event · '+L[1]+(ev.date?' · '+ev.date:''),due:String(s.due||'').slice(0,10)};
+      if(L[1]==='Graphic Designer')add('designer',o);
+      if(L[1]==='Cinematographer')add('cine',o);
+      if(k==='design'||k==='pedit')add('design',o);
+      if(k==='dpost'||k==='fpost')add('post',o);
+    });
+  });
+  const kg=crList('kg'),kv=crList('kgvideos');
+  const shot=kg.filter(c=>!c.ed&&!c.vid).length,edited=kg.filter(c=>c.ed&&!c.vid).length;
+  if(shot)add('pre',{t:shot+' clip'+(shot>1?'s':'')+' shot, waiting for edit',sub:'Pre-Primary shoots',due:''});
+  if(edited)add('pre',{t:edited+' clip'+(edited>1?'s':'')+' edited, not in a video yet',sub:'Pre-Primary shoots',due:''});
+  kv.forEach(v=>{
+    if(v.st==='posted')return;
+    const lab={editing:'Editing',approval:'Waiting for approval',approved:'Approved — ready to post'}[v.st]||'Editing';
+    const o={t:v.title||'Video',sub:'Pre-Primary video · '+lab+(v.by?' · '+v.by:''),due:v.st==='approved'?'':String(v.due||'').slice(0,10)};
+    if(v.st==='approved')add('post',o);else add('pre',o);
+  });
+  Object.keys(R).forEach(k=>R[k].sort((a,b)=>(b.late-a.late)||((a.due||'9999')<(b.due||'9999')?-1:1)));
+  return R;
+}
+function crBlock(){
+  let h=`<div class="sec"><h2>Creative Desk</h2><span>${CR.ok?'Live · tap one to see the work':''}</span></div>`;
+  if(!CR.ok){
+    const m=CR.err==='connect'?`Open Creative Desk once on this phone and sign in. After that this section fills in by itself.`:CR.err==='down'?'Creative Desk could not be reached. It will retry.':'Loading Creative Desk…';
+    return h+`<div class="cg2"><a class="ct" style="--c:#6A358F;grid-column:1/3;text-decoration:none;min-height:0" href="../creative/"><b>${CR.err==='connect'?'Connect Creative Desk':'Creative Desk'}</b><small>${m}</small></a></div>`}
+  const R=crItems();
+  h+='<div class="cg2">'+CRCATS.map(([k,n,c,sub])=>{const l=R[k],o=l.filter(x=>x.late).length;
+    return `<button class="ct" style="--c:${c}" data-act="crOpen" data-id="${k}"><span class="ic">${esc(Array.from(n)[0])}</span>${o?`<em class="od">${o}</em>`:''}<b>${esc(n)}</b><small>${l.length} open${o?` · ${o} late`:''}</small></button>`}).join('')+'</div>';
+  return h;
+}
+function sheetCr(){
+  const k=sheet.id,c=CRCATS.find(x=>x[0]===k)||CRCATS[0],l=crItems()[c[0]];
+  const f=d=>{if(!d)return '';const x=new Date(d+'T00:00');return x.getDate()+' '+MON[x.getMonth()]};
+  return `<div class="sh-h"><div><b>${esc(c[1])}</b><small>${l.length} open · from Creative Desk, updates by itself</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b" style="padding:0">${l.map(i=>`<div class="tk" style="padding:12px 16px;border-bottom:1px solid #eef1f5"><b style="display:block;font-size:14.5px;line-height:1.3">${esc(i.t)}</b><small style="color:#64748b">${esc(i.sub)}${i.due?` · <span style="${i.late?'color:#e11d48;font-weight:700':''}">${i.late?'was due ':'due '}${f(i.due)}</span>`:''}</small></div>`).join('')||'<div class="empty">Nothing open here ✓</div>'}</div><div class="sh-f"><a class="btn pri" style="text-align:center;text-decoration:none" href="../creative/">Open Creative Desk</a></div>`}
+
 const H={
  nav(el){view=el.dataset.v;page=null;render();window.scrollTo(0,0)},
  menu(){openSheet({type:'menu'})},
+ crOpen(el){openSheet({type:'cr',id:el.dataset.id})},
  openCat(el){homeY=window.scrollY;page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  openPerson(el){homeY=window.scrollY;page={k:'person',v:el.dataset.v};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  back(){const y=homeY;page=null;popH('p');render();window.scrollTo(0,y)},
