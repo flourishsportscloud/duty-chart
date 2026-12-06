@@ -227,6 +227,16 @@ body.inpage .toast{bottom:calc(86px + env(safe-area-inset-bottom))}
 }
 @media(min-width:1280px){.cg2{grid-template-columns:repeat(4,1fr)}.dc{flex:0 0 calc(20% - 10px)}}
 @media(max-width:480px){.dc{flex-basis:78%}}
+.tabs2{display:flex;gap:8px;padding:14px 14px 2px;overflow-x:auto;scrollbar-width:none}
+.tabs2 button{flex:none;display:flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:#fff;border-radius:20px;padding:8px 14px;font:700 13px Manrope,system-ui,sans-serif;color:var(--navy2)}
+.tabs2 button b{font-size:11px;background:#eef1f7;border-radius:999px;padding:1px 7px}
+.tabs2 button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.tabs2 button.on b{background:rgba(255,255,255,.22)}
+.tabs2 button.addt{border-style:dashed;color:#6A358F}
+.tabs2 button.dropt{background:var(--gold,#F4AB42);color:#0b1b3a;border-color:#fff;transform:scale(1.06)}
+.donestrip{margin:18px 12px 6px;background:#e11d48;color:#fff;border-radius:12px;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;font:800 13px Manrope,system-ui,sans-serif;letter-spacing:.02em}
+.donestrip span{background:rgba(255,255,255,.25);border-radius:999px;padding:1px 10px}
+.list.dn{opacity:.78}
+.dz.tz{border-style:solid;background:rgba(255,255,255,.12)}
 </style>
 </head>
 <body>
@@ -265,7 +275,7 @@ const isOpen=t=>t.status!=='done';
 /* ===== state ===== */
 let S=loadLocal();
 let me=DIRECTOR;
-let view='cats',page=null,fStat='all',showNone=false,homeY=0,sheet=null,sheetT=0,undo=[],dirty=false,skipPop=0,hist=[],lastCat='';
+let pTab='all',view='cats',page=null,fStat='all',showNone=false,homeY=0,sheet=null,sheetT=0,undo=[],dirty=false,skipPop=0,hist=[],lastCat='';
 let online=false,dbOn=false;
 function toast(m,undoable){document.querySelectorAll('.toast').forEach(x=>x.remove());const e=document.createElement('div');e.className='toast';e.innerHTML='<span></span>'+(undoable?'<button data-act="undo">Undo</button>':'');e.firstChild.textContent=m;document.body.appendChild(e);setTimeout(()=>e.remove(),undoable?4500:2200)}
 function defState(){return{cats:DEF_CATS.map((c,i)=>({id:'c'+i,name:c[0],color:c[1]})),people:[DIRECTOR],projects:[],tasks:[]}}
@@ -410,6 +420,8 @@ function sheetMove(){
   const t=taskOf(sheet.id);if(!t)return '';
   const chip=(items,sel,act,multi)=>items.map(i=>`<button class="cp${(multi?sel.includes(i.v):sel===i.v)?' on':''}"${i.c?` style="--c:${i.c}"`:''} data-act="${act}" data-v="${esc(i.v)}">${esc(i.l)}</button>`).join('');
   return `<div class="sh-h"><div><b>${esc(t.title)}</b><small>Swipe a task → for Done · drag ⠿ onto a category to move it</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  <div><label class="l">Category · tap to move this task</label><div class="cpick">${chip(S.cats.map(k=>({v:k.id,l:k.name,c:k.color})),t.cat,'mvCat')}</div></div>
+  ${(catOf(t.cat).tabs||[]).length?`<div><label class="l">Tab</label><div class="cpick">${chip([{v:'',l:'General'}].concat(catOf(t.cat).tabs.map(n=>({v:n,l:n}))),(catOf(t.cat).tabs.indexOf(t.tab)>=0?t.tab:''),'mvTab')}</div></div>`:''}
   <div><label class="l">Assigned to (tap to add / remove)</label><div class="cpick">${chip(S.people.map(p=>({v:p,l:p})),t.to||[],'mvTo',true)}</div></div>
   <div><label class="l">Deadline · ${esc(fDT(t.due))}</label><div class="qd"><button data-act="mvDue" data-v="0">Today 5 PM</button><button data-act="mvDue" data-v="1">Tomorrow</button><button data-act="mvDue" data-v="3">+3 days</button><button data-act="mvDue" data-v="7">+1 week</button><button data-act="mvDue" data-v="none">No deadline</button></div><input class="inp" type="datetime-local" data-chg="mvdt" value="${esc(t.due)}"></div>
   <div><label class="l">Status</label><div class="seg"><button data-act="mvStat" data-v="todo" class="${t.status==='todo'?'on':''}" data-vv="todo">Not started</button><button data-act="mvStat" data-v="working" class="${t.status==='working'?'on':''}" data-vv="working">Working</button><button data-act="mvStat" data-v="done" class="${t.status==='done'?'on':''}" data-vv="done">Done ✓</button></div></div>
@@ -464,7 +476,7 @@ function heroHtml(){
   ${view!=='when'?dlStrip():''}</header>`}
 
 /* ===== home: three views ===== */
-const CREATIVE_CATS=['pre reels','posting','cinematographer','pre primary','graphic'];
+const CREATIVE_CATS=['pre reels','posting','cinematographer','pre primary','pre primary task','graphic','design'];
 const isCre=k=>CREATIVE_CATS.indexOf(String(k.name||'').trim().toLowerCase())>=0;
 function catCard(k){const l=S.tasks.filter(t=>t.cat===k.id),op=nOpen(l),o=nOver(l),dn=l.length-op;
   return `<button class="ct" style="--c:${k.color}" data-act="openCat" data-id="${k.id}"><span class="ic">${esc(Array.from(k.name)[0]||'?')}</span>${o?`<em class="od">${o}</em>`:''}<b>${esc(k.name)}</b><small>${op} open${dn?` · ${dn} done`:''}</small><i class="pb"><s style="width:${l.length?Math.round(dn/l.length*100):0}%"></s></i></button>`}
@@ -510,12 +522,29 @@ function pageHead(){
   return `<header class="ph" style="--c:${I.color}"><div class="r1"><button class="bk" data-act="back" aria-label="Back">‹</button>${top}</div>
   <div class="r2"><span>${op} open · ${dn} done${o?` · ${o} overdue`:''}</span><i class="pb"><s style="width:${I.list.length?Math.round(dn/I.list.length*100):0}%"></s></i></div></header>`}
 function pageBody(){
-  const I=pageInfo(),l=I.list.filter(ftr).sort(srt);
-  let h=`<div class="fl">${[['all','All'],['open','Open'],['overdue','Overdue'],['done','Done']].map(([k,t])=>`<button class="${fStat===k?'on':''}" data-act="fStat" data-v="${k}">${t}</button>`).join('')}</div>`;
-  h+=`<div class="hint">${page.k==='cat'?'Drag ⠿ onto a category to move':'Drag ⠿ onto a name to hand over'} · swipe → done · tap ⠿ for details</div>`;
-  h+=l.length?`<div class="list">${l.map(t=>trow(t,{cat:page.k==='person'})).join('')}</div>`:`<div class="empty">${I.list.length?'Nothing in this filter':'No tasks yet'}${page.v===NONE?'':'<br><small>Type below to add one</small>'}</div>`;
+  const I=pageInfo(),K=page.k==='cat'?catOf(page.id):null,tabs=(K&&K.tabs)||[];
+  let all=I.list;
+  if(K&&pTab!=='all'){all=all.filter(t=>pTab===''?(!t.tab||tabs.indexOf(t.tab)<0):t.tab===pTab)}
+  const op=all.filter(isOpen).sort(srt),dn=all.filter(t=>!isOpen(t)).sort(srt);
+  let h='';
+  if(K){
+    const cnt=f=>I.list.filter(t=>isOpen(t)&&f(t)).length,inTabs=t=>t.tab&&tabs.indexOf(t.tab)>=0;
+    h+=`<div class="tabs2"><button class="${pTab==='all'?'on':''}" data-act="ptab" data-v="all">All<b>${cnt(()=>true)}</b></button>`
+      +(tabs.length?`<button class="${pTab===''?'on':''}" data-act="ptab" data-v="" data-drop="tab:">General<b>${cnt(t=>!inTabs(t))}</b></button>`:'')
+      +tabs.map(n=>`<button class="${pTab===n?'on':''}" data-act="ptab" data-v="${esc(n)}" data-drop="tab:${esc(n)}">${esc(n)}<b>${cnt(t=>t.tab===n)}</b></button>`).join('')
+      +`<button class="addt" data-act="tabs" aria-label="Add or edit tabs">＋ Tab</button></div>`;
+  }
+  h+=`<div class="hint">${page.k==='cat'?'Drag ⠿ onto a tab or a category to move':'Drag ⠿ onto a name to hand over'} · swipe → done · tap ⠿ for details</div>`;
+  h+=op.length?`<div class="list">${op.map(t=>trow(t,{cat:page.k==='person'})).join('')}</div>`:`<div class="empty">${I.list.length?(dn.length?'All done here ✓':'Nothing in this tab'):'No tasks yet'}${page.v===NONE?'':'<br><small>Type below to add one</small>'}</div>`;
+  if(dn.length)h+=`<div class="donestrip"><b>✓ Task done</b><span>${dn.length}</span></div><div class="list dn">${dn.map(t=>trow(t,{cat:page.k==='person'})).join('')}</div>`;
   return h;
 }
+function sheetTabs(){
+  const K=catOf(sheet.id),tabs=K.tabs||[];
+  return `<div class="sh-h"><div><b>Tabs · ${esc(K.name)}</b><small>Add your own tabs, then drag tasks onto them</small></div><button class="x" data-act="close">✕</button></div><div class="sh-b">
+  <div><label class="l">Tabs</label>${tabs.map(n=>`<div class="cl"><input class="inp" value="${esc(n)}" data-chg="tabname" data-old="${esc(n)}" data-id="${K.id}"><button class="x" data-act="delTab" data-v="${esc(n)}" data-id="${K.id}">🗑</button></div>`).join('')||'<div class="empty" style="padding:6px 0">No tabs yet</div>'}
+  <div class="cl"><input class="inp" id="nt" placeholder="New tab, e.g. Projects" enterkeyhint="done"><button class="btn pri" data-act="addTab" data-id="${K.id}" style="flex:none">Add</button></div></div>
+  <small class="l" style="display:block;margin-top:6px">Tasks without a tab stay under General. Deleting a tab moves its tasks to General.</small></div>`}
 function navHtml(){
   const od=nOver(S.tasks);
   return [['cats','Categories'],['people','People'],['when','Deadlines']].map(([k,l])=>`<button class="ni${view===k?' on':''}" data-act="nav" data-v="${k}">${SVG[k]}${l}${k==='when'&&od?`<em>${od}</em>`:''}</button>`).join('')+`<button class="ni" data-act="menu">${SVG.menu}More</button>`}
@@ -533,7 +562,7 @@ function renderComposer(){
 function addFromComposer(){
   const i=$('cmp'),v=i&&i.value.trim();if(!v||!page)return;
   const pc=(S.cats.find(k=>k.name==="Director's Personal")||S.cats[0]||{}).id||'';
-  const d=page.k==='cat'?newDraft({title:v,cat:page.id,due:'',by:me,to:[]}):newDraft({title:v,cat:pc,due:'',by:me,to:[page.v]});
+  const d=page.k==='cat'?newDraft({title:v,cat:page.id,due:'',by:me,to:[],tab:(pTab&&pTab!=='all'?pTab:'')}):newDraft({title:v,cat:pc,due:'',by:me,to:[page.v]});
   apply(s=>{s.tasks.push(d)});i.value='';i.focus();toast('Task added ✓')}
 
 /* ===== render ===== */
@@ -582,7 +611,7 @@ function sheetMenu(){return `<div class="sh-h"><div><b>More</b><small>${dbOn?'�
   <button class="mi" data-act="signout"><i>⎋</i><span><b>Sign out</b><small>Signed in as ${esc(WHO||me)}</small></span></button></div>`}
 function renderSheet(){
   if(!sheet){$('sheet').innerHTML='';return}
-  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,cr:sheetCr,cre:sheetCre,assign:sheetAssign}[sheet.type]();
+  const body={task:sheetTask,move:sheetMove,list:sheetList,text:sheetText,data:sheetData,setup:sheetSetup,menu:sheetMenu,tabs:sheetTabs,cr:sheetCr,cre:sheetCre,assign:sheetAssign}[sheet.type]();
   const sc=document.querySelector('#sheet .sh-b');const y=sc?sc.scrollTop:0;
   $('sheet').innerHTML=`<div class="sbg" data-act="bg"><div class="sheet${sheet.type==='task'&&sheet.isNew&&!sheet.more?' compact':''}">${body}</div></div>`;
   const n=document.querySelector('#sheet .sh-b');if(n&&y)n.scrollTop=y;
@@ -787,7 +816,7 @@ const H={
  async creDone(el){el.disabled=true;try{await crWrite([{op:'update',path:'tasks/'+sheet.id,data:{status:'done'}}]);closeSheet();toast('Marked done');crSync()}catch(e){el.disabled=false;toast(e.message)}},
  async creDel(el){creRead();if(!sheet.del){sheet.del=true;renderSheet();return}
    el.disabled=true;try{await crWrite([{op:'delete',path:'tasks/'+sheet.id}]);closeSheet();toast('Deleted');crSync()}catch(e){el.disabled=false;toast(e.message)}},
- openCat(el){homeY=window.scrollY;page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
+ openCat(el){homeY=window.scrollY;pTab='all';page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  openPerson(el){homeY=window.scrollY;page={k:'person',v:el.dataset.v};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  back(){const y=homeY;page=null;popH('p');render();window.scrollTo(0,y)},
  fStat(el){fStat=el.dataset.v;render()},
@@ -842,6 +871,12 @@ const H={
    if(d.status==='done'&&!d.doneAt)d.doneAt=toIso(new Date());const c=clone(d);lastCat=c.cat;apply(s=>{s.tasks.push(c)});closeSheet();toast('Task added ✓')},
  delTask(el){if(el.dataset.s){const id=sheet.d.id;apply(s=>{s.tasks=s.tasks.filter(t=>t.id!==id)});closeSheet();toast('Task deleted',true)}else{el.dataset.s=1;el.classList.add('sure');el.textContent='Tap again to delete';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.classList.remove('sure');el.textContent='🗑 Delete'}},3000)}},
  /* setup */
+ ptab(el){pTab=el.dataset.v;render()},
+ tabs(){openSheet({type:'tabs',id:page.id})},
+ addTab(el){const n=($('nt').value||'').trim();if(!n)return;const id=el.dataset.id;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=c.tabs||[];if(c.tabs.indexOf(n)<0)c.tabs.push(n)});renderSheet()},
+ delTab(el){const id=el.dataset.id,n=el.dataset.v;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';renderSheet()},
+ mvCat(el){const id=sheet.id,v=el.dataset.v;apply(s=>{const t=s.tasks.find(x=>x.id===id);t.cat=v;t.tab=''});renderSheet()},
+ mvTab(el){const id=sheet.id,v=el.dataset.v;apply(s=>{s.tasks.find(x=>x.id===id).tab=v});renderSheet()},
  addCat(){const n=$('nc').value.trim();if(!n)return;apply(s=>{s.cats.push({id:'c'+uid(),name:n,color:$('nc-col').value})});renderSheet()},
  delCat(el){if(el.dataset.s){const id=el.dataset.id;apply(s=>{s.cats=s.cats.filter(c=>c.id!==id)});renderSheet()}else{el.dataset.s=1;el.textContent='Sure?';el.style.width='auto';el.style.padding='0 10px';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.textContent='🗑';el.style.width='';el.style.padding=''}},3000)}},
  addPerson(){const n=$('np2').value.trim();if(!n||S.people.includes(n))return;apply(s=>{s.people.push(n)});renderSheet()},
@@ -855,6 +890,7 @@ document.addEventListener('change',e=>{
   if(k==='img'||k==='doneImg'){const f=el.files&&el.files[0];if(f)readImg(f,url=>{setF(k,url);renderSheet()});return}
   if(k==='mvdt'){const id=sheet.id;apply(s=>{s.tasks.find(x=>x.id===id).due=v});renderSheet();return}
   if(k==='catname'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c&&v.trim())c.name=v.trim()});return}
+  if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;renderSheet();return}
   if(k==='catcol'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c)c.color=v});if(sheet)renderSheet();return}
   if(k==='pname'){const o=el.dataset.old,n=v.trim();if(!n||n===o||S.people.includes(n)){el.value=o;return}apply(s=>{s.people=s.people.map(p=>p===o?n:p);s.tasks.forEach(t=>{if(t.by===o)t.by=n;t.to=(t.to||[]).map(p=>p===o?n:p);(t.remarks||[]).forEach(r=>{if(r.who===o)r.who=n})});if(me===o){me=n}});renderSheet();return}
 });
@@ -898,7 +934,7 @@ window.addEventListener('pointercancel',()=>endSwipe(false));
 /* ===== drag & drop (touch + mouse) from the ⠿ handle; a short tap opens details ===== */
 let drag=null;
 function dropTargets(){
-  if(page&&page.k==='cat')return S.cats.map(k=>`<div class="dz" style="--c:${k.color}" data-drop="cat:${k.id}">${esc(k.name)}</div>`).join('');
+  if(page&&page.k==='cat'){const tb=(catOf(page.id).tabs||[]);return (tb.length?[''].concat(tb):[]).map(n=>`<div class="dz tz" data-drop="tab:${esc(n)}">${n?esc(n):'General'}</div>`).join('')+S.cats.map(k=>`<div class="dz" style="--c:${k.color}" data-drop="cat:${k.id}">${esc(k.name)}</div>`).join('')}
   if(page&&page.k==='person')return S.people.map(p=>`<div class="dz" style="--c:${avc(p)}" data-drop="person:${esc(p)}">${esc(p)}</div>`).join('');
   if(view==='when')return WHEN.filter(w=>w[0]!=='over').map(w=>`<div class="dz" data-drop="when:${w[0]}">${w[1]}</div>`).join('');
   return '';
@@ -930,7 +966,8 @@ function endDrag(ok){
   if(!ok||!d.over){render();return}
   const [kind,...rest]=d.over.dataset.drop.split(':'),val=rest.join(':');
   const t=taskOf(d.id);if(!t){render();return}
-  if(kind==='cat'){if(t.cat!==val){apply(s=>{s.tasks.find(x=>x.id===d.id).cat=val});toast('Moved to '+catOf(val).name,true)}else render()}
+  if(kind==='tab'){if((t.tab||'')!==val){apply(s=>{s.tasks.find(x=>x.id===d.id).tab=val});toast('Moved to '+(val||'General'),true)}else render()}
+  else if(kind==='cat'){if(t.cat!==val){apply(s=>{s.tasks.find(x=>x.id===d.id).cat=val});toast('Moved to '+catOf(val).name,true)}else render()}
   else if(kind==='when'){const mp={today:addDays(0,17),tmr:addDays(1,17),week:addDays(5,17),later:addDays(14,17),none:''};apply(s=>{s.tasks.find(y=>y.id===d.id).due=mp[val]});toast('Deadline updated',true)}
   else if(kind==='person'){if(d.from===val){render();return}
     apply(s=>{const x=s.tasks.find(y=>y.id===d.id);let to=(x.to||[]).filter(p=>p!==d.from);if(!to.includes(val))to.push(val);x.to=to});toast('Handed over to '+val,true)}
