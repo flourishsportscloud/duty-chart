@@ -359,6 +359,7 @@ body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))
 .dlc b{font-size:12px}.dlc span{font-size:11.5px;color:var(--muted)}.dlc em{font-style:normal;font-size:12.5px;font-weight:800;color:var(--navy)}
 .dlc.warn{border-color:#d9801a}.dlc.warn em{color:#d9801a}.dlc.bad{border-color:#e11d48;background:#fff1f4}.dlc.bad em{color:#e11d48}
 #app>*{min-width:0;max-width:100%}.dls{overflow:hidden}
+.atf{display:flex;gap:8px;margin:2px 0 10px}.atf input{flex:1;border:1px solid var(--line,#e2e5f0);border-radius:12px;padding:9px 12px;font-size:14px}.atf button{border:0;border-radius:12px;background:linear-gradient(135deg,#6A358F,#E8266B);color:#fff;font-weight:700;padding:0 16px}.chip.addt{border-style:dashed}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -497,6 +498,8 @@ function strip(cur){
   return '<div class="pstrip">'+ids.map(function(x){return '<button class="pst'+(x===cur?' on':'')+'" data-act="hperson" data-id="'+x+'">'+av(x,'')+'<span>'+esc(fn1(x))+'</span></button>'}).join('')+'</div>';
 }
 function tabOf(t){var m=/ · Tab: ([^·]+)/.exec(t.note||'');return m?m[1].trim():''}
+function xtabs(pid){try{return (JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{})[pid]||[]}catch(e){return []}}
+function addXtab(pid,n){try{var o=JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{};o[pid]=o[pid]||[];if(o[pid].indexOf(n)<0)o[pid].push(n);localStorage.setItem('fis-tp-xtabs',JSON.stringify(o))}catch(e){}}
 function isDesk(t){return /Director.s Desk/.test(t.note||'')||/ · Tab:/.test(t.note||'')}
 function gHead(k,n,own){return '<div class="gh"><i>'+esc(own).charAt(0)+'</i><b>'+esc(own)+'</b><span>'+n+' task'+(n===1?'':'s')+'</span></div>'}
 function cpTabs(list,keyf,label){
@@ -526,9 +529,12 @@ function personPage(pid){
   var cur=tabs.filter(function(x){return x[0]===t3})[0],L=cur[2].filter(ok).sort(function(a,b){return (isClosed(a)?1:0)-(isClosed(b)?1:0)||sortDue(a,b)});
   if(t3==='desk'){
     var tc={},tn=[];DK.filter(function(t){return stOf(t)!=='declined'}).forEach(function(t){var k=tabOf(t)||'General';if(!tc[k]){tc[k]=0;tn.push(k)}tc[k]++});
-    if(S.ptab&&!tc[S.ptab])S.ptab='';
     tn.sort(function(a,b){return a==='General'?-1:b==='General'?1:0});
-    if(tn.length)h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'</div>';
+    var xt=xtabs(pid);xt.forEach(function(k){if(!tc[k]){tc[k]=0;tn.push(k)}});
+    if(S.ptab&&tc[S.ptab]==null)S.ptab='';
+    if(tn.indexOf('General')<0){tc.General=tc.General||0;tn.unshift('General')}
+    h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All · '+DK.filter(function(t){return stOf(t)!=='declined'}).length+'</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'<button class="chip addt" data-act="addtab">＋ Tab</button></div>';
+    if(S.at)h+='<form id="atf" class="atf"><input id="atn" placeholder="New tab name (e.g. Reports)" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
     if(S.ptab)L=L.filter(function(t){return (tabOf(t)||'General')===S.ptab});
   }
   if(me&&S.admin&&t3==='to'){var ap=S.tasks.filter(function(t){return stOf(t)==='review'});if(ap.length)h+='<div class="sh rev"><h3>Waiting for your approval</h3><span>'+ap.length+'</span></div><div class="trs">'+ap.map(pjRow).join('')+'</div>'}
@@ -1200,6 +1206,7 @@ document.addEventListener('click',function(e){
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
   if(act==='ptab'){S.ptab=v||'';paint();return}
+  if(act==='addtab'){S.at=!S.at;paint();if(S.at){var i=$('#atn');if(i)i.focus()}return}
   if(act==='hperson'){if(S.dp!==id)S.ptab='';S.cp='';S.view='home';S.dp=id;S.hpf='all';S.pt='to';paint();window.scrollTo(0,0);return}
   if(act==='hpf'){S.hpf=v;paint();return}
   if(act==='spt'){S.pt=v;S.cp='';paint();return}
@@ -1238,7 +1245,7 @@ document.addEventListener('click',function(e){
 /* ---------- backend, login, start ---------- */
 function finishTask(id){wapi('ev_act',[id,'submit',{}]).then(function(d){upsert(d);render();toast('Marked done')},function(er){toast(er.message)})}
 document.addEventListener('submit',function(e){
-  var f=e.target;if(f.id!=='qa')return;e.preventDefault();
+  var f=e.target;if(f.id==='atf'){e.preventDefault();var n=($('#atn').value||'').trim();if(n&&S.dp){addXtab(S.dp,n);S.ptab=n;S.at=false;paint()}return}if(f.id!=='qa')return;e.preventDefault();
   var i=$('#qa-t'),title=i.value.trim();if(!title)return;
   var pj=f.dataset.pj||'',me=f.dataset.who||S.pjp||S.me;i.value='';
   wapi('ev_set',['tasks/'+uid(),{title:title,note:f.dataset.desk?"From the Director's Desk · Tab: "+f.dataset.desk:'',project:pj,date:(f.querySelector('#qd .chip[aria-pressed=true]')||{dataset:{}}).dataset.v||today(),time:'',assignees:[me],priority:'normal',approval:false}]).then(function(d){upsert(d);render();toast('Task added')},function(er){toast(er.message||'Could not add')});
@@ -1427,7 +1434,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206125327',buildT=0;
+var BUILD='20261206131842',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
