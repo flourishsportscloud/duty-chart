@@ -326,11 +326,12 @@ setInterval(()=>{if(needRefresh&&!busy())softRender()},3000);
 function fromDay(){const d=new Date();d.setDate(d.getDate()-120);return isoD(d)}
 /* The server can hand out a revision number a moment before the record behind it is written, so a plain "since REV" pull could skip that record for good on some phones.
    Pull a little behind REV every time (repeats are ignored below) and do a full re-pull on every phone once, then every 6 hours. */
+const PI={n:null,err:'',at:0,full:false};
 async function pull(full){
   if(!API_URL||!TOKEN)return;
-  try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false;
+  try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false;PI.n=(r.docs||[]).length;PI.err='';PI.at=Date.now();PI.full=full===true;
     r.docs.forEach(x=>{if(OUT[x.p])return;if(!x.del&&DB[x.p]&&x.p!=='config/setup'&&x.p!=='config/lessons'&&stab(DB[x.p])===stab(Object.assign({p:x.p},x.j)))return;ch=true;if(x.del)delete DB[x.p];else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else DB[x.p]=Object.assign({p:x.p},x.j)});
-    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist();if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){if(e.net)setSync('Offline')}
+    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist();if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){PI.err=(e&&e.message)||String(e);PI.at=Date.now();if(e&&e.net)setSync('Offline')}
 }
 async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){RAWR=fixRoster(r);lsPut('roster',RAWR);ROSTER=applyAdds(RAWR)}}catch(e){}}
 function rebuildRoster(){if(RAWR)ROSTER=applyAdds(RAWR)}
@@ -1442,6 +1443,10 @@ function undoAdd(sec,n){const rl=(RAWR[sec]||[]).length?0:0;CFG.add[sec]=(CFG.ad
   const L=(applyAdds(RAWR)[sec]||[]),idx=L.findIndex(x=>nzN(x)===nzN(n))+1;
   if(idx)Object.values(DB).filter(d=>d.sec===sec&&d.m&&(d.m[idx]==='E'||d.m[idx]==='NG')).forEach(d=>{delete d.m[idx];d.ts2=Date.now();putDoc(d)});saveCfg()}
 function applySug(x){if(x.t==='add')return addStudent(x.sec,x.n);const rl=(ROSTER[x.sec]||[]).indexOf(x.f)+1;if(!rl)return 0;CFG.ren=CFG.ren||{};(CFG.ren[x.sec]=CFG.ren[x.sec]||{})[rl]=x.n;saveCfg();return 0}
+function dataCard(){
+  const n=Object.keys(DB).filter(k=>DB[k]&&DB[k].sec).length,fa=lsGet('fullAt',0),sec=Object.keys(ROSTER).sort(secSort).slice(0,0);
+  const cnt={};Object.values(DB).forEach(d=>{if(d&&d.sec)cnt[d.sec]=(cnt[d.sec]||0)+1});
+  return '<div class="card"><h3>Records on this phone</h3><div class="small" style="margin-bottom:8px"><b>'+n+'</b> records loaded'+(cnt['1B']!=null?' · 1B: '+cnt['1B']:' · 1B: 0')+'<br>Last full reload: '+(fa?fDT(fa):'never')+'<br>Last server check: '+(PI.at?fDT(PI.at)+(PI.err?' — <b style="color:var(--ns)">failed: '+esc(PI.err)+'</b>':' — '+(PI.n==null?'ok':PI.n+' record'+(PI.n===1?'':'s')+' received'+(PI.full?' (full reload)':''))):'not yet')+'</div><div class="row"><button class="btn sm" data-act="pullnow">Reload all records from the server</button></div><div class="small muted" style="margin-top:6px">Use this if marks look missing. It only downloads; nothing is changed on the server.</div></div>'}
 function rosCard(){
   const secs=Object.keys(ROSTER).sort(secSort),so=c=>secs.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join(''),sty='padding:8px;border:1px solid var(--line);border-radius:10px';
   const a1=U.ra1&&ROSTER[U.ra1]?U.ra1:secs[0],a2=U.ra2&&ROSTER[U.ra2]?U.ra2:secs[0];
@@ -1457,7 +1462,7 @@ function rosCard(){
 function adminTools(){
   const secs=Object.keys(ROSTER).sort(secSort),so=c=>secs.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join(''),L=CFG.left||{};
   const lf=U.lfs&&ROSTER[U.lfs]?U.lfs:secs[0];
-  let h=rosCard()+'<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
+  let h=dataCard()+rosCard()+'<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
   const bl=[];Object.keys(L).sort(secSort).forEach(sec=>(L[sec]||[]).forEach(r=>bl.push([sec,r])));
   h+=bl.length?'<div style="margin-top:10px">'+bl.map(x=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+x[0]+' · '+x[1]+'. '+esc(nameOf(x[0],x[1]))+'</span><button class="btn ghost sm" data-act="lfdel" data-sec="'+x[0]+'" data-s="'+x[1]+'">Restore</button></div>').join('')+'</div>':'<div class="small muted" style="margin-top:8px">Nobody is blocked out.</div>';
   h+='</div>';
@@ -1661,6 +1666,7 @@ document.addEventListener('click',ev=>{
     case'titem':{CFG.items=CFG.items||{};const k=U.cls+'|'+D.n;let cu=itemsFor(U.cls,D.n).slice();cu=cu.includes(D.i)?cu.filter(x=>x!==D.i):cu.concat([D.i]);cu=ITEMS.filter(x=>cu.includes(x));if(!cu.length){toast('Keep at least one item');break}CFG.items[k]=cu;saveCfg();render();break}
     case'lsimport':{const tx=$('lsTxt').value.split('\n');let k=0;tx.forEach(l=>{const p=l.split(',');if(p.length<4)return;const c=p[0].trim(),sub=p[1].trim(),no=p[2].trim(),ti=p.slice(3).join(',').trim();if(!c||!sub||!no)return;const key=c+'|'+sub;(LESSONS[key]=LESSONS[key]||[]).push([no,ti]);k++});if(k){saveLessons();toast(k+' lessons added')}else toast('No valid rows found');render();break}
     case'lsclear':if(sure('ls')){LESSONS={};saveLessons();render()}break;
+    case'pullnow':{toast('Reloading…');pull(true).then(()=>{render();toast(PI.err?'Failed: '+PI.err:'Reloaded '+(PI.n||0)+' records')});break}
     case'rsug':{if(!isAdmin())break;const x=SUG[+D.i];if(x){applySug(x);render();toast('Done')}break}
     case'radd':{if(!isAdmin())break;const sec=U.ra1&&ROSTER[U.ra1]?U.ra1:Object.keys(ROSTER).sort(secSort)[0],n=(($('ran')||{}).value||'').trim().replace(/\s+/g,' ');if(n.length<3){toast('Type the full name');break}if((ROSTER[sec]||[]).some(x=>nzN(x)===nzN(n))){toast('Already in '+sec);break}if(!confirm('Add '+n+' at the end of '+sec+'?'))break;addStudent(sec,n);render();toast('Added');break}
     case'rren':{if(!isAdmin())break;const sec=U.ra2&&ROSTER[U.ra2]?U.ra2:Object.keys(ROSTER).sort(secSort)[0],r=+($('rrr')||{}).value,n=(($('rrn')||{}).value||'').trim().replace(/\s+/g,' ');if(!r||n.length<2){toast('Choose the child and type the name');break}CFG.ren=CFG.ren||{};(CFG.ren[sec]=CFG.ren[sec]||{})[r]=n;saveCfg();render();toast('Saved');break}
