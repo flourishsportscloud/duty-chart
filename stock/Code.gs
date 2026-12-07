@@ -78,6 +78,59 @@ function storePhoto_(ctx,v){
   appendRows_("Photos",rows);
   return id;
 }
+
+/* ---- Drive archive of the stock list (backup only; the app never reads from it) ----
+   Every item photo is also saved as an image in the Drive folder "FIS Stock Inventory",
+   and a register sheet in that folder keeps name, category, unit, quantity and photo link.
+   All of it is best effort: if Drive is unavailable the stock app still works exactly the same. */
+const DRIVE_FOLDER_NAME="FIS Stock Inventory",DRIVE_REGISTER_NAME="FIS Stock Inventory Register";
+function driveFolder_(){
+  const props=PropertiesService.getScriptProperties();
+  let id=props.getProperty("STOCK_DRIVE_FOLDER_ID");
+  if(id){try{return DriveApp.getFolderById(id)}catch(e){}}
+  const it=DriveApp.getFoldersByName(DRIVE_FOLDER_NAME);
+  const f=it.hasNext()?it.next():DriveApp.createFolder(DRIVE_FOLDER_NAME);
+  props.setProperty("STOCK_DRIVE_FOLDER_ID",f.getId());
+  return f;
+}
+function driveArchivePhoto_(name,cat,dataUrl){
+  try{
+    const m=/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(dataUrl||"");
+    if(!m)return "";
+    const ext=m[1].indexOf("png")>=0?"png":m[1].indexOf("webp")>=0?"webp":"jpg";
+    const stamp=Utilities.formatDate(new Date(),"Asia/Kolkata","yyyy-MM-dd HHmm");
+    const clean=t=>String(t||"").replace(/[\\/:*?"<>|]/g," ").trim().slice(0,60);
+    const blob=Utilities.newBlob(Utilities.base64Decode(m[2]),m[1],clean(cat)+" - "+clean(name)+" - "+stamp+"."+ext);
+    return driveFolder_().createFile(blob).getUrl();
+  }catch(e){return ""}
+}
+function driveRegister_(id,doc){
+  try{
+    const props=PropertiesService.getScriptProperties();
+    let sid=props.getProperty("STOCK_DRIVE_REGISTER_ID"),ss=null;
+    if(sid){try{ss=SpreadsheetApp.openById(sid)}catch(e){}}
+    if(!ss){
+      ss=SpreadsheetApp.create(DRIVE_REGISTER_NAME);
+      const f=DriveApp.getFileById(ss.getId());driveFolder_().addFile(f);try{DriveApp.getRootFolder().removeFile(f)}catch(e){}
+      ss.getSheets()[0].appendRow(["Item ID","Name","Category","Unit","Quantity in stock","Fresh item (not counted)","Photo in Drive","Last updated"]);
+      ss.getSheets()[0].setFrozenRows(1);
+      props.setProperty("STOCK_DRIVE_REGISTER_ID",ss.getId());
+    }
+    const sh=ss.getSheets()[0],last=sh.getLastRow();
+    const ids=last>1?sh.getRange(2,1,last-1,1).getValues().map(r=>String(r[0])):[];
+    const row=[id,doc.name,doc.cat||"",doc.unit||"",doc.perishable?"":Number(doc.qty)||0,doc.perishable?"Yes":"",doc.driveUrl||"",new Date()];
+    const at=ids.indexOf(String(id));
+    if(at>=0)sh.getRange(at+2,1,1,row.length).setValues([row]);else sh.appendRow(row);
+  }catch(e){}
+}
+// Run once from the Apps Script editor (Run > driveBackfillStock) to copy items added before this feature into Drive.
+function driveBackfillStock(){
+  readAll_("Inventory").forEach(r=>{
+    const doc=parse_(r.json);
+    if(doc.photo&&!doc.driveUrl){const u=driveArchivePhoto_(doc.name,doc.cat,loadPhoto_(doc.photo));if(u){doc.driveUrl=u;upsert_("Inventory",{id:r.id,json:JSON.stringify(doc),updated:r.updated})}}
+    driveRegister_(r.id,doc);
+  });
+}
 function loadPhoto_(id){
   if(!PHOTO_ID.test(id))return "";
   const rows=findRows_("Photos",id).sort((a,b)=>Number(a.n)-Number(b.n));
@@ -247,8 +300,13 @@ const API={
       perishable:!!item.perishable,min:Math.max(0,Number(item.min)||0)
     });
     if(isNew||item.qty!==undefined)doc.qty=Math.max(0,Math.min(1000000,Number(item.qty)||0));
-    if(item.photo!==undefined)doc.photo=storePhoto_(ctx,item.photo)||"";
+    if(item.photo!==undefined){
+      const raw=item.photo;
+      doc.photo=storePhoto_(ctx,raw)||"";
+      if(typeof raw==="string"&&raw.indexOf("data:")===0){const u=driveArchivePhoto_(name,doc.cat,raw);if(u)doc.driveUrl=u}
+    }
     upsert_("Inventory",{id,json:JSON.stringify(doc),updated:new Date(ctx.now).toISOString()});
+    driveRegister_(id,doc);
     bump_();ctx.log(me.name,isNew?"add stock item":"edit stock item",name,String(doc.qty));
     return publicState(ctx,me);
   },
@@ -270,6 +328,7 @@ const API={
       const before=Number(doc.qty)||0;doc.qty=Math.max(0,Math.round((before+d)*1000)/1000);
       upsert_("Inventory",{id,json:JSON.stringify(doc),updated:new Date(ctx.now).toISOString()});
       ctx.log(me.name,"stock "+(d>0?"in":"out"),doc.name,before+" -> "+doc.qty+" ("+str(why,60)+")");
+      driveRegister_(id,doc);
     });
     bump_();return publicState(ctx,me);
   },
