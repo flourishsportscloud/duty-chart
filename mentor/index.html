@@ -274,7 +274,10 @@ function teacherDef(sec,subj){
 function teacherOf(sec,subj){const o=CFG.teach&&CFG.teach[sec+'|'+subj];return o||teacherDef(sec,subj)||''}
 /* ---------- state ---------- */
 function fixRoster(r){if(!r)return r;const o={};Object.keys(r).forEach(k=>{o[k]=(r[k]||[]).map(n=>{n=String(n==null?'':n).trim();const m=n.match(/^(?:[a-z]{1,3}(?=[A-Z])|[a-z]\s+(?=[A-Z]))(.+)$/);return m?m[1].trim():n})});return o}
-let CFG=lsGet('cfg',{}), LESSONS=lsGet('lessons',{}), ROSTER=fixRoster(lsGet('roster',null))||SAMPLE, DB=lsGet('docs',{}), OUT=lsGet('out',{}), REV=lsGet('rev',0);
+function applyAdds(r){if(!r)return r;const o={},nz=x=>String(x).toLowerCase().replace(/[^a-z]/g,'');Object.keys(r).forEach(k=>o[k]=r[k].slice());
+  Object.keys(CFG.add||{}).forEach(sec=>{o[sec]=o[sec]||[];(CFG.add[sec]||[]).forEach(a=>{if(!o[sec].some(x=>nz(x)===nz(a.n)))o[sec].push(a.n)})});
+  Object.keys(CFG.ren||{}).forEach(sec=>{const L=o[sec];if(!L)return;Object.keys(CFG.ren[sec]).forEach(rl=>{if(L[rl-1]!=null)L[rl-1]=CFG.ren[sec][rl]})});return o}
+let CFG=lsGet('cfg',{}), LESSONS=lsGet('lessons',{}), RAWR=fixRoster(lsGet('roster',null)), ROSTER=(RAWR?applyAdds(RAWR):SAMPLE), DB=lsGet('docs',{}), OUT=lsGet('out',{}), REV=lsGet('rev',0);
 let TOKEN=lsGet('token',null), ME=lsGet('me','');
 const U=Object.assign({seg:'P',cls:1,sec:'A',tab:'check',subj:'',dept:'',scope:'',per:'30',dsub:'chk',pview:'rec',dmode:'date',open:null,form:null,q:'',stu:null,more:false},lsGet('ui',{}));
 if(U.tab==='perf')U.tab='check';
@@ -326,11 +329,12 @@ function fromDay(){const d=new Date();d.setDate(d.getDate()-120);return isoD(d)}
 async function pull(full){
   if(!API_URL||!TOKEN)return;
   try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false;
-    r.docs.forEach(x=>{if(OUT[x.p])return;if(!x.del&&DB[x.p]&&x.p!=='config/setup'&&x.p!=='config/lessons'&&stab(DB[x.p])===stab(Object.assign({p:x.p},x.j)))return;ch=true;if(x.del)delete DB[x.p];else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG)}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else DB[x.p]=Object.assign({p:x.p},x.j)});
+    r.docs.forEach(x=>{if(OUT[x.p])return;if(!x.del&&DB[x.p]&&x.p!=='config/setup'&&x.p!=='config/lessons'&&stab(DB[x.p])===stab(Object.assign({p:x.p},x.j)))return;ch=true;if(x.del)delete DB[x.p];else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else DB[x.p]=Object.assign({p:x.p},x.j)});
     REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist();if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){if(e.net)setSync('Offline')}
 }
-async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){ROSTER=fixRoster(r);lsPut('roster',ROSTER)}}catch(e){}}
-function saveCfg(){lsPut('cfg',CFG);if(API_URL){OUT['config/setup']=Object.assign({p:'config/setup'},CFG);persist();flushSoon()}}
+async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){RAWR=fixRoster(r);lsPut('roster',RAWR);ROSTER=applyAdds(RAWR)}}catch(e){}}
+function rebuildRoster(){if(RAWR)ROSTER=applyAdds(RAWR)}
+function saveCfg(){lsPut('cfg',CFG);rebuildRoster();if(API_URL){OUT['config/setup']=Object.assign({p:'config/setup'},CFG);persist();flushSoon()}}
 function saveLessons(){lsPut('lessons',LESSONS);if(API_URL){OUT['config/lessons']=Object.assign({p:'config/lessons'},LESSONS);persist();flushSoon()}}
 /* ---------- records ---------- */
 const CODES={C:{t:'✓',n:'Checked',k:'ok'},I:{t:'IC',n:'Incomplete',k:'ic'},N:{t:'NS',n:'Not submitted',k:'ns'},A:{t:'A',n:'Absent',k:'ab'},W:{t:'P',n:'Pasting',k:'ps'},R:{t:'●',n:'Received · awaiting check',k:'rc'},D:{t:'D',n:'Due · must do',k:'dd'},E:{t:'EX',n:'Exempted',k:'ex'}};
@@ -1429,10 +1433,31 @@ function viewSet(){
   h+=adminTools();
   return h;
 }
+const SUG=[{t:'add',sec:'1A',n:'Prayag Sonawat',note:'moves from 1B: add here, then use Move a student'},{t:'add',sec:'7A',n:'Dhairya Singh Rathore',note:'new admission, starts fresh'},{t:'ren',sec:'1A',f:'Vishvavijay Singh Shekhawa',n:'Vishvavijay Singh Shekhawat'},{t:'ren',sec:'5B',f:'Shaurya Pratap Singh Ratho',n:'Shaurya Pratap Singh Rathore'},{t:'ren',sec:'6A',f:'Hriday Vardhan Singh Tanwa',n:'Hriday Vardhan Singh Tanwar'},{t:'ren',sec:'7A',f:'Rudrakshi Kanwar Shekhawa',n:'Rudrakshi Kanwar Shekhawat'},{t:'ren',sec:'8B',f:'Jeeni',n:'Jeeni Bishnoi'},{t:'ren',sec:'9A',f:'Aaryan',n:'Aaryan Singh'}];
+const nzN=x=>String(x).toLowerCase().replace(/[^a-z]/g,'');
+function addStudent(sec,n){CFG.add=CFG.add||{};(CFG.add[sec]=CFG.add[sec]||[]).push({n,d:today()});saveCfg();
+  const rl=(ROSTER[sec]||[]).findIndex(x=>nzN(x)===nzN(n))+1;if(!rl)return 0;let k=0;
+  Object.values(DB).filter(d=>d.sec===sec&&d.date&&d.date<today()&&d.m&&(d.m[rl]==null||d.m[rl]==='')).forEach(d=>{d.m[rl]=d.k==='t'?'NG':'E';d.ts2=Date.now();putDoc(d);k++});return k}
+function undoAdd(sec,n){const rl=(RAWR[sec]||[]).length?0:0;CFG.add[sec]=(CFG.add[sec]||[]).filter(a=>a.n!==n);if(!CFG.add[sec].length)delete CFG.add[sec];
+  const L=(applyAdds(RAWR)[sec]||[]),idx=L.findIndex(x=>nzN(x)===nzN(n))+1;
+  if(idx)Object.values(DB).filter(d=>d.sec===sec&&d.m&&(d.m[idx]==='E'||d.m[idx]==='NG')).forEach(d=>{delete d.m[idx];d.ts2=Date.now();putDoc(d)});saveCfg()}
+function applySug(x){if(x.t==='add')return addStudent(x.sec,x.n);const rl=(ROSTER[x.sec]||[]).indexOf(x.f)+1;if(!rl)return 0;CFG.ren=CFG.ren||{};(CFG.ren[x.sec]=CFG.ren[x.sec]||{})[rl]=x.n;saveCfg();return 0}
+function rosCard(){
+  const secs=Object.keys(ROSTER).sort(secSort),so=c=>secs.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join(''),sty='padding:8px;border:1px solid var(--line);border-radius:10px';
+  const a1=U.ra1&&ROSTER[U.ra1]?U.ra1:secs[0],a2=U.ra2&&ROSTER[U.ra2]?U.ra2:secs[0];
+  const sug=SUG.map((x,i)=>[x,i]).filter(([x])=>x.t==='add'?!(ROSTER[x.sec]||[]).some(n=>nzN(n)===nzN(x.n)):(ROSTER[x.sec]||[]).includes(x.f));
+  let h='<div class="card"><h3>New students and name corrections</h3><div class="small muted" style="margin-bottom:8px">Works inside the app, no sheet needed. A new student goes at the end of the section and starts fresh: older checks show EX (exempt) or NG for the new roll, not pending. Other apps keep their own lists.</div>';
+  h+=sug.length?'<div class="small" style="font-weight:700;margin:6px 0">Suggested from the 6 Dec section list</div>'+sug.map(([x,i])=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+(x.t==='add'?'<b>'+x.sec+'</b> · add <b>'+esc(x.n)+'</b><br><span class="small muted">'+esc(x.note)+'</span>':'<b>'+x.sec+'</b> · '+esc(x.f)+' → <b>'+esc(x.n)+'</b>')+'</span><button class="btn sm" data-act="rsug" data-i="'+i+'">Apply</button></div>').join(''):'<div class="small muted">No suggested change is pending.</div>';
+  h+='<div class="small" style="font-weight:700;margin:12px 0 6px">Add a new student at the end of a section</div><div class="row"><select data-act="xsel" data-k="ra1" style="'+sty+'">'+so(a1)+'</select><input id="ran" placeholder="Full name" style="'+sty+';flex:1;min-width:120px"><button class="btn sm" data-act="radd">Add</button></div>';
+  const rl2=rolls(a2);
+  h+='<div class="small" style="font-weight:700;margin:12px 0 6px">Correct a name (roll stays the same)</div><div class="row"><select data-act="xsel" data-k="ra2" style="'+sty+'">'+so(a2)+'</select><select id="rrr" style="'+sty+';max-width:55%">'+rl2.map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(a2,r))+'</option>').join('')+'</select></div><div class="row" style="margin-top:6px"><input id="rrn" placeholder="Correct full name" style="'+sty+';flex:1"><button class="btn sm" data-act="rren">Save</button></div>';
+  const ad=[],rn=[];Object.keys(CFG.add||{}).sort(secSort).forEach(sec=>CFG.add[sec].forEach(a=>ad.push([sec,a])));Object.keys(CFG.ren||{}).sort(secSort).forEach(sec=>Object.keys(CFG.ren[sec]).forEach(r=>rn.push([sec,r])));
+  if(ad.length||rn.length)h+='<div class="small" style="font-weight:700;margin:12px 0 6px">Applied</div>'+ad.map(([sec,a])=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+sec+' · added '+esc(a.n)+' <span class="small muted">'+fD(a.d)+'</span></span><button class="btn ghost sm" data-act="raundo" data-sec="'+sec+'" data-n="'+esc(a.n)+'">Remove</button></div>').join('')+rn.map(([sec,r])=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+sec+' · '+r+'. '+esc(CFG.ren[sec][r])+'</span><button class="btn ghost sm" data-act="rrundo" data-sec="'+sec+'" data-r="'+r+'">Undo</button></div>').join('');
+  return h+'</div>'}
 function adminTools(){
   const secs=Object.keys(ROSTER).sort(secSort),so=c=>secs.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join(''),L=CFG.left||{};
   const lf=U.lfs&&ROSTER[U.lfs]?U.lfs:secs[0];
-  let h='<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
+  let h=rosCard()+'<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
   const bl=[];Object.keys(L).sort(secSort).forEach(sec=>(L[sec]||[]).forEach(r=>bl.push([sec,r])));
   h+=bl.length?'<div style="margin-top:10px">'+bl.map(x=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+x[0]+' · '+x[1]+'. '+esc(nameOf(x[0],x[1]))+'</span><button class="btn ghost sm" data-act="lfdel" data-sec="'+x[0]+'" data-s="'+x[1]+'">Restore</button></div>').join('')+'</div>':'<div class="small muted" style="margin-top:8px">Nobody is blocked out.</div>';
   h+='</div>';
@@ -1458,7 +1483,7 @@ function mvMove(){
   let moved=0,kept=0,clash=0;
   Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[r]!=null&&d.m[r]!=='').forEach(d=>{
     const c=Object.values(DB).filter(x=>x.sec===mt&&x.k===d.k&&x.date===d.date&&x.subj===d.subj&&x.item===d.item&&(x.ls||'')===(d.ls||''));
-    if(c.length!==1){kept++;return}const x=c[0];if(x.m[tr]!=null&&x.m[tr]!==''){clash++;return}
+    if(c.length!==1){kept++;return}const x=c[0];if(x.m[tr]!=null&&x.m[tr]!==''&&x.m[tr]!=='E'&&x.m[tr]!=='NG'){clash++;return}
     x.m[tr]=d.m[r];x.lg=x.lg||[];(d.lg||[]).filter(l=>l[0]==r).forEach(l=>x.lg.push([tr].concat(l.slice(1))));
     if(typeof d.m[r]==='string')x.lg.push([tr,d.m[r],Date.now(),ME,'moved from '+mf,roleOf()]);
     x.ts2=Date.now();putDoc(x);
@@ -1636,6 +1661,11 @@ document.addEventListener('click',ev=>{
     case'titem':{CFG.items=CFG.items||{};const k=U.cls+'|'+D.n;let cu=itemsFor(U.cls,D.n).slice();cu=cu.includes(D.i)?cu.filter(x=>x!==D.i):cu.concat([D.i]);cu=ITEMS.filter(x=>cu.includes(x));if(!cu.length){toast('Keep at least one item');break}CFG.items[k]=cu;saveCfg();render();break}
     case'lsimport':{const tx=$('lsTxt').value.split('\n');let k=0;tx.forEach(l=>{const p=l.split(',');if(p.length<4)return;const c=p[0].trim(),sub=p[1].trim(),no=p[2].trim(),ti=p.slice(3).join(',').trim();if(!c||!sub||!no)return;const key=c+'|'+sub;(LESSONS[key]=LESSONS[key]||[]).push([no,ti]);k++});if(k){saveLessons();toast(k+' lessons added')}else toast('No valid rows found');render();break}
     case'lsclear':if(sure('ls')){LESSONS={};saveLessons();render()}break;
+    case'rsug':{if(!isAdmin())break;const x=SUG[+D.i];if(x){applySug(x);render();toast('Done')}break}
+    case'radd':{if(!isAdmin())break;const sec=U.ra1&&ROSTER[U.ra1]?U.ra1:Object.keys(ROSTER).sort(secSort)[0],n=(($('ran')||{}).value||'').trim().replace(/\s+/g,' ');if(n.length<3){toast('Type the full name');break}if((ROSTER[sec]||[]).some(x=>nzN(x)===nzN(n))){toast('Already in '+sec);break}if(!confirm('Add '+n+' at the end of '+sec+'?'))break;addStudent(sec,n);render();toast('Added');break}
+    case'rren':{if(!isAdmin())break;const sec=U.ra2&&ROSTER[U.ra2]?U.ra2:Object.keys(ROSTER).sort(secSort)[0],r=+($('rrr')||{}).value,n=(($('rrn')||{}).value||'').trim().replace(/\s+/g,' ');if(!r||n.length<2){toast('Choose the child and type the name');break}CFG.ren=CFG.ren||{};(CFG.ren[sec]=CFG.ren[sec]||{})[r]=n;saveCfg();render();toast('Saved');break}
+    case'raundo':{if(!isAdmin())break;if(!confirm('Remove '+D.n+' from '+D.sec+'? Any marks entered for this name will be lost from view.'))break;undoAdd(D.sec,D.n);render();toast('Removed');break}
+    case'rrundo':{if(!isAdmin())break;const sec=D.sec;if(CFG.ren&&CFG.ren[sec]){delete CFG.ren[sec][D.r];if(!Object.keys(CFG.ren[sec]).length)delete CFG.ren[sec]}saveCfg();render();toast('Undone');break}
     case'lfadd':{const sec=U.lfs&&ROSTER[U.lfs]?U.lfs:Object.keys(ROSTER).sort(secSort)[0],r=+($('lfr')||{}).value;if(!r)break;if(!confirm('Block out '+nameOf(sec,r)+' ('+sec+') everywhere?'))break;CFG.left=CFG.left||{};(CFG.left[sec]=CFG.left[sec]||[]);if(!CFG.left[sec].includes(r))CFG.left[sec].push(r);saveCfg();render();toast('Blocked out');break}
     case'lfdel':{const sec=D.sec,r=+D.s;CFG.left=CFG.left||{};CFG.left[sec]=(CFG.left[sec]||[]).filter(x=>x!==r);if(!CFG.left[sec].length)delete CFG.left[sec];saveCfg();render();toast('Restored');break}
     case'mvbk':{const n=mvBackup();const mf=U.mvf&&ROSTER[U.mvf]?U.mvf:Object.keys(ROSTER).sort(secSort)[0],rl=rolls(mf),r=rl.includes(+U.mvs)?+U.mvs:rl[0],mt=U.mvt&&ROSTER[U.mvt]?U.mvt:Object.keys(ROSTER).sort(secSort)[0];U.mvbk=mf+'|'+r+'|'+mt;U.mvres='Backup downloaded: '+n+' records. Now press 2. Move.';render();break}
