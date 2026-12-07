@@ -335,7 +335,7 @@ function saveLessons(){lsPut('lessons',LESSONS);if(API_URL){OUT['config/lessons'
 const CODES={C:{t:'✓',n:'Checked',k:'ok'},I:{t:'IC',n:'Incomplete',k:'ic'},N:{t:'NS',n:'Not submitted',k:'ns'},A:{t:'A',n:'Absent',k:'ab'},W:{t:'P',n:'Pasting',k:'ps'},R:{t:'●',n:'Received · awaiting check',k:'rc'},D:{t:'D',n:'Due · must do',k:'dd'},E:{t:'EX',n:'Exempted',k:'ex'}};
 /* Absent is a valid reason on most notebooks, but a Book (any subject) and the Maths Content Notebook must always be done: absent there stays DUE. */
 const absDue=e=>e.item==='Book'||(e.subj==='Maths'&&e.item==='Content Notebook');
-const isDue=(e,c)=>c==='I'||c==='N'||c==='W'||c==='D'||(c==='A'&&absDue(e));
+const isDue=(e,c)=>c==='I'||c==='N'||c==='D'||(c==='A'&&absDue(e));
 const ERRS=[];
 addEventListener('error',e=>{ERRS.push((e.message||'error')+' @'+(e.lineno||0));if(ERRS.length>20)ERRS.shift();try{toast('Something went wrong — your saved data is safe. Reload if it looks wrong.')}catch(_){}});
 addEventListener('unhandledrejection',e=>{ERRS.push('promise: '+((e.reason&&e.reason.message)||e.reason));if(ERRS.length>20)ERRS.shift()});
@@ -685,7 +685,7 @@ function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return build
   const rowNames=(r,sel)=>{const ok=c=>!sel||sel.includes(c);if(r.k==='t'){const g=tnames(r),o=[];if(ok('A')&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('NG')&&g.NG.length)o.push('Not given: '+g.NG.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));if(!sel&&g.low.length)o.unshift('Below min: '+g.low.join(', '));return o.join('\n')||'—'}
     const g=defOf(r),o=[];if(ok('N')&&g.N.length)o.push('NS: '+g.N.join(', '));if(ok('I')&&g.I.length)o.push('IC: '+g.I.join(', '));if(ok('W')&&g.W.length)o.push('Pasting: '+g.W.join(', '));if(ok('A')&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));return o.join('\n')||'—'};
   const rowOf=(r,sel)=>{if(r.k==='t'){const q=tstat(r),a=testAvgM(r);return[fD(r.date),r.sec,r.subj,'Test NB',lessonLabel(r),['Wrote '+q.k+' · Avg '+(a==null?'—':fmtN(a))+'/'+r.max+' · Below min '+q.low,q.low?R_RED:''],rowNames(r,sel)]}
-    const t=tally(r);return[fD(r.date),r.sec,r.subj,IT_SHORT[r.item]||r.item,lessonLabel(r),['✓ '+t.C+' · IC '+t.I+' · NS '+t.N+' · A '+t.A+' · Unmarked '+t.P,(t.N+t.I+t.W)?R_RED:(t.A+t.P)?R_AMB:''],rowNames(r,sel)]};
+    const t=tally(r);return[fD(r.date),r.sec,r.subj,IT_SHORT[r.item]||r.item,lessonLabel(r),['✓ '+t.C+' · IC '+t.I+' · NS '+t.N+' · A '+t.A+' · Unmarked '+t.P,(t.N+t.I)?R_RED:(t.A+t.P+t.W)?R_AMB:''],rowNames(r,sel)]};
   if(k==='ck'){const D=ckDataR(),list=D.L.filter(r=>!U.ckday||r.date===U.ckday).slice().sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
     return{title:U.ckday?'Checking done on '+fDL(U.ckday)+' '+U.ckday.slice(0,4)+' — '+D.what:'Checking done — '+D.what,sub:D.sub+' · '+list.length+(list.length===1?' record':' records')+' · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students (defaulters, absent, unmarked)'],rows:list.map(r=>rowOf(r,null)),none:'No records in this view.'}]}}
   if(k==='pen'){const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.N:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
@@ -731,7 +731,7 @@ function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return build
     cls.forEach(kk=>{if(U.call||U.sall||U.rall)secsOf(kk).forEach(l=>secs.push(kk+l));else secs.push(curSec())});
     secs.forEach(sec=>{const kk=+sec.slice(0,-1);subjectsFor(kk).map(x=>x.n).filter(x=>!SA.length||SA.includes(x)).forEach(sn=>{const av=itemsFor(kk,sn);ITEMS.filter(i=>av.includes(i)&&(!IA.length||IA.includes(i))).forEach(it=>{
       const test=it==='Test Notebook',L=(test?testsFor(sec,sn):entriesFor(sec,sn).filter(e=>e.item===it)).filter(d=>!cutR||d.date>=cutR).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);if(!L.length)return;
-      const rows=[];for(let st=1;st<=nOf(sec);st++){let sum=0,mx=0,pe=0;const cells=L.map(d=>{const v=d.m[st];if(test){if(typeof v==='number'){sum+=v;mx+=+d.max;return[fmtN(v),isLow(d,st)?R_RED:'']}return v||'—'}if(v==='C')return'✓';if(v==='I'||v==='N'||v==='W'){pe++;return[CODES[v].t,v==='N'?R_RED:R_AMB]}return v==='A'?'A':'·'});rows.push([String(st),nameOf(sec,st)].concat(cells,[test?(mx?fmtN(sum)+'/'+fmtN(mx):'—'):[String(pe),pe?R_RED:'']]))}
+      const rows=[];for(let st=1;st<=nOf(sec);st++){let sum=0,mx=0,pe=0;const cells=L.map(d=>{const v=d.m[st];if(test){if(typeof v==='number'){sum+=v;mx+=+d.max;return[fmtN(v),isLow(d,st)?R_RED:'']}return v||'—'}if(v==='C')return'✓';if(v==='I'||v==='N'){pe++;return[CODES[v].t,v==='N'?R_RED:R_AMB]}if(v==='W')return['P','']; return v==='A'?'A':'·'});rows.push([String(st),nameOf(sec,st)].concat(cells,[test?(mx?fmtN(sum)+'/'+fmtN(mx):'—'):[String(pe),pe?R_RED:'']]))}
       tables.push({meta:{sec,subj:sn,teacher:teacherOf(sec,sn)||'',note:(IT_SHORT[it]||it)+' · '+L.length+(test?' tests':' checks')+' · oldest → newest'},h:sec+' · '+sn+' · '+it,cols:['No.','Student'].concat(L.map(d=>shortL(d)+' | '+fD(d.date)+(test?' | /'+d.max:'')),[test?'Total':'Pending']),rows,none:''})})})});
     return{title:'Class Record — '+secs.join(', '),sub:(SA.length?SA.join(', '):'All subjects')+' · '+(IA.length?IA.map(x=>IT_SHORT[x]||x).join(', '):'All items')+' · '+(per==='all'?'from start':'last '+per+' days')+' · '+fD(today()),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'Nothing recorded yet for this view.'}]}}
   if(k==='chs'){
@@ -742,14 +742,14 @@ function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return build
         if(!L.length){miss.push([sec,x.n,teacherOf(sec,x.n)||'—',['No '+it+' check recorded',R_RED]]);return}
         const ord=asc?L:L.slice().reverse(),rows=[];
         for(let st=1;st<=nOf(sec);st++)rows.push([String(st),nameOf(sec,st)].concat(ord.map(e=>{const cc=e.m[st];return cc==='C'?'✓':cc==='I'?['IC',R_AMB]:cc==='N'?['NS',R_RED]:cc==='A'?'A':cc==='W'?['P',R_AMB]:'·'})));
-        const bad=L.reduce((a,e)=>a+(tally(e).N+tally(e).I+tally(e).W),0);
+        const bad=L.reduce((a,e)=>a+(tally(e).N+tally(e).I),0);
         tables.push({meta:{sec,subj:x.n,teacher:teacherOf(sec,x.n)||'',note:L.length+' '+it+' check'+(L.length===1?'':'s')+' · ✓ done · IC incomplete · NS not submitted · A absent · · not marked'},h:sec+' · '+x.n+' · '+it,cols:['No.','Student'].concat(ord.map(e=>shortL(e)+' | '+fD(e.date))),rows,none:''})})});
     const out=[];if(miss.length)out.push({h:'Not checked / no record ('+miss.length+')',cols:['Class','Subject','Teacher','Status'],rows:miss,none:''});
     return{title:'Checking status — '+it+' — subject-wise',sub:sub+' · every student, every lesson checked · '+(asc?'oldest → newest':'newest → oldest'),tables:out.concat(tables).length?out.concat(tables):[{cols:['Subject'],rows:[],none:'Nothing in this view.'}]};
   }
   if(k==='chk'){
     const list=es.slice().sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
-    const rows=list.map(e=>{const t=tally(e),g=defOf(e),nm=[g.N.length?'NS: '+g.N.join(', '):'',g.I.length?'IC: '+g.I.join(', '):'',g.W.length?'P: '+g.W.join(', '):''].filter(Boolean).join(' | ');return[fD(e.date),e.sec,e.subj,e.item,lessonLabel(e),String(t.C),[String(t.I),t.I?R_AMB:''],[String(t.N),t.N?R_RED:''],String(t.A),String(t.P),nm||'—']});
+    const rows=list.map(e=>{const t=tally(e),g=defOf(e),nm=[g.N.length?'NS: '+g.N.join(', '):'',g.I.length?'IC: '+g.I.join(', '):''].filter(Boolean).join(' | ');return[fD(e.date),e.sec,e.subj,e.item,lessonLabel(e),String(t.C),[String(t.I),t.I?R_AMB:''],[String(t.N),t.N?R_RED:''],String(t.A),String(t.P),nm||'—']});
     return{title:'Checking status',sub:sub+' · '+rows.length+' checks · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','✓','IC','NS','A','Unmarked','Defaulters'],rows,none:'No checks in this view.'}]};
   }
   if(k==='low'){
@@ -1098,8 +1098,8 @@ function tnames(t){const g={A:[],NG:[],U:[],low:[]};for(let s=1;s<=nOf(t.sec);s+
 const DONE_MS=864e5;
 function recentDone(e){const lg=e.lg;if(!lg||lg.length<2)return [];const out=[],now=Date.now();for(let s=1;s<=nOf(e.sec);s++){if(e.m[s]!=='C')continue;const L=lg.filter(l=>l[0]==s);if(L.length<2)continue;const last=L[L.length-1],prev=L[L.length-2];if(last[1]==='C'&&now-last[2]<DONE_MS&&'INWA'.includes(prev[1]))out.push({s,ts:last[2],by:last[3],role:last[5]||'',prev:prev[1]})}return out}
 function doneHTML(e){const R=recentDone(e);return R.length?'<div class="dwrap">'+R.map(x=>'<div class="dr"><span class="sc ok">✓ Done</span><span class="dn">'+esc(nameOf(e.sec,x.s))+'</span><small>was '+CODES[x.prev].t+' · by '+esc(x.by||'—')+(x.role?' ('+esc(x.role)+')':'')+' · '+fDT(x.ts)+'</small><button class="btn ghost sm" data-act="hundo" data-p="'+esc(e.p)+'" data-s="'+x.s+'">↶ Undo</button></div>').join('')+'<div class="small muted">Stays here for 24 hours so it can be undone.</div></div>':''}
-function defHTML(e){const g=defOf(e),row=(c,l,k)=>g[c].length?'<div class="dl"><span class="sc '+(k||CODES[c].k)+'">'+l+' · '+g[c].length+'</span>'+g[c].map(esc).join(', ')+'</div>':'';const ad=absDue(e),bad=row('N','Not submitted')+row('I','Incomplete')+row('W','Pasting')+row('D','Due · must do')+(ad?row('A','Absent · still due','ab'):'');return (bad||'<div class="dl okk">✓ No defaulters</div>')+rcvHTML(e)+(ad?'':row('A','Absent'))+row('E','Exempted')+row('U','Unmarked (blank)','mt')+doneHTML(e)}
-function checkStrip(e,act){const t=tally(e),bad=t.N+t.I+t.W+t.D+(absDue(e)?t.A:0)>0,warn=t.A+t.P+t.R>0;
+function defHTML(e){const g=defOf(e),row=(c,l,k)=>g[c].length?'<div class="dl"><span class="sc '+(k||CODES[c].k)+'">'+l+' · '+g[c].length+'</span>'+g[c].map(esc).join(', ')+'</div>':'';const ad=absDue(e),bad=row('N','Not submitted')+row('I','Incomplete')+row('D','Due · must do')+(ad?row('A','Absent · still due','ab'):'');return (bad||'<div class="dl okk">✓ No defaulters</div>')+row('W','Pasting (not a defaulter)','ps')+rcvHTML(e)+(ad?'':row('A','Absent'))+row('E','Exempted')+row('U','Unmarked (blank)','mt')+doneHTML(e)}
+function checkStrip(e,act){const t=tally(e),bad=t.N+t.I+t.D+(absDue(e)?t.A:0)>0,warn=t.A+t.P+t.R>0;
   return '<div class="cstrip '+(bad?'pend':warn?'warn':'clr')+'" data-act="'+(act||'open')+'" data-k="e" data-p="'+esc(e.p)+'"><div class="sh"><b>'+esc(e.sec)+' · '+esc(e.subj)+'</b><span class="it" style="--c:'+(IT_COL[e.item]||'#1B3156')+'">'+esc(IT_SHORT[e.item]||e.item)+'</span></div><div class="sm">Lesson <b>'+esc(lessonLabel(e))+'</b> · '+fDL(e.date)+' · by '+esc(e.by||teacherOf(e.sec,e.subj)||'—')+'</div><div class="sch">'+chipsOf(t)+'</div>'+defHTML(e)+'</div>'}
 function testAvgM(t){let sum=0,k=0;for(let s=1;s<=nOf(t.sec);s++){const v=t.m[s];if(typeof v==='number'){sum+=v;k++}}return k?sum/k:null}
 function testStrip(t,act){const r=tstat(t),av=testAvgM(t),low=[];
@@ -1153,11 +1153,11 @@ function recSection(sec,sn,it,showEmpty){
   for(let s=1;s<=n;s++){
     h+='<tr><td class="nm" data-act="stu" data-sec="'+sec+'" data-s="'+s+'">'+s+'. '+esc(nameOf(sec,s))+'</td>';
     if(test){let sum=0,mx=0;list.forEach(t=>{h+='<td>'+mcell(t,s)+'</td>';const v=t.m[s];if(typeof v==='number'){sum+=v;mx+=+t.max}});h+='<td><b>'+(mx?fmtN(sum)+'/'+fmtN(mx):'—')+'</b></td>'}
-    else{let o=0;list.forEach(e=>{const c=e.m[s];h+='<td>'+(c?'<span class="cc '+CODES[c].k+'">'+CODES[c].t+'</span>':'<span class="cc mt">·</span>')+'</td>';if(c==='I'||c==='N'||c==='W')o++});h+='<td>'+(o?'<span class="badge ns">'+o+'</span>':'<span class="cc mt">0</span>')+'</td>'}
+    else{let o=0;list.forEach(e=>{const c=e.m[s];h+='<td>'+(c?'<span class="cc '+CODES[c].k+'">'+CODES[c].t+'</span>':'<span class="cc mt">·</span>')+'</td>';if(c==='I'||c==='N')o++});h+='<td>'+(o?'<span class="badge ns">'+o+'</span>':'<span class="cc mt">0</span>')+'</td>'}
     h+='</tr>'}
   h+='</tbody><tfoot><tr><td class="nm" style="cursor:default">'+(test?'Class average':'Not done')+'</td>';
   if(test){list.forEach(t=>{const a=testAvgM(t);h+='<td>'+(a==null?'—':fmtN(a))+'</td>'});h+='<td></td>'}
-  else{list.forEach(e=>{const t=tally(e);h+='<td>'+(t.I+t.N+t.W)+'</td>'});h+='<td></td>'}
+  else{list.forEach(e=>{const t=tally(e);h+='<td>'+(t.I+t.N)+'</td>'});h+='<td></td>'}
   h+='</tr></tfoot></table></div>';
   if(test){
     const rows=[];
@@ -1167,10 +1167,10 @@ function recSection(sec,sn,it,showEmpty){
     h+=rows.length?rows.map(r=>'<div class="dn2" data-act="stu" data-sec="'+sec+'" data-s="'+r.s+'"><b>'+esc(nameOf(sec,r.s))+'</b> <span class="sc ns">'+r.lows.length+' low</span>'+(r.best>=2?'<span class="sc ns">again · '+r.best+' in a row</span>':'')+'<br>'+r.lows.join(' · ')+'</div>').join(''):'<div class="small muted" style="margin-top:6px">Nobody is below the minimum marks.</div>';
     h+='</div>';
   }else{
-    const g={};for(let s=1;s<=n;s++){list.forEach(e=>{const c=e.m[s];if(c==='I'||c==='N'||c==='W'){(g[s]=g[s]||{N:[],I:[],W:[]})[c].push(esc(shortL(e))+' ('+fD(e.date)+')')}})}
+    const g={};for(let s=1;s<=n;s++){list.forEach(e=>{const c=e.m[s];if(c==='I'||c==='N'){(g[s]=g[s]||{N:[],I:[]})[c].push(esc(shortL(e))+' ('+fD(e.date)+')')}})}
     const ks=Object.keys(g);
     h+='<div class="rgrp"><b>Defaulters · '+esc(IT_SHORT[it]||it)+' ('+ks.length+')</b>';
-    h+=ks.length?ks.map(s=>{const x=g[s];return '<div class="dn2" data-act="stu" data-sec="'+sec+'" data-s="'+s+'"><b>'+esc(nameOf(sec,+s))+'</b><br>'+(x.N.length?'<span class="sc ns">Not submitted</span>'+x.N.join(' · ')+'<br>':'')+(x.I.length?'<span class="sc ic">Incomplete</span>'+x.I.join(' · ')+'<br>':'')+(x.W.length?'<span class="sc ps">Pasting</span>'+x.W.join(' · '):'')+'</div>'}).join(''):'<div class="small muted" style="margin-top:6px">✓ No defaulters — everything submitted.</div>';
+    h+=ks.length?ks.map(s=>{const x=g[s];return '<div class="dn2" data-act="stu" data-sec="'+sec+'" data-s="'+s+'"><b>'+esc(nameOf(sec,+s))+'</b><br>'+(x.N.length?'<span class="sc ns">Not submitted</span>'+x.N.join(' · ')+'<br>':'')+(x.I.length?'<span class="sc ic">Incomplete</span>'+x.I.join(' · ')+'<br>':'')+'</div>'}).join(''):'<div class="small muted" style="margin-top:6px">✓ No defaulters — everything submitted.</div>';
     h+='</div>';
   }
   return h+'</div>';
@@ -1178,8 +1178,8 @@ function recSection(sec,sn,it,showEmpty){
 
 /* ---------- STATUS VIEWS: all items · department · class recent (Pending and Performance) ---------- */
 const kpiA=(act,h)=>h.replace('<div class="kpi" style="','<div class="kpi" data-act="'+act+'" style="cursor:pointer;');
-const isPendC=c=>c==='I'||c==='N'||c==='W';
-function pendOf(e){const t=tally(e);return{N:t.N,I:t.I,W:t.W,A:t.A,P:t.P,n:t.N+t.I+t.W+t.A+t.P}}
+const isPendC=c=>c==='I'||c==='N';
+function pendOf(e){const t=tally(e);return{N:t.N,I:t.I,W:t.W,A:t.A,P:t.P,n:t.N+t.I+t.A+t.P}}
 function defNames(e,lim){lim=lim||5;const o=[];for(let s=1;s<=nOf(e.sec);s++){const c=e.m[s];if(isPendC(c)||c==='A')o.push(nameOf(e.sec,s)+' ('+CODES[c].t+')')}return o.slice(0,lim).join(', ')+(o.length>lim?' +'+(o.length-lim):'')}
 function pendChip(e){const p=pendOf(e);return p.n?'<span class="badge ns">'+[p.N?'NS '+p.N:'',p.I?'IC '+p.I:'',p.W?'P '+p.W:'',p.A?'A '+p.A:'',p.P?'Unmkd '+p.P:''].filter(Boolean).join(' · ')+'</span>':'<span class="badge ok">✓ clear</span>'}
 function tstat(t){const r={k:0,A:0,NG:0,P:0,low:0};for(let s=1;s<=nOf(t.sec);s++){const v=t.m[s];if(v==null||v==='')r.P++;else if(v==='A')r.A++;else if(v==='NG')r.NG++;else{r.k++;if(isLow(t,s))r.low++}}return r}
@@ -1207,11 +1207,11 @@ function recentBar(){
   f+=row('Period',[['7','7 days'],['30','30 days'],['all','From start']].map(o=>'<button class="chip sm" data-act="setk" data-k="ckper" data-v="'+o[0]+'" aria-pressed="'+(per===o[0])+'">'+o[1]+'</button>').join(''))+'</div>';
   const L=docs('e').filter(e=>secs.includes(e.sec)&&(!SA.length||SA.includes(e.subj))&&(!IA.length||IA.includes(e.item))&&(!cut||e.date>=cut))
     .concat(docs('t').filter(t=>secs.includes(t.sec)&&(!SA.length||SA.includes(t.subj))&&(!IA.length||IA.includes('Test Notebook'))&&(!cut||t.date>=cut)));
-  const bad=L.filter(r=>r.k==='t'?tstat(r).low>0:(tally(r).N+tally(r).I+tally(r).W)>0).length;
+  const bad=L.filter(r=>r.k==='t'?tstat(r).low>0:(tally(r).N+tally(r).I)>0).length;
   return f+'<div class="card" style="padding:10px 12px"><b>'+L.length+' records</b> · '+secs.length+' section'+(secs.length===1?'':'s')+' ('+secs.join(', ')+') · <span style="color:var(--bad);font-weight:700">'+bad+' with defaulters</span><div class="small muted">Newest date first. Red edge = defaulters, green = all clear. Tap a strip to open it.</div></div>'+repBtns('ck')+dateStrips(L,{act:'gofix',img:'ck'});
 }
 const PST=[['N','Not submitted'],['I','Incomplete'],['W','Pasting'],['A','Absent'],['U','Unmarked / blank'],['NG','Not given (tests)']];
-const pendSel=()=>(U.dpst&&U.dpst.length)?U.dpst:PST.map(x=>x[0]);
+const pendSel=()=>(U.dpst&&U.dpst.length)?U.dpst:PST.map(x=>x[0]).filter(x=>x!=='W');
 function modeBar(kind){const o=[['date',kind==='prf'?'Date-wise results':'Date-wise pending'],['mix',kind==='prf'?'All recent':'All items'],['dept','Department'],['sec','Class · recent']];if(kind==='pen')o.push(['gap','Behind sister sections']);
   let h=chipRow('View',o,'dmode',U.dmode||'date');
   if(kind==='pen')h+='<div class="frow"><span class="lab">Status</span><div class="fchips"><button class="chip sm" data-act="rclr" data-g="dpst" aria-pressed="'+!(U.dpst&&U.dpst.length)+'">All</button>'+PST.map(x=>'<button class="chip sm" data-act="rtog" data-g="dpst" data-v="'+x[0]+'" aria-pressed="'+!!(U.dpst&&U.dpst.includes(x[0]))+'">'+x[1]+'</button>').join('')+'</div></div>';
@@ -1227,7 +1227,7 @@ function lessonRows(list,sec,sb){ // one row per lesson, one cell per item, tap 
       const x=it==='Test Notebook'?m.find(r=>r.k==='t'):m.find(r=>r.k==='e'&&r.item===it);
       if(!x)return '<td><span class="cc mt">·</span></td>';
       if(x.k==='t'){const r=tstat(x);return '<td data-act="gofix" data-k="t" data-p="'+esc(x.p)+'" style="cursor:pointer"><span class="cc '+(r.low?'ns':'ok')+'">'+r.k+'</span><br><span class="small '+(r.low?'red':'')+'">&lt;min '+r.low+'</span>'+(r.NG||r.A?'<br><span class="small muted">NG '+r.NG+' · Ab '+r.A+'</span>':'')+'</td>'}
-      const p=pendOf(x);return '<td data-act="gofix" data-k="e" data-p="'+esc(x.p)+'" style="cursor:pointer">'+((p.N+p.I+p.W)?'<span class="cc ns">'+(p.N+p.I+p.W)+'</span>'+(p.P?'<br><span class="small muted">unmkd '+p.P+'</span>':''):p.P?'<span class="cc ic">'+p.P+'</span><br><span class="small muted">unmarked</span>':'<span class="cc ok">✓</span>')+'</td>'}).join('')+'</tr>'});
+      const p=pendOf(x);return '<td data-act="gofix" data-k="e" data-p="'+esc(x.p)+'" style="cursor:pointer">'+((p.N+p.I)?'<span class="cc ns">'+(p.N+p.I)+'</span>'+(p.P?'<br><span class="small muted">unmkd '+p.P+'</span>':''):p.P?'<span class="cc ic">'+p.P+'</span><br><span class="small muted">unmarked</span>':'<span class="cc ok">✓</span>')+'</td>'}).join('')+'</tr>'});
   return '<div class="tw"><table class="rtab"><thead><tr><th class="nm">Lesson</th>'+its.map(i=>'<th>'+esc(IT_SHORT[i]||i)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 }
 function perfCopy(kind){
