@@ -522,20 +522,19 @@ function personPage(pid){
   var mine=l.filter(function(t){return has(t,pid)});
   var open=mine.filter(function(t){return isOpen(t)||stOf(t)==='review'}).length,ov=mine.filter(isOver).length,d=mine.filter(function(t){return stOf(t)==='done'}).length,pct=mine.length?Math.round(d*100/mine.length):0;
   var h=strip(pid);
-  h+='<header class="ph" style="--c:'+col+'"><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(me?(S.admin?'Director':'My tasks'):nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
+  h+='<header class="ph" style="--c:'+col+'"><i class="ci">'+esc(nm(pid).trim().charAt(0).toUpperCase())+'</i><div class="pt"><h2>'+esc(me?((pid==='rahul'||pid==='harsh')&&S.admin?'Director':nm(pid)):nm(pid))+'</h2><div class="sub">'+open+' open · '+ov+' overdue · '+d+' done ('+pct+'%)</div></div></header>';
   var ns=mine.filter(function(t){return stOf(t)==='todo'}).length;
   h+='<div class="pd"><div><b>'+open+'</b><span>Open</span></div><div class="'+(ov?'bad':'')+'"><b>'+ov+'</b><span>Overdue</span></div><div><b>'+ns+'</b><span>Not started</span></div><div class="ok"><b>'+pct+'%</b><span>Done ('+d+'/'+mine.length+')</span></div></div>';
   function ok(t){var st=stOf(t);if(st==='declined')return false;return f==='all'?true:f==='open'?(isOpen(t)||st==='review'):f==='over'?isOver(t):st==='done'}
-  var self=function(t){return t.by===pid&&has(t,pid)};
+  var self=function(t){return t.by===pid&&has(t,pid)&&!isDesk(t)};
   var DKall=l.filter(function(t){return has(t,pid)&&!self(t)&&isDesk(t)});
   var TO=l.filter(function(t){return has(t,pid)&&!self(t)&&!isDesk(t)}),SE=l.filter(self),BY=l.filter(function(t){return t.by===pid&&!has(t,pid)});
   var tabs=[['to',me?'Given to me':'Given to '+w,TO]],cats={},co=[];
   var CO={vishali:['Admin Task','Admin'],neha:['Pre Primary Task','Pre Primary'],shubhangi:['Academics','Academics'],nahida:['Events & Programmes','Events & Programmes'],saurabh:['Sports & Co-curricular','Sports & Co-curricular'],harsh:['Transport','Transport']};
   var own=CO[pid]||null,ownL=function(t){return own&&cnOf(t).toLowerCase()===own[0].toLowerCase()};
-  if(!(me&&S.admin)){
-    tabs.push(['desk','Directed as '+w,DKall.filter(function(t){return !ownL(t)})]);
-    if(own)tabs.push(['own',own[1],DKall.filter(ownL)]);
-  }
+  var isDirP=(pid==='rahul'||pid==='harsh');
+  if(!(me&&isDirP))tabs.push(['desk','Directed as '+w,DKall.filter(function(t){return !ownL(t)})]);
+  if(own)tabs.push(['own',own[1],DKall.filter(ownL)]);
   tabs.push(['self',me?'My self tasks':w+'’s to-do',SE],['by',me?'Given by me':'Given by '+w,BY]);
   if(!tabs.some(function(x){return x[0]===t3}))t3='to';
   h+='<div class="stabs">'+tabs.map(function(x){var n=x[2].filter(function(t){return isOpen(t)||stOf(t)==='review'}).length;return '<button data-act="spt" data-v="'+esc(x[0])+'" aria-pressed="'+(t3===x[0])+'"><span>'+esc(x[1])+'</span><b>'+n+'</b></button>'}).join('')+'</div>';
@@ -562,7 +561,9 @@ function personPage(pid){
   h+='<div class="hint">Tap the circle to mark done · swipe → to finish · ✕ to delete · tap a task for details</div>';
   if(t3==='self'&&me)h+=qaForm('data-who="'+pid+'"','Type a to-do…','Write a to-do for yourself');
   else if(t3==='to'&&!me)h+=qaForm('data-who="'+pid+'"','Type the task for '+w+'…','Write a task for '+w);
-  else if(isD&&!me)h+=qaForm('data-who="'+pid+'" data-cn="'+esc(t3==='own'?cn:'')+'" data-desk="'+esc(S.ptab&&S.ptab!=='General'?S.ptab:'')+'"','Type the task for '+w+'…','Director Desk · '+cn.replace(/ Task$/,'')+(S.ptab?' · '+S.ptab:'')+' — task for '+w);
+  else if(isD)h+=qaForm('data-who="'+pid+'" data-cn="'+esc(t3==='own'?cn:'')+'" data-desk="'+esc(S.ptab&&S.ptab!=='General'?S.ptab:'')+'"',me?'Type a task for yourself…':'Type the task for '+w+'…',me?'Add here — '+cn.replace(/ Task$/,'')+(S.ptab?' · '+S.ptab:''):'Director Desk · '+cn.replace(/ Task$/,'')+(S.ptab?' · '+S.ptab:'')+' — task for '+w);
+  else if(t3==='to'&&me)h+='<div class="hint">Tasks others give you appear here. To add your own, use the <b>to-do</b> tab, or tap a name above to give someone a task.</div>';
+  else if(t3==='by'&&me)h+='<div class="hint">To give a task, tap a person in the row above and write it there.</div>';
   return h;
 }
 var PJC=['#6A358F','#E8266B','#F4AB42','#5DBBE6','#0f766e','#2563eb','#C9962B','#d9801a'];
@@ -627,8 +628,9 @@ function homeHtml(){
   h+='<div class="tiles"><button class="tile" data-act="go" data-v="today"><b>'+a.today.length+'</b><span>Due today</span></button><button class="tile'+(a.over.length?' hot':'')+'" data-act="go" data-v="over"><b>'+a.over.length+'</b><span>Overdue</span></button><button class="tile" data-act="go" data-v="working"><b>'+working+'</b><span>Working</span></button><button class="tile'+(a.approve.length?' hot':'')+'" data-act="go" data-v="approve"><b>'+a.approve.length+'</b><span>To approve</span></button></div></div>';
   var gm=S.tasks.filter(function(t){return has(t,S.me)&&(isOpen(t)||stOf(t)==='review')}).length,gb=S.tasks.filter(function(t){return t.by===S.me&&(isOpen(t)||stOf(t)==='review')}).length;
   h+='<div class="two"><button class="gt" style="--c:#6A358F" data-act="go" data-v="mine"><b>'+gm+'</b><span>Given to me</span></button><button class="gt" style="--c:#E8266B" data-act="go" data-v="byme"><b>'+gb+'</b><span>Given by me</span></button></div>';
-  h+=giverSummary();
-  h+='<div class="sh"><h3>People</h3><span class="grow"></span><span>tap to see tasks together</span></div><div class="cts">'+hpPeople().map(personTile).join('')+'</div>';
+  if(S.me==='rahul'||S.me==='harsh'){h+=giverSummary();
+  h+='<div class="sh"><h3>People</h3><span class="grow"></span><span>tap to see tasks together</span></div><div class="cts">'+hpPeople().map(personTile).join('')+'</div>';}
+  else h+=personPage(S.me);
   if(a.approve.length){
     h+='<section class="grp"><div class="sh rev"><h3>Waiting for your approval</h3><span>'+a.approve.length+'</span></div><div class="cards">'+a.approve.map(function(t){
       var m=(t.msgs||[]).filter(function(x){return x.kind==='submit'}).slice(-1)[0];
@@ -1457,7 +1459,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261206140848',buildT=0;
+var BUILD='20261207130811',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
