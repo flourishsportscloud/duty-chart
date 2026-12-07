@@ -38,6 +38,10 @@ The first admin is approved automatically, so create it before sharing the link.
 - The page checks for changes every 20 seconds and straight after you save.
 - Photos are shrunk on the phone before saving so they fit in the sheet.
 
+## Stock list backup on Drive
+
+Every photo added in the **Stock List** is also saved as an image in the Drive folder **FIS Stock Inventory**, together with a register sheet (name, category, unit, quantity, photo link) that updates when stock changes. This is a backup only: the app never reads from Drive, so it looks and works the same either way, and any Drive error is ignored. The first deploy after this change asks for Drive and Sheets permission once. To copy items added earlier, run `driveBackfillStock` once in the editor.
+
 ## Updating the script later
 
 After pasting a new `Code.gs`: **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. The URL stays the same.
