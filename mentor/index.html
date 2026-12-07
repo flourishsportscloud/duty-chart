@@ -273,7 +273,8 @@ function teacherDef(sec,subj){
 }
 function teacherOf(sec,subj){const o=CFG.teach&&CFG.teach[sec+'|'+subj];return o||teacherDef(sec,subj)||''}
 /* ---------- state ---------- */
-let CFG=lsGet('cfg',{}), LESSONS=lsGet('lessons',{}), ROSTER=lsGet('roster',null)||SAMPLE, DB=lsGet('docs',{}), OUT=lsGet('out',{}), REV=lsGet('rev',0);
+function fixRoster(r){if(!r)return r;const o={};Object.keys(r).forEach(k=>{o[k]=(r[k]||[]).map(n=>{n=String(n==null?'':n).trim();const m=n.match(/^(?:[a-z]{1,3}(?=[A-Z])|[a-z]\s+(?=[A-Z]))(.+)$/);return m?m[1].trim():n})});return o}
+let CFG=lsGet('cfg',{}), LESSONS=lsGet('lessons',{}), ROSTER=fixRoster(lsGet('roster',null))||SAMPLE, DB=lsGet('docs',{}), OUT=lsGet('out',{}), REV=lsGet('rev',0);
 let TOKEN=lsGet('token',null), ME=lsGet('me','');
 const U=Object.assign({seg:'P',cls:1,sec:'A',tab:'check',subj:'',dept:'',scope:'',per:'30',dsub:'chk',pview:'rec',dmode:'date',open:null,form:null,q:'',stu:null,more:false},lsGet('ui',{}));
 if(U.tab==='perf')U.tab='check';
@@ -328,7 +329,7 @@ async function pull(full){
     r.docs.forEach(x=>{if(OUT[x.p])return;if(!x.del&&DB[x.p]&&x.p!=='config/setup'&&x.p!=='config/lessons'&&stab(DB[x.p])===stab(Object.assign({p:x.p},x.j)))return;ch=true;if(x.del)delete DB[x.p];else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG)}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else DB[x.p]=Object.assign({p:x.p},x.j)});
     REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist();if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){if(e.net)setSync('Offline')}
 }
-async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){ROSTER=r;lsPut('roster',r)}}catch(e){}}
+async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){ROSTER=fixRoster(r);lsPut('roster',ROSTER)}}catch(e){}}
 function saveCfg(){lsPut('cfg',CFG);if(API_URL){OUT['config/setup']=Object.assign({p:'config/setup'},CFG);persist();flushSoon()}}
 function saveLessons(){lsPut('lessons',LESSONS);if(API_URL){OUT['config/lessons']=Object.assign({p:'config/lessons'},LESSONS);persist();flushSoon()}}
 /* ---------- records ---------- */
