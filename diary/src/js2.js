@@ -173,11 +173,12 @@ function buildReport(){
   let body; if (scope === "class") body = reportFor(cls, wn); else { const p = []; myClasses().forEach(c => p.push(reportFor(c, wn))); body = p.join("\n\n"); }
   $("sText").value = head + body;
 }
-$("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; };
-$("sClose").onclick = () => { $("sheet").hidden = true; };
-$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };
+$("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; pushNav({v:view, layer:"sheet"}); };
+const closeSheet = () => closeLayer("sheet", () => { $("sheet").hidden = true; });
+$("sClose").onclick = closeSheet;
+$("sheet").onclick = e => { if (e.target === $("sheet")) closeSheet(); };
 $("sNames").onchange = buildReport;
 $("sScope").querySelectorAll("button").forEach(b => { b.onclick = () => { scope = b.dataset.s; $("sScope").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); buildReport(); }; });
 $("sCopy").onclick = () => copyText($("sText").value, "Report copied");
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("sheet").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
 </script>

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1F2D5A">
 <title>Diary &amp; Remarks · FIS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{
   --navy:#1F2D5A;--navy2:#16214A;--navy-soft:#E8ECF6;--gold:#E3A94F;--gold-soft:#FBF1DF;--gold-ink:#8A5B12;
@@ -19,6 +19,14 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
+/* phones: no pull-to-refresh (it reloaded the page), no long-press text selection or menus on buttons */
+html,body{overscroll-behavior-y:contain}
+button,nav,.chips,.seg,.dock,.tile,.nm,.secpill,.rolepill,.pill,.kid-h,.mk{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,.rc-q,.sms-q,.te{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.sync{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.sync.ok{background:var(--ok-soft,#E3F4E8);color:var(--ok,#23733F)}
+.sync.busy{background:var(--navy-soft);color:var(--navy)}
+.sync.bad{background:var(--bad-soft,#FBE4E8);color:var(--bad,#B3253F)}
 body{margin:0;font-family:var(--body);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
@@ -136,7 +144,7 @@ main{max-width:980px;margin:0 auto;padding:12px 12px 24px}
 .note textarea:focus{outline:0;border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,169,79,.25);background:#fff}
 
 /* bottom action bar */
-.dock{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(20,25,60,.07)}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(255,255,255,.96);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(20,25,60,.07)}
 .dock .in{max-width:980px;margin:0 auto;display:flex;gap:8px}
 .dock .btn{flex:1;padding:12px 8px;font-size:14px}
 body.dock-on .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
@@ -336,7 +344,14 @@ function toast(t){ const e = $("toast"); e.textContent = t; e.hidden = false; cl
 async function copyText(t, ok){ try { await navigator.clipboard.writeText(t); toast(ok || "Copied"); } catch(e){ toast("Copy is blocked here. Long-press to select."); } }
 
 /* ---------- dates & times ---------- */
-function todayStr(){ const d = new Date(), p = n => String(n).padStart(2,"0"); return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()); }
+/* server clock: phones with a wrong date or time must not mark the wrong day */
+let clockOff = 0;
+const now = () => Date.now() + clockOff;
+function todayStr(){
+  const d = new Date(now()), p = n => String(n).padStart(2,"0");
+  try { const t = d.toLocaleDateString("en-CA", {timeZone:"Asia/Kolkata"}); if (/^\d{4}-\d\d-\d\d$/.test(t)) return t; } catch(e){}
+  return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate());
+}
 function shiftDate(s, n){ const [y,m,d] = s.split("-").map(Number); const t = new Date(Date.UTC(y, m-1, d + n)), p = x => String(x).padStart(2,"0"); return t.getUTCFullYear() + "-" + p(t.getUTCMonth()+1) + "-" + p(t.getUTCDate()); }
 function dayGap(a, b){ return Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5); }
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -345,14 +360,14 @@ function nice(s){ const [y,m,d] = s.split("-").map(Number); const w = new Date(D
 function hm(ms){ const d = new Date(ms); let h = d.getHours(); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return h + ":" + String(d.getMinutes()).padStart(2,"0") + " " + ap; }
 function fmtT(ms){ if (!ms) return "time not recorded"; const d = new Date(ms); const ds = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); return (ds === todayStr() ? "Today" : d.getDate() + " " + MON[d.getMonth()]) + ", " + hm(ms); }
 function gap(from, to){ if (!from || !to) return ""; const m = Math.max(0, Math.round((to - from) / 60000)); return m < 1 ? "within a minute" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m/60) + " h " + (m%60 ? (m%60) + " min" : "") : Math.floor(m/1440) + " d " + Math.floor((m%1440)/60) + " h"; }
-function until(ms){ const m = Math.round((ms - Date.now()) / 60000), a = Math.abs(m); const t = a < 60 ? a + " min" : a < 1440 ? Math.floor(a/60) + " h" + (a%60 ? " " + (a%60) + " min" : "") : Math.floor(a/1440) + " d"; return m >= 0 ? "in " + t : t + " overdue"; }
+function until(ms){ const m = Math.round((ms - now()) / 60000), a = Math.abs(m); const t = a < 60 ? a + " min" : a < 1440 ? Math.floor(a/60) + " h" + (a%60 ? " " + (a%60) + " min" : "") : Math.floor(a/1440) + " d"; return m >= 0 ? "in " + t : t + " overdue"; }
 
 let date = todayStr();
 let cls = 1, sec = "A";
 let docs = {};            // "date_cls" -> {date, cls, m:{}}
 let acts = {};            // "date_1A9" -> {log:[...]}
 let smsRec = {};          // "1A9_def" -> {sentOn, sentAt, remark, by}
-const timers = {}, writing = {}, dirtyKeys = {}, aBusy = {};
+const timers = {}, writing = {}, aBusy = {};
 const openRem = new Set();
 
 function docId(c, dt){ return (dt || date) + "_" + c; }
@@ -363,54 +378,191 @@ function mark(c, s, i, dt){ const d = docs[docId(c, dt)]; return (d && d.m[key(s
 function firstName(n){ return n.trim().split(/\s+/)[0].toUpperCase(); }
 function title(n){ return n.trim().split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
 
-/* ---------- saving marks ---------- */
-function scheduleSave(c, k){
-  const id = docId(c); (dirtyKeys[id] = dirtyKeys[id] || new Set()).add(k);
-  setStatus("Saving…"); clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 500);
+/* ---------- saving marks ----------
+   Every change is kept in a per-class "pending" list until the server confirms it. The list is also kept
+   on the phone (localStorage), so a reload, a closed app or a lost connection never loses a mark.
+   Only the boxes that changed are sent; the server merges them box by box. */
+const PEND_KEY = "diary-pending-v1", CACHE_KEY = "diary-cache-v1";
+const pend = {};          // docId -> {k -> Set(fields)} not yet sent
+const inflight = {};      // docId -> {k -> Set(fields)} being sent now
+const lastWrite = {};     // docId -> time our last save finished (older server copies are ignored)
+let caps = {}, opsPending = 0, retryN = 0, retryT = null, storeWarned = false, saveErr = "";
+function pendCount(){ let n = opsPending; [pend, inflight].forEach(P => Object.keys(P).forEach(id => { n += Object.keys(P[id]).length; })); return n; }
+function patchOf(id, k, fields){
+  const m = (docs[id] && docs[id].m[k]) || {};
+  if (k.charAt(0) === "_") return m.k ? m : null;
+  const o = {__p:1}; fields.forEach(f => { o[f] = f === "r" ? (m.r || "") : (m[f] || 0); });
+  if (m.t) o.t = m.t;
+  return o;
+}
+function persistPend(){
+  const out = {};
+  [inflight, pend].forEach(P => Object.keys(P).forEach(id => {
+    const d = docs[id]; if (!d) return;
+    Object.keys(P[id]).forEach(k => { const o = out[id] = out[id] || {date:d.date, cls:d.cls, set:{}}; const f = Array.from(P[id][k]); o.set[k] = {f, v: patchOf(id, k, f)}; });
+  }));
+  try { if (Object.keys(out).length) localStorage.setItem(PEND_KEY, JSON.stringify(out)); else localStorage.removeItem(PEND_KEY); storeWarned = false; }
+  catch(e){ if (!storeWarned) { storeWarned = true; banner("Phone storage is full, so unsent marks are kept only while this page stays open. Keep the app open until it says Saved."); } }
+}
+function restorePend(){
+  let o = null; try { o = JSON.parse(localStorage.getItem(PEND_KEY) || "null"); } catch(e){}
+  if (!o) return;
+  Object.keys(o).forEach(id => {
+    const x = o[id]; if (!x || !x.set) return;
+    const d = docs[id] = docs[id] || {date:x.date, cls:Number(x.cls), m:{}};
+    Object.keys(x.set).forEach(k => {
+      const it = x.set[k], v = it.v, f = it.f || [];
+      if (k.charAt(0) === "_") { if (v) d.m[k] = v; }
+      else {
+        const m = Object.assign({}, d.m[k] || {}), t = Object.assign({}, m.t || {}, (v && v.t) || {});
+        f.forEach(fl => { const val = v ? v[fl] : 0; if (val) m[fl] = val; else { delete m[fl]; delete t[fl]; } });
+        m.t = t; if (!Object.keys(t).length) delete m.t;
+        if (["a","d","e","s","b","v","y","p","r"].some(fl => m[fl])) d.m[k] = m; else delete d.m[k];
+      }
+      const P = pend[id] = pend[id] || {}; P[k] = new Set(f.length ? f : ["_"]);
+    });
+  });
+}
+function scheduleSave(c, k, fields){
+  const id = docId(c), P = pend[id] = pend[id] || {};
+  const s = P[k] = P[k] || new Set(); (fields || ["a","d","e","s","b","v","y","p","r"]).forEach(f => s.add(f));
+  persistPend(); updateSync();
+  clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 600);
 }
 async function flush(id){
-  if (!me) return;
-  const keys = dirtyKeys[id]; if (!keys || !keys.size) return;
-  if (writing[id]) { timers[id] = setTimeout(() => flush(id), 400); return; }
-  writing[id] = true;
-  const sent = Array.from(keys); keys.clear();
+  if (!me || !token) return;
+  const P = pend[id]; if (!P || !Object.keys(P).length) return;
+  if (writing[id]) { clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 400); return; }
+  writing[id] = true; inflight[id] = P; pend[id] = {};
   const d = docs[id], set = {}, del = [];
-  sent.forEach(k => { if (d.m[k]) set[k] = d.m[k]; else del.push(k); });
-  try { await api("saveMarks", [token, d.date, d.cls, set, del]); setStatus("Saved for everyone · " + hm(Date.now())); }
-  catch(e){ sent.forEach(k => keys.add(k)); setStatus("Not saved yet. Will retry."); toast(e.message); }
-  finally { writing[id] = false; }
+  Object.keys(P).forEach(k => {
+    const f = Array.from(P[k]);
+    if (caps.patch || k.charAt(0) === "_") { const v = patchOf(id, k, f); if (v) set[k] = v; }
+    else if (d.m[k]) set[k] = d.m[k]; else del.push(k);
+  });
+  updateSync();
+  try {
+    await api("saveMarks", [token, d.date, d.cls, set, del]);
+    lastWrite[id] = Date.now(); retryN = 0; saveErr = ""; delete inflight[id];
+    persistPend(); updateSync();
+  } catch(e){
+    // put the unsent boxes back (newer edits made meanwhile are already in pend)
+    const back = inflight[id]; delete inflight[id];
+    const Q = pend[id] = pend[id] || {};
+    Object.keys(back).forEach(k => { const s = Q[k] = Q[k] || new Set(); back[k].forEach(f => s.add(f)); });
+    saveErr = e.message; persistPend(); updateSync(); scheduleRetry();
+  } finally { writing[id] = false; }
+  if (pend[id] && Object.keys(pend[id]).length) { clearTimeout(timers[id]); timers[id] = setTimeout(() => flush(id), 300); }
 }
-function retryDirty(){ Object.keys(dirtyKeys).forEach(id => { if (dirtyKeys[id].size && !writing[id]) flush(id); }); }
-let statusText = "";
+function scheduleRetry(){
+  clearTimeout(retryT);
+  const wait = Math.min(60000, 2000 * Math.pow(2, retryN++)) + Math.random() * 1000;   // 2 s, 4 s, 8 s … up to 1 min
+  retryT = setTimeout(retryDirty, wait);
+}
+function retryDirty(){ Object.keys(pend).forEach(id => { if (Object.keys(pend[id]).length && !writing[id]) flush(id); }); }
+window.addEventListener("online", () => { retryN = 0; retryDirty(); updateSync(); refresh(); });
+window.addEventListener("offline", updateSync);
+window.addEventListener("beforeunload", e => { if (pendCount()) { persistPend(); e.preventDefault(); e.returnValue = "Some marks are not saved yet."; return e.returnValue; } });
+window.addEventListener("pagehide", persistPend);
+
+/* one status chip for the whole app: Saved · Saving · Offline · N changes pending · Save failed – retrying */
+let statusText = "", lastSyncAt = 0;
+function syncText(){
+  const n = pendCount(), off = navigator.onLine === false;
+  if (n && off) return ["Offline · " + n + " change" + (n > 1 ? "s" : "") + " pending", "bad"];
+  if (off) return ["Offline", "bad"];
+  if (n && saveErr) return ["Save failed – retrying · " + n + " pending", "bad"];
+  if (Object.keys(inflight).length || opsPending) return ["Saving…", "busy"];
+  if (n) return [n + " change" + (n > 1 ? "s" : "") + " pending", "busy"];
+  if (lastSyncAt) return ["Saved · " + hm(lastSyncAt), "ok"];
+  return ["", ""];
+}
+function updateSync(){
+  const [t, k] = syncText(), e = $("sync");
+  if (e) { e.textContent = t; e.className = "sync " + k; e.hidden = !t; }
+  setStatus(t);
+}
 function setStatus(t){ statusText = t; const s = $("cmStatus"); if (s) s.textContent = t; }
-function applyState(s){
+
+/* last good copy kept on the phone: the app opens at once, and still opens when the network is down */
+function saveCache(){
+  if (!me) return;
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({me, roster:ROSTER, rosterVer, caps, users})); } catch(e){}
+}
+function loadCache(){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); if (!c || !c.me) return false;
+    me = c.me; caps = c.caps || {}; users = c.users || [];
+    if (c.roster) { const r = EMPTY_ROSTER(); Object.keys(c.roster).forEach(x => { if (r[x]) r[x] = c.roster[x]; }); ROSTER = r; rosterVer = c.rosterVer || ""; }
+    return true;
+  } catch(e){ return false; }
+}
+
+/* ---------- live data from the server ---------- */
+let syncFor = "", syncSince = 0, lastTouch = 0, renderHeld = false;
+["pointerdown","touchstart","keydown","wheel"].forEach(ev => window.addEventListener(ev, () => { lastTouch = Date.now(); }, {passive:true, capture:true}));
+function busyUser(){
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(date|checkbox|radio|button)$/.test(a.type)))) return true;
+  if (Date.now() - lastTouch < 4000) return true;
+  if (!$("sheet").hidden) return true;
+  if (openRem.size || Object.keys(panelOpen || {}).some(k => panelOpen[k])) return true;
+  return false;
+}
+function softRender(){
+  // another person's change arrived: redraw, but never under the user's finger or while typing
+  if (busyUser()) { if (!renderHeld) { renderHeld = true; setTimeout(function tryAgain(){ if (busyUser()) return setTimeout(tryAgain, 1000); renderHeld = false; render(); }, 1000); } return; }
+  render();
+}
+function applyState(s, reqAt){
   if (!s) return;
+  if (s.now) clockOff = s.now - Date.now();
   me = s.me || null; users = s.users || [];
+  if (s.caps) caps = s.caps;
+  if (!me) { if (token) { setToken(""); try { localStorage.removeItem(CACHE_KEY); } catch(e){} banner("Please log in again.", true); } ready = true; render(); return; }
   if (me && !myCls(cls)) { cls = myClasses()[0] || 1; sec = sections(cls)[0]; }
-  if (!me) { if (token) { setToken(""); banner("Please log in again.", true); } ready = true; render(); return; }
+  let changed = !s.delta;
   if (s.roster) {
     const r = EMPTY_ROSTER(); Object.keys(s.roster).forEach(c => { if (r[c]) r[c] = s.roster[c]; });
-    ROSTER = r; rosterVer = s.rosterVer || "";
+    ROSTER = r; rosterVer = s.rosterVer || ""; changed = true;
     if (!myCls(cls)) cls = myClasses()[0] || 1; if (!myCls(pcls)) pcls = myClasses()[0] || 1;
     if (!ROSTER[cls][sec]) sec = sections(cls)[0]; if (!ROSTER[pcls][psec]) psec = sections(pcls)[0];
   }
   Object.keys(s.docs || {}).forEach(id => {
-    if (writing[id]) return;
+    if (writing[id] || (reqAt && lastWrite[id] > reqAt)) return;        // our own newer save wins over an older server copy
     const v = s.docs[id], m = JSON.parse(JSON.stringify(v.m || {})), loc = docs[id];
-    if (loc && dirtyKeys[id]) dirtyKeys[id].forEach(k => { if (loc.m[k]) m[k] = loc.m[k]; else delete m[k]; });
+    [pend[id], inflight[id]].forEach(P => { if (loc && P) Object.keys(P).forEach(k => { if (loc.m[k]) m[k] = loc.m[k]; else delete m[k]; }); });
+    if (!loc || JSON.stringify(loc.m) !== JSON.stringify(m)) changed = true;
     docs[id] = {date:v.date, cls:v.cls, m};
   });
-  Object.keys(s.acts || {}).forEach(id => { if (aBusy[id]) return; acts[id] = {log: s.acts[id].log || []}; });
-  smsRec = s.sms || {};
-  ready = true;
-  if (!statusText || /^Live/.test(statusText)) setStatus("Live · updated " + hm(Date.now()));
-  render();
+  Object.keys(s.acts || {}).forEach(id => {
+    if (aBusy[id]) return;
+    const l = s.acts[id].log || [];
+    if (!acts[id] || JSON.stringify(acts[id].log) !== JSON.stringify(l)) changed = true;
+    acts[id] = {log: l};
+  });
+  if (s.sms && JSON.stringify(s.sms) !== JSON.stringify(smsRec)) { smsRec = s.sms; changed = true; }
+  const first = !ready; ready = true; lastSyncAt = now();
+  saveCache(); updateSync();
+  if (first || changed) { if (first) render(); else softRender(); }
 }
-async function refresh(){
+async function refresh(full){
   if (!token || refreshing) return;
   refreshing = true;
-  try { applyState(await api("state", [token, date, rosterVer])); }
-  catch(e){ setStatus("Can't reach the server. Retrying."); if (!ready) { ready = true; render(); } }
+  const reqAt = Date.now();
+  // after the first full load, ask only for what changed (with a 90 s overlap so nothing slips between two saves)
+  const since = !full && syncFor === date && syncSince ? new Date(syncSince - 90000).toISOString() : "";
+  try {
+    const s = await api("state", [token, date, rosterVer, since]);
+    if (s && s.now && s.me) { syncFor = s.delta || !since ? date : syncFor; syncSince = s.now; }
+    applyState(s, reqAt);
+    if (banner.offline) { banner.offline = false; banner(""); }
+  }
+  catch(e){
+    updateSync();
+    const first = !ready; ready = true;
+    if (me && !lastSyncAt && !banner.offline) { banner.offline = true; banner("No connection. Showing the copy saved on this phone; your marks will be sent when the connection returns.", true); }
+    if (first) render();
+  }
   finally { refreshing = false; }
 }
 
@@ -421,18 +573,18 @@ function subKey(s){ return "_" + s; }
 function subOf(c, s, dt){ const d = docs[docId(c, dt)]; return (d && d.m[subKey(s)]) || null; }
 function hasMarks(c, s, dt){ const d = docs[docId(c, dt)]; return !!d && Object.keys(d.m).some(k => k.indexOf(s + "-") === 0); }
 function secDone(c, s, dt){ return !!subOf(c, s, dt) || hasMarks(c, s, dt); }
-function submitSec(c, s){ const d = getDoc(c), k = subKey(s); d.m[k] = {k:1, at:Date.now(), u:(me && me.name) || ""}; scheduleSave(c, k); }
+function submitSec(c, s){ const d = getDoc(c), k = subKey(s); d.m[k] = {k:1, at:now(), u:(me && me.name) || ""}; scheduleSave(c, k, ["_"]); }
 function setMark(c, s, i, patch){
   const d = getDoc(c), k = key(s,i), prev = d.m[k] || {};
   const cur = Object.assign({}, prev, patch);
-  const tm = Object.assign({}, prev.t || {}), now = Date.now();
-  MF.forEach(f => { if (f in patch) { if (cur[f]) tm[f] = now; else delete tm[f]; } });
-  if ("r" in patch) { if (cur.r && cur.r.trim()) { if (!(prev.r && prev.r.trim())) tm.r = now; } else delete tm.r; }
+  const tm = Object.assign({}, prev.t || {}), tNow = now();
+  MF.forEach(f => { if (f in patch) { if (cur[f]) tm[f] = tNow; else delete tm[f]; } });
+  if ("r" in patch) { if (cur.r && cur.r.trim()) { if (!(prev.r && prev.r.trim())) tm.r = tNow; } else delete tm.r; }
   MF.forEach(f => { if (!cur[f]) delete cur[f]; });
   if (!cur.r || !cur.r.trim()) delete cur.r;
   cur.t = tm; if (!Object.keys(tm).length) delete cur.t;
   if (MF.concat(["r"]).some(f => cur[f])) d.m[k] = cur; else delete d.m[k];
-  scheduleSave(c, k);
+  scheduleSave(c, k, Object.keys(patch).filter(f => f === "r" || MF.includes(f)));
 }
 
 /* categories used everywhere */
@@ -660,13 +812,14 @@ function buildReport(){
   let body; if (scope === "class") body = reportFor(cls, wn); else { const p = []; myClasses().forEach(c => p.push(reportFor(c, wn))); body = p.join("\n\n"); }
   $("sText").value = head + body;
 }
-$("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; };
-$("sClose").onclick = () => { $("sheet").hidden = true; };
-$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };
+$("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; pushNav({v:view, layer:"sheet"}); };
+const closeSheet = () => closeLayer("sheet", () => { $("sheet").hidden = true; });
+$("sClose").onclick = closeSheet;
+$("sheet").onclick = e => { if (e.target === $("sheet")) closeSheet(); };
 $("sNames").onchange = buildReport;
 $("sScope").querySelectorAll("button").forEach(b => { b.onclick = () => { scope = b.dataset.s; $("sScope").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); buildReport(); }; });
 $("sCopy").onclick = () => copyText($("sText").value, "Report copied");
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("sheet").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
 </script>
 
 <script>
@@ -717,15 +870,15 @@ function rangeItems(seg, from, to, c0, s0){
 let noRemarkOp = false;
 function remarkOp(it, op){
   const id = aid(it.c, it.s, it.i, it.dt), before = rawLog(it.c, it.s, it.i, it.dt);
-  const tmp = Object.assign({id:"tmp" + Date.now(), at:Date.now(), by: canAdmin() ? "admin" : "pl", who: me.name, cats: it.cats}, op);
+  const tmp = Object.assign({id:"tmp" + now(), at:now(), by: canAdmin() ? "admin" : "pl", who: me.name, cats: it.cats}, op);
   let next = before.slice();
   if (["ack","act","note","fu"].includes(op.t)) next.push(tmp);
   else next = next.map(e => {
     if (e.id !== op.id) return e;
     const c = Object.assign({}, e);
-    if (op.t === "edit") { c.a = op.a; c.ed = Date.now(); }
-    if (op.t === "del") c.x = Date.now();
-    if (op.t === "done") { c.done = Date.now(); c.dw = me.name; }
+    if (op.t === "edit") { c.a = op.a; c.ed = now(); }
+    if (op.t === "del") c.x = now();
+    if (op.t === "done") { c.done = now(); c.dw = me.name; }
     if (op.t === "undo") { delete c.done; delete c.dw; }
     return c;
   });
@@ -737,11 +890,21 @@ function remarkOp(it, op){
     if (!["ack","act","note"].includes(op.t)) throw new Error("Follow-ups, edit and delete start working once the server update is installed.");
     return api("addLog", [token, it.dt, it.c, it.s, it.i + 1, it.nm, op.a || "Noted", it.cats, by]);
   };
-  (noRemarkOp ? legacy() : api("remarkOp", [token, it.dt, it.c, it.s, it.i + 1, it.nm, Object.assign({cats: it.cats}, op)])
-    .catch(e => { if (/^Unknown action\.$/.test(e.message) && ["ack","act","note"].includes(op.t)) { noRemarkOp = true; return legacy(); } throw e; }))
-    .then(r => { acts[id] = {log: r.log}; })
-    .catch(e => { acts[id] = {log: before}; toast(e.message); })
-    .finally(() => { aBusy[id]--; if (!aBusy[id]) delete aBusy[id]; render(true); });
+  /* one id per tap: if the reply is lost and the tap is sent again, the server keeps it only once */
+  const cid = "c" + now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const send = () => noRemarkOp ? legacy() : api("remarkOp", [token, it.dt, it.c, it.s, it.i + 1, it.nm, Object.assign({cats: it.cats, cid}, op)])
+    .catch(e => { if (/^Unknown action\.$/.test(e.message) && ["ack","act","note"].includes(op.t)) { noRemarkOp = true; return legacy(); } throw e; });
+  const netErr = e => /reach the server|answer properly/i.test(e.message || "");
+  opsPending++; updateSync();
+  (async () => {
+    for (let n = 0; ; n++) {
+      try { return await send(); }
+      catch(e){ if (!netErr(e) || n >= 6) throw e; saveErr = e.message; updateSync(); await new Promise(r => setTimeout(r, Math.min(30000, 2000 * Math.pow(2, n)))); }
+    }
+  })()
+    .then(r => { acts[id] = {log: r.log}; saveErr = ""; })
+    .catch(e => { acts[id] = {log: before}; toast(netErr(e) ? "Not saved – no connection. Please tap again when you are online." : e.message); })
+    .finally(() => { opsPending--; aBusy[id]--; if (!aBusy[id]) delete aBusy[id]; updateSync(); softRender(); });
 }
 
 /* ---------- the card ---------- */
@@ -847,10 +1010,10 @@ function panel(it, p, id){
     r.appendChild(btn("btn ghost", "Cancel", () => { panelOpen[id] = null; render(true); }));
     box.appendChild(r);
   } else if (p === "fu") {
-    box.appendChild(el("div","lab", "Record a follow-up now · " + hm(Date.now())));
+    box.appendChild(el("div","lab", "Record a follow-up now · " + hm(now())));
     const ta = el("textarea"); ta.id = "fp-" + id; ta.placeholder = "Remark (optional) – e.g. spoke to mother, book handed over"; box.appendChild(ta);
     const r2 = el("div","row"); r2.style.marginTop = "8px";
-    r2.appendChild(btn("btn", "Record follow-up", () => { const v = ta.value.trim(); panelOpen[id] = null; remarkOp(it, {t:"fu", due: Date.now(), a: v}); toast("Follow-up recorded at " + hm(Date.now())); }));
+    r2.appendChild(btn("btn", "Record follow-up", () => { const v = ta.value.trim(); panelOpen[id] = null; remarkOp(it, {t:"fu", due: now(), a: v}); toast("Follow-up recorded at " + hm(now())); }));
     r2.appendChild(btn("btn ghost", "Cancel", () => { panelOpen[id] = null; render(true); }));
     box.appendChild(r2);
   }
@@ -873,12 +1036,12 @@ function allFollowUps(){
 }
 function fuStrip(){ return null; }
 function fuStripOld(filter){
-  const due = allFollowUps().filter(f => !f.e.done && f.e.due <= Date.now() + 36e5 && (!filter || filter(f)));
+  const due = allFollowUps().filter(f => !f.e.done && f.e.due <= now() + 36e5 && (!filter || filter(f)));
   if (!due.length) return null;
   const box = el("div","fus");
   const h = el("h3"); h.textContent = "Follow-ups due · " + due.length; box.appendChild(h);
   due.slice(0, 6).forEach(f => {
-    const r = el("div","it"); const late = f.e.due <= Date.now();
+    const r = el("div","it"); const late = f.e.due <= now();
     const t = el("div"); t.appendChild(el("b", null, title(f.nm) + " · " + f.c + f.s));
     t.appendChild(el("span","due" + (late ? " late" : ""), until(f.e.due)));
     if (f.e.a) { t.appendChild(el("br")); t.appendChild(document.createTextNode(f.e.a)); }
@@ -1137,7 +1300,7 @@ const CELL = {
 function kidProfile(k){
   const card = el("div","card"); const nm = (ROSTER[k.c][k.s] || [])[k.i] || "";
   const h = el("div","cardh"); const h2 = el("h2", null, title(nm)); h2.appendChild(el("small", null, "Class " + k.c + " " + k.s + " · Roll " + (k.i + 1))); h.appendChild(h2);
-  h.appendChild(btn("btn ghost sm", "Close", () => { kid = null; render(true); })); card.appendChild(h);
+  h.appendChild(btn("btn ghost sm", "‹ Back", () => closeLayer("kid", () => { kid = null; render(true); }))); card.appendChild(h);
   const pad = el("div","pad");
   const per = el("div","seg"); [[7,"Last 7 days"],[30,"Last 30 days"]].forEach(([n,l]) => per.appendChild(btn(kper === n ? "on" : "", l, () => { kper = n; render(true); }))); pad.appendChild(per);
   const days = []; for (let b = 0; b < kper; b++) { const dt = shiftDate(date, -b); if (docs[docId(k.c, dt)] && secDone(k.c, k.s, dt)) days.push(dt); }
@@ -1189,7 +1352,7 @@ function lookupCard(){
   if (kq.length >= 2 && !kid) {
     const ms = kidMatches(kq), names = el("div","names");
     if (!ms.length) pad.appendChild(el("div","small muted", "No student found."));
-    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; render(true); }); b.appendChild(el("small", null, x.c + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
+    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; pushNav({v:view, layer:"kid"}); render(true); window.scrollTo(0, 0); }); b.appendChild(el("small", null, x.c + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
     pad.appendChild(names);
   }
   card.appendChild(pad);
@@ -1210,7 +1373,7 @@ function renderDash(){
   R.forEach(r => {
     if (r.grp !== grp) { box.appendChild(el("div","eyebrow", r.grp)); tiles = el("div","tiles"); box.appendChild(tiles); grp = r.grp; }
     const kids = new Set(r.rows.map(x => x.c + x.s + x.i)).size;
-    const t = btn("tile" + (drep === r.k ? " on" : "") + (r.rows.length ? "" : " zero"), "", () => { drep = drep === r.k ? null : r.k; render(); setTimeout(() => { const x = $("rep"); if (x) x.scrollIntoView({behavior:"smooth", block:"start"}); }, 30); }, r.l);
+    const t = btn("tile" + (drep === r.k ? " on" : "") + (r.rows.length ? "" : " zero"), "", () => { if (drep === r.k) return closeLayer("rep", () => { drep = null; render(); }); const had = !!drep; drep = r.k; if (!had) pushNav({v:view, layer:"rep"}); render(); setTimeout(() => { const x = $("rep"); if (x) x.scrollIntoView({behavior:"smooth", block:"start"}); }, 30); }, r.l);
     t.style.setProperty("--c", getComputedStyle(document.documentElement).getPropertyValue("--" + ({bad:"bad",warn:"warn",plum:"plum",sky:"sky",ok:"ok",navy:"navy",mute:"faint"}[r.tone] || "navy")));
     t.appendChild(el("b", null, String(r.rows.length))); t.appendChild(el("span", null, r.l));
     t.appendChild(el("small", null, r.note || (!r.rows.length ? "None" : dper === "day" || r.k === "nsub" ? "Tap to open" : kids + " child" + (kids === 1 ? "" : "ren"))));
@@ -1222,7 +1385,7 @@ function reportPanel(r){
   const card = el("div","card rep"); card.id = "rep";
   const [from, to] = dashRange();
   const h = el("div","cardh"); const h2 = el("h2", null, r.l); h2.appendChild(el("small", null, (from === to ? nice(to) : nice(from) + " – " + nice(to)) + " · " + r.rows.length + " entr" + (r.rows.length === 1 ? "y" : "ies"))); h.appendChild(h2);
-  h.appendChild(btn("btn ghost sm", "Close", () => { drep = null; render(); }));
+  h.appendChild(btn("btn ghost sm", "‹ Back", () => closeLayer("rep", () => { drep = null; render(); })));
   card.appendChild(h);
   const rows = r.rows.slice().sort((a,b) => (a.dt < b.dt ? 1 : a.dt > b.dt ? -1 : 0) || a.c - b.c || a.s.localeCompare(b.s) || a.i - b.i);
   const act = el("div","row"); act.style.padding = "10px 14px"; act.style.borderBottom = "1px solid var(--line2)";
@@ -1376,7 +1539,13 @@ function render(force){
   const w = $("who"); w.textContent = "";
   w.appendChild(el("span","rolepill", ROLE_SHORT[me.role])); const nb = el("span"); nb.appendChild(el("b", null, me.name)); w.appendChild(nb);
   w.appendChild(el("span","sp"));
-  w.appendChild(btn("lnk", "Log out", () => { setToken(""); me = null; docs = {}; acts = {}; smsRec = {}; ready = true; authMode = "login"; render(); }));
+  const sy = el("span","sync"); sy.id = "sync"; w.appendChild(sy);
+  w.appendChild(btn("lnk", "Log out", () => {
+    if (pendCount() && !confirm(pendCount() + " change(s) are not saved yet. Log out anyway? They will be lost.")) return;
+    setToken(""); me = null; docs = {}; acts = {}; smsRec = {}; ready = true; authMode = "login";
+    Object.keys(pend).forEach(k => delete pend[k]); try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PEND_KEY); } catch(e){}
+    render();
+  }));
   if (!rosterReady()) banner(canAdmin() ? "Class lists are not loaded yet. Open Settings and upload them." : "Class lists are not loaded yet. Ask FO to upload them.", true);
   else if (/Class lists are not loaded/.test($("banner").textContent)) banner("");
   $("nav").querySelectorAll("button").forEach(b => { b.hidden = !allowedView(b.dataset.v); b.classList.toggle("on", b.dataset.v === view); });
@@ -1387,17 +1556,37 @@ function render(force){
     if (view === "cm") renderCM(); else if (view === "rem") renderRem(); else if (view === "def") renderDef(); else if (view === "dash") renderDash(); else renderSet();
     if (view !== "cm" || force !== "nav") window.scrollTo(0, y);
   }
-  renderDock(); badges();
+  renderDock(); badges(); updateSync();
 }
 function badges(){
   const set = (v, n) => { const b = document.querySelector('#nav [data-v="' + v + '"]'); if (!b) return; let e = b.querySelector("em"); if (!n) { if (e) e.remove(); return; } if (!e) { e = el("em"); b.appendChild(e); } e.textContent = String(n); };
   set("rem", dayItems(date, 0, "all", "rem").filter(x => x.st.k === "pend" && myCls(x.c)).length);
   set("def", dayItems(date, 0, "all", "def").filter(x => x.st.k === "pend" && myCls(x.c)).length + (canAdmin() ? smsDue().filter(x => !x.sent).length : 0));
 }
+/* ---------- phone Back: one step at a time, never straight out to the Hub ----------
+   tabs, the Report sheet, an open report and a student profile each add one history step */
+const scrollAt = {};
+function closeLayer(layer, fn){ const st = history.state; if (st && st.layer === layer) history.back(); else fn(); }
+function pushNav(st){ try { history.pushState(Object.assign({d:1}, st), "", "#" + view); } catch(e){} }
 function setView(v){
-  view = v; history.replaceState(null, "", "#" + v);
-  render("nav"); window.scrollTo(0, 0);
+  if (v === view && !location.hash.match(/^#?$/)) { render("nav"); return; }
+  scrollAt[view] = window.scrollY;
+  view = v; pushNav({v});
+  render("nav"); window.scrollTo(0, scrollAt[v] || 0);
 }
+let exitArmed = 0;
+window.addEventListener("popstate", e => {
+  const st = e.state || {};
+  if (!$("sheet").hidden) { $("sheet").hidden = true; return; }          // close the Report sheet first
+  if (st.layer !== "kid" && typeof kid !== "undefined" && kid) { kid = null; render(true); return; }
+  if (st.layer !== "rep" && typeof drep !== "undefined" && drep) { drep = null; render(true); return; }
+  if (st.v && st.v !== view) { scrollAt[view] = window.scrollY; view = st.v; render("nav"); window.scrollTo(0, scrollAt[view] || 0); return; }
+  if (!st.d) {
+    // back from the first screen of the app: ask once before leaving
+    if (Date.now() - exitArmed < 2500) { history.back(); return; }
+    exitArmed = Date.now(); toast("Press back again to exit"); pushNav({v:view});
+  }
+});
 $("nav").querySelectorAll("button").forEach(b => { b.onclick = () => setView(b.dataset.v); });
 $("date").value = date; $("date").max = todayStr();
 $("date").onchange = e => { if (!e.target.value) return; date = e.target.value; render(true); refresh(); };
@@ -1411,25 +1600,30 @@ function route(){
 }
 window.addEventListener("hashchange", () => { route(); render(true); });
 route();
-if (token) refresh(); else { ready = true; render(); }
-setInterval(() => {
-  if (document.visibilityState !== "visible" || !me) return;
-  retryDirty();
-  const a = document.activeElement, typing = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
-  if (!typing) refresh();
-}, 20000);
-/* time-sensitive: keep "due in / overdue" fresh every 30 seconds */
-setInterval(() => { if (document.visibilityState === "visible" && me && view !== "cm") { const a = document.activeElement; if (!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) render(); } }, 30000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } });
+try { history.replaceState({d:0}, "", location.hash || "#" + view); history.pushState({d:1, v:view}, "", location.hash || "#" + view); } catch(e){}
+/* open at once from the copy saved on the phone, then bring in what changed */
+if (token && loadCache()) { restorePend(); ready = true; render(); refresh(); retryDirty(); }
+else if (token) { restorePend(); refresh(); }
+else { ready = true; render(); }
+(function poll(){
+  setTimeout(() => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } poll(); }, 25000 + Math.random() * 10000);
+})();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); }
+  else persistPend();
+});
+/* errors, offline page copy and the update banner come from the shared FIS shell (fis/shell.js + ../sw.js) */
+document.addEventListener("contextmenu", e => { const t = e.target; if (t.closest && t.closest("button,.chip,.tile,.nm,.mk") && !t.closest("input,textarea")) e.preventDefault(); });
 
 /* ---------- auto-update: if a newer page is published, reload into it ---------- */
-const BUILD = "202612060619";
+const BUILD = "202612081618";
 (function(){
   const run = () => fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"}).then(r => r.text()).then(t => {
     const m = t.match(/const BUILD = "(\d+)"/);
     if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + (CD ? "&cd=1" : "") + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
   }).catch(() => {});
-  run(); document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
+  let last = 0; const maybe = () => { if (Date.now() - last > 600000 && !pendCount()) { last = Date.now(); run(); } };
+  maybe(); document.addEventListener("visibilitychange", () => { if (!document.hidden) maybe(); });
 })();
 </script>
 </body>

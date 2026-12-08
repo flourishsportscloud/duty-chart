@@ -120,7 +120,13 @@ function render(force){
   const w = $("who"); w.textContent = "";
   w.appendChild(el("span","rolepill", ROLE_SHORT[me.role])); const nb = el("span"); nb.appendChild(el("b", null, me.name)); w.appendChild(nb);
   w.appendChild(el("span","sp"));
-  w.appendChild(btn("lnk", "Log out", () => { setToken(""); me = null; docs = {}; acts = {}; smsRec = {}; ready = true; authMode = "login"; render(); }));
+  const sy = el("span","sync"); sy.id = "sync"; w.appendChild(sy);
+  w.appendChild(btn("lnk", "Log out", () => {
+    if (pendCount() && !confirm(pendCount() + " change(s) are not saved yet. Log out anyway? They will be lost.")) return;
+    setToken(""); me = null; docs = {}; acts = {}; smsRec = {}; ready = true; authMode = "login";
+    Object.keys(pend).forEach(k => delete pend[k]); try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PEND_KEY); } catch(e){}
+    render();
+  }));
   if (!rosterReady()) banner(canAdmin() ? "Class lists are not loaded yet. Open Settings and upload them." : "Class lists are not loaded yet. Ask FO to upload them.", true);
   else if (/Class lists are not loaded/.test($("banner").textContent)) banner("");
   $("nav").querySelectorAll("button").forEach(b => { b.hidden = !allowedView(b.dataset.v); b.classList.toggle("on", b.dataset.v === view); });
@@ -131,17 +137,37 @@ function render(force){
     if (view === "cm") renderCM(); else if (view === "rem") renderRem(); else if (view === "def") renderDef(); else if (view === "dash") renderDash(); else renderSet();
     if (view !== "cm" || force !== "nav") window.scrollTo(0, y);
   }
-  renderDock(); badges();
+  renderDock(); badges(); updateSync();
 }
 function badges(){
   const set = (v, n) => { const b = document.querySelector('#nav [data-v="' + v + '"]'); if (!b) return; let e = b.querySelector("em"); if (!n) { if (e) e.remove(); return; } if (!e) { e = el("em"); b.appendChild(e); } e.textContent = String(n); };
   set("rem", dayItems(date, 0, "all", "rem").filter(x => x.st.k === "pend" && myCls(x.c)).length);
   set("def", dayItems(date, 0, "all", "def").filter(x => x.st.k === "pend" && myCls(x.c)).length + (canAdmin() ? smsDue().filter(x => !x.sent).length : 0));
 }
+/* ---------- phone Back: one step at a time, never straight out to the Hub ----------
+   tabs, the Report sheet, an open report and a student profile each add one history step */
+const scrollAt = {};
+function closeLayer(layer, fn){ const st = history.state; if (st && st.layer === layer) history.back(); else fn(); }
+function pushNav(st){ try { history.pushState(Object.assign({d:1}, st), "", "#" + view); } catch(e){} }
 function setView(v){
-  view = v; history.replaceState(null, "", "#" + v);
-  render("nav"); window.scrollTo(0, 0);
+  if (v === view && !location.hash.match(/^#?$/)) { render("nav"); return; }
+  scrollAt[view] = window.scrollY;
+  view = v; pushNav({v});
+  render("nav"); window.scrollTo(0, scrollAt[v] || 0);
 }
+let exitArmed = 0;
+window.addEventListener("popstate", e => {
+  const st = e.state || {};
+  if (!$("sheet").hidden) { $("sheet").hidden = true; return; }          // close the Report sheet first
+  if (st.layer !== "kid" && typeof kid !== "undefined" && kid) { kid = null; render(true); return; }
+  if (st.layer !== "rep" && typeof drep !== "undefined" && drep) { drep = null; render(true); return; }
+  if (st.v && st.v !== view) { scrollAt[view] = window.scrollY; view = st.v; render("nav"); window.scrollTo(0, scrollAt[view] || 0); return; }
+  if (!st.d) {
+    // back from the first screen of the app: ask once before leaving
+    if (Date.now() - exitArmed < 2500) { history.back(); return; }
+    exitArmed = Date.now(); toast("Press back again to exit"); pushNav({v:view});
+  }
+});
 $("nav").querySelectorAll("button").forEach(b => { b.onclick = () => setView(b.dataset.v); });
 $("date").value = date; $("date").max = todayStr();
 $("date").onchange = e => { if (!e.target.value) return; date = e.target.value; render(true); refresh(); };
@@ -155,16 +181,20 @@ function route(){
 }
 window.addEventListener("hashchange", () => { route(); render(true); });
 route();
-if (token) refresh(); else { ready = true; render(); }
-setInterval(() => {
-  if (document.visibilityState !== "visible" || !me) return;
-  retryDirty();
-  const a = document.activeElement, typing = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
-  if (!typing) refresh();
-}, 20000);
-/* time-sensitive: keep "due in / overdue" fresh every 30 seconds */
-setInterval(() => { if (document.visibilityState === "visible" && me && view !== "cm") { const a = document.activeElement; if (!(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) render(); } }, 30000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } });
+try { history.replaceState({d:0}, "", location.hash || "#" + view); history.pushState({d:1, v:view}, "", location.hash || "#" + view); } catch(e){}
+/* open at once from the copy saved on the phone, then bring in what changed */
+if (token && loadCache()) { restorePend(); ready = true; render(); refresh(); retryDirty(); }
+else if (token) { restorePend(); refresh(); }
+else { ready = true; render(); }
+(function poll(){
+  setTimeout(() => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } poll(); }, 25000 + Math.random() * 10000);
+})();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); }
+  else persistPend();
+});
+/* errors, offline page copy and the update banner come from the shared FIS shell (fis/shell.js + ../sw.js) */
+document.addEventListener("contextmenu", e => { const t = e.target; if (t.closest && t.closest("button,.chip,.tile,.nm,.mk") && !t.closest("input,textarea")) e.preventDefault(); });
 
 /* ---------- auto-update: if a newer page is published, reload into it ---------- */
 const BUILD = "__BUILD__";
@@ -173,7 +203,8 @@ const BUILD = "__BUILD__";
     const m = t.match(/const BUILD = "(\d+)"/);
     if (m && m[1] !== BUILD) { var nu = location.pathname + "?v=" + m[1] + (CD ? "&cd=1" : "") + location.hash; if (window.FIS && FIS.newVersion) FIS.newVersion(nu); else location.replace(nu); }
   }).catch(() => {});
-  run(); document.addEventListener("visibilitychange", () => { if (!document.hidden) run(); });
+  let last = 0; const maybe = () => { if (Date.now() - last > 600000 && !pendCount()) { last = Date.now(); run(); } };
+  maybe(); document.addEventListener("visibilitychange", () => { if (!document.hidden) maybe(); });
 })();
 </script>
 </body>

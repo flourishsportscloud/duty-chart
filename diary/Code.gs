@@ -50,18 +50,21 @@ function cleanMark(x,me){
   return o;
 }
 
-function publicState(ctx,me,to,have){
+function publicState(ctx,me,to,have,since){
   const today=ctx.today;
-  if(!me)return {today,me:null,users:[],docs:{},acts:{},sms:{},roster:null,rosterVer:""};
+  if(!me)return {today,now:ctx.now,me:null,users:[],docs:{},acts:{},sms:{},roster:null,rosterVer:""};
+  since=/^\d{4}-\d\d-\d\dT/.test(String(since||""))?String(since):"";   // ISO time: send only rows changed after it
   to=isoDate(to)&&to<=today?to:today;
   const from=addDays(to,-WINDOW_DAYS),docs={},acts={},sms={};
   readAll_("Marks").forEach(r=>{
     if(r.date<from||r.date>to)return;
+    if(since&&r.updated<since)return;
     let m={};try{m=JSON.parse(r.json)}catch(e){}
     docs[r.id]={date:r.date,cls:Number(r.cls),m};
   });
   readAll_("Actions").forEach(r=>{
     if(r.date<from||r.date>to)return;
+    if(since&&r.updated<since)return;
     let log=[];try{log=JSON.parse(r.json)}catch(e){}
     acts[r.id]={date:r.date,cls:Number(r.cls),sec:r.sec,name:r.name,log};
   });
@@ -77,7 +80,7 @@ function publicState(ctx,me,to,have){
     try{roster[r.id]=JSON.parse(r.json)}catch(e){}
   });
   return {
-    today,me:{name:me.name,role:me.role},rosterVer,roster:have===rosterVer?null:roster,
+    today,now:ctx.now,caps:{patch:1,delta:1},delta:!!since,me:{name:me.name,role:me.role},rosterVer,roster:have===rosterVer?null:roster,
     users:me.role==="admin"?ctx.DB.Users.map(u=>({name:u.name,role:u.role,status:u.status,requestedAt:u.requestedAt||"",approvedAt:u.approvedAt||""})):[],
     docs,acts,sms
   };
@@ -108,7 +111,7 @@ const API={
     else fail("Bad request.");
     const o={items:items};const rev=sWrite_(path,o,who);ctx.log(who,"student record "+op,path,"");return {rev:rev,j:o};
   },
-  state(ctx,token,to,have){return publicState(ctx,readToken(ctx.H,ctx.secret,ctx.DB,token,ctx.now),to,have)},
+  state(ctx,token,to,have,since){return publicState(ctx,readToken(ctx.H,ctx.secret,ctx.DB,token,ctx.now),to,have,since)},
 
   // first-time setup: the person types their name, picks a role and sets their own password
   setup(ctx,name,pw,wantRole){
@@ -155,22 +158,34 @@ const API={
     if(!roleHasClass_(me.role,cls))fail("Class "+cls+" is not in your classes.");
     const id=date+"_"+cls,row=findRow_("Marks",id);
     let m={};if(row){try{m=JSON.parse(row.json)}catch(e){}}
+    const F=["a","d","e","s","b","v","y","p","r"],changes=[];
+    const show=o=>o?F.filter(f=>o[f]).map(f=>f+":"+(f==="r"?"remark":o[f])).join(" "):"blank";
     Object.keys(set||{}).forEach(k=>{
-      if(/^_[A-Z]$/.test(k)){m[k]={k:1,at:ctx.now,u:me.name};return}   // "section submitted", stamped here
+      if(/^_[A-Z]$/.test(k)){m[k]={k:1,at:ctx.now,u:me.name};changes.push(k.slice(1)+" submitted");return}   // "section submitted", stamped here
       if(!/^[A-Z]-\d{1,3}$/.test(k))fail("Unknown student.");
-      const c=cleanMark(set[k]);
-      if(!c){delete m[k];return}
-      const prev=m[k]||null,pu=prev&&prev.u;
+      const prev=m[k]||null,x=set[k]||{};
+      let src=x;
+      if(x.__p){   // patch: only the boxes this person changed; every other box keeps its saved value
+        src=Object.assign({},prev||{});src.t=Object.assign({},(prev&&prev.t)||{});
+        F.forEach(f=>{if(!(f in x))return;const v=x[f];
+          if(!v||(f==="r"&&!String(v).trim())){delete src[f];delete src.t[f]}
+          else{src[f]=v;const tv=Number(x.t&&x.t[f]);src.t[f]=tv>0?tv:ctx.now}});
+      }
+      const c=cleanMark(src);
+      if(!c){if(prev)changes.push(k+" "+show(prev)+" → blank");delete m[k];return}
+      const pu=prev&&prev.u;
       if(prev){const p2=Object.assign({},prev);delete p2.u;c.u=JSON.stringify(p2)===JSON.stringify(c)?pu:me.name}
       else c.u=me.name;
       if(!c.u)delete c.u;
+      if(show(prev)!==show(c)||(prev&&prev.r)!==c.r)changes.push(k+" "+show(prev)+" → "+show(c));
       m[k]=c;
     });
-    (Array.isArray(del)?del:[]).forEach(k=>{delete m[String(k)]});
+    (Array.isArray(del)?del:[]).forEach(k=>{k=String(k);if(m[k])changes.push(k+" "+show(m[k])+" → blank");delete m[k]});
     const json=JSON.stringify(m);
     if(json.length>45000)fail("Too much text in one class. Shorten some remarks.");
     upsert_("Marks",{id,date,cls,json,updated:new Date(ctx.now).toISOString()});
-    return {ok:true};
+    if(changes.length)ctx.log(me.name,"marks",id,changes.join("; ").slice(0,1500));   // audit: who, when, old → new
+    return {ok:true,now:ctx.now};
   },
 
   // an action on a child's remark or defaulter flag; the time and the name are stamped here
@@ -209,12 +224,14 @@ const API={
     const find=eid=>{const e=log.find(x=>x.id===str(eid,24));if(!e)fail("That entry is no longer there. Refresh and try again.");return e};
     const mayEdit=e=>{if(e.who!==me.name&&me.role!=="admin")fail("Only the person who wrote it (or FO) can change it.")};
     const nid=ctx.now.toString(36)+Math.floor(Math.random()*1296).toString(36);
+    const cid=/^[\w-]{6,24}$/.test(String(op.cid||""))?String(op.cid):"";
+    if(cid&&log.some(x=>x.cid===cid))return {log,dup:true};   // the same tap arrived twice (retry after a lost reply)
     let msg="";
-    if(t==="ack"){log.push({id:nid,t,a:"Noted",cats,at:ctx.now,by,who:me.name});msg="noted"}
-    else if(t==="act"){const w=str(op.a,30);if(!w)fail("Pick an action.");log.push({id:nid,t,a:w,cats,at:ctx.now,by,who:me.name});msg="action "+w}
-    else if(t==="note"){const a=str(op.a,400);if(!a)fail("Type the remark.");log.push({id:nid,t,a,cats,at:ctx.now,by,who:me.name});msg="remark "+a.slice(0,50)}
+    if(t==="ack"){log.push({id:nid,t,a:"Noted",cats,at:ctx.now,by,who:me.name,cid:cid||undefined});msg="noted"}
+    else if(t==="act"){const w=str(op.a,30);if(!w)fail("Pick an action.");log.push({id:nid,t,a:w,cats,at:ctx.now,by,who:me.name,cid:cid||undefined});msg="action "+w}
+    else if(t==="note"){const a=str(op.a,400);if(!a)fail("Type the remark.");log.push({id:nid,t,a,cats,at:ctx.now,by,who:me.name,cid:cid||undefined});msg="remark "+a.slice(0,50)}
     else if(t==="fu"){const due=Number(op.due);if(!(due>ctx.now-36e5&&due<ctx.now+60*864e5))fail("Pick a follow-up time in the next 60 days.");
-      log.push({id:nid,t,a:str(op.a,200),due,cats,at:ctx.now,by,who:me.name});msg="follow-up "+new Date(due).toISOString()}
+      log.push({id:nid,t,a:str(op.a,200),due,cats,at:ctx.now,by,who:me.name,cid:cid||undefined});msg="follow-up "+new Date(due).toISOString()}
     else if(t==="edit"){const e=find(op.id);if(e.t!=="note")fail("Only remarks can be edited.");mayEdit(e);const a=str(op.a,400);if(!a)fail("Type the remark.");e.a=a;e.ed=ctx.now;e.edw=me.name;msg="edit remark"}
     else if(t==="del"){const e=find(op.id);mayEdit(e);e.x=ctx.now;e.xw=me.name;msg="delete "+(e.t||"entry")}
     else if(t==="done"){const e=find(op.id);if(e.t!=="fu")fail("Not a follow-up.");e.done=ctx.now;e.dw=me.name;if(op.a)e.dn=str(op.a,200);msg="follow-up done"}
