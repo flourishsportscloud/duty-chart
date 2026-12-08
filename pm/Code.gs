@@ -21,7 +21,7 @@ function rows_(name){const sh=sheet_(name);const n=sh.getLastRow();if(n<2)return
 function parse_(s){try{return JSON.parse(s)||{}}catch(e){return {}}}
 function wkOf_(date){const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)}
 /* ---------- Logins ---------- */
-const PL_USERS=[["shally","Sanjana","pm"],["neetu","Neetu","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"],
+const PL_USERS=[["shally","Sanjana","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"],
   ["dean","Dean of Academics","senior"],["director","Director–Admin","admin"]];
 const TOKEN_DAYS=120;
 const H_={

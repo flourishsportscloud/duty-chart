@@ -37,7 +37,7 @@ function wkOf_(date){const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDa
 /* ---------- PL logins (passwords stored only as salted hashes in the Users tab) ---------- */
 const PL_USERS=[["poonam","Poonam","pl"],["garima","Garima","pl"],["santosh","Santosh Yadav","pl"],
   ["sarita","Sarita (Head of Secondary)","senior"],["dean","Dean of Academics","senior"],["director","Director–Admin","admin"],
-  ["shally","Shally","pm"],["neetu","Neetu","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"]];
+  ["shally","Shally","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"]];
 const TOKEN_DAYS=120;
 const H_={
   sha:s=>Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s,Utilities.Charset.UTF_8)),

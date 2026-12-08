@@ -232,11 +232,11 @@ const isMgr=w=>w===ALL_V||S.managers.includes(w);
 const markBy=(sel,vk)=>{const w=$(sel).value;return w===ALL_V?((window.FIS_ME||'')+(window.FIS_ME?' (All Vehicles)':'')||staffOf(vk)):w};
 const vehOf=w=>isMgr(w)?VEH:VEH.filter(v=>staffOf(v.k)===w);
 const LATE_NAMES=["Chandan Soni Sir (Gate)","Narendra Dara Sir (Gate)"];
-const FO_NAMES=["Megha Ma'am (Front Office)","Harshvardhan Soni Sir (Front Office)","Vaishali Ma'am (Front Office)","Preeti Jain Ma'am (Front Office)"];
+const FO_NAMES=["Harshvardhan Soni Sir (Front Office)","Vaishali Ma'am (Front Office)","Preeti Jain Ma'am (Front Office)"];
 function modeOf(k){if(k.walk)return S.privVan[k.id]?'Private Van':'By Walk';const t=VBY[k.v].t;return t==='Auto'?'Auto':t==='Bus'?'Bus':t==='Van'?'School Van':(k.v==='VI'?'School Van':'Bus')}
 function modeLabel(k){return k.walk?modeOf(k):VBY[k.v].l}
 const PL_NAMES=["Poonam Ma'am (PL)","Garima Ma'am (PL)","Renu Harsh Ma'am (PL)"];
-const PM_NAMES=["Sanjana Ma'am (PM)","Neetu Ma'am (PM)","Divyanshi Ma'am (PM)","Diksha Ma'am (PM)"];
+const PM_NAMES=["Sanjana Ma'am (PM)","Divyanshi Ma'am (PM)","Diksha Ma'am (PM)"];
 const CM_NAMES=["Mansi Ma'am (CM)","Rashami Ma'am (CM)","Pooja Ma'am (CM)","Upendra Sir (CM)","Saba Ma'am (CM)"];
 function meTeacher(){const n=(window.FIS_ME||'').trim();return n?n+' (Staff)':''}
 function fillSbBy(){$('sbBy').innerHTML=byOpts(LS.get('sbBy','__ME'),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]])}
