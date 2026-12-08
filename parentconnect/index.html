@@ -1568,9 +1568,29 @@ async function putImg(f){
   const b2=await shrink(f,640,.5);if(!b2)return null;return new Promise(res=>{const fr=new FileReader();fr.onload=()=>res({u:fr.result});fr.readAsDataURL(b2)});
 }
 const CALLWHY=['Academic concern','Behaviour','Health or medical','Absence or leave','Homework or notebook','Fee or documents','Transport','Admission','Meeting with teacher','Other'];
+/* ===== Scoped pickers: class and section first, then only that section's children ===== */
+function pickClasses(cur){
+  const all=ME&&(ME.role==='director'||ME.role==='admin');
+  let L=all?Object.keys(SL_ROSTER):myClasses();
+  if(cur&&!L.includes(cur))L=L.concat([cur]);
+  return[...new Set(L)].sort((a,b)=>crank(a)-crank(b))}
+function pickNames(c){
+  const k=slCls(c),L=(SL_ROSTER[k]||[]).slice();
+  if(L.length)return L.sort((a,b)=>a.localeCompare(b));
+  return[...new Set(D.f.filter(r=>r.c===c&&inScope(r)).map(r=>r.n).filter(Boolean))].sort()}
+function pickNameOpts(c,cur){
+  const L=pickNames(c);if(cur&&!L.includes(cur))L.unshift(cur);
+  return'<option value="">Select student</option>'+L.map(n=>'<option value="'+esc(n)+'" '+(n===cur?'selected':'')+'>'+esc(n)+'</option>').join('')}
+function pickFields(cc,cur){
+  const cls=pickClasses(cc),c=cc&&cls.includes(cc)?cc:cls[0];
+  return lab('Class and section',sel('c',cls,c))+lab('Student name','<select name="n">'+pickNameOpts(c,cur)+'</select>')}
+function wirePick(){
+  const o=[...document.querySelectorAll('.mod')].pop();if(!o)return;
+  const c=o.querySelector('select[name="c"]'),n=o.querySelector('select[name="n"]');
+  if(c&&n)c.onchange=()=>{n.innerHTML=pickNameOpts(c.value,'')}}
 function reqCallModal(fid){
-  const r=fid?D.byId[fid]:null,stu=[...new Set(D.f.filter(inScope).map(x=>x.n).filter(Boolean))].sort(),cls=[...new Set(D.f.map(x=>x.c).filter(c=>c&&c!=='—'))].sort((a,b)=>crank(a)-crank(b));
-  formModal('Request a call to parent',lab('Student name','<input name="n" list="dl2" autocomplete="off" value="'+esc(r?r.n:'')+'" placeholder="Start typing a name"><datalist id="dl2">'+stu.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist>')+lab('Class and section',sel('c',cls,r?r.c:cls[0]))
+  const r=fid?D.byId[fid]:null;
+  formModal('Request a call to parent',pickFields(r?r.c:'',r?r.n:'')
   +'<div class="row"><div style="flex:1">'+lab('Reason',sel('reason',CALLWHY,r?(r.cs.includes('Medical cases')?'Health or medical':r.cs.includes('Behavioural')?'Behaviour':r.cs.includes('Academic complaints')?'Academic concern':'Other'):'Academic concern'))+'</div><div style="flex:1">'+lab('How soon',sel('urg',[['Normal','Normal'],['Urgent','Urgent. Call today']],'Normal'))+'</div></div>'
   +lab('Call by (date)','<input type="date" name="due" value="'+todayISO()+'">')+lab('What should be said or asked?','<textarea name="t" rows="3" placeholder="e.g. Please tell the parent about the incomplete notebooks">'+esc(r?'About: '+r.t.slice(0,160):'')+'</textarea>')
   +lab('Attach image (optional, up to 3)','<input type="file" id="cqimg" accept="image/*" multiple>'),'Send request',v=>{
@@ -1581,6 +1601,7 @@ function reqCallModal(fid){
     toast(files.length?'Uploading image and sending request…':'Sending request…');
     (async()=>{for(const f of files){const i=await putImg(f);if(i)rec.imgs.push(i)}SEEN.add(id);CQ[id]=rec;mergeCalls();saveCQ(id);toast('Call requested for '+rec.n+(rec.urg==='Urgent'?' · urgent':''),4000);render(true)})();
   });
+  wirePick();
 }
 function callDoneModal(id){const c=D.cById[id];formModal('Call result: '+c.n,lab('Call outcome',sel('out',[['ok','Spoke to parent. Call done'],['na','No answer. Try again'],['nr','Number not reachable. Try again'],['cb','Parent will call back. Try again']],'ok'))
   +lab('Parent response',sel('resp',[['','Not applicable'],['Satisfied','Satisfied'],['Agreed to cooperate','Agreed to cooperate'],['Concerned','Concerned'],['Not satisfied','Not satisfied'],['Will visit school','Will visit school'],['Needs follow-up','Needs follow-up']],''))
@@ -2029,9 +2050,9 @@ function pasteModal(){
 /* ===== Add feedback (all sources, request category, images) ===== */
 function addModal(pre){
   pre=pre||{};const A=pre.edit?(ADD[pre.edit]||{}):{};
-  const stu=[...new Set(D.f.filter(inScope).map(r=>r.n).filter(Boolean))].sort(),cls=[...new Set(D.f.map(r=>r.c).filter(c=>c&&c!=='—'))].sort((a,b)=>crank(a)-crank(b)),deps=tally(D.f,r=>r.dp).map(x=>x[0]),cts=[...new Set(tally(D.f,r=>r.ct).map(x=>x[0]).concat(['Request']))];
+  const deps=tally(D.f,r=>r.dp).map(x=>x[0]),cts=[...new Set(tally(D.f,r=>r.ct).map(x=>x[0]).concat(['Request']))];
   const srcs=[['','Select source'],['Studybase','Studybase'],['Call','Call received'],['Diary','Diary remark'],['Desk','Front office desk']].concat(ME.role!=='teacher'?[['Internal','Internal (in-house / in-person)']]:[]);
-  formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',lab('Student name','<input name="n" value="'+esc(A.n||'')+'" list="dl" placeholder="Start typing a name" autocomplete="off"><datalist id="dl">'+stu.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist>')+lab('Class and section',sel('c',cls,A.c||cls[0]))
+  formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',pickFields(A.c||'',A.n||'')
   +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||''))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',cts,A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',deps,A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
@@ -2047,6 +2068,7 @@ function addModal(pre){
     toast(files.length?'Uploading image and saving…':'Feedback added');
     (async()=>{for(const f of files){const i=await putImg(f);if(i)rec.imgs.push(i)}ADD[id]=rec;mergeAdded();saveADD(id);if(files.length)toast('Feedback added');render(true)})();
   });
+  wirePick();
 }
 /* ===== Stay signed in ===== */
 let UID='',ME_WAIT=!LS.get('pc2_me');
