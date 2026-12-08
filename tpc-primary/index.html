@@ -422,6 +422,8 @@ const PTEST=[
 const SEC=['A','B','C'];
 const CT={'1A':'Sunita','1B':'Priyanshi Bhojak','1C':'Kanika','2A':'Deepmala','2B':'Deepali','2C':'Chhavi','3A':'Tina','3B':'Vaneshwari','3C':'Saroj','4A':'Pooja','4B':'Priya Shekhawat','4C':'Gauri','5A':'Anuradha','5B':'Reema','5C':'Devanshi'};
 const HT={A:'Geeta',B:'Preeti',C:'Anita'};
+const CMGR={'1':'Yashika','2':'Manisha','3':'Vijayaraj','4':'Komal','5':'Mansi'};   // Class Manager of each class
+const cmItem=n=>n==='Notebook'||n==='Book Exercise';
 const isHindi=s=>/^Hindi/.test(s);
 function teacherOf(s,cs){ if(isHindi(s)) return HT[cs.slice(-1)]; if(s==='Computer'&&+cs.slice(0,-1)>=3) return 'Himanshi'; return CT[cs]||'To be assigned'; }
 const ELEMS=[['lp','Lesson plan'],['viva','Viva'],['video','Video downloaded'],['epl','EPL prep'],['ppt','PPT review'],['key','Answer key'],['test','Test paper uploaded'],['book','Book annotation']];
@@ -642,7 +644,7 @@ function render(){
     seg==='prep'?'Preparation is due one working day before the lesson starts. The test paper is due one working day before that lesson\'s test.':'Assignments, notebooks and tests are received on the lesson\'s test day. Checking is due within 2 working days of receiving them.',
     'Checking opened from the Staff Free Time Tasks list of Fri 20 Nov: tasks named there are Pending and everything else received by then is Done. Preparation for lessons that started by 20 Nov opened as Done; later lessons are Pending until marked.',
     'An item is shown as Overdue when its due date has passed and it is not marked Done or Not applicable.',
-    'Each class teacher holds all subjects of their section. Hindi is with Geeta (A), Preeti (B) and Anita (C). Computer in Classes 3–5 is with Himanshi, preparation only.',
+    'Each class teacher holds all subjects of their section and checks Tests and Assignments only. All Hindi work is with Geeta (A), Preeti (B) and Anita (C). Notebooks and book exercises of every other subject are checked by the class manager: Class 1 Yashika, Class 2 Manisha, Class 3 Vijayaraj, Class 4 Komal, Class 5 Mansi. Computer in Classes 3–5 is with Himanshi, preparation only.',
     'Lesson plan applies to English I, EVS, Science and S.St. English II and Hindi II have no Video, EPL prep or PPT review. GK has no Video. Answer key for GK and Hindi II applies to Classes 1–2 only.',
     'Lessons are the new starts in the Classes 1–5 planner from 12 Nov to 5 Dec. Working days exclude Sundays, 14 Nov, 24 Nov and 5 Dec.'
   ].map(t=>el('li',{text:t})));
@@ -913,14 +915,17 @@ function renderManage2(all){
     el('div',{class:'form'},el('label',{},'Subject',fS,dl),el('label',{},'Lesson or task',fL)),
     el('b',{text:'Items'}), prep?tickRow('qa-items',ELEMS.map(x=>[x[0],x[1]]),()=>true):tickRow('qa-items',CHK_OPTS.map(x=>[x,x]),v=>CHK_OPTS.indexOf(v)<3),
     prep?null:el('div',{class:'form'},el('label',{},'Other item (optional)',fO)),
+    prep?null:el('p',{class:'note',text:'Class teachers check Tests and Assignments. Notebooks and book exercises go to the class manager automatically, except Hindi, which stays with the Hindi teacher.'}),
     el('b',{text:'Sections'}), tickRow('qa-secs',secs.map(x=>[x,x]),()=>false),
     el('div',{class:'form'},el('label',{},prep?'Lesson start date':'Receiving date',fD),el('label',{},'Deadline',fE),el('label',{},'Staff',fT)),
     el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{
       const s=cut(fS.value,22), l=cut(fL.value,30), ss=ticks('qa-secs'); let it=ticks('qa-items'); if(!prep&&cut(fO.value,18)) it=it.concat(cut(fO.value,18).replace(/[|]/g,' '));
       if(!s){fS.focus();return} if(!l){fL.focus();return} if(!it.length){toast('Tick at least one item.',1);return} if(!ss.length){toast('Tick at least one section.',1);return} if(!fD.value){fD.focus();return}
-      const base={k:seg,d:fD.value,s,l,t:fT.value,g:subj,w:wing,i:it.join(prep?',':'|'),e:fE.value||''};
-      if(JSON.stringify(Object.assign({c:'10A'},base)).length>198){toast('Please shorten the lesson name or tick fewer items.',1);return}
-      ss.forEach((cs,i)=>push('status/'+PFX+'a.'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),{note:JSON.stringify(Object.assign({c:cs},base))},i===ss.length-1?'Added for '+ss.join(', '):''));
+      const jobs=[]; let toCm=0;
+      ss.forEach(cs=>{ const cm=CMGR[cs.slice(0,-1)], auto=!fT.value||(fT.value===myName&&myName!==cm), nb=(!prep&&!isHindi(s)&&cm&&auto)?it.filter(cmItem):[], rest=it.filter(x=>nb.indexOf(x)<0), mk=(t,items)=>({c:cs,k:seg,d:fD.value,s,l,t,g:subj,w:wing,i:items.join(prep?',':'|'),e:fE.value||''});
+        if(rest.length) jobs.push(mk(fT.value,rest)); if(nb.length){ jobs.push(mk(cm,nb)); toCm++; } });
+      if(jobs.some(j=>JSON.stringify(j).length>198)){toast('Please shorten the lesson name or tick fewer items.',1);return}
+      jobs.forEach((j,i)=>push('status/'+PFX+'a.'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),{note:JSON.stringify(j)},i===jobs.length-1?'Added for '+ss.join(', ')+(toCm?'. Notebooks given to the class manager.':''):''));
       fL.value=''; }},'Add')),
     el('p',{class:'note',text:'To change the items, teacher or deadline of an existing task, or to remove it, select "Change" on it in the list.'}),
     el('b',{text:'Groups'}),
