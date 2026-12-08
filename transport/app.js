@@ -49,8 +49,8 @@ function localSave(){LS.set('local',local.data)}
 function localNotify(){local.subs.forEach(s=>s.fire())}
 const store={
   subCol(path,cb){
-    if(DB){let t=setTimeout(()=>setSync('Slow network – data may be out of date','warn'),10000);
-      return DB.collection(path).onSnapshot(s=>{if(!s.metadata.fromCache){clearTimeout(t);setSync('Live ✓')}const o={};s.docs.forEach(d=>o[d.id]=d.data());cb(o)},e=>{clearTimeout(t);setSync('Sync error')});}
+    if(DB){   // the Sheet store keeps the status chip itself (Saving / Offline / pending): do not overwrite it here
+      return DB.collection(path).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());cb(o)},e=>{});}
     const sub={fire(){const o={};const pre=path+'/';Object.keys(local.data).forEach(p=>{if(p.startsWith(pre)&&!p.slice(pre.length).includes('/'))o[p.slice(pre.length)]=local.data[p]});cb(o)}};
     local.subs.push(sub);sub.fire();return()=>{local.subs=local.subs.filter(x=>x!==sub)};
   },
@@ -105,7 +105,15 @@ const GAS=(()=>{
   const subs=new Set(),dayP={};
   let busy=false,state='',inflight=null,failN=0,offline=false,noPatch=false,retryT=0,savedAt=0,heldFire=false;
   let ofs=LS.get('gofs',0);window.SRV_OFS=ofs;
-  function saveBox(){if(!LS.set('goutbox',outbox))storageWarn()}
+  // unsent changes: kept in localStorage AND in IndexedDB (a second copy that survives a full or cleared localStorage)
+  const IDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('fisTA',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+    return {put(k,v){if(!window.indexedDB)return;open().then(db=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k)}).catch(()=>{})},
+      get(k){if(!window.indexedDB)return Promise.resolve(null);return open().then(db=>new Promise(ok=>{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})).catch(()=>null)}}})();
+  let boxT=LS.get('gboxT',0);
+  function saveBox(){boxT=Date.now();const ok=LS.set('goutbox',outbox)&&LS.set('gboxT',boxT);if(!ok)storageWarn();IDB.put('goutbox',{t:boxT,box:outbox.map(o=>Object.assign({},o))})}
+  IDB.get('goutbox').then(b=>{if(!b||!Array.isArray(b.box)||!(b.t>boxT))return;   // the IndexedDB copy is newer: localStorage lost or could not keep the latest changes
+    const have=new Set(outbox.map(o=>o.id));let n=0;b.box.forEach(o=>{if(o&&o.p&&!have.has(o.id)){outbox.push(o);if(o.op==='set')cache[o.p]=clone(o.v);else delete cache[o.p];n++}});
+    if(n){saveBox();fireNow();status();pull()}});
   let pT=0;
   function saveCache(){clearTimeout(pT);pT=0;const k=keep(),c={};Object.keys(cache).forEach(p=>{if(k.has(dayOf(p)))c[p]=cache[p]});
     if(!LS.set('gcache',c))storageWarn();LS.set('grev',rev)}
@@ -334,7 +342,8 @@ function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S
 render()}
 
 let RB=0,RP=false,lastTouch=0;
-function uiBusy(){const m=$('modalRoot');return !!(m&&m.firstElementChild)||Date.now()-lastTouch<4000}
+function uiBusy(){const m=$('modalRoot');const a=document.activeElement;const typing=!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='button'&&a.type!=='checkbox'&&a.type!=='radio');
+  return !!(m&&m.firstElementChild)||typing||Date.now()-lastTouch<4000}
 function render(){
   if(RB){RP=true;return}
   if(S.view==='duty')renderDuty();
@@ -1361,6 +1370,8 @@ document.addEventListener('click',async e=>{
   if(t.id==='berrCopy'){const f=$('dashF').value;const txt=busErrText(VEH.filter(v=>!f||v.t===f));try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='unifCopy'){const txt=unifMonthlyText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='goVday'){$('dashV').value='vday';setView('dash');return}
+  if(t.id==='csvDay'){exportDayCsv();return}
+  if(t.id==='csvMonth'){toast('Preparing the month…');for(let i=0;i<60&&(await loadMonthGate(),MG.loading);i++)await new Promise(r=>setTimeout(r,500));exportMonthCsv();return}
   if(t.dataset.recview){S.recView=t.dataset.recview;render();return}
   if(t.dataset.recveh!==undefined&&t.closest('#dashExtra')){S.recVeh=t.dataset.recveh;render();return}
   if(t.id==='vdCopy'){const txt=vehDayText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
@@ -1557,6 +1568,23 @@ DB=GAS;$('whoName').textContent=window.FIS_ME||'';start();
 if(!DL.emb){try{history.replaceState({fis:0},'',location.href.split('#')[0]+'#/'+S.view)}catch(e){}navPush()}NAV.ready=true;
 setView(S.view);
 
+
+/* ===== Export / backup: CSV (opens in Excel) ===== */
+const CSV_IN={P:'Present',PD:'Present (dropped)',A:'Absent',LATE:'Late',W:'By walk',ABS:'Absent'},CSV_OUT={SB:'Stay back',EARLY:'Left early',HOME:'Went home',VEH:'Vehicle',GOWALK:'By walk'};
+function csvCell(v){v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function csvDownload(name,rows){const txt='﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('Downloaded '+name)}
+  catch(e){showText(txt)}}
+function gateCols(g){const lu=g.lunch,fu=g.fu||{};const fl=Object.keys(fu).map(k=>(FUSEG&&FUSEG[k]||k)+': '+[fu[k].call&&FUCL[fu[k].call],fu[k].rem,fu[k].parent&&'Parent: '+fu[k].parent].filter(Boolean).join(' / ')).join(' | ');
+  return [g.in&&g.in.type==='LATE'?(g.in.time||'yes'):'',g.out&&g.out.type==='EARLY'?(g.out.time||'yes'):'',g.unif&&(g.unif.items||[]).length?unifTxt(g.unif)+(g.unif.rem?' ('+g.unif.rem+')':''):'',
+    lu?(lu.del?'Delivered':lu.recv?'Received':'')+(lu.appr?' · approved':'')+(lu.rem?' · '+lu.rem:''):'',g.rem||'',fl,g.by||''];}
+function exportDayCsv(){const H=['Date','Student','Class','Vehicle / mode','Morning','Departure','Came late','Left early','Uniform','Lunch','Remark','Follow-up','Marked by'];
+  const rows=[H];Object.keys(KID).map(id=>KID[id]).sort((a,b)=>CLASSES.indexOf(a.cls)-CLASSES.indexOf(b.cls)||a.name.localeCompare(b.name)).forEach(k=>{let st={};try{st=kidStatus(k.id)}catch(e){}
+    rows.push([S.date,k.name,k.cls,modeLabel(k),CSV_IN[st.IN]||st.IN||'',CSV_OUT[st.OUT]||st.OUT||''].concat(gateCols(S.gate[k.id]||{})))});
+  csvDownload('Student-Entry-Exit_'+S.date+'.csv',rows)}
+function exportMonthCsv(){const m=monthGate();const rows=[['Date','Student','Class','Vehicle / mode','Came late','Left early','Uniform','Lunch','Remark','Follow-up','Marked by']];
+  Object.keys(m).sort().forEach(d=>Object.keys(m[d]||{}).forEach(id=>{const k=KID[id];if(!k)return;rows.push([d,k.name,k.cls,modeLabel(k)].concat(gateCols(m[d][id]||{})))}));
+  csvDownload('Student-Entry-Exit_'+S.date.slice(0,7)+'_records.csv',rows)}
 /* ===== Deep link / embed – used by Class Desk:  ../transport/?embed=1&view=day#class=6  (class may be 6, 6B, UKG, UKG-A) ===== */
 function dlClasses(cl){const m=String(cl||'').replace(/[\s.\-–]/g,'').match(/^(\d+|PG|Nur|Nursery|LKG|UKG)([A-Za-z]?)$/i);if(!m)return null;
   const code=m[1].toLowerCase()==='nursery'?'nur':m[1].toLowerCase(),sec=m[2].toUpperCase();const g=GRADES.find(x=>String(ORD[x]||x).toLowerCase()===code);if(!g)return null;
