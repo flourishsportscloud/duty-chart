@@ -21,7 +21,7 @@ function rows_(name){const sh=sheet_(name);const n=sh.getLastRow();if(n<2)return
 function parse_(s){try{return JSON.parse(s)||{}}catch(e){return {}}}
 function wkOf_(date){const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)}
 /* ---------- Logins ---------- */
-const PL_USERS=[["shally","Sanjana","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"],
+const PL_USERS=[["shally","Sanjana","pm"],["neetu","Karishma","pm"],["divyanshi","Divyanshi","pm"],["diksha","Diksha","pm"],
   ["dean","Dean of Academics","senior"],["director","Director–Admin","admin"]];
 const TOKEN_DAYS=120;
 const H_={
@@ -35,7 +35,9 @@ function secret_(){const p=PropertiesService.getScriptProperties();let s=p.getPr
 function hashPw_(salt,pw){let h=salt+"|"+pw;for(let i=0;i<300;i++)h=H_.sha(h+"|"+salt);return h}
 function users_(){
   const sh=sheet_("Users");const rows=rows_("Users");
-  return PL_USERS.map(u=>{const i=rows.findIndex(r=>r[0]===u[0]);const r=i>=0?rows[i]:null;
+  return PL_USERS.map(u=>{const i=rows.findIndex(r=>r[0]===u[0]);let r=i>=0?rows[i]:null;
+    /* Class 3 slot (id neetu) now belongs to Karishma (8 Dec 2026): the old password stays closed until the Director–Admin sets hers */
+    if(r&&u[0]==="neetu"&&String(r[1])!==u[1])r=[r[0],r[1],r[2],"","",r[5]];
     return {id:u[0],name:u[1],role:u[2],salt:r?String(r[3]):"",hash:r?String(r[4]):"",ver:r?Number(r[5])||1:1,row:i>=0?i+2:0}});
 }
 function writeUser_(u){const sh=sheet_("Users");const row=[u.id,u.name,u.role,u.salt,u.hash,u.ver];
