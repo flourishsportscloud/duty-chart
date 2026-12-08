@@ -62,6 +62,9 @@ function doPost(e){
       case "directory":data=directory(who);break;
       case "sync":data=sync(a[0],a[1]);break;
       case "get":data=getDoc(a[0],a[1]);break;
+      case "getv":data=getDocV(a[0],a[1]);break;
+      case "setv":data=setDoc(a[0],a[1],a[2],who,a[3]);break;
+      case "log":data=logErr(who,a);break;
       case "set":data=setDoc(a[0],a[1],a[2],who);break;
       case "del":data=delDoc(a[0],a[1],who);break;
       default:throw new Error("unknown call");
@@ -92,11 +95,12 @@ function sync(ver,cutoff){
   if(ver===cur)return{same:true};
   const sh=sheet("Docs"), n=sh.getLastRow()-1, res={ver:cur,rows:{}};
   if(n<1)return res;
-  const head=sh.getRange(2,1,n,3).getValues();
-  head.forEach((h,i)=>{
-    const key=String(h[0]);if(Number(h[2])<=ver)return;
+  res.now=Date.now();
+  const w=sh.getLastColumn(), all=sh.getRange(2,1,n,Math.max(4,w)).getValues();   // one read for the whole sheet (was one read per row)
+  all.forEach(h=>{
+    const key=String(h[0]);if(!key||Number(h[2])<=ver)return;
     if(ver===0&&key.indexOf("dcr_rounds/")===0&&cutoff&&String(h[1])&&String(h[1])<String(cutoff))return;
-    res.rows[key]=readDoc(sh,i+2);
+    try{res.rows[key]=JSON.parse(h.slice(3).join(""))}catch(e){res.rows[key]=null}
   });
   return res;
 }
@@ -104,14 +108,26 @@ function getDoc(col,id){
   if(!okKey(col,id))throw new Error("bad key");
   const sh=sheet("Docs"), r=findRow(sh,col+"/"+id);return r?readDoc(sh,r):null;
 }
-function setDoc(col,id,obj,who){
+function getDocV(col,id){
+  if(!okKey(col,id))throw new Error("bad key");
+  const sh=sheet("Docs"), r=findRow(sh,col+"/"+id);if(!r)return{doc:null,v:0};
+  return{doc:readDoc(sh,r),v:Number(sh.getRange(r,3).getValue())||0};
+}
+function logErr(who,a){
+  const ss=SS();let sh=ss.getSheetByName("ErrorLog");if(!sh){sh=ss.insertSheet("ErrorLog");sh.appendRow(["time","user","message","screen","device"])}
+  if(sh.getLastRow()>5000)sh.deleteRows(2,1000);
+  sh.appendRow([new Date(),who,String(a[0]||"").slice(0,300),String(a[1]||"").slice(0,100),String(a[2]||"").slice(0,150)]);return true;
+}
+function setDoc(col,id,obj,who,expect){
   if(!okKey(col,id))throw new Error("bad key");
   if(obj===null||typeof obj!=="object"||Array.isArray(obj))throw new Error("bad data");
   const j=JSON.stringify(obj);if(j.length>CHUNK*20)throw new Error("too large");
   const chunks=[];for(let i=0;i<j.length;i+=CHUNK)chunks.push(j.slice(i,i+CHUNK));
   const lock=LockService.getScriptLock();lock.waitLock(25000);
   try{
-    const sh=sheet("Docs"), key=col+"/"+id, v=bump();let r=findRow(sh,key);
+    const sh=sheet("Docs"), key=col+"/"+id;let r=findRow(sh,key);
+    if(expect!==undefined&&expect!==null){const cur=r?Number(sh.getRange(r,3).getValue())||0:0;if(cur!==Number(expect))throw new Error("conflict: changed by someone else");}
+    const v=bump();
     const need=3+chunks.length;if(sh.getMaxColumns()<need)sh.insertColumnsAfter(sh.getMaxColumns(),need-sh.getMaxColumns());
     if(!r){r=sh.getLastRow()+1}else sh.getRange(r,4,1,Math.max(1,sh.getMaxColumns()-3)).clearContent();
     sh.getRange(r,1,1,3).setValues([[key,String(obj.date||""),v]]);
