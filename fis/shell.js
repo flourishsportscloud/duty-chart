@@ -3,7 +3,7 @@
 (function (w, d) {
   'use strict';
   if (w.FIS && w.FIS._v) return;
-  var FIS = w.FIS = { _v: 5, pending: 0 };
+  var FIS = w.FIS = { _v: 6, pending: 0 };
   var lastTouch = 0, overlays = 0, ownsHistory = false, bar;
   var OVERLAY = '.sheet,.modal,.dlg,.drawer,.overlay,.sheet-bg,[role=dialog]';
   function ls(f) { try { return f(); } catch (e) { return undefined; } }
@@ -155,6 +155,7 @@
     var a = d.activeElement;
     return (Date.now() - lastTouch < 4000) || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || (a && a.isContentEditable)) || overlays > 0;
   }
+  FIS.busy = busy;   /* apps can ask before redrawing */
   w.setInterval = function (fn, ms) {
     if (typeof fn !== 'function' || !(ms >= 8000)) return oInt.apply(w, arguments);
     var extra = Array.prototype.slice.call(arguments, 2), waiting = false;
@@ -169,7 +170,12 @@
 
   /* ---- 5. phone Back: one popup at a time, and "press back again" at home ---- */
   function visible(el) { var r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; var s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0'; }
-  function openOverlays() { var out = []; [].forEach.call(d.querySelectorAll(OVERLAY), function (el) { if (!el.closest('#fis-bar') && visible(el) && getComputedStyle(el).position !== 'static' && (el.getBoundingClientRect().height > 80)) out.push(el); }); return out; }
+  /* a popup counts once: fixed/absolute overlays, and dialogs (role=dialog / aria-modal) even when laid out inside a fixed backdrop */
+  function openOverlays() { var out = []; [].forEach.call(d.querySelectorAll(OVERLAY + ',[aria-modal=true]'), function (el) {
+      if (el.closest('#fis-bar') || !visible(el) || el.getBoundingClientRect().height <= 80) return;
+      if (getComputedStyle(el).position === 'static' && !el.matches('[role=dialog],[aria-modal=true]')) return;
+      if (out.some(function (o) { return o.contains(el) || el.contains(o); })) return;
+      out.push(el); }); return out; }
   function closeTop() {
     var list = openOverlays(); if (!list.length) return false; var el = list[list.length - 1];
     var b = el.querySelector('[data-close],[data-x],.close,.x,[aria-label="Close"],[aria-label="Back"],#close');

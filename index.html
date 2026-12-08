@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="fis/shell.js?v=5"></script>
+<head><script src="fis/shell.js?v=6"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FIS · Leaves & Duty Cover</title>
@@ -2069,8 +2069,11 @@ async function flush(){
   try {
     const r = await GS.push(batch);
     Q.ops = Q.ops.slice(batch.length); qSave(); Q.wait = 0; ok = true;
-    const v = applyOps(r.daily, r.roster, Q.ops); DAILY = v.daily; ROSTER = v.roster;
-    if (dialogsClosed()) setDay(DAY);
+    const v = applyOps(r.daily, r.roster, Q.ops);
+    /* the screen already shows this user's own change: redraw only if the server copy brought someone else's change */
+    const moved = jk(v.daily) !== jk(DAILY) || jk(v.roster) !== jk(ROSTER);
+    DAILY = v.daily; ROSTER = v.roster;
+    if (moved && dialogsClosed()) setDay(DAY);
     if (!Q.ops.length) toast('Saved for everyone ✓');
   } catch(e){
     if (e && e.code === 'not_writer'){ toast('Your edit PIN is not accepted – enter the PIN again. Your changes are kept on this phone.'); GS.lock(); }
@@ -2124,9 +2127,12 @@ const GS = (() => {
     async refresh(force){
       try {
         if (!force && (!$('#ed').hidden || !$('#qa').hidden || !$('#ci').hidden)) return;
+        if (!force && window.FIS && FIS.busy && FIS.busy()) return;   /* someone is tapping or typing: try again next round */
         const v = await run('getVer'); if (!force && v === VER) return;
-        const all = await run('getAll'); VER = all.ver; const mv = applyOps(all.daily || {}, all.roster || {}, Q.ops); DAILY = mv.daily; ROSTER = mv.roster;
-        setDay(DAY);
+        const all = await run('getAll'); VER = all.ver; const mv = applyOps(all.daily || {}, all.roster || {}, Q.ops);
+        const moved = jk(mv.daily) !== jk(DAILY) || jk(mv.roster) !== jk(ROSTER);
+        DAILY = mv.daily; ROSTER = mv.roster;
+        if (moved) setDay(DAY);
       } catch(e){}
     },
     async unlock(pin){
@@ -2184,7 +2190,7 @@ async function gsEnable(){
     GS.run('checkPin', GS.pin).then(ok => { if (ok === false) { GS.lock(); toast('The edit PIN has changed – please enter the new PIN'); } }).catch(() => {});
   }
   GS.refresh(false);
-  setInterval(() => { if (!document.hidden) GS.refresh(false); }, 45000);
+  (function tick(){ setTimeout(() => { if (!document.hidden) GS.refresh(false); tick(); }, 30000 + Math.random() * 15000); })();   /* 30-45 s, spread out so 100 phones do not ask at once */
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { GS.refresh(false); flush(); } });
 })();
 </script>
