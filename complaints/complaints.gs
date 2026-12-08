@@ -12,7 +12,10 @@ const ROSTER_ID = '1wxkOdzcg3-jRo9y0L6ueaNFQwEonIeyPgfjwzTKtmqM';  // "Student E
 const CACHE_SEC = 300;
 const PC_ID = '13qnxmZpI9uiK7c2VtAgR2QUIWFWrLKz1xrT9IHf0Ag8';      // "Parent Connect Data" (feedback and requests added in the Parent Connect app) — read only
 // transport words in the text: a bus / van / driver complaint logged under another department still reaches the Helpdesk
-const TRANS_RE = /\b(bus|buses|van|driver|conductor|transport|pick ?up|drop(ped|ping)?|route|stoppage)\b|बस|वैन|ड्राइवर|कंडक्टर/i;
+const TRANS_RE = /\b(bus|buses|van|auto|e.?rickshaw|rickshaw|cab|vehicle|driver|conductor|transport(ation)?|pick ?up|drop(ped|ping)?|route|stoppage|bus stop|by walk|walk(s|ing)? (to|from|back|home))\b|बस|वैन|ऑटो|ड्राइवर|कंडक्टर/i;
+/* a nanny / aaya / attendant counts as transport only when the text also names a vehicle (the school nannies in classes are not transport) */
+const NANNY_RE = /\b(nanny|aaya|aya|attendant|didi|helper)\b|आया/i, VEH_RE = /\b(bus|van|auto|vehicle|route|stop|driver)\b|बस|वैन|ऑटो/i;
+const isTrText_ = t => TRANS_RE.test(t||'') || (NANNY_RE.test(t||'') && VEH_RE.test(t||''));
 const SEED_DRIVERS = {"Bus 1":"Samsudin","Bus 2":"Suresh Nayak","Bus 3":"Mahender","Bus 4":"Deepak","Bus 5":"Bharat","Bus 6":"Ajay Gujrati",
   "Bus 7":"Vikash Saraswat","Bus 8":"Aman Siyota","Bus 9":"Kushal Singh","Bus 10":"Ajij","Bus 11":"Manish","Bus 12":"Suresh Gujrati",
   "Bus 13":"Jairaj","Bus 14":"Shivratan","Bus 15":"Dilip Chanwariya","Bus 16":"Hanuman Singh","Bus 34":"Gopal Jawa",
@@ -219,14 +222,14 @@ function transport(){
   const D = LV.diff(a, b, {fb:[],calls:[],changes:[],diary:[]}), X = docsOf_(['added','retag','remarks']), out = [];
   const rem = id => ((X.remarks[id]||{}).items||[]).map(z => ({by: z.by||'', at: z.at||0, t: String(z.text||'').slice(0,300)}));
   const rt = id => { const t = X.retag[id]; return t && t.ct === 'Request' ? t : null; };
-  const isT = (dp, text, rc) => dp === 'Transport' || /transport/i.test(rc||'') || TRANS_RE.test(text||'');
+  const isT = (dp, text, rc) => dp === 'Transport' || /transport/i.test(rc||'') || isTrText_(text);
   D.fb.forEach(r => { const t = rt(r[0]), ct = t ? 'Request' : r[6], rc = t ? t.rc : ''; if(!isT(r[5], r[8], rc)) return;
     out.push({id: r[0], src: 'Feedback', d: r[1], n: r[2], c: r[3], dp: r[5], ct: ct, rc: rc, m: r[7], t: r[8], p: r[9], need: r[10] ? 'Yes' : '', act: r[12]||'', rem: rem(r[0])}); });
   D.calls.forEach(r => { if(!isT(r[5], r[6], '')) return;
     out.push({id: r[0], src: 'Calls', d: r[1], n: r[2], c: r[3], dp: r[5], ct: 'Call', rc: '', m: 'Call', t: r[6], by: r[9]||'', st: r[10]||'', act: r[11]||'', rem: rem(r[0])}); });
   D.changes.forEach(r => { if(String(r[5]).toLowerCase() !== 'transport') return;
     out.push({id: r[0], src: 'Changes', d: r[1], n: r[2], c: r[3], dp: 'Transport', ct: 'Change', rc: r[6], from: r[7], to: r[8], st: r[9], rem: rem(r[0])}); });
-  D.diary.forEach(r => { if(r[5] !== 'Transport') return;
+  D.diary.forEach(r => { if(r[5] !== 'Transport' && !isTrText_(r[8])) return;
     out.push({id: r[0], src: 'Diary', d: r[1], n: r[2], c: r[3], dp: r[5], ct: r[6], rc: '', m: 'Diary', t: r[8], by: r[16]||'', rem: rem(r[0])}); });
   Object.keys(X.added).forEach(k => { const x = X.added[k]; if(!x) return; const t = rt('X'+k), ct = t ? 'Request' : (x.ct||''), rc = t ? t.rc : (x.rc||''); if(!isT(x.dp, x.t, rc)) return;
     out.push({id: 'X'+k, src: 'Parent Connect', d: x.d, n: x.n, c: x.c, dp: x.dp, ct: ct, rc: rc, m: x.m, t: x.t, p: x.p||'', by: x.by||'', role: x.role||'', at: x.at||0, rem: rem('X'+k)}); });
