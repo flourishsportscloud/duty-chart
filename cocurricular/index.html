@@ -5578,33 +5578,147 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 },true);
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.rtw==='day'){ui.rtw.day[t.dataset.l]=+t.value}});
 
-/* ===== Stock: category > item > quantity ===== */
-ui.sk=ui.sk||{tab:'req',cat:'all'};
+/* ===== Stock in hand: department > activity > items (name and quantity writable) ===== */
+ui.sk=ui.sk||{tab:'stock',dept:null,sub:null};
 const _viewInventory0=viewInventory;
+const SK_DEPTS=[['sports','Sports'],['fitness','Fitness'],['music','Music'],['art','Art'],['dance','Dance'],['others','Others']];
+const skDeptName=d=>(SK_DEPTS.find(x=>x[0]===d)||[d,d])[1];
+function skDeptOf(x){if(x.dept)return x.dept;const c=(x.cat||'').trim().toLowerCase();
+ if(c==='art')return'art';const a=Object.values(ACT).find(y=>y.n.toLowerCase()===c);
+ if(a&&['sports','fitness','music','dance'].includes(a.lane))return a.lane;
+ const d=SK_DEPTS.find(y=>y[1].toLowerCase()===c);return d?d[0]:'others'}
+function skSubs(d){S.stockSubs=S.stockSubs||[];
+ const base=d==='art'?['Art']:(LANE[d]&&LANE[d].acts?LANE[d].acts.map(id=>ACT[id].n):[]);
+ const extra=[...S.stockSubs.filter(x=>x.dept===d).map(x=>x.name),...S.stock.filter(x=>skDeptOf(x)===d).map(x=>x.cat)];
+ const out=[...base];extra.forEach(n=>{if(n&&!out.some(o=>o.toLowerCase()===n.toLowerCase()))out.push(n)});return out}
+const skItems=(d,c)=>S.stock.filter(x=>skDeptOf(x)===d&&(x.cat||'').toLowerCase()===c.toLowerCase());
+const skTot=l=>l.reduce((a,x)=>a+(+x.qty||0),0);
 function stockView(){
- S.stock=S.stock||[];const F=ui.sk;const cats=[...new Set(S.stock.map(x=>x.cat))].sort();
- const can=x=>invOps()||x.by===ui.me.name||isMgr();
- const l=S.stock.filter(x=>F.cat==='all'||x.cat===F.cat);const shown=F.cat==='all'?cats:[F.cat];
- return`<div class="card mb"><h3>Add stock <span class="hint">category, item, how many</span></h3><div class="grid g3"><div class="fld"><label class="f">Category</label><input type="text" id="sk_c" list="sk_cl" placeholder="e.g. Cricket" value="${F.cat!=='all'?h(F.cat):''}"><datalist id="sk_cl">${cats.map(c=>`<option value="${h(c)}">`).join('')}</datalist></div><div class="fld"><label class="f">Item</label><input type="text" id="sk_i" placeholder="e.g. Helmets"></div><div class="fld"><label class="f">Quantity</label><input type="number" id="sk_q" min="0" value="1"></div></div><div class="row" style="margin-top:8px"><button class="btn pri" data-sk="add">Add item</button><span class="xs mut">Add many items in the same category one after another.</span></div></div>
- <div class="chips mb"><button class="chip ${F.cat==='all'?'on':''}" data-sk="cat" data-v="all">All<span class="n">${S.stock.length}</span></button>${cats.map(c=>`<button class="chip ${F.cat===c?'on':''}" data-sk="cat" data-v="${h(c)}">${h(c)}<span class="n">${S.stock.filter(x=>x.cat===c).length}</span></button>`).join('')}</div>
- ${shown.map(c=>{const it=l.filter(x=>x.cat===c);return`<div class="card mb"><h3>${h(c)} <span class="hint">${it.length} items · ${it.reduce((a,x)=>a+(+x.qty||0),0)} total</span></h3><div class="scroll"><table class="tbl"><thead><tr><th>Item</th><th class="r">Quantity</th><th></th></tr></thead><tbody>${it.map(x=>`<tr><td><b>${h(x.item)}</b><div class="xs mut">${h(x.by)} · ${h(fds(x.ts.slice(0,10)))}</div></td><td class="r">${can(x)?`<button class="btn sm" data-sk="dec" data-id="${x.id}">−</button> <b style="display:inline-block;min-width:28px;text-align:center">${h(x.qty)}</b> <button class="btn sm" data-sk="inc" data-id="${x.id}">+</button>`:'<b>'+h(x.qty)+'</b>'}</td><td class="r">${can(x)?`<button class="btn sm danger" data-sk="del" data-id="${x.id}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')||'<div class="card empty">No stock yet. Add the first item above.</div>'}`;
+ S.stock=S.stock||[];const F=ui.sk;const can=x=>!x||invOps()||x.by===ui.me.name||isMgr();
+ const crumb=`<div class="row mb" style="gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm ${!F.dept?'pri':''}" data-sk="home">Stock</button>${F.dept?` › <button class="btn sm ${!F.sub?'pri':''}" data-sk="dept" data-v="${F.dept}">${h(skDeptName(F.dept))}</button>`:''}${F.sub?` › <b>${h(F.sub)}</b>`:''}</div>`;
+ const tile=(attr,name,l)=>`<button class="card" style="text-align:left;cursor:pointer;margin:0;padding:14px" ${attr}><b style="font-size:15px">${h(name)}</b><div class="xs mut" style="margin-top:4px">${l.length} items · ${skTot(l)} in stock</div></button>`;
+ const grid=x=>`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px" class="mb">${x}</div>`;
+ /* level 1: the fixed categories */
+ if(!F.dept)return crumb+`<div class="cwho"><b>Stock in hand</b><span>Tap a category, then the activity, then write the items and how many.</span></div>`+grid(SK_DEPTS.map(([d,n])=>tile(`data-sk="dept" data-v="${d}"`,n,S.stock.filter(x=>skDeptOf(x)===d))).join(''));
+ /* level 2: activities of the category; Others lets you write your own */
+ if(!F.sub){const subs=skSubs(F.dept);
+  const add=`<div class="card mb"><h3>${F.dept==='others'?'Write a category':'Another '+h(skDeptName(F.dept).toLowerCase())+' option'} <span class="hint">${F.dept==='others'?'e.g. Library, Events, Stationery':'if it is not in the list'}</span></h3><div class="row" style="gap:8px"><input type="text" id="sk_new" placeholder="Name" style="flex:1"><button class="btn pri" data-sk="newsub">Open</button></div></div>`;
+  return crumb+(F.dept==='others'?add:'')+(subs.length?grid(subs.map(n=>tile(`data-sk="sub" data-v="${h(n)}"`,n,skItems(F.dept,n))).join('')):'<div class="card empty">No category yet. Write one above.</div>')+(F.dept!=='others'?add:'')}
+ /* level 3: items, name and quantity writable */
+ const it=skItems(F.dept,F.sub);
+ return crumb+`<div class="card mb"><h3>${h(F.sub)} <span class="hint">${it.length} items · ${skTot(it)} in stock</span></h3><div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>Item</th><th class="r">Quantity</th><th></th></tr></thead><tbody>${it.map((x,i)=>`<tr><td>${i+1}</td><td>${can(x)?`<input type="text" data-skf="item" data-id="${x.id}" value="${h(x.item)}" style="min-width:140px">`:'<b>'+h(x.item)+'</b>'}<div class="xs mut">${h(x.by)} · ${h(fds((x.ts||'').slice(0,10)))}</div></td><td class="r">${can(x)?`<input type="number" min="0" inputmode="numeric" data-skf="qty" data-id="${x.id}" value="${h(x.qty)}" style="width:80px;text-align:right">`:'<b>'+h(x.qty)+'</b>'}</td><td class="r">${can(x)?`<button class="btn sm danger" data-sk="del" data-id="${x.id}">Remove</button>`:''}</td></tr>`).join('')}
+ <tr><td>${it.length+1}</td><td><input type="text" id="sk_i" placeholder="New item, e.g. Helmets" style="min-width:140px"></td><td class="r"><input type="number" id="sk_q" min="0" inputmode="numeric" value="1" style="width:80px;text-align:right"></td><td class="r"><button class="btn sm pri" data-sk="add">Add</button></td></tr></tbody></table></div><div class="xs mut" style="margin-top:6px">Change a name or quantity and it saves by itself.</div></div>`;
 }
 viewInventory=function(){
  const F=ui.sk;
- const tabs=`<div class="seg mb" style="margin-bottom:12px"><button class="${F.tab==='req'?'on':''}" data-sk="tab" data-v="req">Requests</button><button class="${F.tab==='stock'?'on':''}" data-sk="tab" data-v="stock">Stock in hand</button></div>`;
+ const tabs=`<div class="seg mb" style="margin-bottom:12px"><button class="${F.tab==='stock'?'on':''}" data-sk="tab" data-v="stock">Stock in hand</button><button class="${F.tab==='req'?'on':''}" data-sk="tab" data-v="req">Requests</button></div>`;
  return tabs+(F.tab==='stock'?stockView():_viewInventory0());
 };
-document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-sk]');if(!t)return;e.preventDefault();e.stopPropagation();const F=ui.sk,a=t.dataset.sk;S.stock=S.stock||[];
- if(a==='tab'){F.tab=t.dataset.v}
- else if(a==='cat'){F.cat=t.dataset.v}
- else if(a==='add'){const c=($('#sk_c').value||'').trim(),i=($('#sk_i').value||'').trim(),q=Math.max(0,parseInt($('#sk_q').value)||0);
-  if(!c||!i){toast('Write the category and the item');return}
-  const ex=S.stock.find(x=>x.cat.toLowerCase()===c.toLowerCase()&&x.item.toLowerCase()===i.toLowerCase());
-  if(ex){ex.qty=(+ex.qty||0)+q;toast('Added to existing item')}else S.stock.push({id:uid(),cat:c,item:i,qty:q,by:ui.me.name,ts:nowIso()});
-  F.cat=c;alog('Stock: '+c+' › '+i+' +'+q)}
- else{const x=S.stock.find(y=>y.id===t.dataset.id);if(!x)return;
-  if(a==='inc')x.qty=(+x.qty||0)+1;else if(a==='dec')x.qty=Math.max(0,(+x.qty||0)-1);else if(a==='del'){S.stock=S.stock.filter(y=>y!==x);alog('Stock removed: '+x.item)}}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-sk]');if(!t)return;e.preventDefault();e.stopPropagation();const F=ui.sk,a=t.dataset.sk;S.stock=S.stock||[];S.stockSubs=S.stockSubs||[];
+ if(a==='tab'){F.tab=t.dataset.v;render();return}
+ if(a==='home'){F.dept=null;F.sub=null;render();return}
+ if(a==='dept'){F.dept=t.dataset.v;F.sub=null;if(F.dept==='art')F.sub='Art';render();return}
+ if(a==='sub'){F.sub=t.dataset.v;render();return}
+ if(a==='newsub'){const n=($('#sk_new').value||'').trim();if(!n){toast('Write a name');return}
+  if(!skSubs(F.dept).some(o=>o.toLowerCase()===n.toLowerCase())){S.stockSubs.push({id:uid(),dept:F.dept,name:n,by:ui.me.name,ts:nowIso()});alog('Stock category added: '+skDeptName(F.dept)+' › '+n);save()}
+  F.sub=skSubs(F.dept).find(o=>o.toLowerCase()===n.toLowerCase())||n;render();return}
+ if(a==='add'){const i=($('#sk_i').value||'').trim(),q=Math.max(0,parseInt($('#sk_q').value)||0);
+  if(!i){toast('Write the item');return}
+  const ex=skItems(F.dept,F.sub).find(x=>x.item.toLowerCase()===i.toLowerCase());
+  if(ex){ex.qty=(+ex.qty||0)+q;ex.ts=nowIso();toast('Added to existing item')}else S.stock.push({id:uid(),dept:F.dept,cat:F.sub,item:i,qty:q,by:ui.me.name,ts:nowIso()});
+  alog('Stock: '+skDeptName(F.dept)+' › '+F.sub+' › '+i+' +'+q);save();render();setTimeout(()=>{const el=$('#sk_i');if(el)el.focus()},50);return}
+ const x=S.stock.find(y=>y.id===t.dataset.id);if(!x)return;
+ if(a==='del'){if(!confirm('Remove '+x.item+'?'))return;S.stock=S.stock.filter(y=>y!==x);alog('Stock removed: '+x.cat+' › '+x.item)}
  save();render()},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.skf)return;const x=(S.stock||[]).find(y=>y.id===t.dataset.id);if(!x)return;
+ if(!x.dept)x.dept=skDeptOf(x);
+ if(t.dataset.skf==='item'){const v=t.value.trim();if(!v){t.value=x.item;toast('Item name cannot be empty');return}if(v===x.item)return;alog('Stock renamed: '+x.item+' → '+v);x.item=v}
+ else{const q=Math.max(0,parseInt(t.value)||0);if(q===+x.qty)return;alog('Stock: '+x.cat+' › '+x.item+' '+x.qty+' → '+q);x.qty=q}
+ x.ts=nowIso();save();toast('Saved')},true);
+
+/* ===== Observations, simple: date > category > activity > class > short form; list by coach ===== */
+ui.ob=ui.ob||{lane:'',act:'',sid:'',coach:'',d:null};
+const _viewObservations0=viewObservations;
+const OB_LANES=['sports','fitness','music','art','dance','skill','lang'];
+const OB_R=[['disc','Discipline'],['engage','Student engagement'],['energy','Coach energy']];
+const OB_F=[['plan','Lesson plan followed'],['ontime','Started on time']];
+function obSess(){const O=ui.ob;return sessionsOn(ui.date).filter(s=>sstate(s)!=='notheld'&&s.lane===O.lane&&(!O.act||!s.acts||!s.acts.length||s.acts.includes(O.act))).sort((a,b)=>(a.start||'').localeCompare(b.start||''))}
+viewObservations=function(){
+ if(!can.observe())return _viewObservations0();
+ const O=ui.ob;const day=sessionsOn(ui.date).filter(s=>sstate(s)!=='notheld');
+ const chip=(on,attr,t,n)=>`<button class="chip ${on?'on':''}" ${attr}>${h(t)}${n!=null?`<span class="n">${n}</span>`:''}</button>`;
+ let o=dateBar('');
+ o+=`<div class="card mb"><h3>Observe a class</h3><div class="xs mut" style="font-weight:700;text-transform:uppercase;margin:4px 0 6px">1 · Category</div><div class="chips">${OB_LANES.map(l=>chip(O.lane===l,`data-ob="lane" data-v="${l}"`,LANE[l].name,day.filter(s=>s.lane===l).length)).join('')}</div>`;
+ if(O.lane&&LANE[O.lane].acts){const acts=LANE[O.lane].acts;
+  o+=`<div class="xs mut" style="font-weight:700;text-transform:uppercase;margin:12px 0 6px">2 · Activity</div><div class="chips">${acts.map(a=>chip(O.act===a,`data-ob="act" data-v="${a}"`,ACT[a].n,day.filter(s=>s.lane===O.lane&&(!s.acts||!s.acts.length||s.acts.includes(a))).length)).join('')}</div>`}
+ const ready=O.lane&&(!LANE[O.lane].acts||O.act);
+ if(ready){const ss=obSess();if(ss.length===1&&!O.sid)O.sid=ss[0].id;
+  o+=`<div class="xs mut" style="font-weight:700;text-transform:uppercase;margin:12px 0 6px">${LANE[O.lane].acts?3:2} · Class on ${h(fds(ui.date))}</div>`+(ss.length?`<div class="chips">${ss.map(x=>chip(O.sid===x.id,`data-ob="sess" data-v="${h(x.id)}"`,targetLabel(x.targets)+' · '+tr(x.start,x.end),x.obs.length||null)).join('')}</div>`:`<div class="sm mut">No ${h(O.act?ACT[O.act].n:LANE[O.lane].name)} class on this date. Change the date above.</div>`)}
+ const s=O.sid&&S.sessions[O.sid];
+ if(ready&&s){const d=O.d||(O.d={ratings:{},flags:{},remark:''});
+  o+=`<div style="border-top:1px solid var(--line2);margin-top:12px;padding-top:12px"><div class="sm mb"><b>${h(targetLabel(s.targets))}</b> · ${h(tr(s.start,s.end))} · Coach <b>${h(s.coach||'not assigned')}</b></div>
+  ${OB_R.map(([k,l])=>`<div class="orow"><span>${h(l)}</span><span class="stars">${[1,2,3,4,5].map(n=>`<button class="${d.ratings[k]>=n?'on':''}" data-ob="rate" data-k="${k}" data-n="${n}">${n}</button>`).join('')}</span></div>`).join('')}
+  ${OB_F.map(([k,l])=>`<div class="orow"><span>${h(l)}</span><span class="seg">${[['y','Yes','ok'],['n','No','bad']].map(([v,t,c])=>`<button class="${d.flags[k]===v?'on '+c:''}" data-ob="flag" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</span></div>`).join('')}
+  <textarea id="ob_rem" rows="3" placeholder="Write the observation" style="width:100%;margin-top:10px">${h(d.remark)}</textarea>
+  <div class="row" style="margin-top:8px"><span class="xs mut">Private until you convey it to the coach.</span><span class="sp"></span><button class="btn pri" data-ob="save">Save observation</button></div></div>`}
+ o+=`</div>`;
+ /* observations by coach */
+ const all=Object.values(S.sessions).flatMap(x=>(x.obs||[]).map(ob=>({s:x,o:ob})));
+ const by={};all.forEach(x=>{const c=x.s.coach||'Not assigned';(by[c]=by[c]||[]).push(x)});
+ const coaches=Object.keys(by).sort((a,b)=>by[b].length-by[a].length);
+ o+=`<div class="card mb"><h3>Observations by coach <span class="hint">${all.length} in all</span></h3>${coaches.length?`<div class="chips">${chip(!O.coach,'data-ob="coach" data-v=""','Latest',null)}${coaches.map(c=>chip(O.coach===c,`data-ob="coach" data-v="${h(c)}"`,c,by[c].length)).join('')}</div>`:'<div class="sm mut">No observations yet.</div>'}</div>`;
+ let l=O.coach?(by[O.coach]||[]):all;l=l.slice().sort((x,y)=>(y.o.ts||'').localeCompare(x.o.ts||''));
+ if(O.coach&&l.length){const sc=avg(l.map(x=>obsScore(x.o)).filter(v=>v!=null));o+=`<div class="note mb"><b>${h(O.coach)}</b> · ${l.length} observations · average ${sc!=null?sc.toFixed(1)+' of 5':'–'} · ${l.filter(x=>!x.o.conv).length} not yet conveyed</div>`}
+ o+=l.slice(0,O.coach?100:20).map(x=>obsCard(x.o,x.s,OBS_LANE[x.s.lane]||OBS_LANE._,true)).join('');
+ return o;
+};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-ob]');if(!t)return;e.preventDefault();e.stopPropagation();const O=ui.ob,a=t.dataset.ob;
+ const keep=()=>{const r=$('#ob_rem');if(r&&O.d)O.d.remark=r.value};keep();
+ if(a==='lane'){O.lane=O.lane===t.dataset.v?'':t.dataset.v;O.act='';O.sid='';O.d=null}
+ else if(a==='act'){O.act=t.dataset.v;O.sid='';O.d=null}
+ else if(a==='sess'){if(O.sid!==t.dataset.v)O.d=null;O.sid=t.dataset.v}
+ else if(a==='rate'){const k=t.dataset.k,n=+t.dataset.n;O.d.ratings[k]=O.d.ratings[k]===n?0:n}
+ else if(a==='flag'){const k=t.dataset.k;O.d.flags[k]=O.d.flags[k]===t.dataset.v?'':t.dataset.v}
+ else if(a==='coach'){O.coach=t.dataset.v}
+ else if(a==='save'){const s=S.sessions[O.sid],d=O.d;if(!s||!d)return;
+  if(!Object.values(d.ratings).some(Boolean)&&!d.remark.trim()){toast('Give a rating or write the observation');return}
+  s.obs=s.obs||[];s.obs.push({id:uid(),priv:true,conv:false,by:ui.me.name,role:ui.me.role,ts:nowIso(),act:O.act||'',ratings:d.ratings,flags:d.flags,stage:'',remark:d.remark.trim(),action:'',done:false});
+  alog('Observed '+targetLabel(s.targets)+' · '+(O.act?ACT[O.act].n:LANE[s.lane].name)+(s.coach?' ('+s.coach+')':''));O.d=null;save();toast('Observation saved')}
+ render()},true);
+
+/* ===== Scorecard, simple: class chips > child list > short entry ===== */
+ui.tkp=ui.tkp||{on:false,cls:''};
+const _viewTracker0=viewTracker;
+const tkSecOrd=x=>{const m=/^(\d+)\s*([A-Z]?)/.exec(x||'');if(m)return(+m[1])*10+(m[2]?m[2].charCodeAt(0)-64:0);const p=['Nursery','LKG','UKG'].findIndex(y=>(x||'').startsWith(y));return p<0?999:p-5};
+function tkPool(act){const nm=(ACT[act]?ACT[act].n:'').toLowerCase();const set=new Set(enrolledIn(act,1));
+ try{(S.ac&&S.ac.slots||[]).forEach(sl=>(sl.opts||[]).forEach(op=>{const on=((op.n||op.name||op.id||'')+'').toLowerCase();if(nm&&on.includes(nm))acEnrolled(sl.id,op.id).forEach(id=>set.add(id))}))}catch(e){}
+ return[...set].filter(id=>stu(id))}
+function tkClassList(act){const pool=tkPool(act);const secs=[...new Set(pool.map(id=>stu(id).sec))];
+ const allSecs=[...new Set(S.students.map(x=>x.sec))].filter(Boolean);return{enr:secs.sort((a,b)=>tkSecOrd(a)-tkSecOrd(b)),all:allSecs.sort((a,b)=>tkSecOrd(a)-tkSecOrd(b)),pool}}
+viewTracker=function(){
+ let acts=isCoachView()?tkActs():Object.keys(TRK);
+ if(!acts.length)return _viewTracker0();
+ const T=ui.tk,P=ui.tkp;if(!T.act||!acts.includes(T.act))T.act=acts[0];T.cls='';T.sid='';
+ const a=T.act;let base=_viewTracker0();
+ /* drop the old "New entry / All classes / All children" row */
+ base=base.replace('No entries yet. Tap New entry.','No entries yet. Tap a class above, then the child.').replace(/<div class="row mb" style="gap:8px"><button class="btn pri" data-a="tknew">[\s\S]*?<\/button><\/div>/,'');
+ const L=tkClassList(a);
+ let pick=`<div class="card mb"><h3>New ${h(TRK[a].n.toLowerCase())} entry <span class="hint">tap the class, then the child</span></h3>`;
+ const secs=L.enr.length?L.enr:L.all;
+ pick+=`<div class="chips">${secs.map(c=>`<button class="chip ${P.cls===c?'on':''}" data-tkp="cls" data-v="${h(c)}">${h(c)}<span class="n">${L.pool.filter(id=>stu(id).sec===c).length||S.students.filter(x=>x.sec===c).length}</span></button>`).join('')||'<span class="sm mut">No classes found.</span>'}</div>`;
+ if(P.cls){let kids=L.pool.filter(id=>stu(id).sec===P.cls);const enrolledOnly=kids.length>0;if(!kids.length)kids=S.students.filter(x=>x.sec===P.cls).map(x=>x.id);
+  kids.sort((x,y)=>stu(x).n.localeCompare(stu(y).n));
+  pick+=`<div class="xs mut" style="margin:10px 0 4px">${enrolledOnly?h(TRK[a].n)+' children in '+h(P.cls):'Whole class '+h(P.cls)+' (no one is listed in '+h(TRK[a].n)+' here yet)'}</div>${kids.map((id,i)=>`<div class="orow" style="cursor:pointer" data-tkp="kid" data-v="${id}"><span>${i+1}. <b>${h(stu(id).n)}</b></span><span class="xs mut">${(S.trk||[]).filter(e=>e.act===a&&e.sid===id).length||''} ›</span></div>`).join('')}`}
+ pick+=`</div>`;
+ /* put the picker after the activity chips */
+ const i=base.indexOf('</div>',base.indexOf('<div class="chips mb">'));
+ return i>0?base.slice(0,i+6)+pick+base.slice(i+6):pick+base;
+};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-tkp]');if(!t)return;e.preventDefault();e.stopPropagation();const P=ui.tkp;
+ if(t.dataset.tkp==='cls'){P.cls=P.cls===t.dataset.v?'':t.dataset.v;render();return}
+ if(t.dataset.tkp==='kid'){const n=new Date();ui.tkd={act:ui.tk.act,date:TODAY,time:pad(n.getHours())+':'+pad(n.getMinutes()),sid:t.dataset.v,cls:P.cls};tkModal();
+  /* replace the class / child selects with the chosen child */
+  const g=document.querySelector('[data-tk="cls"]');if(g){const box=g.closest('.grid');if(box)box.outerHTML=`<div class="note mb"><b>${h(stu(t.dataset.v).n)}</b> · ${h(P.cls)}</div>`}}},true);
 
 /* ===== Student profile: details for every activity (music, dance, sports, fitness, skill course ...) ===== */
 const _profileV4_0=profileV4;
