@@ -819,6 +819,29 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbyxWYwmvDDlIR6VjS2W4209
         if (/floor free staff/i.test(c.t)) c.p = (c.p || []).filter(x => typeof x !== 'string' || !isSon(x.split('|')[0]));
       }));
     })();
+    /* 8 Dec 2026: Nandini – Morning Main Door only (off Floor Free, Extra). Mahak + Poonam Rathore – Entry Door 2-3, Morning and
+       Departure (Mahak off Floor Free and Auto Duty GF). Mamta – GF Corridor near the Medical Room, Morning and Departure. */
+    (function(){
+      const nm = (x, re) => typeof x === 'string' && x.split('|').some(q => re.test(q.trim()));
+      const NAN = /^nandini(\s+shekhawat)?$/i, MAH = /^mah[ae]k(\s+chaudhary)?$/i;
+      (b.tabs || []).forEach(tab => {
+        const morning = /^morning/i.test(tab.label || ''), dep = /^departure/i.test(tab.label || '');
+        (tab.cards || []).forEach(c => {
+          c.p = (c.p || []).filter(x => !(nm(x, NAN) && !(morning && /^main door$/i.test(c.t))));
+          if (/floor free staff|auto duty/i.test(c.t)) c.p = c.p.map(x => { if (typeof x !== 'string') return x;
+            const q = x.split('|'), ppl = q[0].split(/\s+[–&-]\s+|\s*&\s*/).filter(n => !MAH.test(n.trim()));
+            return ppl.length ? [ppl.join(' – ')].concat(q.slice(1)).join('|') : null; }).filter(x => x !== null);
+          if (morning && /^main door$/i.test(c.t) && !c.p.some(x => nm(x, NAN))) c.p.push('Nandini Shekhawat');
+          if (/^entry door 2-3$/i.test(c.t) && !c.p.some(x => nm(x, /^poonam rathore$/i))) c.p.push('Poonam Rathore');
+          if ((morning || dep) && /^gf corridor$/i.test(c.t) && !c.p.some(x => nm(x, /^mamta$/i))) c.p.push('Mamta|MR');
+        });
+        if (dep && !(tab.cards || []).some(c => /^entry door 2-3$/i.test(c.t))) {
+          const src = ((b.tabs || []).find(t => /^morning/i.test(t.label || '')) || {cards: []}).cards.find(c => /^entry door 2-3$/i.test(c.t)) || {};
+          (tab.cards = tab.cards || []).unshift(Object.assign({}, src, {t: 'Entry Door 2-3', p: ['Mahak Chaudhary', 'Poonam Rathore']}));
+        }
+        if (tab.extra) (tab.cols || []).forEach(col => (col.groups || []).forEach(g => { g.p = (g.p || []).filter(x => !nm(x, NAN)); }));
+      });
+    })();
     return b;
   };
   const CK = 'dutyBootCache';
