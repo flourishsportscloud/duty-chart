@@ -228,10 +228,14 @@ function mergeDay_(base, val, cur) {
   return out;
 }
 
+/* Write the new rows over the old ones first, then clear only the rows left over below.
+   (Clearing everything first left the sheet empty for a moment; a phone reading at that moment got no data
+   and showed saved leaves/check-ins as gone until its next refresh – 8 Dec 2026.) */
 function writeRows_(sh, rows, width) {
   const last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, Math.max(width, sh.getLastColumn())).clearContent();
   if (rows.length) { sh.getRange(2, 1, rows.length, width).setNumberFormat('@').setValues(rows); }
+  const extra = (last - 1) - rows.length;
+  if (extra > 0) sh.getRange(rows.length + 2, 1, extra, Math.max(width, sh.getLastColumn())).clearContent();
 }
 
 /* readable copies for people who open the Sheet */
