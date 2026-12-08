@@ -101,6 +101,8 @@ function doPost(e){
         const nv=cur+1;PropertiesService.getScriptProperties().setProperty("VER",String(nv));
         return {ver:nv};
       });
+    }else if(req.fn==="putPatch"){
+      data=putPatch(a[0],admin);
     }else if(req.fn==="fbPull"){
       data=fbPull();
     }else if(req.fn==="logError"){
@@ -225,4 +227,72 @@ function fbPull(){
   }
   try{cache.put("fbpull1",JSON.stringify(out),60)}catch(e){}
   return out;
+}
+
+/* ===== Patch saves (added 8 Dec 2026) =====
+   A phone sends only what it changed (sessions, days, log entries ...). The server merges each change into the latest stored data, one after another under the lock,
+   so people marking the same class at the same time never overwrite each other and nobody has to download and re-send the whole data. */
+function m3(b,l,s){
+ const J=JSON.stringify,isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ if(J(l)===J(b))return s;
+ if(J(s)===J(b))return l;
+ if(Array.isArray(l)&&Array.isArray(s)){
+  const bb=Array.isArray(b)?b:[];
+  const key=x=>x&&typeof x==='object'?(x.id!=null?'i'+x.id:(x.ts!=null&&x.m!=null?'t'+x.ts+'|'+x.m:'j'+J(x))):'p'+J(x);
+  const mk=a=>{const o={};a.forEach(x=>{o[key(x)]=x});return o};
+  const B=mk(bb),L=mk(l),Sv=mk(s);const out=[],adds=[];
+  s.forEach(x=>{const k=key(x);
+   if(k in L){out.push(m3(B[k],L[k],x))}
+   else if(k in B){if(J(x)!==J(B[k]))out.push(x)}   /* deleted here; keep only if the other user changed it */
+   else out.push(x)});
+  l.forEach(x=>{const k=key(x);if(!(k in Sv)){if(!(k in B)||J(x)!==J(B[k]))adds.push(x)}});
+  return adds.concat(out);
+ }
+ if(isO(l)&&isO(s)){
+  const bb=isO(b)?b:{};const out={};const ks={};Object.keys(l).concat(Object.keys(s)).forEach(k=>{ks[k]=1});
+  Object.keys(ks).forEach(k=>{
+   const iL=k in l,iS=k in s,iB=k in bb;
+   if(iL&&iS)out[k]=m3(bb[k],l[k],s[k]);
+   else if(iL){if(!iB||J(l[k])!==J(bb[k]))out[k]=l[k]}
+   else if(iS){if(!iB||J(s[k])!==J(bb[k]))out[k]=s[k]}
+  });
+  return out;
+ }
+ return l;   /* both changed the same value: this user's latest edit wins, the other copy is in the log */
+}
+
+function pAkey(x){return x&&typeof x==="object"?(x.id!=null?"i"+x.id:(x.ts!=null&&x.m!=null?"t"+x.ts+"|"+x.m:"j"+JSON.stringify(x))):"p"+JSON.stringify(x)}
+function applyOps(o,ops){
+  const J=JSON.stringify;
+  ops.forEach(function(op){
+    const p=op.p,k=p[0];
+    if(op.t==="v"){o[k]=op.l;return}
+    if(op.t==="a"){
+      const cur=Array.isArray(o[k])?o[k]:[];const rem={};(op.rem||[]).forEach(function(x){rem[x]=1});
+      const mod={};(op.mod||[]).forEach(function(x){mod[pAkey(x)]=x});
+      let out=cur.filter(function(x){return !rem[pAkey(x)]}).map(function(x){return mod[pAkey(x)]||x});
+      const have={};out.forEach(function(x){have[pAkey(x)]=1});
+      const adds=(op.add||[]).concat((op.mod||[]).filter(function(x){return !have[pAkey(x)]})).filter(function(x){if(have[pAkey(x)])return false;have[pAkey(x)]=1;return true});
+      out=adds.concat(out);if(k==="log"&&out.length>3000)out.length=3000;
+      o[k]=out;return;
+    }
+    if(p.length===1){return}
+    const parent=(o[k]&&typeof o[k]==="object"&&!Array.isArray(o[k]))?o[k]:(o[k]={});const c=p[1];
+    if(op.t==="d"){if(c in parent&&J(parent[c])===J(op.b))delete parent[c];return}
+    parent[c]=(c in parent)?m3(op.b,op.l,parent[c]):op.l;
+  });
+}
+function putPatch(ops,admin){
+  if(!Array.isArray(ops)||ops.length>20000)fail("That is too large to save.");
+  return lock(function(){
+    const cur=ver(),stored=readState();
+    if(!stored||cur<1)fail("NOPATCH");
+    const o=JSON.parse(stored);
+    applyOps(o,ops);
+    const json=JSON.stringify(o);
+    if(json.length>MAX_LEN)fail("That is too large to save.");
+    writeState(json);
+    const nv=cur+1;PropertiesService.getScriptProperties().setProperty("VER",String(nv));
+    return {ver:nv,prev:cur};
+  });
 }
