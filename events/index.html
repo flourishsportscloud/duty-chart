@@ -1295,9 +1295,9 @@ document.addEventListener('click',function(e){
   if(act==='pf'){S.pjf=v;paint();return}
   if(act==='ck'){var tk=S.tasks.find(function(x){return x.id===id});if(!tk)return;if(stOf(tk)==='done'){openTask(id);return}if(tk.approval||stOf(tk)==='review'){openTask(id);return}finishTask(id);return}
   if(act==='pdel'){if(S.confirm==='pj'+id){S.confirm=null;wapi('ev_del',['projects/'+id]).then(function(){S.projects=S.projects.filter(function(p){return p.id!==id});delete S.PJ[id];S.tasks=S.tasks.filter(function(t){return t.project!==id});S.pj='';render();toast('Project deleted')},function(er){toast(er.message||'Could not delete')})}else arm('pj'+id);return}
-  if(act==='qstart'){wapi('ev_act',[id,'start',{}]).then(function(d){upsert(d);render();toast('Marked as working')},function(er){toast(er.message)});return}
-  if(act==='qdone'){wapi('ev_act',[id,'submit',{}]).then(function(d){upsert(d);render();toast('Marked done')},function(er){toast(er.message)});return}
-  if(act==='qappr'){wapi('ev_act',[id,'approve',{}]).then(function(d){upsert(d);render();toast('Approved ✓')},function(er){toast(er.message)});return}
+  if(act==='qstart'){quickAct(id,'start','Marked as working');return}
+  if(act==='qdone'){quickAct(id,'submit','Marked done');return}
+  if(act==='qappr'){quickAct(id,'approve','Approved ✓');return}
   if(act.indexOf('x-')===0){doAct(id,act.slice(2));return}
   if(act==='rmimg'){var c=S.cmp[S.open];if(c){c.imgs.splice(+a.dataset.i,1);if(S.redraw)S.redraw()}return}
   if(act==='wa'){var l=document.createElement('a');l.href=waLink(id);l.target='_blank';l.rel='noopener';document.body.appendChild(l);l.click();l.remove();return}
@@ -1311,7 +1311,17 @@ document.addEventListener('click',function(e){
 });
 
 /* ---------- backend, login, start ---------- */
-function finishTask(id){wapi('ev_act',[id,'submit',{}]).then(function(d){upsert(d);render();toast('Marked done')},function(er){toast(er.message)})}
+/* the tap shows its result at once; the server confirms in the background, and the old state comes back only if it refuses */
+function quickAct(id,act,msg){
+  var t=S.tasks.find(function(x){return x.id===id});if(!t)return;
+  var prev=JSON.parse(JSON.stringify(t)),now=Date.now();
+  if(act==='start')t.status='working';
+  else if(act==='submit'){if(t.approval){t.status='review'}else{t.status='done';t.doneAt=now;t.doneBy=S.me}}
+  else if(act==='approve'){t.status='done';t.doneAt=now}
+  S.dc=null;render();toast(msg);
+  wapi('ev_act',[id,act,{}]).then(function(d){if(d){upsert(d);if(!hold())render()}},function(er){upsert(prev);render();toast(er.message||'Could not save')});
+}
+function finishTask(id){quickAct(id,'submit','Marked done')}
 document.addEventListener('submit',function(e){
   var f=e.target;if(f.id==='atf'){e.preventDefault();var n=($('#atn').value||'').trim();if(n&&S.dp){addXtab(S.dp,n);S.pt='c:'+n;S.ptab='';S.at=false;paint()}return}
   if(f.id==='asf'){e.preventDefault();var n2=($('#asn').value||'').trim();if(n2&&S.dp){var cur2=S.pt==='desk'||!S.pt?nm(S.dp):String(S.pt).slice(2);addXtab(S.dp+'|'+cur2,n2);S.ptab=n2;S.as=false;paint()}return}if(f.id!=='qa')return;e.preventDefault();
@@ -1503,7 +1513,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261208132913',buildT=0;
+var BUILD='20261208142422',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
