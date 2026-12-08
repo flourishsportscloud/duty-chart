@@ -101,6 +101,8 @@ function doPost(e){
         const nv=cur+1;PropertiesService.getScriptProperties().setProperty("VER",String(nv));
         return {ver:nv};
       });
+    }else if(req.fn==="fbPull"){
+      data=fbPull();
     }else if(req.fn==="logError"){
       /* friendly error log from the app: one line per error in the "Errors" sheet (no student data) */
       const sh=SpreadsheetApp.getActive().getSheetByName("Errors")||SpreadsheetApp.getActive().insertSheet("Errors");
@@ -194,4 +196,33 @@ function recordBackup(json,rows){
     dd.getRange(dd.getLastRow()+1,1,out2.length,3).setValues(out2);
     P.setProperty("LASTDAILY",day);
   }
+}
+
+
+/* ===== Complaints from the Feedback sheet (added 8 Dec 2026) =====
+   READ ONLY: opens the "Feedback 2026" sheet and returns complaints and concerns about Academy, Sports, Co-curricular, Skill courses and Foreign language
+   from the last 120 days. Nothing is ever written to that sheet. The app places each one under the activity and coach it is about. */
+const FB_SHEET_ID="1DAx096q0BtPAEsBI2AAtxYtGyEmHEXqFaLpghy_rhSA";
+function fbPull(){
+  const cache=CacheService.getScriptCache(),hit=cache.get("fbpull1");
+  if(hit){try{return JSON.parse(hit)}catch(e){}}
+  const ss=SpreadsheetApp.openById(FB_SHEET_ID),tz=ss.getSpreadsheetTimeZone();
+  const sh=ss.getSheets().filter(x=>x.getName().trim().toLowerCase().indexOf("feedback updated")===0)[0];
+  if(!sh)throw new Error("The Feedback tab was not found.");
+  const vals=sh.getDataRange().getValues();
+  const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
+  const cut=Utilities.formatDate(new Date(Date.now()-120*864e5),tz,"yyyy-MM-dd");
+  const DEPT=/academy|sport|co.?curricular|activity|skill|foreign|language|music|dance|fitness|yoga|cricket|basketball|archery|karate|taekwondo|wushu|skating|tennis|shooting/i;
+  const KIND=/compl|concern/i;
+  const out=[];
+  for(let i=vals.length-1;i>=1&&out.length<400;i--){
+    const r=vals[i];if(typeof r[0]!=="number")continue;
+    const d=iso(r[1]);if(!d||d<cut)continue;
+    const dept=String(r[5]||""),kind=String(r[6]||""),text=String(r[8]||"").replace(/\s+/g," ").trim();
+    if(!KIND.test(kind))continue;
+    if(!DEPT.test(dept)&&!/academy|cricket|basketball|archery|karate|taekwondo|wushu|skating|lawn tennis|table tennis|shooting|yoga|fitness|guitar|harmonium|keyboard|tabla|dance|co.?curricular/i.test(text))continue;
+    out.push(["F"+Math.round(r[0]),d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,kind,text.slice(0,300),String(r[12]||"").trim().slice(0,40)]);
+  }
+  try{cache.put("fbpull1",JSON.stringify(out),60)}catch(e){}
+  return out;
 }
