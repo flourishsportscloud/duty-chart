@@ -324,10 +324,12 @@ async function api(fn,args){
   let j;try{j=await r.json()}catch(e){throw Object.assign(new Error('The server did not answer properly. Try again.'),{code:'bad'})}
   if(!j.ok)throw Object.assign(new Error(j.error||'Something went wrong.'),{code:j.auth?'auth':'srv'});
   return j.data}
-function saveOutbox(){try{localStorage.setItem(OB,JSON.stringify(outbox))}catch(e){}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){}
+  try{['ov3_cache','fis_support_cache_v1','plplan_gh_v2_director','pmplan_gh_v2_director','dutyBootCache','tcr_cache'].forEach(x=>localStorage.removeItem(x));for(let i=localStorage.length-1;i>=0;i--){const q=localStorage.key(i);if(q&&q.indexOf('tpc-docs-')===0)localStorage.removeItem(q)}localStorage.setItem(k,v);return true}catch(e){return false}}
+function saveOutbox(){lsSet(OB,JSON.stringify(outbox));
   if(window.FIS&&FIS.setPending)FIS.setPending(Object.keys(outbox).length)}
 function persist(prev,next){
-  try{localStorage.setItem(LS,JSON.stringify(next))}catch(e){toast('Phone storage is full – photos may not be kept on this device')}
+  if(!lsSet(LS,JSON.stringify(next)))toast('Phone storage is full – photos may not be kept on this device')
   const pm=new Map(prev.tasks.map(t=>[t.id,JSON.stringify(t)])),nm=new Map(next.tasks.map(t=>[t.id,t]));
   nm.forEach((t,id)=>{if(pm.get(id)!==JSON.stringify(t))outbox['t:'+id]={k:'t',id:id,d:t}});
   pm.forEach((j,id)=>{if(!nm.has(id))outbox['t:'+id]={k:'d',id:id}});
@@ -355,7 +357,7 @@ function applyRemote(d){
   S.tasks=[...map.values()];
   if(d.meta&&d.meta.cats&&!outbox.m){S.cats=d.meta.cats;S.people=d.meta.people||[DIRECTOR];S.projects=d.meta.projects||[]}
   else if(!d.meta&&!outbox.m){outbox.m={k:'m',d:metaOf(S)};saveOutbox()}
-  try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+  lsSet(LS,JSON.stringify(S))}
 function setWho(n){WHO=n||'';me=(WHO.trim().toLowerCase()==='harsh yadav')?DIRECTOR:(WHO||DIRECTOR)}
 async function sync(first){
   if(!TOKEN)return;
@@ -703,12 +705,15 @@ const TPA={busy:false};
 const tpLinksGet=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tplinks')||'{}')||{}}catch(e){return {}}};
 const tpLinksSet=o=>{try{localStorage.setItem('fis-taskdesk-tplinks',JSON.stringify(o))}catch(e){}};
 let tpT=null;
+const tpSnapGet=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tpsnap')||'{}')||{}}catch(e){return {}}};
+const tpSnapSet=o=>lsSet('fis-taskdesk-tpsnap',JSON.stringify(o));
+const ids2=a=>(a||[]).slice().sort().join();
 const tpDis=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tpdis')||'{}')||{}}catch(e){return {}}};
 const tpDisAdd=id=>{try{const d=tpDis();d[id]=1;localStorage.setItem('fis-taskdesk-tpdis',JSON.stringify(d))}catch(e){}};
 const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(tpTab(t)?' · Tab: '+tpTab(t):'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
 const tpN=x=>String(x||'').trim().toLowerCase();
 /* Which person a whole Desk category belongs to in Tasks & Projects, and the tab (heading) it shows under there */
-const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'},'academics':{p:'Shubhangi',tab:'Academics',rev:0}};
+const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'},'academics':{p:'Shubhangi',tab:'Academics',rev:0},'graphic designer task':{p:'Prashant',tab:'Graphic Designer',rev:0},'cinematographer':{p:'Prashant',tab:'Cinematographer',rev:0},'posting':{p:'Prashant',tab:'Posting',rev:0},'pre reels':{p:'Prashant',tab:'Pre Reels',rev:0},'design':{p:'Prashant',tab:'Design',rev:0}};
 const tpRoute=t=>TPROUTE[tpN((S.cats.find(c=>c.id===t.cat)||{}).name)]||null;
 const tpTab=t=>{const r=tpRoute(t);return t.tab||(r?r.tab:'')};
 function tpIds(t,cn){const ids=[];const add=n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)};
@@ -747,30 +752,43 @@ async function tpAuto(){
         if(cat&&tb&&(cat.tabs||[]).indexOf(tb[1].trim())<0)cat.tabs=(cat.tabs||[]).concat(tb[1].trim());
         st.tasks.push({id:'tp-'+k.id,title:k.title,cat:cat?cat.id:'',by:DIRECTOR,to:names,due:(k.date||'')+(k.date?'T'+(k.time||'18:00'):''),pri:k.priority==='high'?'High':'Medium',status:k.status==='todo'?'todo':'working',project:'',img:'',remarks:[{who:'Tasks & Projects',at:toIso(new Date()),text:'Given in Tasks & Projects'}],createdAt:toIso(new Date()),sec:'',tab:tb?tb[1].trim():'',link:k.id})})},true);
     }
-    /* edits and moves in the Desk -> same task in Tasks & Projects (Desk is the master for ds- tasks) */
+    /* two-way edits: compare Desk and Tasks & Projects with the last agreed copy. Changed in the Desk -> sent there (Desk wins a clash); changed there -> comes here. */
+    const snaps=tpSnapGet();let snapDirty=false;
     for(const t of S.tasks.slice()){
-      if(!t.link||String(t.link).indexOf('ds-')!==0||t.status==='done')continue;
+      if(!t.link||t.status==='done')continue;
       const k=TP.tasks[t.link];if(!k||k.status==='done'||k.status==='declined')continue;
-      const cn=(S.cats.find(c=>c.id===t.cat)||{}).name,ids=tpIds(t,cn);
-      if(!ids.length)continue;
+      const isTp=String(t.id).indexOf('tp-')===0,cn=(S.cats.find(c=>c.id===t.cat)||{}).name;
+      const dIds=isTp?(t.to||[]).map(n=>{const m=tpMember(n);return m&&m.id}).filter(Boolean):tpIds(t,cn);
       const dt=t.due&&t.due.length>=10?t.due.slice(0,10):'',tm=t.due&&t.due.length>10?t.due.slice(11,16):'';
-      const fl={};
-      if(t.title&&t.title!==k.title)fl.title=t.title;
-      if(dt&&dt!==k.date)fl.date=dt;
-      if(dt&&tm&&tm!==(k.time||''))fl.time=tm;
-      const pr=t.pri==='High'?'high':'normal';if(pr!==(k.priority||'normal'))fl.priority=pr;
-      if(ids.slice().sort().join()!==(k.assignees||[]).slice().sort().join())fl.assignees=ids;
-      const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn;
-      if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev=''}catch(e){}}
+      const D={title:t.title||'',date:dt,time:dt?tm:'',pri:t.pri==='High'?'high':'normal',ids:dIds.slice().sort().join()};
+      const T={title:k.title||'',date:k.date||'',time:k.time||'',pri:k.priority==='high'?'high':'normal',ids:(k.assignees||[]).slice().sort().join()};
+      const sn=snaps[t.link];
+      const flds=isTp?['title','date','time','pri','ids']:['title','date','time','pri'];
+      if(!sn){snaps[t.link]=isTp?Object.assign({},D):Object.assign({},T);snapDirty=true}
+      const base=snaps[t.link];
+      const dCh=flds.filter(f=>D[f]!==base[f]&&!(f==='time'&&!D.date)),tCh=flds.filter(f=>T[f]!==base[f]);
+      if(dCh.length){
+        const fl={};
+        if(dCh.indexOf('title')>=0&&D.title)fl.title=D.title;
+        if(dCh.indexOf('date')>=0&&D.date)fl.date=D.date;
+        if(dCh.indexOf('time')>=0&&D.time)fl.time=D.time;
+        if(dCh.indexOf('pri')>=0)fl.priority=D.pri;
+        if(isTp&&dCh.indexOf('ids')>=0&&dIds.length)fl.assignees=dIds;
+        if(!isTp){if(ids2(dIds)!==T.ids&&dIds.length)fl.assignees=dIds;const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn}
+        if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev='';snaps[t.link]=Object.assign({},D,isTp?{}:{});snapDirty=true}catch(e){}}
+        else{snaps[t.link]=Object.assign({},T);snapDirty=true}
+      }else if(tCh.length&&isTp){
+        const names=(k.assignees||[]).map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
+        const due=(k.date||'')+(k.date?'T'+(k.time||(t.due&&t.due.slice(11,16))||'18:00'):'');
+        apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.title=k.title;if(k.date)x.due=due;if(names.length)x.to=names;x.pri=k.priority==='high'?'High':(x.pri==='High'?'Medium':x.pri)},true);
+        snaps[t.link]=T;snapDirty=true}
+      else if(tCh.length&&!isTp){
+        const fl2=tCh.filter(f=>f!=='ids');
+        if(fl2.length){const due=(k.date||dt)+((k.date||dt)?'T'+(k.time||tm||'18:00'):'');
+          apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;if(k.title)x.title=k.title;if(k.date)x.due=due;x.pri=k.priority==='high'?'High':(x.pri==='High'?'Medium':x.pri)},true)}
+        snaps[t.link]=Object.assign({},T,{ids:D.ids});snapDirty=true}
     }
-    /* a task given in Tasks & Projects: its changes come into the Desk (T&P is the master for tp- tasks) */
-    for(const t of S.tasks.slice()){
-      if(!t.link||String(t.id).indexOf('tp-')!==0)continue;const k=TP.tasks[t.link];if(!k)continue;
-      const names=(k.assignees||[]).map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
-      const due=(k.date||'')+(k.date?'T'+(k.time||t.due&&t.due.slice(11,16)||'18:00'):'');
-      if(k.title!==t.title||(k.date&&due!==t.due)||(names.length&&names.join()!==(t.to||[]).join()))
-        apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.title=k.title;if(k.date)x.due=due;if(names.length)x.to=names},true);
-    }
+    if(snapDirty)tpSnapSet(snaps);
     /* deleted in the Desk -> deleted in Tasks & Projects */
     const links=tpLinksGet(),now={};S.tasks.forEach(t=>{if(t.link&&(String(t.link).indexOf('ds-')===0||String(t.id).indexOf('tp-')===0))now[t.id]=t.link});
     const lost=Object.keys(links).filter(id=>!now[id]);
