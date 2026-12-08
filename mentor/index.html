@@ -297,32 +297,44 @@ async function call(fn,args){
   return j.v;
 }
 let syncMsg='',lastSync=0,lastErr='';
-function statusText(){const n=Object.keys(OUT).length;if(!API_URL)return 'Saved on this phone';if(navigator.onLine===false)return 'Offline · '+n+' change'+(n===1?'':'s')+' waiting';if(lastErr)return '⚠ '+lastErr+(n?' · '+n+' waiting':'');if(PULLING)return 'Loading records…';if(PI.err)return '⚠ Records not loaded: '+PI.err;if(DBSAVE)return '⚠ '+DBSAVE+' — records reload from the server each time';if(n)return 'Saving… '+n+' pending';return 'Synced ✓'+(lastSync?' '+pad(new Date(lastSync).getHours())+':'+pad(new Date(lastSync).getMinutes()):'')+' · '+Object.keys(DB).filter(k=>DB[k]&&DB[k].sec).length+' records'}
+function statusText(){const n=Object.keys(OUT).length;if(!API_URL)return 'Saved on this phone';if(navigator.onLine===false)return 'Offline · '+n+' change'+(n===1?'':'s')+' waiting';if(OUTSAVE)return '⚠ '+OUTSAVE;if(lastErr)return '⚠ '+lastErr+(n?' · '+n+' waiting':'');if(PULLING)return 'Loading records…';if(PI.err)return n?'⚠ No connection · '+n+' change'+(n===1?'':'s')+' kept on this phone, will send':'⚠ Records not loaded: '+PI.err;if(DBSAVE)return '⚠ '+DBSAVE+' — records reload from the server each time';if(n)return 'Saving… '+n+' pending';return 'Synced ✓'+(lastSync?' '+pad(new Date(lastSync).getHours())+':'+pad(new Date(lastSync).getMinutes()):'')+' · '+Object.keys(DB).filter(k=>DB[k]&&DB[k].sec).length+' records'}
 function setSync(m){syncMsg=m;const e=$('syncSt');if(e)e.textContent=m}
 addEventListener('online',()=>{setSync(statusText());if(TOKEN){flush();pull()}});addEventListener('offline',()=>setSync(statusText()));
-let _pt=null;
-function persist(){_dv++;clearTimeout(_pt);_pt=setTimeout(persistNow,350)}
+let _pt=null,CHG=new Set(),CHGALL=false;
+/* persist(p): record p changed · persist(null): only settings/queue changed · persist(): unknown, save everything */
+function persist(p){_dv++;if(p===undefined)CHGALL=true;else if(p!==null)CHG.add(p);clearTimeout(_pt);_pt=setTimeout(persistNow,500)}
 const IDB={db:null,ok:false};
-function idbOpen(){return new Promise(res=>{try{const q=indexedDB.open('fisMentor',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>{IDB.db=q.result;IDB.ok=true;res(true)};q.onerror=()=>res(false);q.onblocked=()=>res(false)}catch(e){res(false)}})}
+function idbOpen(){return new Promise(res=>{try{if(!window.indexedDB)return res(false);const q=indexedDB.open('fisMentor',2);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv');if(!d.objectStoreNames.contains('recs'))d.createObjectStore('recs')};q.onsuccess=()=>{IDB.db=q.result;IDB.ok=true;res(true)};q.onerror=()=>res(false);q.onblocked=()=>res(false)}catch(e){res(false)}})}
 function idbGet(k){return new Promise(res=>{try{const r=IDB.db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})}
-function idbPut(o){return new Promise(res=>{try{const tx=IDB.db.transaction('kv','readwrite'),st=tx.objectStore('kv');Object.keys(o).forEach(k=>st.put(o[k],k));tx.oncomplete=()=>res(true);tx.onerror=tx.onabort=()=>res(false)}catch(e){res(false)}})}
-let DBSAVE='';
-function persistNow(){clearTimeout(_pt);_pt=null;lsPut('out',OUT);
-  if(IDB.ok){idbPut({docs:DB,rev:REV}).then(ok=>{DBSAVE=ok?'':'Phone storage full';if(!ok){REV=0;lsPut('rev',0)}})}
-  else{let ok=true;try{localStorage.setItem(K('docs'),JSON.stringify(DB))}catch(e){ok=false}DBSAVE=ok?'':'Phone storage full';if(!ok){try{localStorage.removeItem(K('docs'))}catch(_){}lsPut('rev',0)}}}
-async function loadStore(){if(!(await idbOpen()))return;const d=await idbGet('docs'),r=await idbGet('rev');
-  if(d&&typeof d==='object'){Object.keys(d).forEach(k=>{if(!DB[k]||((d[k].ts2||0)>(DB[k].ts2||0)))DB[k]=d[k]});REV=Number(r)||0}else{REV=0}
-  try{localStorage.removeItem(K('docs'))}catch(_){}_dv++}
+function idbAll(){return new Promise(res=>{try{const r=IDB.db.transaction('recs').objectStore('recs').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function idbTx(fn){return new Promise(res=>{try{const tx=IDB.db.transaction(['kv','recs'],'readwrite');fn(tx.objectStore('kv'),tx.objectStore('recs'));tx.oncomplete=()=>res(true);tx.onerror=tx.onabort=()=>res(false)}catch(e){res(false)}})}
+let DBSAVE='',OUTSAVE='';
+function saveOut(){if(IDB.ok){idbTx(kv=>kv.put(OUT,'out')).then(ok=>{OUTSAVE=ok?'':'Changes could not be stored on this phone';if(ok){try{localStorage.removeItem(K('out'))}catch(_){}}setSync(statusText())})}
+  else{try{localStorage.setItem(K('out'),JSON.stringify(OUT));OUTSAVE=''}catch(e){OUTSAVE='Phone storage full — keep the app open until it says Synced'}}}
+function persistNow(){clearTimeout(_pt);_pt=null;saveOut();
+  if(IDB.ok){const all=CHGALL,ch=[...CHG];CHG=new Set();CHGALL=false;
+    idbTx((kv,rc)=>{if(all){rc.clear();Object.keys(DB).forEach(k=>{if(DB[k])rc.put(DB[k],k)})}else ch.forEach(k=>{if(DB[k])rc.put(DB[k],k);else rc.delete(k)});kv.put(REV,'rev')})
+      .then(ok=>{DBSAVE=ok?'':'Phone storage full';if(!ok){CHGALL=true;REV=0;lsPut('rev',0)}setSync(statusText())})}
+  else{CHG=new Set();CHGALL=false;let ok=true;try{localStorage.setItem(K('docs'),JSON.stringify(DB))}catch(e){ok=false}DBSAVE=ok?'':'Phone storage full';if(!ok){try{localStorage.removeItem(K('docs'))}catch(_){}lsPut('rev',0)}}}
+async function loadStore(){if(!(await idbOpen()))return;
+  const blob=await idbGet('docs'),rs=await idbAll(),r=await idbGet('rev'),o=await idbGet('out');
+  const add=d=>{if(d&&d.p&&(!DB[d.p]||((d.ts2||0)>(DB[d.p].ts2||0))))DB[d.p]=d};
+  if(blob&&typeof blob==='object'){Object.keys(blob).forEach(k=>add(blob[k]));CHGALL=true}   // older phones: one big copy → one entry per record
+  (rs||[]).forEach(add);
+  REV=(rs&&rs.length)||blob?(Number(r)||0):0;
+  if(o&&typeof o==='object')OUT=o;            // the queue on this phone wins over any older copy kept in localStorage
+  try{localStorage.removeItem(K('docs'))}catch(_){}
+  if(CHGALL){await idbTx(kv=>kv.delete('docs'));persistNow()}else saveOut();_dv++}
 addEventListener('pagehide',persistNow);
 addEventListener('beforeunload',e=>{if(API_URL&&Object.keys(OUT).length){persistNow();e.preventDefault();e.returnValue='Some changes are not saved yet.';return e.returnValue}});
-function putDoc(d){DB[d.p]=d;if(API_URL){OUT[d.p]=d;lsPut('out',OUT)}persist();flushSoon();setSync(statusText())}
-function delDoc(p){delete DB[p];if(API_URL){OUT[p]={del:1,p};lsPut('out',OUT)}persist();flushSoon();setSync(statusText())}
+function putDoc(d){DB[d.p]=d;if(API_URL){OUT[d.p]=d;saveOut()}persist(d.p);flushSoon();setSync(statusText())}
+function delDoc(p){delete DB[p];if(API_URL){OUT[p]={del:1,p};saveOut()}persist(p);flushSoon();setSync(statusText())}
 let ft=null;function flushSoon(){clearTimeout(ft);ft=setTimeout(flush,600)}
 let flushing=false,retryN=0;
 async function flush(){
   if(!API_URL||flushing||!TOKEN)return;flushing=true;
   try{let again=false;for(const p of Object.keys(OUT)){const d=OUT[p],snap=JSON.stringify(d);if(d.del)await call('del',[p,{}]);else{const b=Object.assign({},d);delete b.p;await call('set',[p,b])}
-      if(OUT[p]===d&&JSON.stringify(d)===snap)delete OUT[p];else again=true;persist()}
+      if(OUT[p]===d&&JSON.stringify(d)===snap)delete OUT[p];else again=true;saveOut()}
     lastErr='';lastSync=Date.now();setSync(statusText());if(again)flushSoon()}
   catch(e){lastErr=e.net?'':e.message;setSync(statusText());if(!e.net||navigator.onLine!==false)setTimeout(flushSoon,Math.min(60000,5000*(1<<Math.min(retryN++,4))))}
   flushing=false;if(!Object.keys(OUT).length)retryN=0;
@@ -333,21 +345,40 @@ let lastTouch=0,needRefresh=false;
 const busy=()=>!!(U.open||U.form||U.stu||(document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,textarea,select'))||Date.now()-lastTouch<4000);
 function softRender(){needRefresh=false;const y=window.scrollY;render();window.scrollTo(0,y)}
 setInterval(()=>{if(needRefresh&&!busy())softRender()},3000);
+/* Two people can save the same check. The server keeps whole records, so the later save would wipe the other person's marks.
+   Each phone records when it changed each student (mt). When a newer copy arrives, every student keeps the most recent change from
+   either side; if this phone holds changes the server copy lacks, the merged record is sent again. */
+function mergeDoc(loc,inc,keepHead){const o=JSON.parse(JSON.stringify(inc)),lm=loc.mt||{},im=inc.mt||{};
+  if(keepHead)Object.keys(loc).forEach(k=>{if(!['m','rm','lg','mt'].includes(k))o[k]=JSON.parse(JSON.stringify(loc[k]))});
+  const ks=new Set([...Object.keys(loc.m||{}),...Object.keys(lm)]);
+  ks.forEach(r=>{const tl=+lm[r]||0,ti=+im[r]||0;if(!(tl>ti))return;
+    o.m=o.m||{};if(loc.m&&loc.m[r]!==undefined)o.m[r]=loc.m[r];else delete o.m[r];
+    if(loc.rm&&loc.rm[r]!==undefined)(o.rm=o.rm||{})[r]=loc.rm[r];else if(o.rm)delete o.rm[r];
+    o.lg=(o.lg||[]).filter(l=>String(l[0])!==String(r)).concat((loc.lg||[]).filter(l=>String(l[0])===String(r)));
+    (o.mt=o.mt||{})[r]=tl});
+  if(o.lg)o.lg.sort((a,b)=>(a[2]||0)-(b[2]||0));
+  return o}
 function fromDay(){const d=new Date();d.setDate(d.getDate()-120);return isoD(d)}
 /* The server can hand out a revision number a moment before the record behind it is written, so a plain "since REV" pull could skip that record for good on some phones.
    Pull a little behind REV every time (repeats are ignored below) and do a full re-pull on every phone once, then every 6 hours. */
 const PI={n:null,err:'',at:0,full:false};let PULLING=0;
 async function pull(full){
   if(!API_URL||!TOKEN)return;PULLING++;setSync(statusText());
-  try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false;PI.n=(r.docs||[]).length;PI.err='';PI.at=Date.now();PI.full=full===true;
-    r.docs.forEach(x=>{if(OUT[x.p])return;if(!x.del&&DB[x.p]&&x.p!=='config/setup'&&x.p!=='config/lessons'&&stab(DB[x.p])===stab(Object.assign({p:x.p},x.j)))return;ch=true;if(x.del)delete DB[x.p];else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else DB[x.p]=Object.assign({p:x.p},x.j)});
-    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist();if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){PI.err=(e&&e.net)?'no connection to the server':((e&&e.message)||String(e));PI.at=Date.now()}
+  try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false,resend=0;PI.n=(r.docs||[]).length;PI.err='';PI.at=Date.now();PI.full=full===true;
+    r.docs.forEach(x=>{const cfg=x.p==='config/setup'||x.p==='config/lessons';
+      if(!x.del&&!cfg&&DB[x.p]){const inc=Object.assign({p:x.p},x.j),loc=DB[x.p];if(stab(loc)===stab(inc))return;
+        const mg=mergeDoc(loc,inc,!!OUT[x.p]),mine=stab(mg)!==stab(inc);if(stab(mg)===stab(loc)&&!OUT[x.p]&&!mine)return;
+        Object.keys(loc).forEach(k=>delete loc[k]);Object.assign(loc,mg);CHG.add(x.p);ch=true;
+        if(mine||OUT[x.p]){OUT[x.p]=loc;resend++}return}
+      if(OUT[x.p])return;ch=true;if(x.del){delete DB[x.p];CHG.add(x.p)}else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else{DB[x.p]=Object.assign({p:x.p},x.j);CHG.add(x.p)}});
+    if(resend){saveOut();flushSoon()}
+    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist(null);if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){PI.err=(e&&e.net)?'no connection to the server':((e&&e.message)||String(e));PI.at=Date.now()}
   PULLING--;setSync(statusText());
 }
 async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){RAWR=fixRoster(r);lsPut('roster',RAWR);ROSTER=applyAdds(RAWR)}}catch(e){}}
 function rebuildRoster(){if(RAWR)ROSTER=applyAdds(RAWR)}
-function saveCfg(){lsPut('cfg',CFG);rebuildRoster();if(API_URL){OUT['config/setup']=Object.assign({p:'config/setup'},CFG);persist();flushSoon()}}
-function saveLessons(){lsPut('lessons',LESSONS);if(API_URL){OUT['config/lessons']=Object.assign({p:'config/lessons'},LESSONS);persist();flushSoon()}}
+function saveCfg(){lsPut('cfg',CFG);rebuildRoster();if(API_URL){OUT['config/setup']=Object.assign({p:'config/setup'},CFG);saveOut();flushSoon()}}
+function saveLessons(){lsPut('lessons',LESSONS);if(API_URL){OUT['config/lessons']=Object.assign({p:'config/lessons'},LESSONS);saveOut();flushSoon()}}
 /* ---------- records ---------- */
 const CODES={C:{t:'✓',n:'Checked',k:'ok'},I:{t:'IC',n:'Incomplete',k:'ic'},N:{t:'NS',n:'Not submitted',k:'ns'},A:{t:'A',n:'Absent',k:'ab'},W:{t:'P',n:'Pasting',k:'ps'},R:{t:'●',n:'Received · awaiting check',k:'rc'},D:{t:'D',n:'Due · must do',k:'dd'},E:{t:'EX',n:'Exempted',k:'ex'}};
 /* Absent is a valid reason on most notebooks, but a Book (any subject) and the Maths Content Notebook must always be done: absent there stays DUE. */
@@ -374,9 +405,9 @@ function setMark(e,s,code){
   if(!code){delete e.m[s]}else e.m[s]=code;
   e.lg=e.lg||[];if(old&&!e.lg.some(l=>l[0]==s))e.lg.push([s,old,e.ts||Date.now(),e.by||'','','']);
   (e.lg=e.lg||[]).push([s,code||'X',Date.now(),ME,'',roleOf()]);
-  e.ts2=Date.now();putDoc(e);
+  (e.mt=e.mt||{})[s]=Date.now();e.ts2=Date.now();putDoc(e);
 }
-function undoMark(e,s){const lg=(e.lg||[]).slice();let i=-1;lg.forEach((l,j)=>{if(l[0]==s)i=j});if(i<0)return false;lg.splice(i,1);let p=null;lg.forEach(l=>{if(l[0]==s)p=l});const c=p&&p[1]!=='X'?p[1]:'';if(c)e.m[s]=c;else delete e.m[s];e.lg=lg;e.ts2=Date.now();putDoc(e);return true}
+function undoMark(e,s){const lg=(e.lg||[]).slice();let i=-1;lg.forEach((l,j)=>{if(l[0]==s)i=j});if(i<0)return false;lg.splice(i,1);let p=null;lg.forEach(l=>{if(l[0]==s)p=l});const c=p&&p[1]!=='X'?p[1]:'';if(c)e.m[s]=c;else delete e.m[s];e.lg=lg;(e.mt=e.mt||{})[s]=Date.now();e.ts2=Date.now();putDoc(e);return true}
 const pctOf=(t,s)=>{const v=t.m[s];return(typeof v==='number'&&t.max>0)?v/t.max*100:null};
 function streakAt(sec,subj,s,upto){
   const ts=testsFor(sec,subj).slice().reverse();let st=0;
@@ -1492,7 +1523,7 @@ function adminTools(){
   h+='</div>';
   const mf=U.mvf&&ROSTER[U.mvf]?U.mvf:secs[0],mt=U.mvt&&ROSTER[U.mvt]?U.mvt:secs[0],rl=rolls(mf),mr=rl.includes(+U.mvs)?+U.mvs:rl[0];
   const nm=mr?nameOf(mf,mr):'',nz=x=>String(x).toLowerCase().replace(/[^a-z]/g,''),tr=nm?(ROSTER[mt]||[]).findIndex(x=>nz(x)===nz(nm))+1:0,key=mf+'|'+mr+'|'+mt,mine=mr?Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[mr]!=null&&d.m[mr]!=='').length:0;
-  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 7 Dec-e)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
+  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 8 Dec-a)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
   h+='<div class="small" style="margin:8px 0">'+(mf===mt?'Choose a different section.':(tr?'Found in '+mt+' at roll <b>'+tr+'</b>. '+mine+' record'+(mine===1?'':'s')+' with marks in '+mf+'.'+(()=>{const L=Object.values(DB).filter(d=>d.sec===mf&&d.date).map(d=>d.date).sort();return L.length?' <span class="muted">('+L.length+' records of '+mf+' are loaded on this phone, '+fD(L[0])+' – '+fD(L[L.length-1])+'.)</span>':' <span class="muted">(No records of '+mf+' are loaded on this phone yet.)</span>'})():'<b style="color:var(--ns)">Not found in '+mt+'.</b> Add the name at the end of '+mt+' first (New students card above).'))+'</div>';
   h+='<div class="row"><button class="btn sm" data-act="mvbk"'+(mr&&mf!==mt?'':' disabled')+'>1. Download backup (CSV)</button><button class="btn sm" data-act="mvgo"'+(U.mvbk===key&&tr&&mf!==mt?'':' disabled')+'>2. Move</button></div>';
   if(U.mvres)h+='<div class="small" style="margin-top:10px;white-space:pre-line">'+esc(U.mvres)+'</div>';
@@ -1513,10 +1544,10 @@ function mvMove(){
   Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[r]!=null&&d.m[r]!=='').forEach(d=>{
     const c=Object.values(DB).filter(x=>x.sec===mt&&x.k===d.k&&x.date===d.date&&x.subj===d.subj&&x.item===d.item&&(x.ls||'')===(d.ls||''));
     if(c.length!==1){kept++;return}const x=c[0];if(x.m[tr]!=null&&x.m[tr]!==''&&x.m[tr]!=='E'&&x.m[tr]!=='NG'){clash++;return}
-    x.m[tr]=d.m[r];x.lg=x.lg||[];(d.lg||[]).filter(l=>l[0]==r).forEach(l=>x.lg.push([tr].concat(l.slice(1))));
+    x.m[tr]=d.m[r];(x.mt=x.mt||{})[tr]=Date.now();x.lg=x.lg||[];(d.lg||[]).filter(l=>l[0]==r).forEach(l=>x.lg.push([tr].concat(l.slice(1))));
     if(typeof d.m[r]==='string')x.lg.push([tr,d.m[r],Date.now(),ME,'moved from '+mf,roleOf()]);
     x.ts2=Date.now();putDoc(x);
-    delete d.m[r];d.lg=(d.lg||[]).filter(l=>l[0]!=r);d.ts2=Date.now();putDoc(d);moved++});
+    delete d.m[r];(d.mt=d.mt||{})[r]=Date.now();d.lg=(d.lg||[]).filter(l=>l[0]!=r);d.ts2=Date.now();putDoc(d);moved++});
   CFG.left=CFG.left||{};(CFG.left[mf]=CFG.left[mf]||[]);if(!CFG.left[mf].includes(r))CFG.left[mf].push(r);CFG.link=CFG.link||{};const lk=mt+'|'+tr;CFG.link[lk]=[...new Set([...(CFG.link[lk]||[]),mf+'|'+r])];saveCfg();
   return nm+': '+moved+' records moved to '+mt+' (roll '+tr+').\n'+kept+' records had no single matching check in '+mt+': they stay under '+mf+' roll '+r+' and show in the student\'s history in '+mt+' as "from '+mf+'".\n'+clash+' skipped because '+mt+' already had a mark.\n'+mf+' roll '+r+' is now blocked out.';
 }
@@ -1648,7 +1679,7 @@ document.addEventListener('click',ev=>{
     case'pk':{if(!cur)break;U.ro=+D.s;renderSheet();break}
     case'mark':{const e=cur;if(!e)break;const s=+D.s,was=e.m[s];setMark(e,s,was===D.c?null:D.c);rowRefresh(e,s);renderSheet();if(D.c==='C'&&was!=='C'){setTimeout(()=>{if(U.ro===s){const q=nxtR(e.sec,s,1);if(q<=nOf(e.sec)){U.ro=q;renderSheet();const r=$('r'+q);if(r)r.scrollIntoView({block:'center'})}else{U.ro=null;renderSheet();toast('All students marked')}}},260)}break}
     case'allok':{const e=cur;let k=0;for(const s of rolls(e.sec))if(!e.m[s]){e.m[s]='C';k++}putDoc(e);render();toast(k+' marked ✓');break}
-    case'quick':{const e=cur;(e.rm=e.rm||{})[D.s]=D.q;putDoc(e);rowRefresh(e,+D.s);renderSheet();break}
+    case'quick':{const e=cur;(e.rm=e.rm||{})[D.s]=D.q;(e.mt=e.mt||{})[D.s]=Date.now();putDoc(e);rowRefresh(e,+D.s);renderSheet();break}
     case'mkx':{const t=cur;const s=+D.s;if(t.m[s]===D.c)delete t.m[s];else t.m[s]=D.c;putDoc(t);rowSwap(t,s);refreshTest(t);renderSheet();break}
     case'delentry':if(sure('del')){delDoc(cur.p);U.open=null;render();toast('Deleted')}break;
     case'ptog':{U.rcv=U.rcv===D.k?null:D.k;U.rsel=[];U.stu?renderSheet():render();break}
@@ -1708,7 +1739,7 @@ document.addEventListener('input',ev=>{
   if(a==='mk'){const t=U.open&&DB[U.open.p];if(!t)return;const s=+el.dataset.s;const raw=el.value.trim();
     if(raw===''){delete t.m[s]}else{const n=parseFloat(raw);if(isNaN(n)||n<0)return;if(n>t.max){toast('More than the maximum ('+t.max+')');el.value='';delete t.m[s]}else t.m[s]=n}
     const p=pctOf(t,s),low=isLow(t,s);el.classList.toggle('low',low);const si=$('sinfo');if(si){si.textContent=p!=null?p.toFixed(0)+'%'+(low?' · below minimum':''):'';si.classList.toggle('low',low)}
-    rowSwap(t,s);refreshTest(t);clearTimeout(mkTimer);mkTimer=setTimeout(()=>putDoc(t),400)}
+    (t.mt=t.mt||{})[s]=Date.now();rowSwap(t,s);refreshTest(t);clearTimeout(mkTimer);mkTimer=setTimeout(()=>putDoc(t),400)}
   if(el.id==='sq'){U.q=el.value;const pos=el.selectionStart;render();const n=$('sq');n.focus();n.setSelectionRange(pos,pos)}
 });
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='smk'){ev.preventDefault();const t=U.open&&DB[U.open.p];if(t){putDoc(t);const n=nOf(t.sec),s=U.ro,q=nxtR(t.sec,s,1);if(q<=n){U.ro=q;renderSheet();const r=$('r'+q);if(r)r.scrollIntoView({block:'center'})}else{U.ro=null;renderSheet();toast('All marks entered')}}}});
@@ -1717,7 +1748,7 @@ document.addEventListener('change',ev=>{
   if(a==='xsel'){U[el.dataset.k]=el.value;if(el.dataset.k==='mvf'){U.mvs='';U.mvbk=null}if(el.dataset.k==='mvs'||el.dataset.k==='mvt')U.mvbk=null;render()}
   if(a==='rfrom'){U.rfrom=el.value;render()}
   if(a==='rto'){U.rto=el.value;render()}
-  if(a==='note'){const e=U.open&&DB[U.open.p];if(e){(e.rm=e.rm||{})[el.dataset.s]=el.value.trim();putDoc(e)}}
+  if(a==='note'){const e=U.open&&DB[U.open.p];if(e){(e.rm=e.rm||{})[el.dataset.s]=el.value.trim();(e.mt=e.mt||{})[el.dataset.s]=Date.now();putDoc(e)}}
   if(el.id==='vasel'&&el.value){ME=el.value;lsPut('me',ME);U.scope='';U.tab='dash';U.dsub='chk';render();toast('Viewing as '+ME)}
   if(a==='teach'){CFG.teach=CFG.teach||{};const v=el.value.trim();if(v)CFG.teach[el.dataset.k]=v;else delete CFG.teach[el.dataset.k];saveCfg();toast('Saved')}
   if(el.id==='fls'&&el.tagName==='SELECT'){if(el.value==='*'){readForm();render()}else{const o=el.options[el.selectedIndex],lt=$('flt');if(lt&&!lt.value&&o&&o.dataset.t)lt.value=o.dataset.t}}
