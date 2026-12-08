@@ -450,8 +450,6 @@ const LANES=[
  {id:'events',name:'Events',short:'Events',cat:3,mode:'class',color:'#B0306A'}
 ];
 const LANE=Object.fromEntries(LANES.map(l=>[l.id,l]));
-/* Lab and Computer Theory are not part of this app any more: kept only so old records still read */
-const HIDE_LANES=new Set(['lab','comp']);for(let i=LANES.length-1;i>=0;i--)if(HIDE_LANES.has(LANES[i].id))LANES.splice(i,1);
 const ACT_DEF=[
  ['AR','Archery','A'],['BB','Basketball','BB'],['CR','Cricket','C'],['LT','Lawn Tennis','LT'],['SH','Shooting','Sh'],['SK','Skating','S'],['TT','Table Tennis','TT'],
  ['KA','Karate','K'],['TK','Taekwondo','T'],['WU','Wushu','W'],['YO','Yoga','Y'],
@@ -811,7 +809,7 @@ const SEED_COACHES=[
  _k('Kavita Gupta',['skill'],['AB','VM'],{title:'Abacus and Vedic Maths Instructor'}),_k('Bhupendra Yogi',['skill'],['AC'],{title:'Acting Instructor'}),_k('Nahida',['skill'],['AG'],{title:'Agriculture Instructor'}),
  _k('Mukul Parihar',['skill'],['PH'],{title:'Photography Instructor'}),_k('Sundar',['skill'],['PO'],{title:'Pottery Instructor'}),
  _k('Clubs Incharge',['clubs'],['LC','FC','DR','EC']),
- _k('Events Incharge',['events'])
+ _k('Lab Teacher',['lab']),_k('Computer Teacher',['comp']),_k('Events Incharge',['events'])
 ];
 /* lanes that are not co-curricular activities (library, lab, computer, art, events): kept in the data but not shown as coaches */
 const NONCC=['art','library','lab','comp','events'];
@@ -982,30 +980,27 @@ function healDay(date){
   d.ids.slice().forEach(i=>{const s=S.sessions[i];if(!s){d.ids=d.ids.filter(x=>x!==i);return}if(!want.has(i)&&tpl.has(i)&&!hasData(s))removeSession(i)});
   cd.defs.forEach(def=>{const id=sid_(date,def);if(!S.sessions[id])addSession(date,def)})}catch(e){}
 }
-/* remove every Lab / Computer Theory class once per load (they are no longer in this app) */
-let _hidP=null;function purgeHidden(){if(_hidP===S||!S||!S.sessions)return;_hidP=S;let n=0;Object.keys(S.sessions).forEach(i=>{const x=S.sessions[i];if(x&&HIDE_LANES.has(x.lane)){if(S.days[x.date])removeSession(i);else delete S.sessions[i];n++}});if(n){try{save()}catch(e){}}}
 function ensureDay(date){
- purgeHidden();let d=S.days[date];if(d&&d.init){healDay(date);return d}
+ let d=S.days[date];if(d&&d.init){healDay(date);return d}
  d=S.days[date]=d||{absent:{},note:'',holiday:'',image:null,ids:[]};d.init=true;d.ids=d.ids||[];
  (CHART_DAYS[date]?CHART_DAYS[date].defs:(S.template[wd(date)]||[])).forEach(def=>addSession(date,def));
  return d;
 }
 const sid_=(date,def)=>`${date}|${def.lane}|${def.targets.join('+')}|${def.start}${def.acts?'|'+def.acts.join(''):''}`;
 function addSession(date,def){
- if(HIDE_LANES.has(def.lane))return null;
  const id=sid_(date,def);if(S.sessions[id])return S.sessions[id];
  const s=S.sessions[id]={id,date,lane:def.lane,targets:[...def.targets],start:def.start,end:def.end,coach:def.coach||defaultCoach(def.lane),status:'planned',reason:'',note:'',marks:{},lp:{},obs:[],learn:{},sub:null};if(def.acts)s.acts=[...def.acts];if(def.loc)s.loc=def.loc;
  (S.days[date].ids||(S.days[date].ids=[])).push(id);STRUCT++;return s;
 }
 function removeSession(id){const s=S.sessions[id];if(!s)return;const d=S.days[s.date];d.ids=d.ids.filter(x=>x!==id);delete S.sessions[id];STRUCT++}
 const cmpS=(a,b)=>LANE[a.lane].cat-LANE[b.lane].cat||a.start.localeCompare(b.start)||LANES.findIndex(l=>l.id===a.lane)-LANES.findIndex(l=>l.id===b.lane)||a.targets[0].localeCompare(b.targets[0],undefined,{numeric:true});
-function sessionsOn(date){const d=ensureDay(date);return d.ids.map(i=>S.sessions[i]).filter(x=>x&&!HIDE_LANES.has(x.lane)).sort(cmpS)}
+function sessionsOn(date){const d=ensureDay(date);return d.ids.map(i=>S.sessions[i]).filter(Boolean).sort(cmpS)}
 function datesBetween(a,b){const r=[];for(let d=a;d<=b;d=addDays(d,1))r.push(d);return r}
 function sessionsInRange(a,b){
  const out=[];
  for(const d of datesBetween(a,b)){
   if(S.days[d]&&S.days[d].init||S.template[wd(d)]){ensureDay(d);}
-  const day=S.days[d];if(day&&day.ids)day.ids.forEach(i=>S.sessions[i]&&!HIDE_LANES.has(S.sessions[i].lane)&&out.push(S.sessions[i]));
+  const day=S.days[d];if(day&&day.ids)day.ids.forEach(i=>S.sessions[i]&&out.push(S.sessions[i]));
  }
  return out;
 }
@@ -2298,7 +2293,7 @@ const PG={
   rows:[null,['08:30','09:15'],['09:15','10:00'],['10:00','10:45'],['10:45','11:30'],null,null,null,null]},
  2:{lanes:['music','dance','art','library'],head:'Category 2 — Music, Dance, Art, Library (40 min)',c:'#B43F3A',tint:'#F8DEDD',
   rows:[['08:10','08:50'],['08:50','09:30'],['09:30','10:10'],['10:10','10:50'],['10:50','11:30'],['12:00','12:40'],['12:40','13:20'],['13:20','14:00'],['14:15','14:55']]},
- 3:{lanes:['lang','skill','events'],head:'Category 3 — Language, Skill & Academic (1 hour)',c:'#2C8A8A',tint:'#DAEFF0',
+ 3:{lanes:['lang','skill','lab','comp','events'],head:'Category 3 — Language, Skill & Academic (1 hour)',c:'#2C8A8A',tint:'#DAEFF0',
   rows:[['08:00','08:30'],['08:30','09:30'],['09:30','10:30'],['10:30','11:30',2],['12:00','13:00',2],['13:00','14:00'],['14:00','15:00']],
   idx:[0,1,2,3,5,7,8]}
 };
@@ -5199,7 +5194,7 @@ const PD_SLOTS={
  1:[['08:30','09:15'],['09:15','10:00'],['10:00','10:45'],['10:45','11:30'],['12:00','12:45'],['12:45','13:30'],['13:30','14:15'],['14:15','15:00']],
  2:[['08:10','08:50'],['08:50','09:30'],['09:30','10:10'],['10:10','10:50'],['10:50','11:30'],['12:00','12:40'],['12:40','13:20'],['13:20','14:00'],['14:15','14:55']],
  3:[['08:30','09:30'],['09:30','10:30'],['10:30','11:30'],['12:00','13:00'],['13:00','14:00'],['14:00','15:00']]};
-const PD_LANES={1:['sports','fitness'],2:['music','dance','art','library'],3:['lang','skill']};
+const PD_LANES={1:['sports','fitness'],2:['music','dance','art','library'],3:['lang','skill','lab','comp']};
 const pdIn=(s,sl)=>s.start>=sl[0]&&s.start<sl[1];
 const pdCellSess=(date,lane,sl)=>sessionsOn(date).filter(s=>s.lane===lane&&pdIn(s,sl));
 function pdGrid(p,ss){
