@@ -713,11 +713,11 @@ const tpDisAdd=id=>{try{const d=tpDis();d[id]=1;localStorage.setItem('fis-taskde
 const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(tpTab(t)?' · Tab: '+tpTab(t):'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
 const tpN=x=>String(x||'').trim().toLowerCase();
 /* Which person a whole Desk category belongs to in Tasks & Projects, and the tab (heading) it shows under there */
-const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'},'academics':{p:'Shubhangi',tab:'Academics',rev:0},'graphic designer task':{p:'Prashant',tab:'Graphic Designer',rev:0},'cinematographer':{p:'Prashant',tab:'Cinematographer',rev:0},'posting':{p:'Prashant',tab:'Posting',rev:0},'pre reels':{p:'Prashant',tab:'Pre Reels',rev:0},'design':{p:'Prashant',tab:'Design',rev:0}};
+const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'},'academics':{p:'Shubhangi',tab:'Academics',rev:0},'graphic designer task':{p:'Prashant',tab:'Graphic Designer',rev:0,only:1},'cinematographer':{p:'Mukul',tab:'Cinematographer',rev:0,only:1},'posting':{p:'Mukul',tab:'Posting',rev:0,only:1},'pre reels':{p:'Mukul',tab:'Pre Reels',rev:0,only:1},'design':{p:'Mukul',tab:'Design',rev:0,only:1}};
 const tpRoute=t=>TPROUTE[tpN((S.cats.find(c=>c.id===t.cat)||{}).name)]||null;
 const tpTab=t=>{const r=tpRoute(t);return t.tab||(r?r.tab:'')};
 function tpIds(t,cn){const ids=[];const add=n=>{const m=tpMember(n);if(m&&ids.indexOf(m.id)<0)ids.push(m.id)};
-  const r=tpRoute(t);if(r)add(r.p);(t.to||[]).forEach(add);if(!ids.length&&cn)add(cn);return ids}
+  const r=tpRoute(t);if(r)add(r.p);if(!(r&&r.only))(t.to||[]).forEach(add);if(!ids.length&&cn)add(cn);return ids}
 
 function tpMember(n){n=tpN(n);if(!n)return null;return TP.members.find(m=>tpN(m.name)===n)||TP.members.find(m=>tpN(m.name).split(' ')[0]===n.split(' ')[0])||null}
 async function tpAuto(){
@@ -742,7 +742,7 @@ async function tpAuto(){
     const add=[];
     Object.keys(TP.tasks).forEach(id=>{const k=TP.tasks[id];
       if(have[id]||have['tp-'+id]||tpDis()[id]||id.indexOf('ds-')===0||k.status==='done'||k.status==='declined')return;
-      if(adminIds.indexOf(k.by)<0)return;
+      if(adminIds.indexOf(k.by)<0&&!/^From the Director's Desk/.test(k.note||''))return;
       add.push(k)});
     if(add.length){
       apply(st=>{add.forEach(k=>{
@@ -763,7 +763,7 @@ async function tpAuto(){
       const D={title:t.title||'',date:dt,time:dt?tm:'',pri:t.pri==='High'?'high':'normal',ids:dIds.slice().sort().join()};
       const T={title:k.title||'',date:k.date||'',time:k.time||'',pri:k.priority==='high'?'high':'normal',ids:(k.assignees||[]).slice().sort().join()};
       const sn=snaps[t.link];
-      const flds=isTp?['title','date','time','pri','ids']:['title','date','time','pri'];
+      const flds=['title','date','time','pri','ids'];
       if(!sn){snaps[t.link]=isTp?Object.assign({},D):Object.assign({},T);snapDirty=true}
       const base=snaps[t.link];
       const dCh=flds.filter(f=>D[f]!==base[f]&&!(f==='time'&&!D.date)),tCh=flds.filter(f=>T[f]!==base[f]);
@@ -774,8 +774,8 @@ async function tpAuto(){
         if(dCh.indexOf('time')>=0&&D.time)fl.time=D.time;
         if(dCh.indexOf('pri')>=0)fl.priority=D.pri;
         if(isTp&&dCh.indexOf('ids')>=0&&dIds.length)fl.assignees=dIds;
-        if(!isTp){if(ids2(dIds)!==T.ids&&dIds.length)fl.assignees=dIds;const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn}
-        if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev='';snaps[t.link]=Object.assign({},D,isTp?{}:{});snapDirty=true}catch(e){}}
+        if(!isTp){if(dCh.indexOf('ids')>=0&&dIds.length)fl.assignees=dIds;const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn}
+        if(Object.keys(fl).length){try{await tpApi('ev_act',[t.link,'edit',{fields:fl,force:1}]);TP.rev='';snaps[t.link]=Object.assign({},D);snapDirty=true;if(fl.assignees&&!isTp){const nn2=fl.assignees.map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(x&&nn2.length)x.to=nn2},true)}}catch(e){}}
         else{snaps[t.link]=Object.assign({},T);snapDirty=true}
       }else if(tCh.length&&isTp){
         const names=(k.assignees||[]).map(i=>(TP.members.find(m=>m.id===i)||{}).name).filter(Boolean);
