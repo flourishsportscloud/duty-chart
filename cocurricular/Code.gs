@@ -360,16 +360,23 @@ function readSnap_(tab,tag){
   const rows=sh.getRange(first+1,2,end-first+1,2).getValues().sort(function(x,y){return Number(x[0])-Number(y[0])});
   return JSON.parse(rows.map(function(r){return r[1]}).join(""));
 }
+function snapTags_(tab,fmt){
+  const sh=SpreadsheetApp.getActive().getSheetByName(tab);if(!sh||sh.getLastRow()<1)return[];
+  const tz=Session.getScriptTimeZone(),seen={},out=[];
+  sh.getRange(1,1,sh.getLastRow(),1).getValues().forEach(function(r){const x=r[0];const t=x instanceof Date?Utilities.formatDate(x,tz,fmt):String(x);if(!seen[t]){seen[t]=1;out.push(t)}});
+  return out.reverse();
+}
 function restoreLost_(dry){
   return lock(function(){
     const stored=readState();const cur=JSON.parse(stored);
     const stu={};(cur.students||[]).forEach(function(x){stu[x.id]=1});
     cur.sessions=cur.sessions||{};cur.days=cur.days||{};cur.ac=cur.ac||{};cur.ac.att=cur.ac.att||{};cur.staff=cur.staff||{};
     const rep={};const used=[];
-    RESTORE_SRC.forEach(function(src){
+    const srcs=snapTags_("Backup","yyyy-MM-dd HH:mm").slice(0,24).map(function(t){return["Backup",t]}).concat(snapTags_("Daily","yyyy-MM-dd").slice(0,5).map(function(t){return["Daily",t]}));
+    srcs.forEach(function(src){
       let s=null;try{s=readSnap_(src[0],src[1])}catch(e){rep["error "+src[1]]=String(e).slice(0,80)}
       if(!s){used.push(src[1]+": not found");return}
-      used.push(src[1]+": ok");
+      used.length<40&&used.push(src[1]+": ok");
       Object.keys(s.sessions||{}).forEach(function(id){
         const a=s.sessions[id];if(!a)return;const b=cur.sessions[id];
         if(!b){
@@ -393,6 +400,11 @@ function restoreLost_(dry){
       });
       fillMissing_(cur.ac.att,(s.ac&&s.ac.att)||{},rep,"academyAtt");
       fillMissing_(cur.staff,s.staff||{},rep,"staffCheckin");
+      ["stock","inv","ann","lt","tg","requests","wk"].forEach(function(k){
+        if(s[k]===undefined||s[k]===null)return;
+        if(cur[k]===undefined||cur[k]===null){cur[k]=s[k];rep["top."+k]=(rep["top."+k]||0)+1}
+        else if(typeof s[k]==="object")fillMissing_(cur[k],s[k],rep,"top."+k);
+      });
     });
     const json=JSON.stringify(cur);
     const res={sources:used,restored:rep,size:json.length,before:stored.length,limit:MAX_LEN};
