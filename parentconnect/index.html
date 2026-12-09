@@ -463,6 +463,7 @@ var SCOPES={
  'vaishali rathore':[ALLC,'admin'],'preeti jain':[ALLC,'admin'],'harshvardhan soni':[ALLC,'admin'],
  'rashmi purushottam':[PRE,'pl'],'rashmi rathore':[PRE,'pl'],
  'shally taneja':[R(1,2),'pl'],
+ 'mansi yadav':[R(6,8),'cm'],   /* Class Manager, Classes 6-8 only (Dec 9 2026) */
  'sanjana sarswat':[R(1,5),'pm'],
  'diksha singh raghuwanshi':[R(3,5),'pm'],'diksha singh':[R(3,5),'pm'],'divyanshi jain':[R(3,5),'pm']
 };
@@ -478,7 +479,7 @@ GH.desig=function(){var s=SCOPES[nkey()];if(s)return s[1];var r=String(GH.who.ro
 GH.allowed=function(){
   var n=String(GH.who.name||'').trim().toLowerCase().replace(/\s+/g,' '),r=String(GH.who.role||'').toLowerCase();
   if(n==='rahul yadav'||n==='rahul')return['director','admin','coord','teacher'];
-  var sd=SCOPES[n];if(sd){return(sd[1]==='pl'||sd[1]==='pm')?['coord','teacher']:['admin','coord','teacher']}
+  var sd=SCOPES[n];if(sd){return(sd[1]==='pl'||sd[1]==='pm'||sd[1]==='cm')?['coord','teacher']:['admin','coord','teacher']}
   if(r==='admin'||FULL.indexOf(n)>=0)return['admin','coord','teacher'];
   if(/^(pl|cm|cmh|pm)$/.test(r))return['coord','teacher'];
   return['teacher','coord'];
@@ -1590,8 +1591,11 @@ async function putImg(f){
 }
 const CALLWHY=['Academic concern','Behaviour','Health or medical','Absence or leave','Homework or notebook','Fee or documents','Transport','Admission','Meeting with teacher','Other'];
 /* ===== Scoped pickers: class and section first, then only that section's children ===== */
-function pickClasses(cur){
-  const all=ME&&(ME.role==='director'||ME.role==='admin');
+/* staff who may enter (diary) feedback for any class; they still see only their own classes, plus the entries they made themselves */
+const ANYADD=['mansi yadav'];
+const anyAdd=()=>!!(ME&&ANYADD.includes(String(ME.name||'').trim().toLowerCase().replace(/\s+/g,' ')));
+function pickClasses(cur,forAdd){
+  const all=ME&&(ME.role==='director'||ME.role==='admin'||(forAdd&&anyAdd()));
   let L=all?Object.keys(SL_ROSTER):myClasses();
   if(cur&&!L.includes(cur))L=L.concat([cur]);
   return[...new Set(L)].sort((a,b)=>crank(a)-crank(b))}
@@ -1602,8 +1606,8 @@ function pickNames(c){
 function pickNameOpts(c,cur){
   const L=pickNames(c);if(cur&&!L.includes(cur))L.unshift(cur);
   return'<option value="">Select student</option>'+L.map(n=>'<option value="'+esc(n)+'" '+(n===cur?'selected':'')+'>'+esc(slLbl(c,n))+'</option>').join('')}
-function pickFields(cc,cur){
-  const cls=pickClasses(cc),c=cc&&cls.includes(cc)?cc:cls[0];
+function pickFields(cc,cur,forAdd){
+  const cls=pickClasses(cc,forAdd),c=cc&&cls.includes(cc)?cc:cls[0];
   return lab('Class and section',sel('c',cls,c))+lab('Student name','<select name="n">'+pickNameOpts(c,cur)+'</select>')}
 function wirePick(){
   const o=[...document.querySelectorAll('.mod')].pop();if(!o)return;
@@ -1914,7 +1918,7 @@ const lastAct=id=>{const a=actItems(id);return a.length?a[a.length-1]:null};
 const ACT_L={none:'No action yet',prog:'In progress',done:'Done'};
 const actPill=s=>'<span class="st '+(s==='done'?'ok':s==='prog'?'warn':'bad')+'">'+ACT_L[s]+'</span>';
 function myClasses(){
-  let L;if(ME.role==='teacher'&&ME.classes&&ME.classes.length)L=ME.classes.slice();else L=[...new Set(D.f.filter(inScope).map(r=>r.c).filter(c=>c&&c!=='—'&&SL_ROSTER[c]))];
+  let L;if(ME.role==='teacher'&&ME.classes&&ME.classes.length)L=ME.classes.slice();else if(ME.scope&&ME.scope.length)L=Object.keys(SL_ROSTER).filter(c=>ME.scope.includes(cbase(c)));else L=[...new Set(D.f.filter(inScope).map(r=>r.c).filter(c=>c&&c!=='—'&&SL_ROSTER[c]))];
   return[...new Set(L)].sort((a,b)=>crank(a)-crank(b))}
 function clInit(){const L=myClasses();if(!CLS||!L.includes(CLS))CLS=L[0]||'';if(CLS)loadIns(CLS)}
 const caseRows=c=>D.f.filter(r=>r.c===c&&inScope(r)&&isCase(r)).sort((a,b)=>b.d<a.d?-1:b.d>a.d?1:0);
@@ -2087,8 +2091,8 @@ function addModal(pre){
   pre=pre||{};const A=pre.edit?(ADD[pre.edit]||{}):{};
   const deps=tally(D.f,r=>r.dp).map(x=>x[0]),cts=[...new Set(tally(D.f,r=>r.ct).map(x=>x[0]).concat(['Request']))];
   const srcs=[['','Select source'],['Studybase','Studybase'],['Call','Call received'],['Diary','Diary remark'],['Desk','Front office desk']].concat(ME.role!=='teacher'?[['Internal','Internal (in-house / in-person)']]:[]);
-  formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',pickFields(A.c||'',A.n||'')
-  +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||''))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
+  formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',pickFields(A.c||'',A.n||'',true)
+  +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||(anyAdd()?'Diary':'')))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',cts,A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',deps,A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
   +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),A.rc||''))
