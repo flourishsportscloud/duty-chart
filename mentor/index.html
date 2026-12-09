@@ -506,7 +506,7 @@ const IT_MONO={'Book':'Bk','Notebook':'Nb','Content Notebook':'Cn','Homework Not
 const IT_COL={'Book':'#5F3585','Notebook':'#1F2D5A','Content Notebook':'#5FA8D8','Homework Notebook':'#D23D63','Practice Notebook':'#1F8F55','Assignment':'#B7791F','Test Notebook':'#E3A94F'};
 const minOf=t=>(t.min!=null&&t.min!=='')?+t.min:t.max*.6;
 const isLow=(t,s)=>{const v=t.m[s];return typeof v==='number'&&v<minOf(t)-1e-9};
-const fmtN=n=>(Math.round(n*10)/10).toString();
+const fmtN=n=>(Math.round(n*10)/10).toString();const fmtN2=n=>(Math.round(n*100)/100).toString();
 function itile(i){return '<button class="itile" data-act="fnew" data-i="'+esc(i)+'"><span class="mono" style="--c:'+IT_COL[i]+(i==='Test Notebook'?';color:#1B2340':'')+'">'+IT_MONO[i]+'</span><span><b>'+esc(i)+'</b><small>'+(i==='Test Notebook'?'Enter marks':'✓ · IC · NS · A')+'</small></span></button>'}
 /* ---------- DCR link: items collected in the DCR Desk show here as received, awaiting check ---------- */
 const DCR_API='https://script.google.com/macros/s/AKfycbws-Cjw6IkVAhqWJQbpYr77R8_Ni2rTf0VzUFOIomnXFywwKAH-2Zjz2kx6bE82nDOU/exec';
@@ -948,37 +948,44 @@ function lowControls(k){
 const PA={name:'PA-2',date:'2026-12-10',cls:[1,2,3,4,5,6,7,8,9,11]};
 const paOn=()=>!(CFG.paOff&&CFG.paOff[PA.name]);
 const paMax=c=>c<=8?20:40;
+const paMx=(d,sec)=>d&&+d.max>0?+d.max:paMax(+sec.slice(0,-1));
+const paLow=(d,s)=>{const v=d&&d.m[s];return typeof v==='number'&&d.max>0&&v/d.max*100<=60};
+const paQ=n=>Math.abs(n*4-Math.round(n*4))<1e-9;
 const paPath=(sec,subj)=>'t/'+PA.date+'/'+sec+'/pa2'+String(subj).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,9);
 const paDoc=(sec,subj)=>{const d=DB[paPath(sec,subj)];return d&&d.k==='pa'?d:null};
 function paNew(sec,subj){return{p:paPath(sec,subj),k:'pa',pa:PA.name,sec,date:PA.date,subj,item:'PA-2',ls:'PA-2',lt:'Periodic Assessment 2',max:paMax(+sec.slice(0,-1)),by:ME,ts:Date.now(),m:{},lg:[],mt:{}}}
 function paOk(sec,subj){if(isSeeAll())return true;if(plSet().has(sec))return true;const f=first(ME);return first(teacherOf(sec,subj))===f}
-function paSubs(sec){const c=+sec.slice(0,-1);return subjectsFor(c).map(x=>x.n).filter(n=>paOk(sec,n))}
+const PA_SKIP=['Foreign Language','Art'];   // no PA test in these
+const paSubj=c=>subjectsFor(c).map(x=>x.n).filter(n=>!PA_SKIP.includes(n));
+function paSubs(sec){return paSubj(+sec.slice(0,-1)).filter(n=>paOk(sec,n))}
 function paSecs(){return Object.keys(ROSTER).filter(s=>PA.cls.includes(+s.slice(0,-1))&&paSubs(s).length).sort(secSort)}
-function paStat(d,sec){const r={n:0,a:0,u:0,sum:0,k:0,hi:null,lo:null,low:0};for(const s of rolls(sec)){r.n++;const v=d?d.m[s]:null;if(v==='A')r.a++;else if(typeof v==='number'){r.k++;r.sum+=v;r.hi=r.hi==null?v:Math.max(r.hi,v);r.lo=r.lo==null?v:Math.min(r.lo,v);if(isLow(d,s))r.low++}else r.u++}r.avg=r.k?r.sum/r.k:null;return r}
-const paV=v=>v==null||v===''?'—':v==='A'?'Absent':fmtN(v);
-function paWho(d,s){let l=null;(d&&d.lg||[]).forEach(x=>{if(String(x[0])===String(s))l=x});return l?esc(l[3]||'')+' · '+fDT(l[2]):''}
-function paBar(d,sec){const r=paStat(d,sec),mx=paMax(+sec.slice(0,-1));return 'Entered <b>'+(r.k+r.a)+'/'+r.n+'</b> · Absent <b>'+r.a+'</b> · Average <b>'+(r.avg==null?'—':fmtN(r.avg)+'/'+mx+' ('+(r.avg/mx*100).toFixed(0)+'%)')+'</b>'+(r.low?' · <span class="red">below minimum '+r.low+'</span>':'')}
+function paStat(d,sec){const r={n:0,a:0,u:0,sum:0,k:0,hi:null,lo:null,low:0};for(const s of rolls(sec)){r.n++;const v=d?d.m[s]:null;if(v==='A')r.a++;else if(typeof v==='number'){r.k++;r.sum+=v;r.hi=r.hi==null?v:Math.max(r.hi,v);r.lo=r.lo==null?v:Math.min(r.lo,v);if(paLow(d,s))r.low++}else r.u++}r.avg=r.k?r.sum/r.k:null;return r}
+const paV=v=>v==null||v===''?'—':v==='A'?'Absent':fmtN2(v);
+function paWho(d,s){let l=null;if(s==='max')return '';(d&&d.lg||[]).forEach(x=>{if(String(x[0])===String(s))l=x});return l?esc(l[3]||'')+' · '+fDT(l[2]):''}
+function paBar(d,sec){const r=paStat(d,sec),mx=paMx(d,sec);return 'Entered <b>'+(r.k+r.a)+'/'+r.n+'</b> · Absent <b>'+r.a+'</b> · Average <b>'+(r.avg==null?'—':fmtN(r.avg)+'/'+mx+' ('+(r.avg/mx*100).toFixed(0)+'%)')+'</b>'+(r.low?' · <span class="red">60% or below '+r.low+'</span>':'')}
 function paRowWho(d,s){const w=paWho(d,s);return w?'<span class="small muted">'+w+'</span>':''}
 function viewPA(){
   if(!paOn())return '<div class="card">'+PA.name+' entry is closed.</div>';
   const SS=paSecs();if(!SS.length)return '<div class="card"><h3>'+PA.name+' marks</h3>You are not linked to any class or subject of Classes 1–9 or 11. Ask the Director.</div>';
-  const cl=[...new Set(SS.map(s=>+s.slice(0,-1)))].sort((a,b)=>a-b),c=cl.includes(+U.pac)?+U.pac:cl[0],secs=SS.filter(s=>+s.slice(0,-1)===c),sec=secs.includes(U.pas)?U.pas:secs[0],subs=paSubs(sec),sub=subs.includes(U.pasub)?U.pasub:subs[0],mx=paMax(c),d=paDoc(sec,sub);
+  const cl=[...new Set(SS.map(s=>+s.slice(0,-1)))].sort((a,b)=>a-b),c=cl.includes(+U.pac)?+U.pac:cl[0],secs=SS.filter(s=>+s.slice(0,-1)===c),sec=secs.includes(U.pas)?U.pas:secs[0],subs=paSubs(sec),sub=subs.includes(U.pasub)?U.pasub:subs[0],d=paDoc(sec,sub),mx=paMx(d,sec);
   const chip=(k,v,lab,on,extra)=>'<button class="chip sm" data-act="setk" data-k="'+k+'" data-v="'+esc(v)+'" aria-pressed="'+on+'">'+lab+(extra||'')+'</button>';
-  let h='<div class="card"><h3>'+PA.name+' marks <span class="small muted" style="font-weight:400">· out of '+mx+' · saves by itself</span></h3>';
+  let h='<div class="card"><h3>'+PA.name+' marks <span class="small muted" style="font-weight:400">· saves by itself</span></h3>';
   h+='<div class="frow"><span class="lab">Class</span><div class="chips">'+cl.map(x=>chip('pac',String(x),'Class '+x,x===c)).join('')+'</div></div>';
   h+='<div class="frow"><span class="lab">Section</span><div class="chips">'+secs.map(x=>chip('pas',x,x,x===sec)).join('')+'</div></div>';
   h+='<div class="frow"><span class="lab">Subject</span><div class="chips">'+subs.map(x=>{const r=paStat(paDoc(sec,x),sec),done=r.k+r.a;return chip('pasub',x,esc(x),x===sub,' <small class="'+(done===r.n?'':'red')+'">'+(done===r.n?'✓':done+'/'+r.n)+'</small>')}).join('')+'</div></div></div>';
-  h+='<div class="card"><div class="eh"><b style="color:var(--navy)">'+esc(sec)+' · '+esc(sub)+'</b><span class="badge g">out of '+mx+'</span></div><div class="small" style="margin:6px 0" id="paBar">'+paBar(d,sec)+'</div>';
-  h+='<div class="small muted" style="margin-bottom:8px">Type the mark (0–'+mx+', halves allowed) or tap <b>A</b> for absent. A mark above '+mx+' is refused.</div><div id="paList">';
-  for(const s of rolls(sec)){const v=d?d.m[s]:null,low=d&&typeof v==='number'&&isLow(d,s);
+  h+='<div class="card"><div class="eh"><b style="color:var(--navy)">'+esc(sec)+' · '+esc(sub)+'</b><span class="small">Out of <input id="pamax" class="mkin" style="width:58px;text-align:center" inputmode="decimal" data-act="pamax" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" value="'+fmtN(mx)+'"></span></div><div class="small" style="margin:6px 0" id="paBar">'+paBar(d,sec)+'</div>';
+  h+='<div class="small muted" style="margin-bottom:8px">Type the mark (quarters allowed: .25 .5 .75) or tap <b>A</b> for absent. A mark above the maximum is refused. 60% or below shows in red.</div><div id="paList">';
+  for(const s of rolls(sec)){const v=d?d.m[s]:null,low=paLow(d,s);
     h+='<div class="srow" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="width:26px;text-align:right;color:var(--mut)">'+s+'</span><span style="flex:1;min-width:0"><b>'+esc(nameOf(sec,s))+'</b><br><span id="paw'+s+'">'+paRowWho(d,s)+'</span></span>'
-      +'<input class="mkin'+(low?' low':'')+'" style="width:64px;text-align:center" inputmode="decimal" autocomplete="off" data-act="pam" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" data-s="'+s+'" id="pam'+s+'" value="'+(typeof v==='number'?fmtN(v):'')+'" placeholder="'+(v==='A'?'Ab':'')+'">'
+      +'<input class="mkin'+(low?' low':'')+'" style="width:64px;text-align:center" inputmode="decimal" autocomplete="off" data-act="pam" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" data-s="'+s+'" id="pam'+s+'" value="'+(typeof v==='number'?fmtN2(v):'')+'" placeholder="'+(v==='A'?'Ab':'')+'">'
       +'<button class="chip sm" data-act="paa" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" data-s="'+s+'" id="paa'+s+'" aria-pressed="'+(v==='A')+'">A</button></div>'}
   h+='</div></div>';
   const lg=(d&&d.lg||[]).slice().reverse().slice(0,40);
-  h+='<div class="card"><h4>Activity — who entered or changed marks</h4>'+(lg.length?'<div class="small">'+lg.map(l=>fDT(l[2])+' · <b>'+esc(l[3]||'')+'</b> · '+l[0]+'. '+esc(nameOf(sec,+l[0]))+': '+(l[4]?esc(l[4])+' → ':'')+'<b>'+paV(l[1]==='X'?null:l[1])+'</b>').join('<br>')+'</div>':'<div class="small muted">No marks entered yet.</div>')+'</div>';
+  h+='<div class="card"><h4>Activity — who entered or changed marks</h4>'+(lg.length?'<div class="small">'+lg.map(l=>fDT(l[2])+' · <b>'+esc(l[3]||'')+'</b> · '+(l[0]==='max'?'Maximum marks':l[0]+'. '+esc(nameOf(sec,+l[0])))+': '+(l[4]?esc(l[4])+' → ':'')+'<b>'+paV(l[1]==='X'?null:l[1])+'</b>').join('<br>')+'</div>':'<div class="small muted">No marks entered yet.</div>')+'</div>';
   return h}
 let paT={};
+function paMaxApply(el){const sec=el.dataset.sec,sub=el.dataset.sub,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),cur=paMx(d0,sec);const back=()=>{el.value=fmtN2(cur)};if(!raw||!/^\d*\.?\d*$/.test(raw)){back();return}const n=parseFloat(raw);if(isNaN(n)||n<=0||!paQ(n)){toast('Maximum must be a number above 0');back();return}if(n===cur){back();return}let d=d0;const hi=d?Math.max(0,...Object.values(d.m).filter(v=>typeof v==='number')):0;if(n<hi){toast('Not changed: a student already has '+fmtN2(hi)+'. Correct that mark first.');back();return}if(!d){d=paNew(sec,sub);DB[d.p]=d}const was=paMx(d,sec);d.max=n;(d.lg=d.lg||[]).push(['max',n,Date.now(),ME,'was '+fmtN2(was),roleOf()]);d.ts2=Date.now();clearTimeout(paT[d.p]);putDoc(d);toast('Maximum changed to '+fmtN2(n));render()}
+
 function paSet(sec,sub,s,v){let d=paDoc(sec,sub);if(!d){d=paNew(sec,sub);DB[d.p]=d}
   const old=d.m[s];if(old===v||(old==null&&v==null))return d;
   if(v==null)delete d.m[s];else d.m[s]=v;
@@ -987,7 +994,7 @@ function paSet(sec,sub,s,v){let d=paDoc(sec,sub);if(!d){d=paNew(sec,sub);DB[d.p]
   else lg.push([s,v==null?'X':v,now,ME,old==null?'':'was '+paV(old),roleOf()]);
   (d.mt=d.mt||{})[s]=now;d.ts2=now;
   clearTimeout(paT[d.p]);paT[d.p]=setTimeout(()=>putDoc(d),500);return d}
-function paRefresh(d,sec,s){const b=$('paBar');if(b)b.innerHTML=paBar(d,sec);const w=$('paw'+s);if(w)w.innerHTML=paRowWho(d,s);const a=$('paa'+s);if(a)a.setAttribute('aria-pressed',String(d.m[s]==='A'));const i=$('pam'+s);if(i){i.placeholder=d.m[s]==='A'?'Ab':'';i.classList.toggle('low',typeof d.m[s]==='number'&&isLow(d,s))}}
+function paRefresh(d,sec,s){const b=$('paBar');if(b)b.innerHTML=paBar(d,sec);const w=$('paw'+s);if(w)w.innerHTML=paRowWho(d,s);const a=$('paa'+s);if(a)a.setAttribute('aria-pressed',String(d.m[s]==='A'));const i=$('pam'+s);if(i){i.placeholder=d.m[s]==='A'?'Ab':'';i.classList.toggle('low',paLow(d,s))}}
 /* ---------- LOCKED REPORT VIEWS (Reports tab) ---------- */
 const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · 7, 15 or 30 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject history','One class · one or more subjects · last week to till date'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
 const XS=a=>Array.isArray(a)?a:[];
@@ -1017,20 +1024,19 @@ function buildX(k){
   if(k==='xpa'){
     const cs=xAllCls().filter(c=>PA.cls.includes(c)),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
     if(!c)return{title:PA.name+' marks',sub:'',tables:[{cols:['Class'],rows:[],none:'No class of 1–9 or 11 in your view. Switch Primary / Secondary at the top.'}]};
-    const mx=paMax(c),secs=xSecs([c],U.xsl),subs=subjectsFor(c).map(x=>x.n).filter(n=>secs.some(s=>xOk(s,n))),tables=[];
-    const pc=v=>v==null?'—':(v/mx*100).toFixed(0)+'%';
-    // comparison: subject × section averages
-    const cmp=subs.map(n=>[n].concat(secs.map(sec=>{if(!xOk(sec,n))return '·';const r=paStat(paDoc(sec,n),sec);return r.avg==null?(r.a?'all absent':'—'):[fmtN(r.avg)+' ('+pc(r.avg)+')',r.avg<minOf({max:mx})?R_RED:'']})));
-    tables.push({h:'Class '+c+' · section comparison · average out of '+mx,cols:['Subject'].concat(secs),rows:cmp,none:''});
+    const secs=xSecs([c],U.xsl),subs=paSubj(c).filter(n=>secs.some(s=>xOk(s,n))),tables=[];
+    const pc=x=>x==null?'—':x.toFixed(0)+'%';
+    const cmp=subs.map(n=>[n].concat(secs.map(sec=>{if(!xOk(sec,n))return '·';const d=paDoc(sec,n),mx=paMx(d,sec),r=paStat(d,sec);if(r.avg==null)return r.a?'all absent':'—';const q=r.avg/mx*100;return[fmtN2(r.avg)+'/'+fmtN2(mx)+' ('+pc(q)+')',q<=60?R_RED:'']})));
+    tables.push({h:'Class '+c+' · section comparison · average (red = 60% or below)',cols:['Subject'].concat(secs),rows:cmp,none:''});
     secs.forEach(sec=>{const ss=subs.filter(n=>xOk(sec,n));if(!ss.length)return;const D=ss.map(n=>paDoc(sec,n));
-      const rows=rolls(sec).map(s=>{let tot=0,got=0;const cells=D.map(d=>{const v=d?d.m[s]:null;if(typeof v==='number'){tot+=v;got+=mx;return[fmtN(v),isLow(d,s)?R_RED:'']}return v==='A'?['Ab','prp']:'—'});return[String(s),nameOf(sec,s)].concat(cells,[got?fmtN(tot)+'/'+got:'—',got?pc(tot/got*mx):'—'])});
-      tables.push({meta:{sec,subj:PA.name,teacher:'',note:'Marks out of '+mx+' · red = below minimum · Ab = absent · — = not entered'},h:sec+' · '+PA.name+' marks',cols:['No.','Student'].concat(ss,['Total','%']),rows,none:''});
-      tables.push({h:sec+' · subject summary',cols:['Subject','Teacher','Entered','Absent','Not entered','Average','Highest','Lowest','Below minimum','Last edited by'],rows:ss.map((n,i)=>{const d=D[i],r=paStat(d,sec),l=d&&d.lg&&d.lg.length?d.lg[d.lg.length-1]:null;return[n,teacherOf(sec,n)||'',String(r.k),String(r.a),[String(r.u),r.u?R_AMB:''],r.avg==null?'—':fmtN(r.avg)+' ('+pc(r.avg)+')',r.hi==null?'—':fmtN(r.hi),r.lo==null?'—':fmtN(r.lo),[String(r.low),r.low?R_RED:''],l?(l[3]||'')+' · '+fDT(l[2]):'—']}),none:''})});
-    return{title:PA.name+' — Class '+c,sub:'Periodic Assessment 2 · out of '+mx,tables};
+      const rows=rolls(sec).map(s=>{let tot=0,got=0;const cells=D.map((d,i)=>{const v=d?d.m[s]:null;if(typeof v==='number'){tot+=v;got+=paMx(d,sec);return[fmtN2(v),paLow(d,s)?R_RED:'']}return v==='A'?['Ab','prp']:'—'});const q=got?tot/got*100:null;return[String(s),nameOf(sec,s)].concat(cells,[got?fmtN2(tot)+'/'+fmtN2(got):'—',q==null?'—':[pc(q),q<=60?R_RED:'']])});
+      tables.push({meta:{sec,subj:PA.name,teacher:'',note:'Red = 60% or below · Ab = absent · — = not entered'},h:sec+' · '+PA.name+' marks',cols:['No.','Student'].concat(ss.map((n,i)=>n+' /'+fmtN2(paMx(D[i],sec))),['Total','%']),rows,none:''});
+      tables.push({h:sec+' · subject summary',cols:['Subject','Teacher','Out of','Entered','Absent','Not entered','Average','Highest','Lowest','60% or below','Last edited by'],rows:ss.map((n,i)=>{const d=D[i],mx=paMx(d,sec),r=paStat(d,sec),l=d&&d.lg&&d.lg.length?d.lg[d.lg.length-1]:null;return[n,teacherOf(sec,n)||'',fmtN2(mx),String(r.k),String(r.a),[String(r.u),r.u?R_AMB:''],r.avg==null?'—':[fmtN2(r.avg)+' ('+pc(r.avg/mx*100)+')',r.avg/mx*100<=60?R_RED:''],r.hi==null?'—':fmtN2(r.hi),r.lo==null?'—':fmtN2(r.lo),[String(r.low),r.low?R_RED:''],l?(l[3]||'')+' · '+fDT(l[2]):'—']}),none:''})});
+    return{title:PA.name+' — Class '+c,sub:'Periodic Assessment 2 · red = 60% or below (defaulter)',tables};
   }
   if(k==='xpl'){
     const cs=xAllCls().filter(c=>PA.cls.includes(c)),secs=xSecs(cs,U.xsl),rows=[];
-    secs.forEach(sec=>subjectsFor(+sec.slice(0,-1)).map(x=>x.n).filter(n=>xOk(sec,n)).forEach(n=>{const d=paDoc(sec,n);(d&&d.lg||[]).forEach(l=>rows.push({t:l[2],r:[fDT(l[2]),sec,n,l[0]+'. '+nameOf(sec,+l[0]),l[4]?String(l[4]).replace(/^was /,''):'—',paV(l[1]==='X'?null:l[1]),l[3]||'',l[5]||'']}))}));
+    secs.forEach(sec=>paSubj(+sec.slice(0,-1)).filter(n=>xOk(sec,n)).forEach(n=>{const d=paDoc(sec,n);(d&&d.lg||[]).forEach(l=>rows.push({t:l[2],r:[fDT(l[2]),sec,n,l[0]==='max'?'Maximum marks':l[0]+'. '+nameOf(sec,+l[0]),l[4]?String(l[4]).replace(/^was /,''):'—',paV(l[1]==='X'?null:l[1]),l[3]||'',l[5]||'']}))}));
     rows.sort((a,b)=>b.t-a.t);
     return{title:PA.name+' — who entered or changed marks',sub:'Newest first',tables:[{cols:['When','Section','Subject','Student','Before','After','By','Role'],rows:rows.slice(0,400).map(x=>x.r),none:'No marks entered yet.'}]};
   }
@@ -1616,7 +1622,7 @@ function adminTools(){
   h+='</div>';
   const mf=U.mvf&&ROSTER[U.mvf]?U.mvf:secs[0],mt=U.mvt&&ROSTER[U.mvt]?U.mvt:secs[0],rl=rolls(mf),mr=rl.includes(+U.mvs)?+U.mvs:rl[0];
   const nm=mr?nameOf(mf,mr):'',nz=x=>String(x).toLowerCase().replace(/[^a-z]/g,''),tr=nm?(ROSTER[mt]||[]).findIndex(x=>nz(x)===nz(nm))+1:0,key=mf+'|'+mr+'|'+mt,mine=mr?Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[mr]!=null&&d.m[mr]!=='').length:0;
-  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 9 Dec-a)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
+  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 10 Dec-a)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
   h+='<div class="small" style="margin:8px 0">'+(mf===mt?'Choose a different section.':(tr?'Found in '+mt+' at roll <b>'+tr+'</b>. '+mine+' record'+(mine===1?'':'s')+' with marks in '+mf+'.'+(()=>{const L=Object.values(DB).filter(d=>d.sec===mf&&d.date).map(d=>d.date).sort();return L.length?' <span class="muted">('+L.length+' records of '+mf+' are loaded on this phone, '+fD(L[0])+' – '+fD(L[L.length-1])+'.)</span>':' <span class="muted">(No records of '+mf+' are loaded on this phone yet.)</span>'})():'<b style="color:var(--ns)">Not found in '+mt+'.</b> Add the name at the end of '+mt+' first (New students card above).'))+'</div>';
   h+='<div class="row"><button class="btn sm" data-act="mvbk"'+(mr&&mf!==mt?'':' disabled')+'>1. Download backup (CSV)</button><button class="btn sm" data-act="mvgo"'+(U.mvbk===key&&tr&&mf!==mt?'':' disabled')+'>2. Move</button></div>';
   if(U.mvres)h+='<div class="small" style="margin-top:10px;white-space:pre-line">'+esc(U.mvres)+'</div>';
@@ -1836,21 +1842,23 @@ document.addEventListener('input',ev=>{
     if(raw===''){delete t.m[s]}else{const n=parseFloat(raw);if(isNaN(n)||n<0)return;if(n>t.max){toast('More than the maximum ('+t.max+')');el.value='';delete t.m[s]}else t.m[s]=n}
     const p=pctOf(t,s),low=isLow(t,s);el.classList.toggle('low',low);const si=$('sinfo');if(si){si.textContent=p!=null?p.toFixed(0)+'%'+(low?' · below minimum':''):'';si.classList.toggle('low',low)}
     (t.mt=t.mt||{})[s]=Date.now();rowSwap(t,s);refreshTest(t);clearTimeout(mkTimer);mkTimer=setTimeout(()=>putDoc(t),400)}
+  if(a==='pam'){const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),mx=paMx(d0,sec),old=d0?d0.m[s]:null;
+    if(raw===''){if(old==='A')return;const d=paSet(sec,sub,s,null);paRefresh(d,sec,s);return}
+    if(!/^\d*\.?\d*$/.test(raw)){toast('Numbers only. Tap A for absent.');el.value=typeof old==='number'?fmtN2(old):'';return}
+    if(raw==='.'||raw.endsWith('.'))return;
+    const n=parseFloat(raw);if(isNaN(n))return;
+    if(n>mx){toast('Not saved: more than the maximum ('+fmtN2(mx)+')');el.value=typeof old==='number'?fmtN2(old):'';el.classList.add('low');setTimeout(()=>el.classList.remove('low'),900);return}
+    if(!paQ(n)){const fr=String(raw).split('.')[1]||'';if(fr.length>=2||(fr.length===1&&!'0257'.includes(fr))){toast('Only whole, .25, .5 or .75 marks');el.value=typeof old==='number'?fmtN2(old):''}return}
+    const d=paSet(sec,sub,s,n);paRefresh(d,sec,s);return}
   if(el.id==='sq'){U.q=el.value;const pos=el.selectionStart;render();const n=$('sq');n.focus();n.setSelectionRange(pos,pos)}
 });
+document.addEventListener('change',ev=>{const el=ev.target;if(!el.dataset)return;if(el.dataset.act==='pam'){const d=paDoc(el.dataset.sec,el.dataset.sub),v=d?d.m[+el.dataset.s]:null,want=typeof v==='number'?fmtN2(v):'';if(el.value.trim()!==want&&!(el.value.trim()===''&&v==null)){if(el.value.trim()!=='')toast('Not saved — check the mark');el.value=want}}if(el.dataset.act==='pamax')paMaxApply(el)},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.act==='pam'){ev.preventDefault();const n=$('pam'+(+ev.target.dataset.s+1));if(n){n.focus();n.select()}else ev.target.blur();return}if(ev.key==='Enter'&&ev.target.id==='smk'){ev.preventDefault();const t=U.open&&DB[U.open.p];if(t){putDoc(t);const n=nOf(t.sec),s=U.ro,q=nxtR(t.sec,s,1);if(q<=n){U.ro=q;renderSheet();const r=$('r'+q);if(r)r.scrollIntoView({block:'center'})}else{U.ro=null;renderSheet();toast('All marks entered')}}}});
 document.addEventListener('change',ev=>{
   const el=ev.target,a=el.dataset&&el.dataset.act;
   if(a==='xsel'){U[el.dataset.k]=el.value;if(el.dataset.k==='mvf'){U.mvs='';U.mvbk=null}if(el.dataset.k==='mvs'||el.dataset.k==='mvt')U.mvbk=null;render()}
   if(a==='rfrom'){U.rfrom=el.value;render()}
   if(a==='rto'){U.rto=el.value;render()}
-  if(a==='pam'){const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,mx=paMax(+sec.slice(0,-1)),raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),old=d0?d0.m[s]:null;
-    if(raw===''){if(old==='A')return;const d=paSet(sec,sub,s,null);paRefresh(d,sec,s);return}
-    if(!/^\d*\.?\d*$/.test(raw)){toast('Numbers only. Tap A for absent.');el.value=typeof old==='number'?fmtN(old):'';return}
-    if(raw==='.'||raw.endsWith('.'))return;
-    const n=parseFloat(raw);if(isNaN(n))return;
-    if(n>mx){toast('Not saved: more than the maximum ('+mx+')');el.value=typeof old==='number'?fmtN(old):'';el.classList.add('low');setTimeout(()=>el.classList.remove('low'),900);return}
-    const d=paSet(sec,sub,s,Math.round(n*2)/2===n?n:Math.round(n*100)/100);paRefresh(d,sec,s);return}
   if(a==='note'){const e=U.open&&DB[U.open.p];if(e){(e.rm=e.rm||{})[el.dataset.s]=el.value.trim();(e.mt=e.mt||{})[el.dataset.s]=Date.now();putDoc(e)}}
   if(el.id==='vasel'&&el.value){ME=el.value;lsPut('me',ME);U.scope='';U.tab='dash';U.dsub='chk';render();toast('Viewing as '+ME)}
   if(a==='teach'){CFG.teach=CFG.teach||{};const v=el.value.trim();if(v)CFG.teach[el.dataset.k]=v;else delete CFG.teach[el.dataset.k];saveCfg();toast('Saved')}
