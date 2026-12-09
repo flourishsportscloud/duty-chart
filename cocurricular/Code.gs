@@ -372,7 +372,7 @@ function restoreLost_(dry){
     const stu={};(cur.students||[]).forEach(function(x){stu[x.id]=1});
     cur.sessions=cur.sessions||{};cur.days=cur.days||{};cur.ac=cur.ac||{};cur.ac.att=cur.ac.att||{};cur.staff=cur.staff||{};
     const rep={};const used=[];
-    const srcs=snapTags_("Backup","yyyy-MM-dd HH:mm").slice(0,24).map(function(t){return["Backup",t]}).concat(snapTags_("Daily","yyyy-MM-dd").slice(0,5).map(function(t){return["Daily",t]}));
+    const srcs=snapTags_("Backup","yyyy-MM-dd HH:mm").slice(0,12).map(function(t){return["Backup",t]}).concat(snapTags_("Daily","yyyy-MM-dd").slice(0,3).map(function(t){return["Daily",t]}));
     srcs.forEach(function(src){
       let s=null;try{s=readSnap_(src[0],src[1])}catch(e){rep["error "+src[1]]=String(e).slice(0,80)}
       if(!s){used.push(src[1]+": not found");return}
