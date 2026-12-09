@@ -222,13 +222,13 @@ function fbRelevant_(dept,text){
 function fbBuild_(fb,chg,today,iso){
   const out=[],seen={},ids={};
   for(let i=fb.length-1;i>=1;i--){
-    const r=fb[i];if(typeof r[0]!=="number")continue;
+    const r=fb[i];if(!(parseFloat(r[0])>0))continue;
     const d=iso(r[1]);if(!d||d<FB_FROM||d>today)continue;
     const dept=String(r[5]||"").trim(),text=String(r[8]||"").replace(/\s+/g," ").trim();
     if(!text||!fbRelevant_(dept,text))continue;
     const key=d+"|"+fbNrm_(r[2])+"|"+fbNrm_(r[3])+"|"+fbNrm_(text).slice(0,160);
     if(seen[key]){const o=out[seen[key]-1];if(!o[7]&&r[12])o[7]=String(r[12]).trim().slice(0,40);continue}
-    let id="F"+Math.round(r[0]);if(ids[id])id+="_"+i;ids[id]=1;
+    let id="F"+Math.round(parseFloat(r[0]));if(ids[id])id+="_"+i;ids[id]=1;
     out.push([id,d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,String(r[6]||"").trim(),text.slice(0,400),String(r[12]||"").trim().slice(0,40)]);
     seen[key]=out.length;
   }
@@ -253,7 +253,7 @@ function fbPull(){
   const sh=sheets.filter(x=>x.getName().trim().toLowerCase().indexOf("feedback updated")===0)[0];
   if(!sh)throw new Error("The Feedback tab was not found.");
   const cs=sheets.filter(x=>x.getName().trim().toLowerCase()==="changes")[0];
-  const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
+  const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];if(/[A-Za-z]{3}/.test(s)){const t=new Date(s);if(!isNaN(t))return Utilities.formatDate(t,tz,"yyyy-MM-dd")}const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
   const today=Utilities.formatDate(new Date(),tz,"yyyy-MM-dd");
   const out=fbBuild_(sh.getDataRange().getValues(),cs?cs.getDataRange().getValues():[],today,iso);
   try{const js=JSON.stringify(out),CH=90000,m=Math.ceil(js.length/CH);if(m<=60){for(let k=0;k<m;k++)cache.put("fbp2_"+k,js.slice(k*CH,(k+1)*CH),90);cache.put("fbp2n",String(m),90)}}catch(e){}
