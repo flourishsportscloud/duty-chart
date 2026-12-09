@@ -303,6 +303,8 @@ input,select,textarea{font-family:'Inter',sans-serif}
 .pun button{font:inherit;border:1.5px dashed #C9C4B6;background:var(--cream2);border-radius:11px;padding:7px 2px;cursor:pointer;min-height:54px;color:var(--muted);line-height:1.15}
 .pun button small{display:block;font-size:10.5px;font-weight:600}
 .pun button b{display:block;font-size:15px;color:var(--ink);margin-top:3px;font-variant-numeric:tabular-nums}
+.pun button.arm{border:2px solid #C98A1B;background:#FFF3D6;animation:armp 1s ease-in-out infinite}.pun button.arm b{color:#8A5A00;font-size:13.5px}.pun button.arm em{color:#8A5A00}
+@keyframes armp{50%{box-shadow:0 0 0 4px rgba(201,138,27,.25)}}
 .pun button.set{border-style:solid;border-color:var(--done);background:var(--done-soft)}
 .pun button.late{border-color:var(--miss);background:var(--miss-soft)}.pun button.late b{color:var(--miss)}
 .pun button.due{border-color:var(--gold);border-style:solid;background:#fff}
@@ -570,7 +572,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 /* Version check: when a newer build is published, show a banner instead of reloading by itself
    (an automatic reload could interrupt someone mid-entry). Also reads the server clock from the
    response "Date" header so times do not depend on the phone's clock. */
-const APP_V="202612041400";
+const APP_V="202612091300";
 window.SRV_OFF=0;
 (function(){let busy=false,shown=false;async function chk(){if(busy||location.protocol==="file:")return;busy=true;
   try{const r=await fetch(location.pathname+"?nc="+Date.now(),{cache:"no-store"}),hd=r.headers.get("date");
@@ -777,7 +779,7 @@ function notInYet(id,k){if(date!==todayIST()||isSun(date)||state.att[id]==="A")r
   if(k==="a"&&(!p.mi||fullOut(id)))return false;return nowMinIST()>mins(r)+15}
 function maleConductors(){const cov=coverMap(),out=[];VEH.filter(v=>v.bus).forEach(v=>{const c=v.id+"c";let who=c;
   if(state.att[c]==="A"){if(!cov[c]){out.push({v,none:true});return}who=cov[c]}if(gOf(who)==="M")out.push({v,id:who})});return out}
-let puEdit="", attFilter="all";
+let puEdit="", attFilter="all", puArm="", puArmT=0;
 function punchSave(id,k,v){state.pu=state.pu||{};state.pu[id]=Object.assign({},state.pu[id]||{},{[k]:v});const p={pu:{[id]:{[k]:v}}};
   if(v&&state.att[id]==="A"){state.att[id]="P";p.att={[id]:"P"}}queue(p);render()}
 function renderStaff(){const b=$("attBody");if(!b)return;
@@ -791,8 +793,8 @@ function renderStaff(){const b=$("attBody");if(!b)return;
   const unc=SLOTS.filter(s=>state.att[s.id]==="A"&&!cov[s.id]),mc=maleConductors();
   const card=id=>{const x=I[id],p=(state.pu||{})[id]||{},nm=personName(id,roleOf(id)),hn=hi(id),r=RES.find(q=>q.id===id),ed=puEdit===id;
     const pb=([k,h,e])=>{const v=p[k],late=k==="mi"?x.lm:k==="ai"?x.la:0,isIn=k==="mi"||k==="ai",uk=k==="mi"?"um":"ua",due=!v&&today&&!x.a&&((k==="mi"&&rtOf(id,"m"))||(k==="ai"&&rtOf(id,"a")));
-      const early=k==="ao"?earlyBy(date,id):0,hh=k==="ao"&&fullOut(id)?"शाम गए · "+h12(fullOut(id)):h;
-      return `<div><button class="${v?"set":""} ${late||early?"late":""} ${due?"due":""}" data-pu="${id}|${k}"><small>${hh}</small><small>${e}</small><b>${v?h12(v):"—"}</b>${late?`<em>+${late} min late</em>`:""}${early?`<em>left ${early} min early</em>`:""}</button>
+      const early=k==="ao"?earlyBy(date,id):0,hh=k==="ao"&&fullOut(id)?"शाम गए · "+h12(fullOut(id)):h,arm=!v&&puArm===id+"|"+k;
+      return `<div><button class="${v?"set":""} ${late||early?"late":""} ${due?"due":""} ${arm?"arm":""}" data-pu="${id}|${k}"><small>${hh}</small><small>${e}</small><b>${arm?"फिर टैप करें":v?h12(v):"—"}</b>${arm?`<em>Tap again to confirm</em>`:""}${late?`<em>+${late} min late</em>`:""}${early?`<em>left ${early} min early</em>`:""}</button>
        ${isIn&&v?`<button class="um ${p[uk]?"bad":""}" data-um="${id}|${uk}">${p[uk]?"✗ No uniform":"👕 Uniform ✓"}</button>`:""}</div>`};
     return `<div class="pr ${x.a?"abs":""}"><div class="top"><div class="who"><b>${esc(nm)}</b><span class="hi">${esc(hn!==nm?hn:"")}</span><small>${esc(roleOf(id))}${roster.phone[id]?` · <a href="tel:${esc(roster.phone[id])}">${esc(roster.phone[id])}</a>`:""}</small>
        <small>Ideal time: <strong>${rtOf(id,"m")?h12(rtOf(id,"m")):"not set"}</strong> · ${fullOut(id)?`leaves <strong>${h12(fullOut(id))}</strong>`:`<strong>${rtOf(id,"a")?h12(rtOf(id,"a")):"not set"}</strong>`}</small></div>
@@ -1534,6 +1536,8 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-pu],[data-
   if(D.um){const[id,k]=D.um.split("|"),p=Object.assign({},(state.pu||{})[id]||{});p[k]=!p[k];state.pu=state.pu||{};state.pu[id]=p;const u=!!(p.um||p.ua);state.uni[id]=u;queue({pu:{[id]:{[k]:p[k]}},uni:{[id]:u}});render();return}
   if(D.pu){const[id,k]=D.pu.split("|"),p=(state.pu||{})[id]||{};if(p[k]){setStatus("Already recorded at "+h12(p[k])+" — use ✎ to correct.");return}
     if(date!==todayIST()){setStatus("Times are recorded only on today's date. Use ✎ to enter an old time.");return}
+    if(puArm!==D.pu){puArm=D.pu;clearTimeout(puArmT);puArmT=setTimeout(()=>{puArm="";render()},4000);setStatus("Tap again to confirm · पक्का करने के लिए फिर से टैप करें");render();return}
+    puArm="";clearTimeout(puArmT);
     punchSave(id,k,nowHM())}},true);
 document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.pt;if(!k)return;const[id,f]=k.split("|");punchSave(id,f,e.target.value)});
 /* ===== registers: absentees · uniform · late ===== */
