@@ -201,31 +201,62 @@ function recordBackup(json,rows){
 }
 
 
-/* ===== Complaints from the Feedback sheet (added 8 Dec 2026) =====
-   READ ONLY: opens the "Feedback 2026" sheet and returns complaints and concerns about Academy, Sports, Co-curricular, Skill courses and Foreign language
-   from the last 120 days. Nothing is ever written to that sheet. The app places each one under the activity and coach it is about. */
+/* ===== Parent Connect feedback and change requests for the co-curricular segments (rewritten 9 Dec 2026) =====
+   READ ONLY: opens the "Feedback 2026" sheet and returns, from 1 April up to today, every entry of the tab "Feedback Updated Final" (all kinds: complaint, concern, query, request,
+   informative update, meeting) that is about Sports, Fitness, Skill courses, Dance, Music, Foreign languages, Clubs or the evening Academy, plus every co-curricular change request
+   from the tab "Changes". Duplicates are removed here. Nothing is ever written to that sheet. The app places each entry under its segment, activity and coach. */
 const FB_SHEET_ID="1DAx096q0BtPAEsBI2AAtxYtGyEmHEXqFaLpghy_rhSA";
-function fbPull(){
-  const cache=CacheService.getScriptCache(),hit=cache.get("fbpull1");
-  if(hit){try{return JSON.parse(hit)}catch(e){}}
-  const ss=SpreadsheetApp.openById(FB_SHEET_ID),tz=ss.getSpreadsheetTimeZone();
-  const sh=ss.getSheets().filter(x=>x.getName().trim().toLowerCase().indexOf("feedback updated")===0)[0];
-  if(!sh)throw new Error("The Feedback tab was not found.");
-  const vals=sh.getDataRange().getValues();
-  const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
-  const cut=Utilities.formatDate(new Date(Date.now()-120*864e5),tz,"yyyy-MM-dd");
-  const DEPT=/academy|sport|co.?curricular|activity|skill|foreign|language|music|dance|fitness|yoga|cricket|basketball|archery|karate|taekwondo|wushu|skating|tennis|shooting/i;
-  const KIND=/compl|concern/i;
-  const out=[];
-  for(let i=vals.length-1;i>=1&&out.length<400;i--){
-    const r=vals[i];if(typeof r[0]!=="number")continue;
-    const d=iso(r[1]);if(!d||d<cut)continue;
-    const dept=String(r[5]||""),kind=String(r[6]||""),text=String(r[8]||"").replace(/\s+/g," ").trim();
-    if(!KIND.test(kind))continue;
-    if(!DEPT.test(dept)&&!/academy|cricket|basketball|archery|karate|taekwondo|wushu|skating|lawn tennis|table tennis|shooting|yoga|fitness|guitar|harmonium|keyboard|tabla|dance|co.?curricular/i.test(text))continue;
-    out.push(["F"+Math.round(r[0]),d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,kind,text.slice(0,300),String(r[12]||"").trim().slice(0,40)]);
+const FB_FROM="2026-04-01";
+const FB_DEPT=/co.?cur|activit|^\s*sports?\b|fitness|skill|club|music|dance|language|foreign|yoga/i;
+const FB_ACAD=/^a[acdeihmy]{3,8}y$/;
+const FB_SKIP=/^(transport|fee|fees|meal|books?|uniform|leave|documents?|exams?|examination|lost|lostfound|belong|belongings|water|washroom|meeting|hr|admission|admissions)/;
+const FB_KEY=/cricket|basketball|archery|karate|taekwondo|wushu|skating|lawn\s*tennis|table\s*tennis|shooting|\byoga\b|fitness|guitar|harmonium|keyboard|tabla|ukulele|xylophone|rhythm|dance|kathak|singing|\bband\b|orchestra|\bfrench\b|\bgerman\b|foreign\s*language|\babacus\b|\bacting\b|\bagricultur|\bculinary|\bphotography|\bpottery|\btextile|\bvedic|\bliterary|\bfarming|\bdramatic|environment\s*club|skill\s*course|co.?curricular|\bart\b|\bdrawing\b|\bpainting\b|\bsketch|\bacademy\b|\bclub\b/i;
+function fbNrm_(x){return String(x||"").toLowerCase().replace(/[^a-z0-9]/g,"")}
+function fbRelevant_(dept,text){
+  const norm=String(dept||"").toLowerCase().replace(/[^a-z]/g,"");
+  if(FB_DEPT.test(dept)||(FB_ACAD.test(norm)&&!/^academics?$/.test(norm)))return true;
+  if(!FB_KEY.test(text))return false;
+  if(/^acad[a-z]*ics?$|^acdemics?$|^academics?$/.test(norm)||/^a[a-z]{3,8}ics$/.test(norm))return /\bfrench\b|\bgerman\b|foreign\s*language/i.test(text);
+  return !FB_SKIP.test(norm);
+}
+function fbBuild_(fb,chg,today,iso){
+  const out=[],seen={},ids={};
+  for(let i=fb.length-1;i>=1;i--){
+    const r=fb[i];if(typeof r[0]!=="number")continue;
+    const d=iso(r[1]);if(!d||d<FB_FROM||d>today)continue;
+    const dept=String(r[5]||"").trim(),text=String(r[8]||"").replace(/\s+/g," ").trim();
+    if(!text||!fbRelevant_(dept,text))continue;
+    const key=d+"|"+fbNrm_(r[2])+"|"+fbNrm_(r[3])+"|"+fbNrm_(text).slice(0,160);
+    if(seen[key]){const o=out[seen[key]-1];if(!o[7]&&r[12])o[7]=String(r[12]).trim().slice(0,40);continue}
+    let id="F"+Math.round(r[0]);if(ids[id])id+="_"+i;ids[id]=1;
+    out.push([id,d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,String(r[6]||"").trim(),text.slice(0,400),String(r[12]||"").trim().slice(0,40)]);
+    seen[key]=out.length;
   }
-  try{cache.put("fbpull1",JSON.stringify(out),60)}catch(e){}
+  for(let i=1;i<chg.length;i++){
+    const r=chg[i],d=iso(r[0]);if(!d||d<FB_FROM||d>today)continue;
+    const dept=String(r[3]||"").trim();if(!/^(academy|activity)$/i.test(dept))continue;
+    const typ=String(r[4]||"").trim(),from=String(r[5]||"").trim(),to=String(r[6]||"").trim();
+    if(!String(r[1]||"").trim())continue;
+    const text=(typ||"Change")+": "+(from&&from!=="-"?from:"")+(to&&to!=="-"?(from&&from!=="-"?" to ":"")+to:"");
+    const key="C|"+d+"|"+fbNrm_(r[1])+"|"+fbNrm_(text);
+    if(seen[key])continue;
+    out.push(["C"+(i+1),d,String(r[1]).trim(),String(r[2]||"").trim(),dept,"Change request",text.slice(0,200),String(r[7]||"Pending").trim().slice(0,40)]);
+    seen[key]=out.length;
+  }
+  return out;
+}
+function fbPull(){
+  const cache=CacheService.getScriptCache(),n=Number(cache.get("fbp2n")||0);
+  if(n>0){let s="";for(let k=0;k<n;k++){const c=cache.get("fbp2_"+k);if(c==null){s="";break}s+=c}if(s){try{return JSON.parse(s)}catch(e){}}}
+  const ss=SpreadsheetApp.openById(FB_SHEET_ID),tz=ss.getSpreadsheetTimeZone();
+  const sheets=ss.getSheets();
+  const sh=sheets.filter(x=>x.getName().trim().toLowerCase().indexOf("feedback updated")===0)[0];
+  if(!sh)throw new Error("The Feedback tab was not found.");
+  const cs=sheets.filter(x=>x.getName().trim().toLowerCase()==="changes")[0];
+  const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
+  const today=Utilities.formatDate(new Date(),tz,"yyyy-MM-dd");
+  const out=fbBuild_(sh.getDataRange().getValues(),cs?cs.getDataRange().getValues():[],today,iso);
+  try{const js=JSON.stringify(out),CH=90000,m=Math.ceil(js.length/CH);if(m<=60){for(let k=0;k<m;k++)cache.put("fbp2_"+k,js.slice(k*CH,(k+1)*CH),90);cache.put("fbp2n",String(m),90)}}catch(e){}
   return out;
 }
 
