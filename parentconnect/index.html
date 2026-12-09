@@ -584,12 +584,11 @@ async function sendOne(k){
   BASE[k]=J(fin);
   if(QV[k]===ver){delete Q[k];(C[c]=C[c]||{})[id]=fin;notify(c)}
   else{(C[c]=C[c]||{})[id]=Q[k].v}
-  persistQ();recheck(k,c,id,fin,3000);recheck(k,c,id,fin,12000)}
+  persistQ();recheck(k,c,id,fin,1500);recheck(k,c,id,fin,5000);recheck(k,c,id,fin,15000)}
 /* another person may save the same record at the same instant: look again shortly after and add back anything that went missing */
 function recheck(k,c,id,fin,ms){setTimeout(async function(){try{
   if(Q[k]||navigator.onLine===false)return;
-  var cur=(C[c]||{})[id];if(J(cur)!==J(fin))return;
-  var chk=await GH.api('get',[c,id]);if(J(chk)===J(fin))return;
+  var chk=await GH.api('get',[c,id]);if(J(chk)===J(fin))return;      /* even if a refresh already showed the other person's copy: put our entry back */
   var m=merge({},fin,chk);if(J(m)!==J(chk)){BASE[k]=J(chk);queueSet(c,id,m)}}catch(e){}},ms)}
 async function flush(){
   if(flushing)return;flushing=true;
@@ -605,7 +604,8 @@ async function flush(){
 GH.flush=flush;
 var dkey=function(){return 'docs_'+String(GH.who.name||'').trim().toLowerCase()};
 var sdt=null;function saveDocs(){clearTimeout(sdt);sdt=setTimeout(function(){try{GH.cset(dkey(),{C:C,VER:VER})}catch(e){}},1500)}
-async function restoreDocs(){try{var s=await GH.cget(dkey());if(s&&s.C&&s.VER){C=s.C;VER=s.VER;Object.keys(C).forEach(function(c){Object.keys(C[c]||{}).forEach(function(id){var k=c+'/'+id;if(!Q[k]&&C[c][id])BASE[k]=J(C[c][id])})});
+async function restoreDocs(){try{var s=await GH.cget(dkey());if(s&&s.C&&s.VER){C=s.C;VER=s.VER;Object.keys(Q).forEach(function(k){var e=Q[k];(C[e.c]=C[e.c]||{})[e.id]=CL(e.v)});   /* unsent edits stay on screen after a reopen */
+  Object.keys(C).forEach(function(c){Object.keys(C[c]||{}).forEach(function(id){var k=c+'/'+id;if(!Q[k]&&C[c][id])BASE[k]=J(C[c][id])})});
   subs.forEach(function(x){try{x.cb(snap(x.col))}catch(e){}});return true}}catch(e){}return false}
 async function restoreQ(){try{var s=await GH.cget('queue');if(s&&s.Q){Object.keys(s.Q).forEach(function(k){Q[k]=s.Q[k];QV[k]=1;if(s.BASE&&s.BASE[k]!=null)BASE[k]=s.BASE[k];(C[Q[k].c]=C[Q[k].c]||{})[Q[k].id]=CL(Q[k].v)});stat();if(Object.keys(Q).length)flush()}}catch(e){}}
 function queueSet(c,id,v){var k=c+'/'+id;Q[k]={c:c,id:id,v:CL(v)};QV[k]=(QV[k]||0)+1;(C[c]=C[c]||{})[id]=v;stat();persistQ();flush()}
@@ -616,13 +616,14 @@ async function pull(){
     var r=await GH.api('sync',[VER]),ch={};
     if(!r.same){VER=r.ver;Object.keys(r.rows).forEach(function(k){var i=k.indexOf('/'),c=k.slice(0,i),id=k.slice(i+1);
       if(Q[k])return;                                   /* unsent local change: keep it, never replace with the server copy */
-      (C[c]=C[c]||{})[id]=r.rows[k];BASE[k]=J(r.rows[k]);ch[c]=1})}
+      var nv=J(r.rows[k]);BASE[k]=nv;if(J((C[c]||{})[id])===nv)return;     /* our own save coming back: nothing new, no redraw */
+      (C[c]=C[c]||{})[id]=r.rows[k];ch[c]=1})}
     subs.forEach(function(s){if(!first||ch[s.col])s.cb(snap(s.col))});
     first=true;if(!r.same||Object.keys(ch).length)saveDocs();
   }catch(e){subs.forEach(function(s){s.err&&s.err(e)})}
   finally{busy=false}
 }
-function nextPull(){setTimeout(function(){if(!document.hidden)pull();nextPull()},8000+Math.random()*4000)}
+function nextPull(){setTimeout(function(){if(!document.hidden)pull();nextPull()},20000+Math.random()*10000)}   /* 20-30 s with jitter: ~100 phones stay well inside Apps Script limits */
 GH.qlen=function(){return Object.keys(Q).length};
 function start(){if(started)return;started=true;restoreQ().then(restoreDocs).then(pull);nextPull();
   document.addEventListener('visibilitychange',function(){if(!document.hidden){pull();flush()}});
@@ -698,6 +699,8 @@ function lsFlush(){Object.keys(_lsq).forEach(k=>{LS.set(k,_lsq[k]);delete _lsq[k
 document.addEventListener('visibilitychange',()=>{if(document.hidden)lsFlush()});window.addEventListener('pagehide',lsFlush);
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const pad=n=>String(n).padStart(2,'0');
+/* unique ids: two staff saving in the same millisecond must never get the same id */
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const isoOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dOf=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const addDays=(s,n)=>{const d=dOf(s);d.setDate(d.getDate()+n);return isoOf(d)};
@@ -768,29 +771,37 @@ const SL_LEFTR={"4A":[[4,"Arush Mishra"]],"6A":[[23,"Medhansh Dev"]],"6B":[[10,"
 const SL_MOVED={"1B":[[28,"Prayag Sonawat","1A"]]};
 const SL_LEFT={"4A":["Arush Mishra"],"6A":["Medhansh Dev"],"6B":["Dewanshu"],"7C":["Jayni Gurjar"],"9B":["Kunal"]};
 const SL_OLD={"Nur B":[["Vishwajeet Singh","Nur B","Vishwajeet Singh Rathore"]],"UKG B":[["Shauryavardhan Singh Tanw","UKG B","Shauryavardhan Singh Tanwa"]],"1B":[["Prayag Sonawat","1A","Prayag Sonawat"]],"4A":[["Arush Mishra","","Arush Mishra"]],"6A":[["Hriday Vardhan Singh Tanwa","6A","Hriday Vardhan Singh Tanwar"],["Medhansh Dev","","Medhansh Dev"]],"6B":[["Dewanshu","","Dewanshu"],["rIshan Vasudeva","6B","Ishan Vasudeva"]],"7B":[["tOviyan","7B","Oviyan"],["Priyansh Soni","7B","Priyansh Soni"]],"7C":[["Jayni Gurjar","","Jayni Gurjar"]],"8B":[["Jeeni","8B","Jeeni Bishnoi"]],"9A":[["Aaryan","9A","Aaryan Singh"]],"9B":[["Kunal","","Kunal"]]};
-function slTok(s){return String(s||'').toLowerCase().replace(/\b(mohd|md|mohammad|muhammad|mohamed|mohmmad)\b\.?/g,'mohammed').replace(/\b(pg|nur|lkg|ukg|\d{1,2})\s*[a-c]?\b/g,' ').replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean)}
-function slSim(a,b){if(a===b)return 1;const m=a.length,n=b.length;if(!m||!n)return 0;let p=[];for(let j=0;j<=n;j++)p[j]=j;for(let i=1;i<=m;i++){let c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return 1-p[n]/Math.max(m,n)}
+const _SLT=new Map();
+function slTok(s){s=String(s||'');let v=_SLT.get(s);if(!v){v=slTok0(s);_SLT.set(s,v)}return v}
+function slTok0(s){return String(s||'').toLowerCase().replace(/\b(mohd|md|mohammad|muhammad|mohamed|mohmmad)\b\.?/g,'mohammed').replace(/\b(pg|nur|lkg|ukg|\d{1,2})\s*[a-c]?\b/g,' ').replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean)}
+let _SLP=new Uint16Array(64),_SLQ=new Uint16Array(64);
+function slSim(a,b){if(a===b)return 1;const m=a.length,n=b.length;if(!m||!n)return 0;  if(n+1>_SLP.length){_SLP=new Uint16Array(n+1);_SLQ=new Uint16Array(n+1)}let p=_SLP,c=_SLQ;for(let j=0;j<=n;j++)p[j]=j;
+  for(let i=1;i<=m;i++){c[0]=i;const ai=a.charCodeAt(i-1);for(let j=1;j<=n;j++){const x=p[j]+1,y=c[j-1]+1,z=p[j-1]+(ai===b.charCodeAt(j-1)?0:1);c[j]=x<y?(x<z?x:z):(y<z?y:z)}const s=p;p=c;c=s}
+  return 1-p[n]/Math.max(m,n)}
 function slScore(raw,stu){
   const a=slTok(raw),b=slTok(stu);if(!a.length||!b.length)return{s:0,x:0};
   const A=a.join(''),B=b.join('');if(A===B)return{s:1,x:1};
   /* every word typed must match a word of the official name: exact (x) or typo/prefix (fuzzy) */
-  let tot=0,ex=0,ok=true;const used=new Set(),hf=b.includes(a[0]);
-  for(const w of a){let bi=-1,bs=0,be=0;b.forEach((x,i)=>{if(used.has(i))return;let s,e=0;if(x===w){s=1;e=1}else if(w.length>=4&&x.length>=4&&(x.startsWith(w)||w.startsWith(x)))s=.96;else s=slSim(w,x);if(s>bs){bs=s;bi=i;be=e}});if(bs<((hf&&w!==a[0])?.65:(w.length>=7?.75:.8))){ok=false;break}used.add(bi);tot+=bs;ex+=be}
-  if(ok&&slSim(a[0],b[0])>=(a[0].length>=7?.75:.8)){const f=(a.length/b.length>=.5?1:.92);return{s:(.88+.1*(tot/a.length))*f,x:ex===a.length?1:0}}
+  const th0=a[0].length>=7?.75:.8,a0=a[0],b0=b[0],f0=a0===b0||(1-Math.abs(a0.length-b0.length)/Math.max(a0.length,b0.length)>=th0&&slSim(a0,b0)>=th0);
+  if(f0){let tot=0,ex=0,ok=true;const used=new Set(),hf=b.includes(a[0]);
+  for(const w of a){let bi=-1,bs=0,be=0;b.forEach((x,i)=>{if(used.has(i))return;let s,e=0;if(x===w){s=1;e=1}else if(w.length>=4&&x.length>=4&&(x.startsWith(w)||w.startsWith(x)))s=.96;else{if(1-Math.abs(w.length-x.length)/Math.max(w.length,x.length)<=bs)return;s=slSim(w,x)}if(s>bs){bs=s;bi=i;be=e}});if(bs<((hf&&w!==a[0])?.65:(w.length>=7?.75:.8))){ok=false;break}used.add(bi);tot+=bs;ex+=be}
+  if(ok){const f=(a.length/b.length>=.5?1:.92);return{s:(.88+.1*(tot/a.length))*f,x:ex===a.length?1:0}}}
   /* merged / split words e.g. Har Shiv vs Harshiv, Prayanveer vs Prayan Veer Gurjar */
   if(A.length>=6&&(B.startsWith(A)||A.startsWith(B)))return{s:.93,x:0};
-  const s=slSim(A,B);return s>=.86?{s:s*.95,x:0}:{s:0,x:0};
+  if(1-Math.abs(A.length-B.length)/Math.max(A.length,B.length)<.86)return{s:0,x:0};const s=slSim(A,B);return s>=.86?{s:s*.95,x:0}:{s:0,x:0};
 }
 const slRoll=(c,n)=>(SL_ROLL[slCls(c)]||{})[n]||0;
 const slLbl=(c,n)=>{const r=slRoll(c,n);return(r?r+' \u00b7 ':'')+n};
 function slCls(c){c=String(c||'').replace(/\s+/g,'').toUpperCase();let m=/^(PG|NUR|LKG|UKG)([A-C]?)$/.exec(c);if(m)return(m[1]==='NUR'?'Nur':m[1])+(m[2]?' '+m[2]:'');m=/^(\d{1,2})([A-C]?)$/.exec(c);return m?m[1]+m[2]:String(c)}
 function slClassPool(c){c=slCls(c);if(SL_ROSTER[c])return[c];const m=/^(PG|Nur|LKG|UKG)$/.exec(c);if(m)return Object.keys(SL_ROSTER).filter(k=>k.indexOf(c+' ')===0);return[]}
 /* returns {st:'ok'|'amb'|'left'|'none', c:className, n:[canonical names], cand:[...]} */
+let _SLJ=null;function slJoin(){if(_SLJ)return _SLJ;_SLJ=new Map();for(const k in SL_ROSTER)SL_ROSTER[k].forEach(n=>{const j=slTok(n).join('');if(!_SLJ.has(j))_SLJ.set(j,[]);_SLJ.get(j).push([n,k])});return _SLJ}
 function slResolve(raw,cls){
   const parts=String(raw||'').split(/\s*(?:,|&|\/|\band\b)\s*/i).filter(x=>slTok(x).length);if(!parts.length)return{st:'none',n:[]};
   const pool=slClassPool(cls);if(!pool.length)return{st:'none',n:[],why:'class'};
   const out=[],cand=[];let cc='',st='ok';
   for(const p of parts){
+    const ex=slJoin().get(slTok(p).join(''));const exh=ex&&ex.filter(z=>pool.includes(z[1]));if(exh&&exh.length===1){out.push(exh[0][0]);cc=exh[0][1];continue}
     const sc=[];pool.forEach(k=>SL_ROSTER[k].forEach(n=>{const q=slScore(p,n);if(q.s>0)sc.push([q.s+(q.x?.5:0),n,k,q.s])}));
     sc.sort((x,y)=>y[0]-x[0]);
     if(sc.length&&sc[0][3]>=.88){
@@ -813,7 +824,9 @@ function slSuggest(raw){const t=slTok(raw);if(!t.length)return[];const o=[];for(
 /* old (2 Oct) list -> today: moved, renamed or left */
 function slOld(raw,cls){const e=SL_OLD[slCls(cls)]||[];let b=null,bs=0;e.forEach(x=>{const q=slScore(raw,x[0]).s;if(q>bs){bs=q;b=x}});return bs>=.88?{c:b[1],n:b[2]}:null}
 const slGrade=c=>{c=slCls(c);const m=/^(PG|Nur|LKG|UKG)/.exec(c);if(m)return['PG','Nur','LKG','UKG'].indexOf(m[1]);return 3+(parseInt(c)||0)};
-const SL_C=new Map();let VARIDX={};
+const SL_C=new Map();let VARIDX={},SL_CN=0;const SL_CK='slc_20261208';
+try{window.GH&&GH.cget&&GH.cget(SL_CK).then(m=>{if(m&&typeof m==='object')Object.keys(m).forEach(k=>{if(!SL_C.has(k))SL_C.set(k,m[k])});SL_CN=SL_C.size}).catch(()=>{})}catch(e){}
+function slSave(){if(SL_C.size===SL_CN||!window.GH||!GH.cset)return;SL_CN=SL_C.size;const o={};SL_C.forEach((v,k)=>{o[k]=v});setTimeout(()=>{try{GH.cset(SL_CK,o)}catch(e){}},2000)}
 function slFix(raw,cls){
   const ck=cls+'|'+raw;let x=SL_C.get(ck);if(x)return x;
   x={c:cls,n:raw,st:'ok'};
@@ -835,7 +848,7 @@ function fixRow(r){
   if(st==='skip'||st==='amb'||st==='unk'||st==='gone'){r.n=raw;r.c=cls}else{r.n=n;r.c=c}
   if(r.c!==cls||r.g===undefined){r.g=grpOf(r.c)}r.cb=cbase(r.c);
   if(r.n!==raw||r.c!==cls){const k=r.c+'|'+r.n;(VARIDX[k]=VARIDX[k]||new Set()).add(stuKey(cls,raw))}}
-function fixAll(){VARIDX={};D.f.forEach(fixRow);D.c.forEach(fixRow);D.h.forEach(fixRow);migRem()}
+function fixAll(){VARIDX={};D.f.forEach(fixRow);D.c.forEach(fixRow);D.h.forEach(fixRow);migRem();slSave()}
 function migRem(){if(!ME||!(ME.role==='director'||ME.role==='admin'))return;try{Object.keys(VARIDX).forEach(ck=>{const i=ck.indexOf('|'),key=stuKey(ck.slice(0,i),ck.slice(i+1));VARIDX[ck].forEach(k=>{if(k===key)return;const s=REM[k];if(!s||!s.items||!s.items.length)return;REM[key]=REM[key]||{items:[]};const have=new Set(REM[key].items.map(z=>z.id));s.items.forEach(z=>{if(!have.has(z.id))REM[key].items.push(z)});s.items=[];saveREM(key);saveREM(k)})})}catch(e){}}
 let D={f:[],c:[],h:[],x:[],byId:{},cById:{}},ME=LS.get('pc2_me'),REAL=null,FU=LS.get('pc2_fu')||{},CS=LS.get('pc2_cs')||{},REM=LS.get('pc2_rm')||{},ACK=LS.get('pc2_ak')||{},CQ=LS.get('pc2_cq')||{},ADD=LS.get('pc2_ad')||{},DB=null,SYNC='local';
 let rqMode='req',rqSeg='',SEEN=new Set(Object.keys(LS.get('pc2_cq')||{})),SEENI=0;
@@ -1566,7 +1579,7 @@ function closeFU(id){formModal('Mark done',lab('Closing note (optional)','<texta
 function reopenFU(id){FU[id].st='open';delete FU[id].closed;if(FU[id].due<todayISO())FU[id].due=addDays(todayISO(),6);saveFU(id);toast('Reopened');render(true);if(document.querySelector('.drawer'))openDrawer(id)}
 function remAdd(id){
   const ta=[...document.querySelectorAll('[id="rt-'+id+'"]')].find(x=>x.value.trim())||document.getElementById('rt-'+id),tx=ta&&ta.value.trim();if(!tx){toast('Write a remark first');return}
-  REM[id]=REM[id]||{items:[]};REM[id].items.push({id:Date.now().toString(36),at:Date.now(),by:ME.name,role:roleLbl(),text:tx});saveREM(id);render(true);refreshThreads(id);toast(id.slice(0,5)==='call-'?'Remark added. Call moved to Calls made':'Remark added');
+  REM[id]=REM[id]||{items:[]};REM[id].items.push({id:uid(),at:Date.now(),by:ME.name,role:roleLbl(),text:tx});saveREM(id);render(true);refreshThreads(id);toast(id.slice(0,5)==='call-'?'Remark added. Call moved to Calls made':'Remark added');
 }
 function remEdit(id,rid){const x=remItems(id).find(z=>z.id===rid);if(!x)return;formModal('Edit remark','<textarea name="t" rows="4">'+esc(x.text)+'</textarea>','Save',v=>{if(!v.t.trim())return false;x.text=v.t.trim();x.ed=Date.now();saveREM(id);setTimeout(()=>refreshThreads(id),0)})}
 function remDel(id,rid){formModal('Delete this remark?','<div class="mut">This cannot be undone.</div>','Delete',()=>{REM[id].items=REM[id].items.filter(z=>z.id!==rid);saveREM(id);setTimeout(()=>refreshThreads(id),0)})}
@@ -1984,7 +1997,7 @@ function stActModal(n,id,ref){
       if(!v.t.trim()){toast('Write what you did');return false}
       const w=v.w?new Date(v.w).getTime():Date.now();if(!w||isNaN(w)){toast('Pick the date and time');return false}
       REM[key]=REM[key]||{items:[]};
-      if(old){old.text=v.t.trim();old.when=w;old.ed=Date.now()}else REM[key].items.push({id:Date.now().toString(36),at:Date.now(),when:w,by:ME.name,role:roleLbl(),text:v.t.trim(),act:1});
+      if(old){old.text=v.t.trim();old.when=w;old.ed=Date.now()}else REM[key].items.push({id:uid(),at:Date.now(),when:w,by:ME.name,role:roleLbl(),text:v.t.trim(),act:1});
       saveREM(key);toast(old?'Action updated':'Action saved')});
   document.querySelectorAll('.mod .qch').forEach(b=>b.onclick=()=>{const ta=document.querySelector('.mod textarea[name=t]');ta.value=(ta.value?ta.value.replace(/\s*$/,'')+'. ':'')+b.textContent;ta.focus()});
 }
@@ -2031,7 +2044,7 @@ function actModal(id){
     +lab('Status',sel('st',[['prog','In progress. I am still working on it'],['done','Done. Concern addressed']],'prog'))
     +'<div class="mut" style="margin-top:10px;font-size:12.5px">Saved with date and time: '+fmtT(Date.now())+' by '+esc(ME.name)+'</div>','Save action',v=>{
       if(!v.t.trim()){toast('Write what you did');return false}
-      REM[id]=REM[id]||{items:[]};REM[id].items.push({id:Date.now().toString(36),at:Date.now(),by:ME.name,role:roleLbl(),text:v.t.trim(),act:1,st:v.st});saveREM(id);toast('Action saved '+fmtT(Date.now()))});
+      REM[id]=REM[id]||{items:[]};REM[id].items.push({id:uid(),at:Date.now(),by:ME.name,role:roleLbl(),text:v.t.trim(),act:1,st:v.st});saveREM(id);toast('Action saved '+fmtT(Date.now()))});
   document.querySelectorAll('.mod .qch').forEach(b=>b.onclick=()=>{const ta=document.querySelector('.mod textarea[name=t]');ta.value=(ta.value?ta.value.replace(/\s*$/,'')+'. ':'')+b.textContent;ta.focus()});
 }
 const imgsH=r=>r.imgs&&r.imgs.length?'<div class="ths">'+r.imgs.map(i=>'<img class="th" data-a="img" alt="attachment" src="'+esc(i.id?'/_blob/'+i.id:i.u)+'">').join('')+'</div>':'';
@@ -2084,7 +2097,7 @@ function addModal(pre){
   +'<div class="mut" style="font-size:12.5px;margin-top:10px">'+(pre.edit?'Edits keep the original posting time and show "edited".':'Saved with date and time by '+esc(ME.name)+'. Many rows at once? Use "Paste from Studybase".')+'</div>',pre.edit?'Save':'Add',v=>{
     if(!v.m){toast('Select the source first');return false}
     if(!v.n.trim()||!v.t.trim()){toast('Student name and feedback are required');return false}
-    const files=[...(document.getElementById('addimg').files||[])].slice(0,3),id=pre.edit||Date.now().toString(36);
+    const files=[...(document.getElementById('addimg').files||[])].slice(0,3),id=pre.edit||uid();
     const rec={d:v.d||todayISO(),n:v.n.trim(),c:v.c,dp:v.dp,ct:v.ct,m:v.m,t:v.t.trim(),p:v.p,sub:v.sub,rc:v.ct==='Request'?v.rc:'',by:ME.name,role:roleLbl(),at:Date.now(),imgs:[]};
     if(pre.edit){rec.by=A.by||ME.name;rec.role=A.role||rec.role;rec.at=A.at||rec.at;rec.imgs=(A.imgs||[]).slice();rec.edited=Date.now();rec.editedBy=ME.name}
     toast(files.length?'Uploading image and saving…':'Feedback added');
