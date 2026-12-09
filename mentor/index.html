@@ -954,9 +954,22 @@ const paQ=n=>Math.abs(n*4-Math.round(n*4))<1e-9;
 const paPath=(sec,subj)=>'t/'+PA.date+'/'+sec+'/pa2'+String(subj).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,9);
 const paDoc=(sec,subj)=>{const d=DB[paPath(sec,subj)];return d&&d.k==='pa'?d:null};
 function paNew(sec,subj){return{p:paPath(sec,subj),k:'pa',pa:PA.name,sec,date:PA.date,subj,item:'PA-2',ls:'PA-2',lt:'Periodic Assessment 2',max:paMax(+sec.slice(0,-1)),by:ME,ts:Date.now(),m:{},lg:[],mt:{}}}
-function paOk(sec,subj){if(isSeeAll())return true;if(plSet().has(sec))return true;const f=first(ME);return first(teacherOf(sec,subj))===f}
+/* PA-2 access: anyone who works in Primary (1–5) can see and edit every PA-2 mark of 1–5; anyone who works in Secondary (6–11) — subject
+   teachers, mentors, PLs, Class Managers — every PA-2 mark of 6–11. Every edit is logged with the editor's name. */
+let _pseg=null;function paSeg(){const k=ME+'|'+_dv;if(_pseg&&_pseg.k===k)return _pseg.s;const s=new Set(),add=sec=>s.add(+String(sec).slice(0,-1)<=5?'P':'S');
+  plSet().forEach(add);mineSet().forEach(x=>add(x.split('|')[0]));cmOf().forEach(p=>(p.s||p.secs||[]).forEach&&(p.s||p.secs||[]).forEach(add));_pseg={k,s};return s}
+function paOk(sec,subj){return isSeeAll()||paSeg().has(+sec.slice(0,-1)<=5?'P':'S')}
 const PA_SKIP=['Foreign Language','Art'];   // no PA test in these
-const paSubj=c=>subjectsFor(c).map(x=>x.n).filter(n=>!PA_SKIP.includes(n));
+const PA_JOIN={'English I':'English','English II':'English','Hindi I':'Hindi','Hindi II':'Hindi'};   // one PA exam each
+const paSubj=c=>[...new Set(subjectsFor(c).map(x=>x.n).filter(n=>!PA_SKIP.includes(n)).map(n=>PA_JOIN[n]||n))];
+const paTeach=(sec,n)=>[...new Set(Object.keys(PA_JOIN).filter(k=>PA_JOIN[k]===n).concat([n]).map(k=>teacherOf(sec,k)).filter(Boolean))].join(' / ');
+/* Marks typed today under English I / English II / Hindi I / Hindi II are copied once into the joined English / Hindi sheet
+   (only into students with nothing there yet). The old sheets are left untouched on the server. */
+function paJoinOld(){let k=0;Object.keys(ROSTER).forEach(sec=>{if(!PA.cls.includes(+sec.slice(0,-1)))return;
+  Object.keys(PA_JOIN).forEach(o=>{const od=paDoc(sec,o);if(!od||!od.m)return;const ks=Object.keys(od.m);if(!ks.length)return;const nn=PA_JOIN[o];let d=paDoc(sec,nn),ch=false;
+    if(!d){d=paNew(sec,nn);if(+od.max>0)d.max=+od.max;DB[d.p]=d}
+    ks.forEach(r=>{if(d.m[r]!=null||(d.mt&&d.mt[r])){const tag=o+' had '+paV(od.m[r])+' (not copied)';if(d.m[r]!==od.m[r]&&!(d.lg||[]).some(l=>String(l[0])===r&&l[4]===tag)){(d.lg=d.lg||[]).push([+r,d.m[r],Date.now(),'App',tag,'check']);ch=true}return}d.m[r]=od.m[r];(d.mt=d.mt||{})[r]=Date.now();let w='';(od.lg||[]).forEach(l=>{if(String(l[0])===r)w=l[3]});(d.lg=d.lg||[]).push([+r,od.m[r],Date.now(),w||ME,'copied from '+o,roleOf()]);ch=true});
+    if(ch){d.ts2=Date.now();putDoc(d);k++}})});return k}
 function paSubs(sec){return paSubj(+sec.slice(0,-1)).filter(n=>paOk(sec,n))}
 function paSecs(){return Object.keys(ROSTER).filter(s=>PA.cls.includes(+s.slice(0,-1))&&paSubs(s).length).sort(secSort)}
 function paStat(d,sec){const r={n:0,a:0,u:0,sum:0,k:0,hi:null,lo:null,low:0};for(const s of rolls(sec)){r.n++;const v=d?d.m[s]:null;if(v==='A')r.a++;else if(typeof v==='number'){r.k++;r.sum+=v;r.hi=r.hi==null?v:Math.max(r.hi,v);r.lo=r.lo==null?v:Math.min(r.lo,v);if(paLow(d,s))r.low++}else r.u++}r.avg=r.k?r.sum/r.k:null;return r}
@@ -1022,21 +1035,21 @@ function xTestRow(t){const q=tstat(t),a=testAvgM(t);return [fD(t.date),t.sec,t.s
 const xSub=(es)=>{const t=zero();es.forEach(e=>addT(t,tally(e)));return t};
 function buildX(k){
   if(k==='xpa'){
-    const cs=xAllCls().filter(c=>PA.cls.includes(c)),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
+    const cs=segClasses(U.seg).filter(c=>PA.cls.includes(c)&&secsOf(c).some(l=>paOk(c+l))),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
     if(!c)return{title:PA.name+' marks',sub:'',tables:[{cols:['Class'],rows:[],none:'No class of 1–9 or 11 in your view. Switch Primary / Secondary at the top.'}]};
-    const secs=xSecs([c],U.xsl),subs=paSubj(c).filter(n=>secs.some(s=>xOk(s,n))),tables=[];
+    const L=XS(U.xsl),secs=secsOf(c).filter(l=>!L.length||L.includes(l)).map(l=>c+l).filter(x=>paOk(x)),subs=paSubj(c),tables=[];
     const pc=x=>x==null?'—':x.toFixed(0)+'%';
-    const cmp=subs.map(n=>[n].concat(secs.map(sec=>{if(!xOk(sec,n))return '·';const d=paDoc(sec,n),mx=paMx(d,sec),r=paStat(d,sec);if(r.avg==null)return r.a?'all absent':'—';const q=r.avg/mx*100;return[fmtN2(r.avg)+'/'+fmtN2(mx)+' ('+pc(q)+')',q<=60?R_RED:'']})));
+    const cmp=subs.map(n=>[n].concat(secs.map(sec=>{const d=paDoc(sec,n),mx=paMx(d,sec),r=paStat(d,sec);if(r.avg==null)return r.a?'all absent':'—';const q=r.avg/mx*100;return[fmtN2(r.avg)+'/'+fmtN2(mx)+' ('+pc(q)+')',q<=60?R_RED:'']})));
     tables.push({h:'Class '+c+' · section comparison · average (red = 60% or below)',cols:['Subject'].concat(secs),rows:cmp,none:''});
-    secs.forEach(sec=>{const ss=subs.filter(n=>xOk(sec,n));if(!ss.length)return;const D=ss.map(n=>paDoc(sec,n));
+    secs.forEach(sec=>{const ss=subs;if(!ss.length)return;const D=ss.map(n=>paDoc(sec,n));
       const rows=rolls(sec).map(s=>{let tot=0,got=0;const cells=D.map((d,i)=>{const v=d?d.m[s]:null;if(typeof v==='number'){tot+=v;got+=paMx(d,sec);return[fmtN2(v),paLow(d,s)?R_RED:'']}return v==='A'?['Ab','prp']:'—'});const q=got?tot/got*100:null;return[String(s),nameOf(sec,s)].concat(cells,[got?fmtN2(tot)+'/'+fmtN2(got):'—',q==null?'—':[pc(q),q<=60?R_RED:'']])});
       tables.push({meta:{sec,subj:PA.name,teacher:'',note:'Red = 60% or below · Ab = absent · — = not entered'},h:sec+' · '+PA.name+' marks',cols:['No.','Student'].concat(ss.map((n,i)=>n+' /'+fmtN2(paMx(D[i],sec))),['Total','%']),rows,none:''});
-      tables.push({h:sec+' · subject summary',cols:['Subject','Teacher','Out of','Entered','Absent','Not entered','Average','Highest','Lowest','60% or below','Last edited by'],rows:ss.map((n,i)=>{const d=D[i],mx=paMx(d,sec),r=paStat(d,sec),l=d&&d.lg&&d.lg.length?d.lg[d.lg.length-1]:null;return[n,teacherOf(sec,n)||'',fmtN2(mx),String(r.k),String(r.a),[String(r.u),r.u?R_AMB:''],r.avg==null?'—':[fmtN2(r.avg)+' ('+pc(r.avg/mx*100)+')',r.avg/mx*100<=60?R_RED:''],r.hi==null?'—':fmtN2(r.hi),r.lo==null?'—':fmtN2(r.lo),[String(r.low),r.low?R_RED:''],l?(l[3]||'')+' · '+fDT(l[2]):'—']}),none:''})});
+      tables.push({h:sec+' · subject summary',cols:['Subject','Teacher','Out of','Entered','Absent','Not entered','Average','Highest','Lowest','60% or below','Last edited by'],rows:ss.map((n,i)=>{const d=D[i],mx=paMx(d,sec),r=paStat(d,sec),l=d&&d.lg&&d.lg.length?d.lg[d.lg.length-1]:null;return[n,paTeach(sec,n)||'',fmtN2(mx),String(r.k),String(r.a),[String(r.u),r.u?R_AMB:''],r.avg==null?'—':[fmtN2(r.avg)+' ('+pc(r.avg/mx*100)+')',r.avg/mx*100<=60?R_RED:''],r.hi==null?'—':fmtN2(r.hi),r.lo==null?'—':fmtN2(r.lo),[String(r.low),r.low?R_RED:''],l?(l[3]||'')+' · '+fDT(l[2]):'—']}),none:''})});
     return{title:PA.name+' — Class '+c,sub:'Periodic Assessment 2 · red = 60% or below (defaulter)',tables};
   }
   if(k==='xpl'){
-    const cs=xAllCls().filter(c=>PA.cls.includes(c)),secs=xSecs(cs,U.xsl),rows=[];
-    secs.forEach(sec=>paSubj(+sec.slice(0,-1)).filter(n=>xOk(sec,n)).forEach(n=>{const d=paDoc(sec,n);(d&&d.lg||[]).forEach(l=>rows.push({t:l[2],r:[fDT(l[2]),sec,n,l[0]==='max'?'Maximum marks':l[0]+'. '+nameOf(sec,+l[0]),l[4]?String(l[4]).replace(/^was /,''):'—',paV(l[1]==='X'?null:l[1]),l[3]||'',l[5]||'']}))}));
+    const L=XS(U.xsl),secs=Object.keys(ROSTER).filter(x=>PA.cls.includes(+x.slice(0,-1))&&(U.seg==='P'?+x.slice(0,-1)<=5:+x.slice(0,-1)>=6)&&(!L.length||L.includes(x.slice(-1)))&&paOk(x)).sort(secSort),rows=[];
+    secs.forEach(sec=>paSubj(+sec.slice(0,-1)).forEach(n=>{const d=paDoc(sec,n);(d&&d.lg||[]).forEach(l=>rows.push({t:l[2],r:[fDT(l[2]),sec,n,l[0]==='max'?'Maximum marks':l[0]+'. '+nameOf(sec,+l[0]),l[4]?String(l[4]).replace(/^was /,''):'—',paV(l[1]==='X'?null:l[1]),l[3]||'',l[5]||'']}))}));
     rows.sort((a,b)=>b.t-a.t);
     return{title:PA.name+' — who entered or changed marks',sub:'Newest first',tables:[{cols:['When','Section','Subject','Student','Before','After','By','Role'],rows:rows.slice(0,400).map(x=>x.r),none:'No marks entered yet.'}]};
   }
@@ -1146,7 +1159,7 @@ function xPick(k){
   else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+kRow('Period','xper',[['7','7 days'],['15','15 days'],['30','30 days']],String([7,15,30].includes(+U.xper)?+U.xper:7))+modeRow()+one('Student names','xnm',[['0','Hide'],['1','Show']],U.xnm==='1'?'1':'0')}
   else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+((U.xrm||'sub')==='both'?one('Tests below minimum','xmin',[['1','1+ test'],['2','2+ tests'],['3','3+ tests']],String(U.xmin||1)):'')}
   else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[];h+=cOne()+letCh()+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')}
-  else if(k==='xpa'){const c2=cAll.filter(x=>PA.cls.includes(x)),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
+  else if(k==='xpa'){const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l))),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpl'){h+=xChips('Sections','xsl',['A','B','C'].map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpc'){h+=clsCh}
   else if(k==='xls'){const subs=xSubs(cs);h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),1)+one('Last','xn',[['3','3 tests'],['5','5 tests'],['8','8 tests']],String(U.xn||5))+one('Low in','xmin2',[['2','2+ tests'],['3','3+ tests']],String(U.xmin2||2))}
@@ -1155,7 +1168,8 @@ function xPick(k){
   return h+'</div>';
 }
 function viewRep(){
-  XSC=xScope();if(XSC.m==='none')return mBar()+'<div class="card">Reports are shown for teachers, class managers, PLs and the Director. Your name is not linked to any class or subject yet — ask the Director to add you in Setup.</div>';
+  XSC=xScope();if(XSC.m==='none'&&!paSeg().size)return mBar()+'<div class="card">Reports are shown for teachers, class managers, PLs and the Director. Your name is not linked to any class or subject yet — ask the Director to add you in Setup.</div>';
+  if((U.xv==='xpa'||U.xv==='xpl')&&!isSeeAll()){const g=paSeg();if(g.size===1&&!g.has(U.seg))U.seg=[...g][0]}
   const XVA=(paOn()||Object.values(DB).some(d=>d&&d.k==='pa'))?[['xpa',PA.name+' marks','Temporary · marks table and section comparison'],['xpl',PA.name+' activity','Temporary · who entered or changed marks']].concat(XV):XV;
   let k=U.xv&&XVA.some(v=>v[0]===U.xv)?U.xv:'xtw';
   let h=mBar()+'<div class="rgrid">'+XVA.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
@@ -1622,7 +1636,7 @@ function adminTools(){
   h+='</div>';
   const mf=U.mvf&&ROSTER[U.mvf]?U.mvf:secs[0],mt=U.mvt&&ROSTER[U.mvt]?U.mvt:secs[0],rl=rolls(mf),mr=rl.includes(+U.mvs)?+U.mvs:rl[0];
   const nm=mr?nameOf(mf,mr):'',nz=x=>String(x).toLowerCase().replace(/[^a-z]/g,''),tr=nm?(ROSTER[mt]||[]).findIndex(x=>nz(x)===nz(nm))+1:0,key=mf+'|'+mr+'|'+mt,mine=mr?Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[mr]!=null&&d.m[mr]!=='').length:0;
-  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 10 Dec-a)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
+  h+='<div class="card"><h3>Move a student to another section <span class="small muted" style="font-weight:400">(app version 10 Dec-b)</span></h3><div class="small muted" style="margin-bottom:8px">First add the name at the end of the new section (New students card above). Then: 1) download the CSV backup of all the student\'s records, 2) move. Marks are copied into the matching checks of the new section; records with no matching check stay in the old section (kept in the backup). The old roll is then blocked out.</div><div class="row"><select data-act="xsel" data-k="mvf" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mf)+'</select><select data-act="xsel" data-k="mvs" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:50%">'+rl.map(r=>'<option value="'+r+'"'+(r===mr?' selected':'')+'>'+r+'. '+esc(nameOf(mf,r))+'</option>').join('')+'</select><span class="small muted">to</span><select data-act="xsel" data-k="mvt" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(mt)+'</select></div>';
   h+='<div class="small" style="margin:8px 0">'+(mf===mt?'Choose a different section.':(tr?'Found in '+mt+' at roll <b>'+tr+'</b>. '+mine+' record'+(mine===1?'':'s')+' with marks in '+mf+'.'+(()=>{const L=Object.values(DB).filter(d=>d.sec===mf&&d.date).map(d=>d.date).sort();return L.length?' <span class="muted">('+L.length+' records of '+mf+' are loaded on this phone, '+fD(L[0])+' – '+fD(L[L.length-1])+'.)</span>':' <span class="muted">(No records of '+mf+' are loaded on this phone yet.)</span>'})():'<b style="color:var(--ns)">Not found in '+mt+'.</b> Add the name at the end of '+mt+' first (New students card above).'))+'</div>';
   h+='<div class="row"><button class="btn sm" data-act="mvbk"'+(mr&&mf!==mt?'':' disabled')+'>1. Download backup (CSV)</button><button class="btn sm" data-act="mvgo"'+(U.mvbk===key&&tr&&mf!==mt?'':' disabled')+'>2. Move</button></div>';
   if(U.mvres)h+='<div class="small" style="margin-top:10px;white-space:pre-line">'+esc(U.mvres)+'</div>';
@@ -1875,7 +1889,7 @@ $('gf').addEventListener('submit',async ev=>{
   try{const r=await call('login',[n,$('gp').value]);TOKEN=r.token;ME=r.name;lsPut('token',TOKEN);lsPut('me',ME);$('gp').value='';$('gate').classList.add('hide');boot()}
   catch(e){$('ge').textContent=e.net?'No internet connection.':e.message}
 });
-async function boot(){await loadStore();render();await loadRoster();await pull(!Object.keys(DB).some(k=>DB[k]&&DB[k].sec)||lsGet('syncv',0)<2||Date.now()-lsGet('fullAt',0)>6*36e5);await flush();render();}
+async function boot(){await loadStore();render();await loadRoster();await pull(!Object.keys(DB).some(k=>DB[k]&&DB[k].sec)||lsGet('syncv',0)<2||Date.now()-lsGet('fullAt',0)>6*36e5);try{paJoinOld()}catch(e){}await flush();render();}
 if(API_URL?!TOKEN:!ME)showGate();else{boot()}
 (function poll(){setTimeout(()=>{if(!document.hidden&&TOKEN&&navigator.onLine!==false){flush();pull()}poll()},25000+Math.floor(Math.random()*10000))})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TOKEN){flush();pull()}});
