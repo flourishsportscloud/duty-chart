@@ -419,3 +419,30 @@ function restoreLost_(dry){
 }
 function restoreLostDry(){const r=restoreLost_(true);Logger.log(JSON.stringify(r));return r}
 function restoreLostGo(){const r=restoreLost_(false);Logger.log(JSON.stringify(r));return r}
+
+
+/* ===== Remove the empty sessions the 9 Dec recovery put back (9 Dec) =====
+   The recovery re-added 50 sessions that were later moved to a new start time. They hold nothing (no marks, no submission, no observation), so they only show as duplicate empty classes.
+   Removes a session ONLY if it is not in the copy of 14:43 on 9 Dec (before the recovery), is still "planned", and holds nothing. Run cleanupRestoredDry() first. */
+function cleanupRestored_(dry){
+  return lock(function(){
+    const pre=readSnap_("Backup","2026-12-09 14:43");if(!pre)fail("copy of 14:43 not found");
+    const stored=readState();const cur=JSON.parse(stored);const rep={removed:0,kept:0,ids:[]};
+    Object.keys(cur.sessions||{}).forEach(function(id){
+      if(pre.sessions&&pre.sessions[id])return;
+      const x=cur.sessions[id];if(!x)return;
+      const empty=x.status==="planned"&&!Object.keys(x.marks||{}).length&&!x.sub&&!x.subx&&!(x.obs&&x.obs.length);
+      if(!empty||x.date>"2026-12-09"){rep.kept++;return}
+      rep.removed++;if(rep.ids.length<6)rep.ids.push(id);
+      delete cur.sessions[id];
+      const d=cur.days&&cur.days[x.date];if(d&&d.ids){const i=d.ids.indexOf(id);if(i>=0)d.ids.splice(i,1)}
+    });
+    if(dry)return rep;
+    const json=JSON.stringify(cur);const P=PropertiesService.getScriptProperties();
+    P.setProperty("LASTSNAP","0");recordBackup(stored,[]);
+    writeStateRaw(json);const nv=ver()+1;P.setProperty("VER",String(nv));rep.ver=nv;
+    return rep;
+  });
+}
+function cleanupRestoredDry(){const r=cleanupRestored_(true);Logger.log(JSON.stringify(r));return r}
+function cleanupRestoredGo(){const r=cleanupRestored_(false);Logger.log(JSON.stringify(r));return r}
