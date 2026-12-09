@@ -374,7 +374,9 @@ function restoreLost_(dry){
         const a=s.sessions[id];if(!a)return;const b=cur.sessions[id];
         if(!b){
           if(Object.keys(a.marks||{}).length||a.lp||a.sub){
-            cur.sessions[id]=a;rep.sessionsBack=(rep.sessionsBack||0)+1;
+            const dup=Object.keys(cur.sessions).some(function(x){const c=cur.sessions[x];return c&&c.date===a.date&&c.lane===a.lane&&c.start===a.start&&String(c.targets)===String(a.targets)});
+            if(dup){rep.skippedDuplicate=(rep.skippedDuplicate||0)+1;return}
+            cur.sessions[id]=a;rep.sessionsBack=(rep.sessionsBack||0)+1;rep.sample=(rep.sample||[]).concat([id+":"+Object.keys(a.marks||{}).length]).slice(0,12);
             const d=cur.days[a.date]||(cur.days[a.date]={absent:{},note:"",holiday:"",image:null,ids:[],init:false});
             d.ids=d.ids||[];if(d.ids.indexOf(id)<0)d.ids.push(id);
           }
