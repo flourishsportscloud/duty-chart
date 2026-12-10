@@ -2,10 +2,16 @@
 /* ================= Diary & Remarks · FIS =================
    Same Google Sheet backend as before (Apps Script web app). Roles: cm = Class Manager (CM),
    pl = Class incharge (PL), admin = Front Office (FO). */
-function EMPTY_ROSTER(){ const r = {}; for (let c = 1; c <= 11; c++) r[c] = {A: []}; return r; }
+/* Pre-primary is kept as classes 12–15 on the server: 12 PG, 13 Nursery, 14 LKG, 15 UKG (shown by name everywhere) */
+const PRE_NAME = {12:"PG", 13:"Nursery", 14:"LKG", 15:"UKG"};
+const ALLC = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];   // pre-primary listed after Class 11 for whole-school staff
+const CN = c => PRE_NAME[c] || ("Class " + c);          // "Class 4" / "LKG"
+const CS = c => PRE_NAME[c] || String(c);                // chip label
+const clsSort = (a, b) => ALLC.indexOf(+a) - ALLC.indexOf(+b);
+function EMPTY_ROSTER(){ const r = {}; ALLC.forEach(c => r[c] = {A: []}); return r; }
 let ROSTER = EMPTY_ROSTER(), rosterVer = "";
 const rosterReady = () => Object.keys(ROSTER).some(c => Object.values(ROSTER[c]).some(l => l.length));
-const ORD = ["","1st","2nd","3rd","4th","5th","6th","7th","8th","9th","10th","11th"];
+const ORD = ["","1st","2nd","3rd","4th","5th","6th","7th","8th","9th","10th","11th","PG","Nursery","LKG","UKG"];
 const $ = id => document.getElementById(id);
 const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
 const btn = (c, txt, fn, title) => { const b = el("button", c, txt); b.type = "button"; if (fn) b.onclick = fn; if (title) b.setAttribute("aria-label", title); return b; };
@@ -25,9 +31,9 @@ const CD = /[?&]cd=1\b/.test(location.search); if (CD) document.body.classList.a
 const ROLE_LABEL = {cm:"CM · Class Manager", cmh:"CMH · CM Head", tp:"Teacher · Primary (1–5)", tpp:"Teacher · Pre Primary (PG–UKG)", ts:"Teacher · Classes 6–11", teacher:"Teacher · All classes", coach:"Coach", manager:"Manager", coord:"Coordinator", pm:"PM · Primary Manager (1–5)", pl:"PL · Class incharge", admin:"FO · Front Office"};
 const SIGNUP_ROLES = ["cm","cmh","tpp","tp","ts","coach","manager","coord","pm","pl","admin"], ALL_ROLES = ["cm","cmh","tpp","tp","ts","teacher","coach","manager","coord","pm","pl","admin"];
 // which classes each role works with: primary staff see 1–5, senior teachers 6–11, everyone else the whole school
-function myClasses(){ const r = me && me.role; const a = []; if (r === "tpp") return a; for (let c = 1; c <= 11; c++) if ((r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? c >= 6 : true) a.push(c); return a; }
+function myClasses(){ const r = me && me.role; return ALLC.filter(c => r === "tpp" ? c >= 12 : (r === "tp" || r === "pm") ? c <= 5 : r === "ts" ? (c >= 6 && c <= 11) : true); }
 const myCls = c => myClasses().includes(Number(c));
-const limited = () => myClasses().length < 11;
+const limited = () => myClasses().length < ALLC.length;
 const ROLE_SHORT = {cm:"CM", cmh:"CMH", tp:"TR", tpp:"TR", ts:"TR", teacher:"TR", coach:"CO", manager:"MGR", coord:"CRD", pm:"PM", pl:"PL", admin:"FO"};
 const canMark = () => !!me && myClasses().length > 0;   // the CM (marking) tab is open to every role, limited to the role's classes
 const canPL = () => !!me && (me.role === "pl" || me.role === "pm" || me.role === "admin");

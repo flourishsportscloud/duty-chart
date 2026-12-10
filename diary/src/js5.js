@@ -32,9 +32,9 @@ function parseRoster(text){
   text.split(/\r?\n/).forEach((line, i) => {
     if (!line.trim()) return;
     const cells = []; line.replace(/("([^"]*)"|[^,\t]*)(,|\t|$)/g, (m, a, q) => { cells.push((q != null ? q : a).trim()); return ""; });
-    const cm = /(\d{1,2})/.exec(cells[0] || ""), sc = /^[A-Za-z]$/.test(cells[1] || "") ? cells[1].toUpperCase() : "", nm = (cells[2] || "").trim();
+    const pc = /^\s*(pg|play ?group|pre ?nursery|nur(sery)?|lkg|ukg)\b/i.exec(cells[0] || ""), cm = pc ? [0, /^pg|^play|^pre/i.test(pc[1]) ? 12 : /^nur/i.test(pc[1]) ? 13 : /^lkg/i.test(pc[1]) ? 14 : 15] : /(\d{1,2})/.exec(cells[0] || ""), sc = /^[A-Za-z]$/.test(cells[1] || "") ? cells[1].toUpperCase() : "", nm = (cells[2] || "").trim();
     if (!cm || !sc || !nm) { if (i > 0) bad++; return; }
-    const c = +cm[1]; if (c < 1 || c > 11) { bad++; return; }
+    const c = +cm[1]; if (c < 1 || c > 15) { bad++; return; }
     ((out[c] = out[c] || {})[sc] = out[c][sc] || []).push(nm); n++;
   });
   return {out, n, bad};
@@ -44,7 +44,7 @@ function rosterCard(){
   const total = Object.keys(ROSTER).reduce((a, x) => a + Object.values(ROSTER[x]).reduce((b, l) => b + l.length, 0), 0);
   const h2 = el("h2", null, "Class lists"); h2.appendChild(el("small", null, total ? total + " students loaded" : "Not loaded yet")); h.appendChild(h2); k.appendChild(h);
   const p = el("div","pad");
-  p.appendChild(el("div","small muted", "Upload a CSV with columns Class, Section, Name. It replaces only the classes it contains."));
+  p.appendChild(el("div","small muted", "Upload a CSV with columns Class, Section, Name (Class 1–11, or PG, Nursery, LKG, UKG). It replaces only the classes it contains."));
   const inp = el("input"); inp.type = "file"; inp.accept = ".csv,.txt,text/csv"; inp.style.margin = "10px 0"; inp.setAttribute("aria-label","Class list CSV file");
   const msg = el("div","small muted"); const go = btn("btn", "Upload class lists"); go.disabled = true; let parsed = null;
   inp.onchange = async () => { parsed = null; go.disabled = true; const f = inp.files && inp.files[0]; if (!f) return; const r = parseRoster(await f.text());
@@ -61,7 +61,7 @@ function moveCard(){
   const p = el("div","pad"); const r = el("div","row");
   const sC = el("select","inp"), sF = el("select","inp"), sN = el("select","inp"), sT = el("select","inp");
   [sC, sF, sT].forEach(x => x.style.width = "auto"); sN.style.flex = "1 1 200px";
-  for (let c = 1; c <= 11; c++) { const o = el("option", null, "Class " + c); o.value = c; sC.appendChild(o); }
+  ALLC.forEach(c => { const o = el("option", null, CN(c)); o.value = c; sC.appendChild(o); });
   const fill = (sel, items) => { sel.textContent = ""; items.forEach(([v, l]) => { const o = el("option", null, l); o.value = v; sel.appendChild(o); }); };
   const upd = lvl => { const c = +sC.value, secs = sections(c);
     if (lvl < 1) fill(sF, secs.map(x => [x, "From " + c + x]));
