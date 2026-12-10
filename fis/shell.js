@@ -309,3 +309,6 @@
   if (w.MutationObserver) d.addEventListener('DOMContentLoaded', function () { relabel(); new MutationObserver(relQ).observe(d.body, {childList: true, subtree: true, characterData: true}); });
   FIS.waMsg = { image: 'Image copied – paste it in WhatsApp', shared: 'Shared', saved: 'Image saved – send it in WhatsApp', text: 'Copied as text – paste it in WhatsApp', cancel: '' };
 })(window, document);
+/* Transport Operations: dashboard tick lists (tdaily/ticks.js) */
+(function(){var p=location.pathname;if(!/\/tdaily\/(index\.html)?$/.test(p)||/driver=1/.test(location.search))return;
+  document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='ticks.js?v=202612101500';document.body.appendChild(s)})})();
