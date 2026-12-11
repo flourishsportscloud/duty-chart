@@ -2149,7 +2149,7 @@ boot();
    ====================================================================== */
 (function(){
 'use strict';
-const DS={cg:'cls',seg:'rep',rc:'',rs:[],rf:'',rt:'',day:'',dk:'',fq:'act',fd:'',cp:'7',cf:'',ct:'',wf:'open',wc:'',wt:'wl',wcl:'',wse:'',was:'open',fp:'30',ff:'',ft:'',fcl:'',fse:'',acl:'',ase:'',
+const DS={cg:'cls',seg:'rep',rc:'',rs:[],rf:'',rt:'',day:'',dk:'',fq:'act',fd:'',cp:'7',cf:'',ct:'',wf:'open',wc:'',wt:'wl',wcl:[],wse:[],ccl:[],cse:[],was:'open',fp:'30',ff:'',ft:'',fcl:[],fse:[],acl:[],ase:[],
   ap:'30',af:'',at:'',tg:'d',drill:'',dtab:'a24',tcl:'',tse:'',tw:'t'};
 const ST={};                                   /* own records: id -> doc */
 let stSub=false,MEMO=new Map();
@@ -2199,6 +2199,8 @@ const NX={
   acad:/\b(weak|struggl\w*|difficult(y|ies)|not (able to (understand|write|read|learn|solve|see|focus|concentrate|follow|cope|speak)|clear|understand\w*|getting it)|unable to (understand|write|read|learn|solve)|does ?n'?t understand|did ?n'?t understand|poor|low (marks|score)|less marks|scored (less|low)|fail\w*|not perform\w*|need(s)? (extra|more|special|individual) (attention|help|practice|support)|(special|extra|more|individual) attention|slow learner|repeating (the )?mistakes|pay (more |extra |special )?attention|extra (class|classes|attention|help|practice)|remedial|keep a (check|watch|eye)|monitor|improv\w*|not focus\w*|concentrat\w*|slow (in|writer|writing)|handwriting)\b/i,
   monAsk:/\b(keep a (check|watch|eye)|monitor|keep (an )?eye|observe|watch (him|her|over)|make sure (he|she) (eats|drinks|finishes|takes|does)|ensure (he|she|that)|check (on )?(him|her) (regularly|daily|every)|pay (more |extra |special )?attention|take (extra |special )?care)\b/i,
   eat:/\b(not been (eating|finishing|drinking)|has ?n'?t been (eating|finishing|drinking)|did ?n'?t (touch|eat|finish)|barely (ate|eats|eat)|leftover|left ?over|coming back (with|full|unfinished)|not finishing|aren'?t finishing|isn'?t (eating|finishing)|does ?n'?t (eat|finish|open|drink)|do(es)? not (eat|finish|open|drink)|not (eating|finishing|drinking)|skips?|wast(es|ing)|left (his|her) (lunch|food|tiffin)|untouched|bring(s|ing)? back|half (eaten|finished)|picky|fussy)\b/i,
+  water:/\b(not|less|enough|more|low|proper(ly)?|sufficient|adequate)\b.{0,20}\bwater\b|\bwater\b.{0,25}\b(less|low|enough|properly|sufficient|adequate)\b|\b(drink(s|ing)?|sip|finish(es|ing)?|empty|consum\w*|intake)\b.{0,40}\b(water|bottle)\b|\b(water|bottle)\b.{0,30}\b(intake|not (finished|emptied|consumed)|comes back full|almost full|full)\b|dehydrat\w*|\bhydrat\w*/i,
+  waterNo:/\b(brought|bring|carry|carrying|forgot\w*|leak\w*|lid|lock|broke\w*|cap|cold water|chilled|refill\w*|fill\w*)\b|\b(not|don'?t|do not|never|avoid)\b.{0,20}\bdrink\b.{0,10}\b(cold|chilled|fridge|after)\b|drinks? water from (her|his|their|other|another)/i,
   rest:/\b(no (pt|sports?|games?|physical|activity|activities|fitness|outdoor|running)|not (to )?(play|run|go (for|in|to) (the )?(fitness|pt|sports?|games?|activity|activities|ground|outdoor))|will not go (for|in|to) (the )?(fitness|pt|sports?|games?|activity|activities)|avoid (running|sports?|games?|pt|physical|strenuous|outdoor)|strenuous|refrain (him|her)|sit in (the )?class|stay in (the )?class|excuse (him|her) from|exempt\w*|allow (him|her) to (sit|rest)|bed ?rest|plaster|stitches|fracture)\b/i
 };
 const ROUT_DP=['Lost & Found','Leave','Transport','Books','Uniform','Fee','Documents','Admission','HR','Event','Competition','Academy','Co Curricular','Meeting','Belongings'];
@@ -2225,8 +2227,8 @@ function natCat(r){
 const NATM=new Map();
 function natOf(r){
   let n=NATM.get(r.id);if(n)return n;
-  const t=r.t||'',ct=r.ct||'',cat=natCat(r),dur=NX.dur.test(t),rep=NX.rep.test(t),ask=NX.ask.test(t),mon=NX.monAsk.test(t),chron=NX.chronic.test(t);
-  let span='oneday',fu=false,mo=false,why='';
+  const t=r.t||'',ct=r.ct||'',dur=NX.dur.test(t),rep=NX.rep.test(t),ask=NX.ask.test(t),mon=NX.monAsk.test(t),chron=NX.chronic.test(t);
+  let cat=natCat(r),span='oneday',fu=false,mo=false,why='';
   switch(cat){
     case'Lost & Found':case'Leave / absence':case'Transport / pickup':case'Admin / books / uniform':case'Co-curricular':case'Request':case'Information':
       why='Routine update';
@@ -2269,6 +2271,7 @@ function natOf(r){
   }
   if(!fu&&cat!=='Lost & Found'&&/\b(serious(ly)? concern\w*|very (upset|concerned|disturbed|angry|furious)|extremely (dissatisfied|upset|unhappy|concerned))\b/i.test(t)){fu=true;if(span==='oneday')span='short';why=why==='Routine update'||/^(One-off|Care for|Minor|Meal note|Academic note|Homework)/.test(why)?'Parent raised a serious concern':why}
   if(!fu&&NX.staff.test(t)&&cat!=='Transport / pickup'){fu=true;if(span==='oneday')span='short';why='Concern about how a staff member treated the child'}
+  if((cat!=='Lost & Found'||/\b(drink\w*|intake|sip)\b/i.test(t))&&NX.water.test(t)&&!(NX.waterNo.test(t)&&!/\b(drink\w*|intake|sip|finish\w*)\b/i.test(t))){mo=true;if(rep||dur||chron||ct==='Complain'||/\b(often|frequent\w*|uti|urine|infection|dehydrat\w*|doctor)\b/i.test(t))span='long';else if(span==='oneday')span='short';if(ROUT_CATS.includes(cat)||cat==='Concern'||cat==='Complaint')cat='Meal';if(/^(Routine|One-off|Care for|Meal note)/.test(why)||!why)why='Water intake to be checked';if(ct==='Complain'&&NX.ask.test(t))fu=true}
   if(!fu&&!mo&&mon&&(cat==='Health'||cat==='Meal'||cat==='Behaviour'||cat==='Academic')&&(dur||rep)){span='short';mo=true;why='Parent asked for regular checks'}
   n={cat,span,fu,mon:mo,why};
   NATM.set(r.id,n);return n;
@@ -2499,7 +2502,7 @@ const FUS=[['wait','Waiting for teacher'],['esc','Escalated']];
 function fuRange(){const T=todayISO();if(DS.fp==='c')return[DS.ff||addDays(T,-29),DS.ft||T];if(DS.fp==='m')return[T.slice(0,8)+'01',T];return[addDays(T,-(+(DS.fp||30))+1),T]}
 function fuData(){
   const[f,t]=fuRange(),T=todayISO(),out={act:[],over:[],chk:[],res:[],wait:[],esc:[]};
-  const ok=r=>inS(r)&&(!DS.fcl||cbase(r.c)===DS.fcl)&&(!DS.fse||r.c===DS.fse);
+  const ok=r=>inS(r)&&inSel(r.c,'fcl','fse');
   D.f.forEach(r=>{if(!ok(r)||r.d>t)return;const I=info(r),F=I.f,run=F&&F.st!=='closed';
     if(!(r.d>=f||run||(F&&F.closed&&isoOf(new Date(F.closed.at))>=f)))return;
     if(F)(F.checks||[]).forEach(c=>{const cd=isoOf(new Date(c.at));if(cd>=f&&cd<=t)out.chk.push({r,c})});
@@ -2543,7 +2546,7 @@ function fuFilt(){
   +'<div class="dz-s">Cases received '+fmtS(f)+(f!==t?' to '+fmtS(t):'')+', plus every follow-up still running. Only cases that need action after acknowledging them are here: an intervention, a later update to the parent or confirming the outcome. Routine updates, one-day notes, lost and found and leave messages are left out.</div></div>';
 }
 function vFud(){
-  const X=fuData(),[f,t]=fuRange(),sub=[DS.fse||(DS.fcl?clsName(DS.fcl):'All classes'),fmtS(f)+(f!==t?' to '+fmtS(t):'')].join(' · ');
+  const X=fuData(),[f,t]=fuRange(),sub=[selLbl('fcl','fse'),fmtS(f)+(f!==t?' to '+fmtS(t):'')].join(' · ');
   if(!FUT.concat(FUS).some(t=>t[0]===DS.fq))DS.fq='act';
   let h=fuFilt();
   h+='<div class="dz-ks">'+FUT.map(t=>kpi(X[t[0]].length,t[1],{act:'amb',over:'bad',chk:'ok',res:'ok'}[t[0]])).join('')+'</div>';
@@ -2605,12 +2608,17 @@ function onWatch(r){
   const rec=ST['wa-'+slugK(k)];if(rec&&rec.manual&&!rec.removed)return true;
   return WLs().some(w=>w.st!=='closed'&&w.c===r.c&&String(w.n).trim().toLowerCase()===String(r.n).trim().toLowerCase());
 }
-const wlFilt=L=>L.filter(s=>(!DS.wcl||cbase(s.c)===DS.wcl)&&(!DS.wse||s.c===DS.wse));
+const wlFilt=L=>L.filter(s=>inSel(s.c,'wcl','wse'));
+const selA=k=>Array.isArray(DS[k])?DS[k]:(DS[k]?[DS[k]]:[]);
+const inSel=(c,kc,ks)=>{const C=selA(kc),S=selA(ks);return(!C.length||C.includes(cbase(c)))&&(!S.length||S.includes(c)||!S.some(s=>cbase(s)===cbase(c)))};
+const selLbl=(kc,ks)=>{const C=selA(kc),S=selA(ks);if(!C.length)return'All classes';return C.map(b=>{const ss=S.filter(s=>cbase(s)===b);return ss.length?ss.join(', '):clsName(b)}).join(', ')};
 function clsSecChips(all,kc,ks,nc){
-  const cls=[...new Set(all.map(s=>cbase(s.c)))].sort((a,b)=>crank(a+'A')-crank(b+'A'));if(DS[kc]&&!cls.includes(DS[kc]))DS[kc]='';
-  const secs=DS[kc]?[...new Set(all.filter(s=>cbase(s.c)===DS[kc]).map(s=>s.c))].sort((a,b)=>crank(a)-crank(b)):[];if(DS[ks]&&!secs.includes(DS[ks]))DS[ks]='';
-  return'<div class="dz-fr"><label>Class</label>'+chips(kc,[['','All',nc?null:all.length]].concat(cls.map(b=>[b,clsName(b),nc?null:all.filter(s=>cbase(s.c)===b).length])),DS[kc])+'</div>'
-  +(secs.length?'<div class="dz-fr"><label>Section</label>'+chips(ks,[['','All']].concat(secs.map(s=>[s,s,nc?null:all.filter(x=>x.c===s).length])),DS[ks])+'</div>':'');
+  const cls=[...new Set(all.map(s=>cbase(s.c)))].sort((a,b)=>crank(a+'A')-crank(b+'A')),C=selA(kc).filter(b=>cls.includes(b)||!all.length);DS[kc]=C;
+  const secs=C.length?[...new Set(all.filter(s=>C.includes(cbase(s.c))).map(s=>s.c))].sort((a,b)=>crank(a)-crank(b)):[];DS[ks]=selA(ks).filter(s=>secs.includes(s));
+  const chip=(k,v,l,on,n)=>'<button class="chip '+(on?'on':'')+'" data-d="msel" data-k="'+k+'" data-v="'+H(v)+'">'+H(l)+(n!=null&&!nc?'<small>'+n+'</small>':'')+'</button>';
+  return'<div class="dz-fr"><label>Class</label><div class="dz-chips">'+chip(kc,'','All',!C.length,all.length)+cls.map(b=>chip(kc,b,clsName(b),C.includes(b),all.filter(s=>cbase(s.c)===b).length)).join('')+'</div></div>'
+  +(secs.length>1?'<div class="dz-fr"><label>Section</label><div class="dz-chips">'+chip(ks,'','All sections',!DS[ks].length,null)+secs.map(s=>chip(ks,s,s,DS[ks].includes(s),all.filter(x=>x.c===s).length)).join('')+'</div></div>':'')
+  +(C.length?'<div class="dz-s">Tap more than one class or section to combine them. Tap All to clear.</div>':'');
 }
 function watchTable(L,pdf){
   const T=todayISO();
@@ -2658,7 +2666,7 @@ function addCands(){
   return Object.values(by).map(x=>Object.assign(x,{c:x.r.c})).sort((a,b)=>recvMs(b.r)-recvMs(a.r));
 }
 function vAddWl(){
-  const C=addCands(),L=C.filter(x=>(!DS.wcl||cbase(x.c)===DS.wcl)&&(!DS.wse||x.c===DS.wse));
+  const C=addCands(),L=C.filter(x=>inSel(x.c,'wcl','wse'));
   let h='<div class="card dz-f"><div class="dz-hd"><h3>Add any child</h3><button class="btn pri" data-d="waadd">+ Choose a child</button></div><div class="dz-s">Pick the class, section and child, what to monitor, till when and who watches.</div></div>';
   h+='<div class="card"><div class="dz-hd"><h3>Recent cases you may want to add <small>'+L.length+'</small></h3></div>'+'<div class="dz-f" style="padding:0 0 6px">'+clsSecChips(C,'wcl','wse')+'</div>'
   +'<p class="dz-note">Last 30 days: cases that need a follow-up or a few days of care and are not resolved, for children not already on the watchlist. Nothing is added unless you choose it.</p>'
@@ -2692,8 +2700,8 @@ const dzStaff=()=>{const s=new Set(),G=DG();(G.names||[]).forEach(n=>s.add(n));O
 function careRange(){const T=todayISO();return DS.cp==='c'?[DS.cf||addDays(T,-6),DS.ct||T]:[addDays(T,-(+(DS.cp||7))+1),T]}
 function careFound(){
   const[f,t]=careRange(),by={};
-  D.f.forEach(r=>{if(!inS(r)||r.d<f||r.d>t||!r.n)return;const N=natEff(r);if(!N.mon||N.span==='oneday'||!['Health','Injury','Meal'].includes(N.cat)||resolvedRaw(r))return;
-    const tx=r.t||'';let ks=WCAT.map(c=>c[0]).filter(k=>k!=='care'&&CARE_RE[k].test(tx));if(N.cat==='Meal')ks=ks.filter(k=>k==='meal'||k==='water').concat(ks.length?[]:['meal']);if(!ks.length)ks=['care'];
+  D.f.forEach(r=>{if(!inS(r)||r.d<f||r.d>t||!r.n)return;const N=natEff(r);if(!N.mon||N.span==='oneday'||resolvedRaw(r)||(!['Health','Injury','Meal'].includes(N.cat)&&!NX.water.test(r.t||'')))return;
+    const tx=r.t||'';let ks=WCAT.map(c=>c[0]).filter(k=>k!=='care'&&CARE_RE[k].test(tx));if(NX.water.test(tx)&&!ks.includes('water'))ks.unshift('water');if(N.cat==='Meal')ks=ks.filter(k=>k==='meal'||k==='water').concat(ks.length?[]:['meal']);if(!ks.length)ks=['care'];
     [...new Set(ks)].forEach(k=>{const g=stuK(r)+'|'+k,c=by[g];if(!c||recvMs(r)>recvMs(c.r))by[g]={r,cat:k,n:(c?c.n:0)+1,N};else c.n++})});
   return Object.values(by).sort((a,b)=>recvMs(b.r)-recvMs(a.r));
 }
@@ -2705,17 +2713,17 @@ function careFoundTable(L,pdf){
 }
 function vCare(){
   const[f,t]=careRange(),F=careFound(),mons=WLs().filter(w=>canWL()||String(w.staff||'').trim().toLowerCase()===meKey()),open=mons.filter(w=>w.st!=='closed');
-  const Fc=F.filter(x=>(!DS.wc||x.cat===DS.wc)&&(!DS.wcl||cbase(x.r.c)===DS.wcl));
+  const Fc=F.filter(x=>(!DS.wc||x.cat===DS.wc)&&inSel(x.r.c,'ccl','cse'));
   const sub=fmtS(f)+(f!==t?' to '+fmtS(t):'');
   let h='<div class="card dz-f"><div class="dz-fr"><label>Period</label>'+chips('cp',[['1','Today'],['3','3 days'],['7','7 days'],['15','15 days'],['c','Custom dates']],String(DS.cp||7))+'</div>'
   +(DS.cp==='c'?'<div class="dz-fr"><label>From</label><div class="dz-dates"><input type="date" data-dc="cf" value="'+f+'"><span>to</span><input type="date" data-dc="ct" value="'+t+'"></div></div>':'')
-  +'<div class="dz-fr"><label>Care</label>'+chips('wc',[['','All',F.length]].concat(WCAT.map(c=>[c[0],c[1],F.filter(x=>x.cat===c[0]).length])),DS.wc)+'</div></div>';
-  h+='<div class="dz-ks">'+kpi(new Set(F.map(x=>stuK(x.r))).size,'Children with care instructions','',sub)+kpi(F.filter(x=>!info(x.r).fa).length,'Instructions not acknowledged','bad')+kpi(open.length,'Monitored daily','ok')+kpi(open.filter(w=>wlState(w).missed>0).length,'Missed checks today','bad')+'</div>';
-  h+=tallyT('Care instructions by class',sub,secsOf(F.map(x=>x.r)).map(s=>[s,s]),WCAT.map(c=>({l:c[1],f:s=>F.filter(x=>x.r.c===s&&x.cat===c[0]).length,k:'pur'})).concat([{l:'Monitored daily',f:s=>open.filter(w=>w.c===s).length,k:'ok'}]),{first:'Class'});
+  +clsSecChips(F.map(x=>x.r).concat(mons),'ccl','cse')+'<div class="dz-fr"><label>Care</label>'+chips('wc',[['','All',F.length]].concat(WCAT.map(c=>[c[0],c[1],F.filter(x=>x.cat===c[0]).length])),DS.wc)+'</div></div>';
+  h+='<div class="dz-ks">'+kpi(new Set(Fc.map(x=>stuK(x.r))).size,'Children with care instructions','',sub)+kpi(Fc.filter(x=>!info(x.r).fa).length,'Instructions not acknowledged','bad')+kpi(open.length,'Monitored daily','ok')+kpi(open.filter(w=>wlState(w).missed>0).length,'Missed checks today','bad')+'</div>';
+  h+=tallyT('Care instructions by class',sub,secsOf(Fc.map(x=>x.r)).map(s=>[s,s]),WCAT.map(c=>({l:c[1],f:s=>Fc.filter(x=>x.r.c===s&&x.cat===c[0]).length,k:'pur'})).concat([{l:'Monitored daily',f:s=>open.filter(w=>w.c===s).length,k:'ok'}]),{first:'Class'});
   h+='<div class="card"><div class="dz-hd"><h3>Care instructions from parents'+(DS.wc?' · '+H(wlCatN(DS.wc)):'')+' <small>'+Fc.length+'</small></h3><button class="btn pri" data-d="pdf" data-v="carefound">Download PDF</button></div>'
   +'<p class="dz-note">Care that parents asked for over several days (not one-day notes), found in diary, call, Studybase and desk messages. Lost items, leave and routine updates are left out. One row per child and type of care, latest message first. "Monitor daily" puts the child on the daily check log with the parent\'s words as the instruction.</p>'
   +(Fc.length?'<div class="dz-sc">'+careFoundTable(Fc)+'</div>':'<div class="dz-empty">No care instructions in this period.</div>')+'</div>';
-  const L=(DS.wf==='closed'?mons.filter(w=>w.st==='closed'):open).filter(w=>(!DS.wc||w.cat===DS.wc)&&(!DS.wcl||cbase(w.c)===DS.wcl)).sort((a,b)=>wlState(b).missed-wlState(a).missed||(a.n<b.n?-1:1));
+  const L=(DS.wf==='closed'?mons.filter(w=>w.st==='closed'):open).filter(w=>(!DS.wc||w.cat===DS.wc)&&inSel(w.c,'ccl','cse')).sort((a,b)=>wlState(b).missed-wlState(a).missed||(a.n<b.n?-1:1));
   h+='<div class="card"><div class="dz-hd"><h3>Daily monitoring log</h3><div class="dz-btns">'+chips('wf',[['open','Ongoing',open.length],['closed','Closed',mons.length-open.length]],DS.wf)+(canWL()?'<button class="btn" data-d="wlnew">+ Add a child</button>':'')+'<button class="btn pri" data-d="pdf" data-v="care">PDF</button></div></div>'
   +(L.length?'<div class="dz-sc">'+careTable(L)+'</div>':'<div class="dz-empty">'+(DS.wf==='closed'?'No closed cases.':'No child is on the daily log.')+'</div>')+'</div>';
   return h;
@@ -2755,7 +2763,7 @@ function aRange(){
   if(DS.ap==='m')return[T.slice(0,8)+'01',T];
   return[addDays(T,-(+DS.ap)+1),T];
 }
-const aRows=()=>{const[f,t]=aRange();return D.f.filter(r=>inS(r)&&r.d>=f&&r.d<=t&&(!DS.acl||cbase(r.c)===DS.acl)&&(!DS.ase||r.c===DS.ase))};
+const aRows=()=>{const[f,t]=aRange();return D.f.filter(r=>inS(r)&&r.d>=f&&r.d<=t&&inSel(r.c,'acl','ase'))};
 const ACOL=[['recv','Received'],['ack','Acknowledged'],['pend','Pending acknowledgement'],['res','Resolved'],['fu','Follow-up required'],['mon','Regular monitoring'],['esc','Escalated'],['wait','Waiting for teacher']];
 const ACK_=r=>!!info(r).fa;
 const colF={recv:()=>true,ack:ACK_,pend:r=>info(r).sk==='pend',res:r=>info(r).sk==='res',fu:r=>info(r).sk==='fu',mon:r=>info(r).sk==='mon',esc:r=>info(r).sk==='esc',wait:r=>info(r).sk==='wait',ackn:r=>info(r).sk==='ack',day:r=>info(r).sk==='day',nack:r=>!ACK_(r)};
@@ -2837,7 +2845,7 @@ function drillRows(key,M){
   return[DRILL[key]||key,sort((M[key]||[]).slice())];
 }
 function anTallies(M){
-  const n=M.recv.length,sub=[DS.ase||(DS.acl?clsName(DS.acl):'All classes'),fmtS(M.f)+(M.f!==M.t?' to '+fmtS(M.t):'')].join(' · ');
+  const n=M.recv.length,sub=[selLbl('acl','ase'),fmtS(M.f)+(M.f!==M.t?' to '+fmtS(M.t):'')].join(' · ');
   let h='';
   const SUM=[['recv','Cases received'],['ack','Acknowledged'],['nack','Not acknowledged'],['recurRows','Recurring concerns ('+M.R.length+' children)']];
   h+=tallyT('Cases',sub,SUM.map(x=>[x[0],x[1]]),[{l:'Cases',f:k=>M[k].length,sum:false},{l:'Share of received',f:k=>pct(M[k].length,n),sum:false}],{first:'',click:'drillsum',total:false,pdf:'an'});
@@ -2871,7 +2879,6 @@ function vAn(){
   +'<div class="dz-fr"><label>Who</label>'+chips('tw',[['t','Teachers'],['p','PLs and managers'],['a','Both']],DS.tw)+'</div>'
   +'<p class="dz-note">'+P.length+' people · '+low+' below 50%. Class teachers are counted on everything in their section, subject teachers on their subject in the sections they teach, PLs and managers on their classes. Tap a name for the list.</p>'
   +(P.length?'<div class="dz-sc">'+ackTable(P)+'</div>':'<div class="dz-empty">No updates for the people in this selection.</div>')+'</div>';
-  h+='<div class="card"><div class="dz-hd"><h3>Trend</h3>'+chips('tg',[['d','Daily'],['w','Weekly'],['m','Monthly']],DS.tg)+'</div><div class="dz-sc">'+svgLine(trend(DS.tg),['#1B3156','#E91D69'],['All cases','Genuine concerns'])+'</div></div>';
   return h;
 }
 /* ---------- PDF export (rendered by the browser, so Hindi text prints correctly) ---------- */
@@ -2896,21 +2903,21 @@ function doPdf(k){
     pdfDoc('Class report: '+nm,fmtS(f)+' to '+fmtS(t)+' · '+L.length+' parent queries',ksum([[S.tot,'Total queries'],[S.ak,'Acknowledged'],[S.pen,'Pending'],[dur(S.avg),'Average time to acknowledge']])+repTable(L,1)+'<p class="dz-note">Feedback-sheet queries carry a date only; their time to acknowledge is counted from 8:00 am of that day.</p>','Parent_queries_'+fileD(nm)+'_'+f+'_to_'+t+'.pdf')}
   else if(k==='day'){const d=DS.day||todayISO(),X=dayData(d),top=DKINDS.map(q=>[q,X.imp.filter(r=>info(r).kind[0]===q).length]).filter(x=>x[1]);
     pdfDoc('Daily dashboard'+(DS.dk?' · '+DS.dk:''),fmtS(d),ksum([[X.L.length,'Messages received'],[X.recvCalls,'Calls received'],[X.made,'Calls made'],[X.pend,'Pending'],[X.res,'Resolved / acknowledged']])+'<p class="dz-pp">'+H(summaryText(d,X,top))+'</p>'+noBtns(dayTally(d,X))+'<h4>Important and sensitive cases'+(DS.dk?' · '+H(DS.dk):'')+'</h4>'+(X.imp.filter(kOk).length?impTable(X.imp.filter(kOk),X.rep,1):'<p>None.</p>')+'<h4>Still unresolved from the last 14 days</h4>'+(X.unres.filter(kOk).length?impTable(X.unres.filter(kOk).slice(0,80),X.rep,1):'<p>None.</p>'),'Parent_Connect_daily_'+d+'.pdf')}
-  else if(k==='carefound'){const[f,t]=careRange(),F=careFound().filter(x=>(!DS.wc||x.cat===DS.wc)&&(!DS.wcl||cbase(x.r.c)===DS.wcl));
+  else if(k==='carefound'){const[f,t]=careRange(),F=careFound().filter(x=>(!DS.wc||x.cat===DS.wc)&&inSel(x.r.c,'ccl','cse'));
     pdfDoc('Care instructions from parents'+(DS.wc?' · '+wlCatN(DS.wc):''),fmtS(f)+' to '+fmtS(t)+' · '+F.length+' instructions',careFoundTable(F,1),'Care_instructions_'+f+'_to_'+t+'.pdf')}
-  else if(k==='care'){const all=WLs().filter(w=>(DS.wf==='closed')===(w.st==='closed')&&(!DS.wc||w.cat===DS.wc)&&(!DS.wcl||cbase(w.c)===DS.wcl));
+  else if(k==='care'){const all=WLs().filter(w=>(DS.wf==='closed')===(w.st==='closed')&&(!DS.wc||w.cat===DS.wc)&&inSel(w.c,'ccl','cse'));
     pdfDoc('Daily care monitoring',(DS.wc?wlCatN(DS.wc):'All types')+' · '+all.length+' children · '+fmtS(todayISO()),careTable(all,1),'Care_monitoring_'+todayISO()+'.pdf')}
   else if(k==='drill'){const M=aMetrics(),[tt,L]=drillRows(DS.drill,M);
     pdfDoc(tt,fmtS(M.f)+' to '+fmtS(M.t)+' · '+L.length+' cases',drillTable(L.sort((a,b)=>recvMs(b)-recvMs(a)),1),fileD(tt)+'_'+M.f+'_to_'+M.t+'.pdf')}
-  else if(k==='fud'||k==='fudtl'){const X=fuData(),[f,t]=fuRange(),flt=[DS.fse||(DS.fcl?clsName(DS.fcl):'All classes'),fmtS(f)+(f!==t?' to '+fmtS(t):'')].join(' · '),n=(FUT.concat(FUS).find(x=>x[0]===DS.fq)||['','Follow-ups'])[1];
+  else if(k==='fud'||k==='fudtl'){const X=fuData(),[f,t]=fuRange(),flt=[selLbl('fcl','fse'),fmtS(f)+(f!==t?' to '+fmtS(t):'')].join(' · '),n=(FUT.concat(FUS).find(x=>x[0]===DS.fq)||['','Follow-ups'])[1];
     pdfDoc('Follow-up desk'+(k==='fud'?': '+n:''),flt,ksum(FUT.concat(FUS).map(x=>[X[x[0]].length,x[1]]))+noBtns(fuTally(X,flt))+(k==='fud'?(X[DS.fq].length?fuTable(X[DS.fq],DS.fq,1):'<p>Nothing here.</p>'):''),'Follow_up_desk_'+fileD(n)+'_'+f+'_to_'+t+'.pdf')}
-  else if(k==='att'){const L=wlFilt(watchList()),flt=[DS.wcl?clsName(DS.wcl):'All classes',DS.wse||''].filter(Boolean).join(' · ');
+  else if(k==='att'){const L=wlFilt(watchList()),flt=selLbl('wcl','wse');
     pdfDoc('Watchlist',flt+' · '+L.length+' children · '+fmtS(todayISO()),noBtns(tallyT('Watchlist by class','',secsOf(L).map(s=>[s,s]),[{l:'Children',f:s=>L.filter(x=>x.c===s).length}].concat(WLC.map(c=>({l:c,f:s=>L.filter(x=>x.c===s&&x.cats.includes(c)).length}))),{first:'Class'}))+watchTable(L,1),'Watchlist_'+fileD(flt)+'_'+todayISO()+'.pdf')}
-  else if(k==='recur'){const M=aMetrics(),R=M.R,flt=[DS.ase||(DS.acl?clsName(DS.acl):'All classes'),fmtS(M.f)+' to '+fmtS(M.t)].join(' · ');
+  else if(k==='recur'){const M=aMetrics(),R=M.R,flt=[selLbl('acl','ase'),fmtS(M.f)+' to '+fmtS(M.t)].join(' · ');
     pdfDoc('Recurring concerns',flt+' · '+R.length+' children',ksum([[R.length,'Children'],[R.reduce((a,s)=>a+s.days.length,0),'Separate instances'],[R.filter(s=>s.open).length,'With an open case']])+recurTable(R,1),'Recurring_concerns_'+M.f+'_to_'+M.t+'.pdf')}
-  else if(k==='ackp'){const M=aMetrics(),P=ackPeople(M),flt=[DS.tw==='t'?'Teachers':DS.tw==='p'?'PLs and managers':'Teachers, PLs and managers',DS.ase||(DS.acl?clsName(DS.acl):'')].filter(Boolean).join(' · ');
+  else if(k==='ackp'){const M=aMetrics(),P=ackPeople(M),flt=[DS.tw==='t'?'Teachers':DS.tw==='p'?'PLs and managers':'Teachers, PLs and managers',DS.acl.length?selLbl('acl','ase'):''].filter(Boolean).join(' · ');
     pdfDoc('Teacher and PL acknowledgements',flt+' · '+fmtS(M.f)+' to '+fmtS(M.t),ackTable(P,1),'Acknowledgements_'+M.f+'_to_'+M.t+'.pdf')}
-  else if(k==='an'){const M=aMetrics(),flt=[DS.ase||(DS.acl?clsName(DS.acl):'All classes'),fmtS(M.f)+' to '+fmtS(M.t)].join(' · ');
+  else if(k==='an'){const M=aMetrics(),flt=[selLbl('acl','ase'),fmtS(M.f)+' to '+fmtS(M.t)].join(' · ');
     pdfDoc('Parent Connect analytics',flt,noBtns(anTallies(M)).replace(/ class="dz-cl[^"]*"[^>]*>/g,'>').replace(/ class="([^"]*) dz-cl dz-cc"[^>]*>/g,' class="$1">')+'<h4>Recurring concerns</h4>'+(M.R.length?recurTable(M.R,1):'<p>None.</p>'),'Parent_Connect_analytics_'+M.f+'_to_'+M.t+'.pdf')}
 }
 /* ---------- view + events ---------- */
@@ -2951,7 +2958,8 @@ document.addEventListener('click',e=>{
   else if(a==='ackp')ackHist(v);
   else if(a==='pdf')doPdf(v);
   else if(a==='fustart'){if(typeof startFU==='function')startFU(v)}
-  else if(a==='fucls2'){DS.fcl=cbase(v);DS.fse=DS.fse===v?'':v;render(true)}
+  else if(a==='fucls2'){DS.fcl=[cbase(v)];DS.fse=[v];render(true)}
+  else if(a==='msel'){const k=b.dataset.k,cur=selA(k);if(!v)DS[k]=[];else DS[k]=cur.includes(v)?cur.filter(x=>x!==v):cur.concat([v]);if(/cl$/.test(k)){const sk=k.replace(/cl$/,'se'),sk2=k==='ccl'?'cse':sk;DS[sk2]=selA(sk2).filter(s=>DS[k].includes(cbase(s)))}if(k==='acl'||k==='ase')DS.drill='';render(true)}
   else if(a==='cxfix')cxFix(v);else if(a==='esc')escOpen(v);else if(a==='escend')escEnd(v);else if(a==='waaddc')waAddCase(v);else if(a==='rhist')openRecur(v);
   else if(a==='fudis')dismiss(v);else if(a==='fuundis')undismiss(v);
   else if(a==='waact')waAct(v);else if(a==='warem')waRem(v);else if(a==='waadd')waAdd();else if(a==='waback')waRestore(v);
