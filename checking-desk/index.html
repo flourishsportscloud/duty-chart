@@ -636,6 +636,7 @@ td .bar i{display:block;height:100%;background:var(--good)}
 .pgrid .pt-grid{grid-template-columns:repeat(4,1fr);gap:5px}.pgrid .pt{padding:6px 6px}.pgrid .pt b{font-size:14px}.pgrid .pt span{font-size:9.5px}
 .rbar{margin:6px 0 12px;background:var(--cream2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}.rbar .wl{display:block;width:auto;padding:0 0 6px}.rpick{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;align-items:center}.rpick label{font-size:12px;color:var(--mute);display:flex;gap:6px;align-items:center}.rpick input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
 .rh.e5,.rr.e5{grid-template-columns:1.6fr repeat(4,1fr)}
+.repov{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(20,26,60,.7);z-index:9000;overflow:auto;padding:14px}.repbox{background:#fff;border-radius:14px;padding:12px;max-width:640px;margin:0 auto}
 </style>
 </head>
 <body>
@@ -780,7 +781,7 @@ function split(date,unit){
   const all=slotsOf(date,unit);
   return {timed:all.filter(s=>s.from).sort(bySched),pool:all.filter(s=>!s.from).sort((a,b)=>(a.order||0)-(b.order||0))};
 }
-const isCheck=s=>s.kind!=='duty';
+const isCheck=s=>s.kind!=='duty'&&s.kind!=='task';
 const isCM=s=>isCheck(s)&&s.by!=='Mentor';
 function stats(date,unit){
   const all=slotsOf(date,unit),cm=all.filter(isCM);
@@ -989,7 +990,8 @@ function render(){
   else if(S.tab==='desks'||S.tab==='dash')h+=renderDesks();
   else if(S.tab==='setup')h+=renderSetup();
   else h+=renderBoard();
-  h+='<div class="ver">CM Checking Desk · version 11 · 6 Dec 2026</div>';
+  h+='<div class="ver">CM Checking Desk · version 12 · 11 Dec 2026</div>';
+  h+=repOverlay();
   if(S.lightbox)h+='<div class="modal light" data-act="img-close"><img src="/_blob/'+esc(S.lightbox)+'" alt="Error photo"></div>';
   m.innerHTML=backBar()+h;
   syncHist();
@@ -1145,9 +1147,13 @@ function cardBody(s){
     body+='<div class="timing"><div class="tm-l"><span>Planned</span><b>'+(s.from?fmt(s.from).replace(' ',''):'–')+(s.to?'–'+fmt(s.to).replace(' ',''):'')+'</b></div><div class="tm-l"><span>Started</span><b>'+(s.startAt?clockTxt(s.startAt):'–')+'</b></div><div class="tm-l"><span>Finished</span><b>'+(s.endAt?clockTxt(s.endAt):'–')+'</b></div><div class="tm-l"><span>Took</span><b>'+(ex?mins(ex.m):'–')+'</b></div></div>';
     body+='<div class="row">'+(s.startAt?'<button class="qb" data-act="tl-unstart" data-id="'+id+'"'+(canMark?'':' disabled')+'>Clear start time</button>':'<button class="qb ok" data-act="tl-start" data-id="'+id+'"'+(canMark?'':' disabled')+'>▶ Start now</button>')+'<span class="note">Start, then Checked or Due. The time taken is saved by itself.</span></div>';
     body+='<div class="seg" role="group" aria-label="Checking status"><button class="'+(!s.cm||s.cm==='pending'?'on-pend':'')+'" data-act="cm-reset" data-id="'+id+'"'+(canMark?'':' disabled')+'>Pending</button><button class="'+(s.cm==='checked'?'on-good':'')+'" data-act="cm-checked" data-id="'+id+'"'+dis+'>Checked</button><button class="'+(s.cm==='due'?'on-warn':'')+'" data-act="cm-due-open" data-id="'+id+'"'+dis+'>Due</button></div>';
+    if(open==='chk'){
+      const d=S.draft['c:'+id]||{};
+      body+='<div class="panel"><h4>How many did you check?</h4><div class="row"><div class="field grow"><label for="chk-'+id+'">Number of copies / books checked</label><input id="chk-'+id+'" type="number" min="1" inputmode="numeric" data-d="c:'+id+'" data-k="done" value="'+esc(d.done!=null?d.done:'')+'" placeholder="Required"></div></div><div class="note">Bundle has '+num(s.bundle)+'. Enter the real number you checked.</div><div class="row"><button class="btn small" data-act="cm-chk-save" data-id="'+id+'">Save checked</button><button class="btn ghost small" data-act="close" data-id="'+id+'">Cancel</button></div></div>';
+    }
     if(open==='due'){
       const d=S.draft['d:'+id]||{};
-      body+='<div class="panel"><h4>How many are due?</h4><div class="row"><div class="field"><label for="due-'+id+'">Notebooks due</label><input id="due-'+id+'" type="number" min="0" inputmode="numeric" data-d="d:'+id+'" data-k="due" value="'+esc(d.due!=null?d.due:'')+'"></div><div class="field grow"><label for="dr-'+id+'">Reason or remark</label><input id="dr-'+id+'" type="text" data-d="d:'+id+'" data-k="remark" value="'+esc(d.remark||'')+'" placeholder="Absent students, not submitted"></div></div><div class="row"><button class="btn small" data-act="cm-due-save" data-id="'+id+'">Save due</button><button class="btn ghost small" data-act="close" data-id="'+id+'">Cancel</button></div></div>';
+      body+='<div class="panel"><h4>How many are due?</h4><div class="row"><div class="field"><label for="dn-'+id+'">Copies / books checked</label><input id="dn-'+id+'" type="number" min="0" inputmode="numeric" data-d="d:'+id+'" data-k="done" value="'+esc(d.done!=null?d.done:'')+'" placeholder="Required"></div><div class="field"><label for="due-'+id+'">Notebooks due</label><input id="due-'+id+'" type="number" min="0" inputmode="numeric" data-d="d:'+id+'" data-k="due" value="'+esc(d.due!=null?d.due:'')+'"></div><div class="field grow"><label for="dr-'+id+'">Reason or remark</label><input id="dr-'+id+'" type="text" data-d="d:'+id+'" data-k="remark" value="'+esc(d.remark||'')+'" placeholder="Absent students, not submitted"></div></div><div class="row"><button class="btn small" data-act="cm-due-save" data-id="'+id+'">Save due</button><button class="btn ghost small" data-act="close" data-id="'+id+'">Cancel</button></div></div>';
     }
     if(s.cm&&s.cm!=='pending'){
       body+='<div class="note">Marked by '+esc(s.cmBy||'CM')+(s.cmAt?' at '+clockTxt(s.cmAt):'')+'</div>';
@@ -1165,7 +1171,7 @@ function trow(s){
   if(open==='edit')return '<div class="tl">'+editForm(s,false)+'</div>';
   const chk=isCheck(s),cm=isCM(s),can=canMarkU(unit),locked=isLocked(s,date),ex=execInfo(s),dis=(can&&!locked)?'':' disabled';
   const sc=s.cm==='checked'?' s-checked':s.cm==='due'?' s-due':isLate(s,date)?' s-late':isNow(s,date)?' s-now':'';
-  const det=open==='more'||open==='due'||open==='dup'||open==='move',tg=det?'close':'more';
+  const det=open==='more'||open==='due'||open==='chk'||open==='dup'||open==='move',tg=det?'close':'more';
   let act='';
   if(!chk)act='<button class="tb wide'+(s.cm==='checked'?' ok':'')+'" data-act="'+(s.cm==='checked'?'cm-reset':'cm-checked')+'" data-id="'+id+'"'+(can?'':' disabled')+'>'+(s.cm==='checked'?'✓ Done':'Mark done')+'</button>';
   else if(!cm)act='<span class="tchip pu">Mentor</span>';
@@ -1208,7 +1214,7 @@ function prow(s){
   if(!isCheck(s))cls.push('duty');
   if(s.cm==='checked')cls.push('s-checked');else if(s.cm==='due')cls.push('s-due');else if(isLate(s,date))cls.push('s-late');else if(isNow(s,date))cls.push('s-now');
   const canMark=canMarkU(unit),locked=isLocked(s,date),li=liveInfo(s,date);
-  const det=open==='more'||open==='due'||open==='dup';
+  const det=open==='more'||open==='due'||open==='chk'||open==='dup';
   let st=statusPill(s,date);
   if(isCM(s)&&(s.rv==='yes'||s.rv==='no'))st+=s.rv==='no'?'<span class="pill p-warn">'+num(s.notDone)+' not checked</span>':(num(s.errors)?'<span class="pill p-bad">'+num(s.errors)+' error'+(num(s.errors)===1?'':'s')+'</span>':'<span class="pill p-good">Reviewed · no errors</span>');
   let act='';
@@ -1380,7 +1386,7 @@ function rangeBar(){
   return h+'<div class="note" style="margin-top:6px">Showing: <b>'+rangeLabel()+'</b></div></div>';
 }
 const errKind=s=>/diary/i.test(s.material||'')||/diary/i.test(s.subject||'')?'diary':(/notebook/i.test(s.material||'')?'nb':'book');
-function ownerOf(u,s){return s.cmBy&&s.cmBy!=='CM'?s.cmBy:(cmList(roster(u.id).cm)[0]||u.label)}
+function ownerOf(u,s){const l=cmList(roster(u.id).cm);const hit=s.cmBy?l.find(n=>firstName(n)===firstName(s.cmBy)):'';return hit||l[0]||(s.cmBy&&s.cmBy!=='CM'?s.cmBy:u.label)}
 function gatherRows(units){const out=[];rangeDates().forEach(d=>units.forEach(u=>slotsOf(d,u.id).filter(isCM).forEach(s=>out.push({d:d,u:u,s:s}))));return out}
 function copiesDone(s){return s.cm==='checked'?((s.done!=null&&s.done!=='')?num(s.done):num(s.bundle)):s.cm==='due'?num(s.done):0}
 function perfOf(rows){
@@ -1482,6 +1488,83 @@ function personCard(p){
   const us=(p.role==='admin'?[]:p.units).map(unitById).filter(Boolean);
   return '<div class="pcard"><div class="pc-top"><div class="av">'+esc(p.name.charAt(0).toUpperCase())+'</div><div><b>'+esc(p.name)+'</b><div class="note">'+ROLE_LABEL[p.role]+'</div></div></div>'+perfLine(p)+'<button class="btn ghost small" data-act="person" data-v="'+esc(p.name)+'" style="margin-top:8px;width:100%">What '+esc(p.name.split(' ')[0])+' did</button>'+'<button class="btn gold small" data-act="view-as" data-v="'+esc(p.name)+'" style="margin:10px 0 2px;width:100%">See '+esc(p.name.split(' ')[0])+'’s day plan</button><div class="note" style="margin:8px 0 4px">Open plan</div><div class="chips">'+us.map(u=>'<button class="cpc" data-act="open-class" data-v="'+u.id+'">'+esc(u.label)+'</button>').join('')+'</div><div class="row" style="margin-top:8px"><button class="btn ghost small" data-act="who" data-v="'+esc(p.name)+'">See only '+esc(p.name)+'’s classes</button></div></div>';
 }
+
+/* ---------- daily report (image) ---------- */
+const REP_CSS="*{box-sizing:border-box;margin:0}.rp{width:1080px;background:#f4f1ea;font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif;color:#1d2a5b}.rp .hd{background:#1d2a5b;color:#fff;padding:34px 40px 26px;border-bottom:6px solid #d9a441}.rp .hd small{letter-spacing:.2em;color:#d9a441;font-size:15px;font-weight:700}.rp .hd h1{font-size:38px;margin:8px 0 6px;font-family:Georgia,serif}.rp .hd p{font-size:20px;color:#cfd5ee}.rp .wrap{padding:26px 30px}.rp .tot{display:flex;gap:12px;margin-bottom:22px}.rp .t{flex:1;background:#fff;border:1px solid #e2ddd0;border-top:5px solid #d9a441;border-radius:14px;padding:14px 12px}.rp .t b{display:block;font-size:34px;font-family:Georgia,serif}.rp .t span{font-size:14px;color:#6a7090}.rp .t.r b{color:#a3213b}.rp .t.w b{color:#b36b00}.rp .t.g b{color:#1c7a45}.rp h2{font-size:20px;margin:6px 0 12px;font-family:Georgia,serif}.rp table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2ddd0;font-size:17px}.rp th{background:#ece7da;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#4b5280;padding:10px 6px;text-align:center}.rp td{padding:13px 6px;text-align:center;border-top:1px solid #eee8da}.rp th:first-child,.rp td:first-child{text-align:left;padding-left:16px}.rp td:first-child b{font-size:19px;display:block}.rp td:first-child small{color:#6a7090;font-size:13px}.rp .bad{color:#a3213b;font-weight:700}.rp .warn{color:#b36b00;font-weight:700}.rp .ok{color:#1c7a45;font-weight:700}.rp tr.total td{background:#faf6ea;font-weight:700;border-top:2px solid #d9a441}.rp .box{background:#fff;border:1px solid #e2ddd0;border-radius:14px;overflow:hidden;margin-bottom:22px}.rp .bh{padding:12px 16px;font-size:20px;font-weight:700;font-family:Georgia,serif}.rp .bh small{font:600 14px Arial,sans-serif;color:#6a7090;margin-left:12px}.rp .box.due .bh{background:#fbeede;color:#8a4b00;border-bottom:3px solid #d98a1c}.rp .box.done .bh{background:#e4f3ea;color:#145c34;border-bottom:3px solid #1c7a45}.rp .rw{display:flex;gap:10px;padding:12px 16px;border-top:1px solid #eee8da;align-items:flex-start}.rp .rw.f{border-top:0}.rp .rw .n{width:170px;flex:none}.rp .rw .n b{font-size:18px;display:block}.rp .rw .n small{color:#6a7090;font-size:13px}.rp .rw .c{flex:1}.rp .ch{display:inline-block;margin:0 6px 6px 0;padding:6px 11px;border-radius:9px;font-size:14px;background:#f4f1ea;border:1px solid #e2ddd0}.rp .ch i{font-style:normal;color:#6a7090}.rp .due .ch{background:#fff6ea;border-color:#f0cf9e}.rp .done .ch{background:#f0f9f3;border-color:#bfe2cd}.rp .ch.tk{background:#eef0fb;border-color:#c9cff0}.rp .cnt{width:100px;flex:none;text-align:right;font-size:24px;font-weight:700;font-family:Georgia,serif}.rp .due .cnt{color:#b36b00}.rp .done .cnt{color:#1c7a45}.rp .cnt small{display:block;font:600 12px Arial,sans-serif;color:#6a7090}.rp .age{color:#a3213b;font-weight:700}.rp .g1h{background:#e9edf8!important;color:#1d2a5b!important}.rp .g2h{background:#f6ead1!important;color:#7a4a00!important}.rp .ft{padding:6px 30px 26px;font-size:14px;color:#6a7090;line-height:1.5}.rp .nt{font-size:13px;color:#6a7090;margin:8px 2px 18px}";
+function repCms(units){
+  const out=[],seen={};
+  units.forEach(u=>cmList(roster(u.id).cm).forEach(n=>{const k=firstName(n);if(!seen[k]){seen[k]={name:n,key:k,units:[]};out.push(seen[k])}if(seen[k].units.indexOf(u)<0)seen[k].units.push(u)}));
+  return out;
+}
+function dueItems(units){
+  const out=[],dates=[];for(let i=0;i<=7;i++)dates.push(addDays(S.date,-i));
+  const all={},ids={};
+  dates.forEach(d=>units.forEach(u=>slotsOf(d,u.id).forEach(s=>{ids[s.id]=1;if(isCM(s)&&s.cm==='due')all[d+'|'+u.id+'|'+s.id]={d:d,u:u,s:s}})));
+  Object.keys(all).forEach(k=>{const x=all[k];if(ids['c_'+x.s.id])return;out.push(x)});
+  return out;
+}
+function dailyHtml(wing){
+  const units=UNITS.filter(u=>wing==='all'||u.wing===wing),cms=repCms(units),rows=gatherRows(units);
+  const label=wing==='all'?'All classes':WING[wing].lab,single=rangeDates().length===1;
+  const dues=dueItems(units),dueOf=n=>dues.filter(x=>firstName(ownerOf(x.u,x.s))===n.key);
+  const per=cms.map(c=>({c:c,t:perfOf(rows.filter(r=>firstName(ownerOf(r.u,r.s))===c.key)),dl:dueOf(c)}));
+  const T=perfOf(rows),dueTot=dues.reduce((a,x)=>a+num(x.s.due),0);
+  const tasks=c=>{const o=[];rangeDates().forEach(d=>c.units.forEach(u=>slotsOf(d,u.id).filter(s=>s.kind==='task'&&firstName(s.assignTo||cmList(roster(u.id).cm)[0])===c.key).forEach(s=>o.push(s))));return o};
+  const E=x=>esc(x),nm=t=>t.eNb+t.eBook,rate=t=>t.revCopies?(Math.round(1000*t.err/t.revCopies)/10)+'%':'—';
+  const cls=u=>u.map(x=>x.label.replace('Class ','')).join(', ');
+  let h='<div class="rp"><div class="hd"><small>FLOURISH INTERNATIONAL SCHOOL · CM CHECKING DESK</small><h1>'+(single?'Daily Checking Report':'Checking Report')+' · '+E(label)+'</h1><p>'+E(rangeLabel())+' · made at '+E(clockTxt(Date.now()))+'</p></div><div class="wrap">';
+  h+='<div class="tot"><div class="t g"><b>'+T.copies+'</b><span>Copies checked</span></div><div class="t"><b>'+T.checked+' / '+T.tasks+'</b><span>Bundles checked</span></div><div class="t"><b>'+(T.mpc?r1(T.mpc)+' min':'—')+'</b><span>Average per copy</span></div><div class="t r"><b>'+T.err+'</b><span>Errors found</span></div><div class="t w"><b>'+dueTot+'</b><span>Copies due</span></div></div>';
+  h+='<h2>Class Manager wise</h2><table><tr><th>Class Manager</th><th>Bundles</th><th>Copies checked</th><th>Avg / copy</th><th>Reviewed</th><th>Errors<br>NB · Diary</th><th>Error rate</th><th>Due</th><th>Extra<br>task</th></tr>';
+  let tg=0,td=0;
+  per.forEach(p=>{const t=p.t,tk=tasks(p.c),dn=tk.filter(x=>x.cm==='checked').length,du=p.dl.reduce((a,x)=>a+num(x.s.due),0);tg+=tk.length;td+=dn;
+    h+='<tr><td><b>'+E(p.c.name)+'</b><small>Class '+E(cls(p.c.units))+'</small></td><td>'+t.checked+' / '+t.tasks+'</td><td class="ok">'+t.copies+'</td><td>'+(t.mpc?r1(t.mpc)+' min':'—')+'</td><td>'+t.revTasks+' / '+(t.checked+t.due)+'</td><td>'+nm(t)+' · '+t.eDiary+'</td><td class="'+(t.revCopies&&t.err/t.revCopies>.08?'bad':t.err?'warn':'ok')+'">'+rate(t)+'</td><td class="'+(du?'warn':'')+'">'+du+'</td><td>'+(tk.length?dn+' / '+tk.length:'—')+'</td></tr>'});
+  h+='<tr class="total"><td><b>Total</b></td><td>'+T.checked+' / '+T.tasks+'</td><td>'+T.copies+'</td><td>'+(T.mpc?r1(T.mpc)+' min':'—')+'</td><td>'+T.revTasks+' / '+(T.checked+T.due)+'</td><td>'+nm(T)+' · '+T.eDiary+'</td><td>'+rate(T)+'</td><td>'+dueTot+'</td><td>'+(tg?td+' / '+tg:'—')+'</td></tr></table><div style="height:22px"></div>';
+  h+='<div class="box due"><div class="bh">Due status<small>What is left · subject, lesson, type · how many days old</small></div>';
+  per.forEach((p,i)=>{const chips=p.dl.sort((a,b)=>a.d<b.d?-1:1).map(x=>{const age=Math.round((parseYmd(S.date)-parseYmd(x.d))/864e5)+1;return '<span class="ch"><b>'+E(x.s.title||x.s.subject||'Checking')+(x.s.sections?' '+E(x.s.sections):'')+'</b> <i>'+num(x.s.due)+' copies</i> · <span class="age">Day '+age+'</span></span>'}).join('');
+    const ns=S.date<=todayStr()?p.c.units.reduce((a,u)=>a+slotsOf(S.date,u.id).filter(s=>isCM(s)&&(!s.cm||s.cm==='pending')&&firstName(ownerOf(u,s))===p.c.key).length,0):0;
+    h+='<div class="rw'+(i?'':' f')+'"><div class="n"><b>'+E(p.c.name)+'</b><small>Class '+E(cls(p.c.units))+'</small></div><div class="c">'+(chips||'<span class="ch" style="color:#1c7a45">Nothing due ✓</span>')+(ns?'<span class="ch" style="background:#fff;border-style:dashed">'+ns+' bundle'+(ns>1?'s':'')+' not done yet</span>':'')+'</div><div class="cnt">'+p.dl.reduce((a,x)=>a+num(x.s.due),0)+'<small>copies due</small></div></div>'});
+  h+='</div><div class="box done"><div class="bh">Done<small>What each Class Manager finished · copies checked</small></div>';
+  per.forEach((p,i)=>{
+    const its=rows.filter(r=>firstName(ownerOf(r.u,r.s))===p.c.key&&r.s.cm==='checked').sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:bySched(a.s,b.s));
+    const chips=its.map(r=>'<span class="ch"><b>'+E(r.s.title||r.s.subject||'Checking')+(r.s.sections?' '+E(r.s.sections):'')+'</b> <i>'+copiesDone(r.s)+'</i></span>').join('')+tasks(p.c).map(x=>'<span class="ch tk"><b>Task</b> <i>'+E(x.title||'Task')+' · '+(x.cm==='checked'?'done':'pending')+'</i></span>').join('');
+    h+='<div class="rw'+(i?'':' f')+'"><div class="n"><b>'+E(p.c.name)+'</b><small>Class '+E(cls(p.c.units))+'</small></div><div class="c">'+(chips||'<span class="ch">Nothing done yet</span>')+'</div><div class="cnt">'+p.t.copies+'<small>copies checked</small></div></div>'});
+  h+='</div><h2>Reviewed by PM / PL</h2>';
+  const rv={},ro=[];units.forEach(u=>{const k=firstName(roster(u.id).reviewer)||'-';if(!rv[k]){rv[k]={name:roster(u.id).reviewer||'No reviewer set',units:[]};ro.push(k)}rv[k].units.push(u)});
+  h+='<table><tr><th rowspan="2" style="text-align:left;padding-left:16px">Reviewer<br>and classes</th><th colspan="2" class="g1h">1 · Checked by the Class Managers</th><th colspan="6" class="g2h">2 · Reviewed by the PM / PL</th></tr><tr><th>Copies checked</th><th>Bundles checked</th><th>Bundles reviewed</th><th>Copies re-checked</th><th>Errors found</th><th>Not checked found</th><th>Review pending</th><th>Coverage</th></tr>';
+  let a1=0,a2=0,a3=0,a4=0,a5=0,a6=0,a7=0;
+  ro.forEach(k=>{const g=rv[k],rr=gatherRows(g.units),t=perfOf(rr),pend=rr.filter(r=>r.s.cm==='checked'&&r.s.rv!=='yes'&&r.s.rv!=='no').length,cov=t.checked?Math.min(100,Math.round(100*t.revTasks/t.checked))+'%':'—';
+    a1+=t.copies;a2+=t.checked;a3+=t.revTasks;a4+=t.revCopies;a5+=t.err;a6+=t.nd;a7+=pend;
+    h+='<tr><td><b>'+E(g.name)+'</b><small>Class '+E(cls(g.units))+'</small></td><td class="ok">'+t.copies+'</td><td>'+t.checked+'</td><td>'+t.revTasks+'</td><td>'+t.revCopies+'</td><td class="bad">'+t.err+'</td><td>'+t.nd+'</td><td class="'+(pend?'warn':'')+'">'+pend+'</td><td><b>'+cov+'</b></td></tr>'});
+  h+='<tr class="total"><td><b>Total</b></td><td>'+a1+'</td><td>'+a2+'</td><td>'+a3+'</td><td>'+a4+'</td><td>'+a5+'</td><td>'+a6+'</td><td>'+a7+'</td><td>'+(a2?Math.min(100,Math.round(100*a3/a2))+'%':'—')+'</td></tr></table>';
+  h+='<div class="nt">Coverage = bundles reviewed ÷ bundles checked in that reviewer’s classes. Review pending = checked but not yet reviewed.</div></div>';
+  h+='<div class="ft"><b>How it is counted.</b> Copies checked = the number the Class Manager enters when marking a bundle Checked or Due. Average per copy = time taken ÷ copies checked (only bundles with ▶ Start). Error rate = errors ÷ copies reviewed. Due = copies left from bundles marked Due and not yet carried forward. Errors are shown as Notebook · Diary. Extra task = tasks given by the PM, done / given.</div></div>';
+  return '<div xmlns="http://www.w3.org/1999/xhtml"><style>'+REP_CSS+'</style>'+h+'</div>';
+}
+async function makeReport(wing){
+  S.rep={busy:1};render();
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0;width:1080px';host.innerHTML=dailyHtml(wing);document.body.appendChild(host);
+  const html=host.innerHTML,node=host.firstElementChild,rp=node.querySelector('.rp')||node,h=Math.ceil(rp.getBoundingClientRect().height)+2;
+  let url='',blob=null;
+  try{
+    const xml=new XMLSerializer().serializeToString(node);
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="'+h+'"><foreignObject width="100%" height="100%">'+xml+'</foreignObject></svg>';
+    const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)});
+    let cv=document.createElement('canvas');cv.width=1620;cv.height=Math.round(h*1.5);const cx=cv.getContext('2d');cx.scale(1.5,1.5);cx.drawImage(img,0,0);
+    {const W=cv.width,id=cx.getImageData(0,0,W,cv.height).data;let y=cv.height-1;for(;y>0;y--){let hit=false;for(let x=0;x<W;x+=12){const i=(y*W+x)*4;if(Math.abs(id[i]-244)>3||Math.abs(id[i+1]-241)>3||Math.abs(id[i+2]-234)>3){hit=true;break}}if(hit)break}
+    const H=Math.min(cv.height,y+24),c2=document.createElement('canvas');c2.width=W;c2.height=H;c2.getContext('2d').drawImage(cv,0,0);cv=c2}
+    blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));if(blob)url=URL.createObjectURL(blob);
+  }catch(e){url='';blob=null}
+  document.body.removeChild(host);
+  S.rep={wing:wing,url:url,blob:blob,html:html,name:'cm-report-'+(wing==='all'?'all':wing)+'-'+S.date+'.png'};render();
+}
+function repOverlay(){
+  const r=S.rep;if(!r)return '';
+  if(r.busy)return '<div class="repov"><div class="repbox"><b>Making the report…</b></div></div>';
+  return '<div class="repov"><div class="repbox"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Report</b><button class="qb" data-act="rep-close">Close</button></div>'+(r.url?'<img src="'+r.url+'" alt="Daily report" style="width:100%;border-radius:8px"><div class="row" style="margin-top:10px"><button class="btn small" data-act="rep-share">Share on WhatsApp</button><button class="btn ghost small" data-act="rep-save">Save image</button></div>':'<div class="note">Your phone could not make the picture. Take a screenshot of this report instead.</div><div style="overflow:auto;border:1px solid var(--line);margin-top:8px"><div style="zoom:.33">'+r.html+'</div></div>')+'</div></div>';
+}
+function repBtns(){
+  return secHead('Daily report','Image for WhatsApp · uses the period chosen above')+'<div class="chips" style="margin-bottom:12px">'+[['K','Pre-Primary'],['P','Primary 1–5'],['S','Secondary 6–11'],['all','All classes']].map(x=>'<button class="cpc" data-act="rep-make" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+}
 function renderDesks(){
   const dash=S.tab==='dash';if(!dash&&S.desk==='rep')S.desk='all';
   const sc=scopeUnits(),ps=people();
@@ -1499,7 +1582,7 @@ function renderDesks(){
     h+='<div class="strip drill"><div class="sh"><b>'+d[0]+' · '+rows.length+'</b><span>'+d[1]+(S.who?' · '+esc(S.who):'')+'</span><button class="qb" data-act="drill" data-v="">Close</button></div>'+(rows.length?rows.map(drillRow).join(''):'<div class="empty" style="margin:10px"><b>Nothing here</b>No items for this date.</div>')+'</div>';
   }
   if(dash){
-    h+=renderPerf(ps)+renderReports(sc,sl);
+    h+=repBtns()+renderPerf(ps)+renderReports(sc,sl);
   }else if(S.desk==='all'){
     ['K','P','S'].forEach(w=>{const us=sc.filter(u=>u.wing===w);if(us.length)h+=secHead(WING[w].name,dayShort(S.date))+'<div class="cgrid">'+us.map(classCard).join('')+'</div>'});
   }else if(S.desk==='cm'){
@@ -1595,6 +1678,10 @@ async function act(a,id,v,el){
   case 'open-class':S.unit=v;S.viewAs='';S.tab='board';render();window.scrollTo(0,0);break;
   case 'desk':S.desk=v;render();break;
   case 'who':S.who=v||'';S.person='';render();break;
+  case 'rep-make':makeReport(v);break;
+  case 'rep-close':if(S.rep&&S.rep.url)URL.revokeObjectURL(S.rep.url);S.rep=null;render();break;
+  case 'rep-save':{if(S.rep&&S.rep.url){const a=document.createElement('a');a.href=S.rep.url;a.download=S.rep.name;document.body.appendChild(a);a.click();document.body.removeChild(a)}break}
+  case 'rep-share':{if(S.rep&&S.rep.blob){const f=new File([S.rep.blob],S.rep.name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'CM Checking report'})}catch(e){}}else{toast('Sharing is not available here. Use Save image.')}}break}
   case 'range':S.rm=v;if(v==='custom'&&!S.rf){S.rf=addDays(S.date,-6);S.rt=S.date}subscribeDays();render();break;
   case 'rp-del':S.rp=(S.rp||[]).filter(x=>x!==v);subscribeDays();render();break;
   case 'person':S.person=(S.person===v)?'':v;render();{const el=document.getElementById('pdetail');if(el)el.scrollIntoView()}break;
@@ -1638,9 +1725,12 @@ async function act(a,id,v,el){
   case 'role-open':openRoleDialog();break;
   case 'more':S.open[id]='more';render();break;
   case 'close':S.open[id]=null;render();break;
-  case 'cm-checked':{const s=getSlot(id);S.open[id]=null;await patch(S.unit,S.date,id,{cm:'checked',done:num(s.bundle),due:0,cmBy:me,cmAt:NOW(),endAt:s.startAt?(s.endAt||NOW()):0});break}
-  case 'cm-due-open':{const s=getSlot(id);S.draft['d:'+id]={due:s.cm==='due'?num(s.due):(num(s.bundle)||''),remark:s.cmRemark||''};S.open[id]='due';render();break}
-  case 'cm-due-save':{const d=S.draft['d:'+id]||{};const n=num(d.due);if(!n){toast('Enter how many notebooks are due.');break}{const s0=getSlot(id);S.open[id]=null;await patch(S.unit,S.date,id,{cm:'due',due:n,done:0,cmBy:me,cmAt:NOW(),cmRemark:(d.remark||'').trim(),endAt:s0.startAt?(s0.endAt||NOW()):0});break}}
+  case 'cm-checked':{const s=getSlot(id);
+    if(isCheck(s)){S.draft['c:'+id]={done:s.cm==='checked'&&s.done!=null&&s.done!==''?num(s.done)||'':''};S.open[id]='chk';render();break}
+    S.open[id]=null;await patch(S.unit,S.date,id,{cm:'checked',done:num(s.bundle),due:0,cmBy:me,cmAt:NOW(),endAt:s.startAt?(s.endAt||NOW()):0});break}
+  case 'cm-chk-save':{const d=S.draft['c:'+id]||{};const n=num(d.done);if(!n){toast('Enter how many copies or books you checked.');break}const s=getSlot(id);S.open[id]=null;delete S.draft['c:'+id];await patch(S.unit,S.date,id,{cm:'checked',done:n,due:0,cmBy:me,cmAt:NOW(),endAt:s.startAt?(s.endAt||NOW()):0});break}
+  case 'cm-due-open':{const s=getSlot(id);S.draft['d:'+id]={due:s.cm==='due'?num(s.due):'',done:s.cm==='due'&&s.done!=null&&s.done!==''?String(s.done):'',remark:s.cmRemark||''};S.open[id]='due';render();break}
+  case 'cm-due-save':{const d=S.draft['d:'+id]||{};const n=num(d.due);if(!n){toast('Enter how many notebooks are due.');break}if(d.done===''||d.done==null||!isFinite(parseInt(d.done,10))){toast('Enter how many copies or books you checked, even if it is 0.');break}{const s0=getSlot(id);S.open[id]=null;await patch(S.unit,S.date,id,{cm:'due',due:n,done:num(d.done),cmBy:me,cmAt:NOW(),cmRemark:(d.remark||'').trim(),endAt:s0.startAt?(s0.endAt||NOW()):0});break}}
   case 'cm-reset':{const s0=getSlot(id);if(s0.cm==='pending'||!s0.cm){S.open[id]=null;render();break}if((s0.rv==='yes'||s0.rv==='no')&&S.resetAsk!==id){S.resetAsk=id;toast('The head already reviewed this. Tap again to clear the status and the review.');break}S.resetAsk=null;S.open[id]=null;delete S.draft['r:'+id];await patch(S.unit,S.date,id,{cm:'pending',due:0,done:0,endAt:0,rv:'pending',errors:0,notDone:0,rvRemark:'',rvImgs:[]});break}
   case 'rv-pick':{const k='r:'+id,d=S.draft[k]||(S.draft[k]={});d.mode=v;if(v==='ok'){d.errors=0;d.notDone=0}render();break}
   case 'rv-save':{
