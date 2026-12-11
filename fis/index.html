@@ -116,6 +116,10 @@ const GROUP_FOR = { mgmt: LEAD, trans: LEAD,
 let STAFF = [], WHO = null;   /* WHO = {n, c} once the person picks their name */
 try { const v = localStorage.getItem('fisAnnName'); if (v) WHO = {n: v, c: ''}; } catch(e){}
 const canSee = g => !GROUP_FOR[g] || !!(WHO && WHO.c && GROUP_FOR[g].includes(WHO.c));
+/* blocked from the Staff Hub by the Director (10 Dec 2026). Once a blocked name is picked, this phone stays blocked even if the name is changed. */
+const BLOCKED = ['shaan siddiqui','shaan'];
+const isBlocked = () => { try { if (localStorage.getItem('fisHubBlocked') === '1') return true; } catch(e){}
+  const b = !!(WHO && BLOCKED.includes(String(WHO.n).trim().toLowerCase())); if (b) { try { localStorage.setItem('fisHubBlocked','1'); } catch(e){} } return b; };
 const P = {
  bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/>',
  duty:'<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4M16 2v4M4 9h16M8 13h3M8 17h6"/>',
@@ -138,6 +142,8 @@ const esc = s => String(s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':
 const svg = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || P.grid}</svg>`;
 document.getElementById('date').textContent = new Date().toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
 function draw(q){
+  if (isBlocked()){ document.getElementById('apps').innerHTML = '<p class="none">Staff Hub access is not available for this phone. Please contact the school office.</p>';
+    const w = document.getElementById('who'); if (w){ w.className = 'who'; w.innerHTML = ''; } const sq = document.getElementById('q'); if (sq) (sq.closest('label') || sq).style.display = 'none'; return; }
   q = (q || '').trim().toLowerCase();
   const hit = a => !q || [a.name, a.was, a.desc].join(' ').toLowerCase().includes(q);
   const arrow = '<svg class="go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
@@ -171,6 +177,8 @@ async function loadStaff(){
     const gone = g ? JSON.parse(g[1].replace(/'/g, '"')) : [];
     let fix = {}; try { const f = html.match(/const TEAM_FIX = (\{[\s\S]*?\});/); if (f) fix = JSON.parse(f[1].replace(/'/g, '"')); } catch(e){}
     STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase()) && fix[r[0]] !== '_left').map(r => ({n: r[0], c: fix[r[0]] || r[2]})) : [];
+    /* added by the Director 11 Dec 2026 (also being added to the Leaves & Duty Cover staff list) */
+    [['Naziya','CM'],['Suhel','CM']].forEach(([n, c]) => { if (!STAFF.some(x => x.n.toLowerCase() === n.toLowerCase())) STAFF.push({n, c}); });
     try { localStorage.setItem('fisHubStaff', JSON.stringify(STAFF)); } catch(e){}
   } catch(e){}
   if (WHO && WHO.n){ const s = STAFF.find(x => x.n.toLowerCase() === WHO.n.toLowerCase()); WHO = s ? {n: s.n, c: s.c} : {n: WHO.n, c: ''}; }
