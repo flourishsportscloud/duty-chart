@@ -342,6 +342,24 @@ body.locked #botbar{display:none}
 .dedit{display:grid;gap:8px;margin-top:6px}.dline{display:flex;gap:6px;align-items:stretch}.dline .tline{flex:1;min-width:0}.dline>.btn{align-self:center;flex:none}
 
 li.okrow .tline{background:#EAF6EF;border-color:#BFE3CD}ol.tlist li.okrow{color:#1F7A4D}
+
+.rtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.rtile{border-top:4px solid;border-radius:4px;padding:10px 6px 8px;text-align:center;min-width:0}
+.rtile b{display:block;font-size:26px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.rtile span{display:block;font-size:12px;font-weight:700;color:#0B1A3E;overflow-wrap:anywhere}
+@media(max-width:430px){.rtiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+h3.rh{font-size:17px;font-weight:800;color:#0B1A3E;margin:18px 0 8px}
+.rwrap{overflow-x:auto;border:1px solid #E1DDD3;border-radius:4px;background:#fff}
+table.rtab{border-collapse:collapse;width:100%;font-size:14px;min-width:340px}
+.rtab thead th{background:#0B1A3E;color:#fff;font-weight:700;text-align:left;padding:9px 10px;font-size:13px;white-space:nowrap}
+.rtab td,.rtab tbody th{padding:9px 10px;border-top:1px solid #E1DDD3;text-align:left;font-weight:500;color:#1C2434;vertical-align:top}
+.rtab .n{text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.rtab tr.red td,.rtab tr.red th{background:#FBE0DC;color:#9B1C1C}
+.rtab td.am{background:#FDF0D5;color:#8A6200}.rtab tr.red td.am{background:#FBE0DC;color:#9B1C1C}
+.rtab .wl{display:block;font-size:12.5px;font-weight:500;color:#4A5365;margin-top:3px}.rtab .wl.ok{color:#1F7A4D}.rtab .wl.no{color:#C0182B;font-weight:700}.rtab .wl.od{color:#8A6200;font-weight:700}.rtab .wl.mu{color:#9AA1AD}.rtab td .wl.num{font-size:16px;font-weight:800;margin:0}.rtab td .wl{font-size:13px;margin:0 0 4px}.rtab tr.tot td{font-size:16px}
+.issued small{display:block;font-size:13px;font-weight:600;color:#5B6474}.issued{text-align:center;font-weight:800;font-size:24px;color:#0B1A3E;border-top:2px solid #C9A13A;padding-top:10px;margin-top:12px}
+.rtab tr.grp th{background:#DCE4F5;color:#0B1A3E;font-weight:800;border-left:4px solid #C9A13A}
+.rtab tr.tot td,.rtab tr.tot th{background:#E3E8F4;color:#0B1A3E;font-weight:800}
 </style>
 <script>
 if(!Element.prototype.replaceChildren){ var rc=function(){ while(this.lastChild) this.removeChild(this.lastChild); if(arguments.length) this.append.apply(this,arguments); }; Element.prototype.replaceChildren=rc; DocumentFragment.prototype.replaceChildren=rc; }
@@ -658,7 +676,7 @@ function subjectsOf(all){ const have=[...new Set(all.filter(r=>r.wing===wing).ma
   return list.filter(k=>!OV.subRm[wing+'|'+k]); }
 function allStaff(all){ const m=new Map(); all.forEach(r=>{ if(!m.has(r.t)) m.set(r.t,new Set()); m.get(r.t).add(r.g); }); return [...m].map(([n,s])=>({n,subs:[...s]})).sort((a,b)=>a.n<b.n?-1:1); }
 
-function render(){
+function render(){ try{ mentorSync(); }catch(e){}
   ['mid','sen'].forEach(k=>$('wing-'+k).setAttribute('aria-pressed',String(wing===k)));
   ['prep','check','mentor','docs','res','cert','lib','award','dash'].forEach(k=>$('seg-'+k).setAttribute('aria-pressed',String(seg===k)));
   $('todayPill').textContent=nice(TODAY);
@@ -860,10 +878,20 @@ function mentorPending(){ const out=[];
 function secBoxes(id,sel){ const box=el('div',{class:'toolr',id}); SECTIONS[wing].forEach(cs=>{ const c=el('input',{type:'checkbox',id:id+'-'+cs,value:cs}); c.checked=!sel||sel.indexOf(cs)>=0; box.append(el('label',{class:'chip sm',for:id+'-'+cs},c,cs)); }); return box; }
 const boxVals=id=>[...document.querySelectorAll('#'+id+' input:checked')].map(c=>c.value);
 function secVal(id,old){ const mine=boxVals(id), other=(old||M_ALL).filter(cs=>SECTIONS[wing].indexOf(cs)<0), all=other.concat(mine); return all.length===M_ALL.length?'*':all.join(','); }
+const MENTOR_BASE=Object.assign({},MENTOR), UNSET='Class mentor';
+function mentorSync(){ Object.keys(MENTOR).forEach(k=>delete MENTOR[k]); Object.assign(MENTOR,MENTOR_BASE);
+  Object.keys(SECTIONS).forEach(w=>{ const n=noteOf('status/'+PFX+'mc.'+w); if(!n) return; SECTIONS[w].forEach(cs=>{ if(!(cs in n)) return; const v=cut(String(n[cs]||''),30); if(v) MENTOR[cs]=v; else delete MENTOR[cs]; }); }); }
+function mentorPanel(all){ const staff=allStaff(all).map(p=>p.n).filter(n=>n&&n!=='To be assigned'), box=el('div',{class:'panel'}), rows=el('div',{class:'form'});
+  SECTIONS[wing].forEach(cs=>{ const cur=MENTOR[cs]||'', s=el('select',{'data-cs':cs,class:'mc-sel'},el('option',{value:''},'Not set'),...[...new Set(staff.concat(cur?[cur]:[]))].sort().map(n=>el('option',{value:n,selected:n===cur?'':null},n))); rows.append(el('label',{},cs,s)); });
+  box.append(el('h2',{text:'Class mentors'}),el('p',{class:'note',text:'Choose the mentor of each section. The mentor sees and marks the mentor tasks of that section. Until a mentor is set, the teachers of the section see them.'}),rows,
+    el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const o={}; document.querySelectorAll('.mc-sel').forEach(s=>{ const cs=s.dataset.cs; if((MENTOR_BASE[cs]||'')!==s.value) o[cs]=s.value; });
+      if(JSON.stringify(o).length>198){ toast('Too many changes for one save. Please tell the Director.',1); return; } push('status/'+PFX+'mc.'+wing,{note:JSON.stringify(o)},'Class mentors saved'); }},'Save mentors')));
+  return box; }
 function renderMentor(){
   const box=$('mentorView'); box.replaceChildren(); if(!mDate) mDate=TODAY; const head=canDash(); if(!head) mManage=false; window.mBusy=!!(mPick||mEdit||mManage);
   box.append(el('div',{class:'chips','aria-label':'Type of task'},...['d','w','o'].map(k=>el('button',{type:'button',class:'chip','aria-pressed':String(mKind===k),onclick:()=>{mKind=k;mPick=mEdit=null;render()}},M_KIND[k]))));
-  const names=[...new Set(SECTIONS[wing].filter(cs=>MENTOR[cs]).map(cs=>MENTOR[cs]))]; if(!head){ const own=names.filter(isMe); names.length=0; own.forEach(x=>names.push(x)); mWho=names[0]||'\u2014'; } else if(mWho!=='All'&&names.indexOf(mWho)<0) mWho='All';
+  const names=[...new Set(SECTIONS[wing].filter(cs=>MENTOR[cs]).map(cs=>MENTOR[cs]))], allR=records(), unset=SECTIONS[wing].filter(cs=>!MENTOR[cs]), myUn=head?unset:unset.filter(cs=>allR.some(r=>r.cs===cs&&isMe(r.t)));
+  if(!head){ const own=names.filter(isMe); names.length=0; own.forEach(x=>names.push(x)); if(myUn.length) names.push(UNSET); if(names.indexOf(mWho)<0) mWho=names[0]||'\u2014'; } else { if(unset.length) names.push(UNSET); if(mWho!=='All'&&names.indexOf(mWho)<0) mWho='All'; }
   const tabs=el('div',{class:'tabs',role:'tablist','aria-label':'Mentor'}); (head?['All']:[]).concat(names).forEach(n=>tabs.append(el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(mWho===n),onclick:()=>{mWho=n;mPick=mEdit=null;render()}},n))); box.append(tabs);
   const wk=weekStart(mDate), step=mKind==='w'?7:0;
   const nav=mKind==='o'?null:el('div',{class:'mini',role:'group','aria-label':'Change date'},
@@ -877,10 +905,10 @@ function renderMentor(){
     box.append(el('div',{class:'panel'},el('h2',{text:'Add a '+M_ONE[mKind].toLowerCase()}),el('p',{class:'note',text:'Tick the sections this task is allocated to. Every change is saved for all staff with your name.'}),
       el('div',{class:'form'},el('label',{},'Task title',fT),mKind==='o'?el('label',{},'Due date',fD):null),secBoxes('mt-secs',null),
       el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const t=cut(fT.value,70); if(!t){fT.focus();return} if(!boxVals('mt-secs').length){toast('Tick at least one section.',1);return}
-        pushTask(mKind+Date.now().toString(36),{k:mKind,t,s:boxVals('mt-secs').length===SECTIONS[wing].length&&SECTIONS[wing].length===M_ALL.length?'*':boxVals('mt-secs').join(','),d:mKind==='o'?fD.value:''},'Task added'); }},'Add task')))); }
+        pushTask(mKind+Date.now().toString(36),{k:mKind,t,s:boxVals('mt-secs').length===SECTIONS[wing].length&&SECTIONS[wing].length===M_ALL.length?'*':boxVals('mt-secs').join(','),d:mKind==='o'?fD.value:''},'Task added'); }},'Add task')))); box.append(mentorPanel(allR)); }
   const list=el('div',{class:'list'}); let shown=0;
   mTasks().filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?-1:1):0).forEach(t=>{
-    const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'||MENTOR[cs]===mWho)); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
+    const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'?(head||MENTOR[cs]):mWho===UNSET?(!MENTOR[cs]&&myUn.indexOf(cs)>=0):MENTOR[cs]===mWho)); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
     const due=mDue(t,mDate), n=daysTo(due), sts=secs.map(cs=>mGet(t,cs,mDate)), open=sts.filter(isOpen).length;
     const tag=!secs.length?el('span',{class:'tag wait',text:'Not allocated in this grade group'}):!open?el('span',{class:'tag ok',text:'Completed'}):n<0?el('span',{class:'tag late',text:'Overdue · was due on '+nice(due)}):el('span',{class:'tag '+(n<=1?'soon':'wait'),text:'Pending · due '+(n===0?'today':'on '+nice(due))});
     const card=el('div',{class:'card'}), els=el('div',{class:'els'}); let pk=null;
@@ -1078,11 +1106,96 @@ function mentorEdit(t){ const eT=el('input',{id:'me-title',type:'text',maxlength
     el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const tt=cut(eT.value,70); if(!tt){eT.focus();return} mEdit=null; pushTask(t.id,{k:t.k,t:tt,s:secVal('me-secs',t.s),d:t.k==='o'?eD.value:''},'Change saved'); }},'Save change'),
       el('button',{type:'button',class:'btn warn',onclick:()=>{ if(mConfirm===t.id){ mEdit=mConfirm=null; pushTask(t.id,{k:t.k,t:t.t,rm:1},'Task removed'); } else { mConfirm=t.id; render(); } }},mConfirm===t.id?'Confirm: remove task':'Remove task'),
       el('button',{type:'button',class:'btn ghost',onclick:()=>{mEdit=mConfirm=null;render()}},'Cancel'))); }
+/* ---- dashboard Show → Report: tiles, done today, class wise, department wise, staff wise; same picture for WhatsApp ---- */
+let dCT={type:'ct',date:null,g:null,dep:'Hindi'};
+const CT_EXTRA={'11A':['Jitesh','Manisha']};
+function ctOf(cs){ const m=mentorOf(cs), un=!m||(typeof UNSET!=='undefined'&&m===UNSET); if(un) return CT_EXTRA[cs]||['Class teacher']; return String(m).split(/\s*(?:\/|&|,| and )\s*/).filter(Boolean); }
+function ctLines(xs,od){ const m=new Map(); xs.forEach(x=>{ if(!m.has(x.lab)) m.set(x.lab,{lab:x.lab,dd:x.dd,its:[]}); const o=m.get(x.lab); if(x.it) o.its.push(x.it); if(od&&x.dd<o.dd) o.dd=x.dd; }); return [...m.values()].map(o=>o.lab+(o.its.length?' — '+o.its.join(', '):'')+(od?' (since '+nice(o.dd)+')':'')); }
+function ctItems(all,D,w,keep){ const A={prep:[],check:[]}; all.forEach(r=>{ if(r.wing!==w||(r.kind!=='prep'&&r.kind!=='check')||OV.subRm[w+'|'+r.g]||!keep(r)||r.st.notIn) return;
+    r.els.forEach(e=>{ const v=getSt(e,r); if(v==='N') return; const b={t:r.t,cs:r.cs,lab:r.s+' '+r.l,it:e.name}; if(e.due===D) A[r.kind].push(Object.assign(b,{due:1,done:v==='D'?1:0,od:0})); else if(r.kind==='check'&&e.due<D&&isOpen(v)) A.check.push(Object.assign(b,{dd:e.due,due:0,done:0,od:1})); }); }); return A; }
+function ctFinish(title,sub,noteLead,D,secs,whoRows){ const sum=rows=>{ const t=[0,0,0]; rows.forEach(r=>{ if(r.group) return; t[0]+=r.n[0]; t[1]+=r.n[1]; t[2]+=r.n[2]; }); return t; };
+  const sections=secs.map(s=>{ const t=sum(s.rows); s.tot=t; return {title:s.name+' — '+t[1]+' of '+t[0]+' done'+(s.od?' · '+t[2]+' overdue':''),cols:[s.head,'Due','Done'].concat(s.od?['Overdue']:[]),rows:s.rows,total:['Total',t[0]-t[1],t[1]].concat(s.od?[t[2]]:[]),empty:'No teacher is listed.'}; });
+  const due=secs.reduce((a,s)=>a+s.tot[0],0), done=secs.reduce((a,s)=>a+s.tot[1],0), od=secs.reduce((a,s)=>a+s.tot[2],0);
+  const top={top:1,title:whoRows.title,cols:[whoRows.head,'Due','Done','Not done','Overdue'],cc:['#0B1A3E','#1F7A4D','#C0182B','#8A6200'],rows:whoRows.rows.map(o=>({name:o.name,cols:[[String(o.n[0])],[String(o.n[1])],[String(o.n[0]-o.n[1])],[String(o.n[2])]],red:o.n[0]>0&&o.n[1]===0})),total:['Total',due,done,due-done,od]};
+  const now=new Date(), hh=now.getHours(), tm=((hh+11)%12+1)+':'+String(now.getMinutes()).padStart(2,'0')+(hh<12?' am':' pm');
+  return {title,sub:nice(D)+' '+D.slice(0,4)+sub+' · status '+(D===TODAY?'at '+tm:'as on '+nice(TODAY)),
+    tiles:[{n:due,l:'Due',c:'#4B3F9E',b:'#F1EEFB'},{n:done,l:'Done',c:'#1F7A4D',b:'#EAF6EF'},{n:due-done,l:'Not done',c:'#1F4E9E',b:'#EDF3FC'},{n:od,l:'Overdue',c:'#B4571A',b:'#FDF1E6'}],
+    note:noteLead+' Below, the Due column lists what is still not done, in red; the Done column lists what is done, in green. Overdue is checking due before '+nice(D)+' and still open.',sections:[top].concat(sections),foot:''}; }
+function ctRow(name,Y){ return {name,cols:[ctLines(Y.filter(x=>x.due&&!x.done)),ctLines(Y.filter(x=>x.due&&x.done))],od:ctLines(Y.filter(x=>x.od),1),n:[Y.filter(x=>x.due).length,Y.filter(x=>x.done).length,Y.filter(x=>x.od).length],red:Y.some(x=>x.due)&&!Y.some(x=>x.done)}; }
+function ctModel(all,D,g){ const W0=wing, w=Object.keys(SECTIONS).find(k=>GRADES[k].indexOf(g)>=0); let M;
+  try{ wing=w; const secs=SECTIONS[w].filter(cs=>cs.replace(/[A-C]$/,'')===g), A=ctItems(all,D,w,r=>secs.indexOf(r.cs)>=0&&r.g!=='Hindi'&&ctOf(r.cs).indexOf(r.t)>=0), MT=[];
+    mTasks().forEach(t=>{ if(t.k==='d'&&!isWork(pd(D))) return; if(mDue(t,D)!==D) return; mSecs(t).forEach(cs=>{ if(secs.indexOf(cs)<0) return; const v=mGet(t,cs,D); if(v==='N') return; MT.push({cs,lab:t.t,it:'',due:1,done:v==='D'?1:0,od:0}); }); });
+    const mk=(kind,withOd)=>{ const rows=[{group:'Class '+g}]; secs.forEach(cs=>ctOf(cs).forEach(t=>{ const r=ctRow(cs+' · '+t,A[kind].filter(x=>x.cs===cs&&x.t===t)); if(withOd) r.cols.push(r.od); rows.push(r); })); return rows; };
+    const P=mk('prep',0), C=mk('check',1), MR=[{group:'Class '+g}]; secs.forEach(cs=>{ const ts=ctOf(cs); MR.push(ctRow(cs+' · '+(ts.length>1?ts.join(' and ')+' (shared)':ts[0]),MT.filter(x=>x.cs===cs))); });
+    const who=new Map(); [P,C,MR].forEach(rows=>rows.forEach(r=>{ if(r.group) return; if(!who.has(r.name)) who.set(r.name,{name:r.name,n:[0,0,0]}); const o=who.get(r.name); o.n[0]+=r.n[0]; o.n[1]+=r.n[1]; o.n[2]+=r.n[2]; }));
+    M=ctFinish('Class '+g+' Class Teacher Report','','Counts cover the class teacher\'s own preparation, checking and mentor tasks for this class.',D,[{name:'1. Preparation',head:'Class teacher',rows:P},{name:'2. Checking',head:'Class teacher',rows:C,od:1},{name:'3. Mentor tasks',head:'Class teacher',rows:MR}],{title:'Class teacher\'s task summary',head:'Class teacher',rows:[...who.values()]});
+  } finally { wing=W0; } return M; }
+function deptModel(all,D,dep){ const W0=wing, wings=Object.keys(SECTIONS), inD=r=>r.g===dep||String(r.s).indexOf(dep)===0, key=cs=>String(100+parseInt(cs,10)).slice(1)+cs; let M;
+  try{ const A={prep:[],check:[]}, ros={prep:{},check:{}}; wings.forEach(w=>{ wing=w; const X=ctItems(all,D,w,inD); A.prep=A.prep.concat(X.prep); A.check=A.check.concat(X.check); all.forEach(r=>{ if(r.wing===w&&ros[r.kind]&&!OV.subRm[w+'|'+r.g]&&inD(r)) ros[r.kind][r.t+'|'+r.cs]=1; }); });
+    const mk=(kind,withOd)=>{ const rows=[], R=Object.keys(ros[kind]).map(k=>k.split('|')); [...new Set(R.map(p=>p[0]))].sort().forEach(t=>{ rows.push({group:t}); R.filter(p=>p[0]===t).map(p=>p[1]).sort((x,y)=>key(x)<key(y)?-1:1).forEach(cs=>{ const r=ctRow(cs,A[kind].filter(x=>x.t===t&&x.cs===cs)); r.t=t; if(withOd) r.cols.push(r.od); rows.push(r); }); }); return rows; };
+    const P=mk('prep',0), C=mk('check',1), who=new Map(); [P,C].forEach(rows=>rows.forEach(r=>{ if(r.group) return; if(!who.has(r.t)) who.set(r.t,{name:r.t,n:[0,0,0]}); const o=who.get(r.t); o.n[0]+=r.n[0]; o.n[1]+=r.n[1]; o.n[2]+=r.n[2]; }));
+    const grp=wings.indexOf('pri')>=0?['Primary','Classes 1–5']:['Secondary','Classes 6–11'];
+    M=ctFinish(dep+' Department — '+grp[0],' · '+grp[1],'Counts cover '+dep+' preparation and checking.',D,[{name:'1. Preparation',head:'Teacher and section',rows:P},{name:'2. Checking',head:'Teacher and section',rows:C,od:1}],{title:'Teacher\'s task summary',head:'Teacher',rows:[...who.keys()].sort().map(k=>who.get(k))});
+  } finally { wing=W0; } return M; }
+function repModel(all){ const grades=Object.keys(SECTIONS).reduce((a,w)=>a.concat(GRADES[w]),[]); if(!dCT.date||dCT.date>TODAY) dCT.date=TODAY; if(grades.indexOf(dCT.g)<0) dCT.g=grades[0]; return dCT.type==='dept'?deptModel(all,dCT.date,dCT.dep):ctModel(all,dCT.date,dCT.g); }
+function renderReport(box,all){
+  const frow=(label,chips)=>el('div',{class:'frow'},el('span',{class:'flab',text:label}),el('div',{class:'chips'},...chips));
+  const tog=(label,on,fn)=>el('button',{type:'button',class:'chip sm','aria-pressed':String(!!on),onclick:()=>{fn();render()}},label);
+  const wings=Object.keys(SECTIONS), grades=wings.reduce((a,w)=>a.concat(GRADES[w]),[]); if(!dCT.date||dCT.date>TODAY) dCT.date=TODAY; if(grades.indexOf(dCT.g)<0) dCT.g=grades[0];
+  const deps=['Hindi','Maths','Computer']; all.forEach(r=>{ if(wings.indexOf(r.wing)>=0&&r.g&&!/^Class /.test(r.g)&&deps.indexOf(r.g)<0) deps.push(r.g); }); if(deps.indexOf(dCT.dep)<0) dCT.dep='Hindi';
+  box.append(frow('Report',[tog('Class teacher',dCT.type==='ct',()=>{dCT.type='ct'}),tog('Department',dCT.type==='dept',()=>{dCT.type='dept'})]));
+  const di=el('input',{type:'date',class:'inp',id:'ct-date','aria-label':'Report date',value:dCT.date,max:TODAY,style:'max-width:170px',onchange:e=>{ if(e.target.value){ dCT.date=e.target.value>TODAY?TODAY:e.target.value; render(); } }});
+  let yd=addDays(TODAY,-1); for(let i=0;i<7&&!isWork(pd(yd));i++) yd=addDays(yd,-1);
+  box.append(frow('Date',[di,tog('Today',dCT.date===TODAY,()=>{dCT.date=TODAY}),tog('Last working day',dCT.date===yd,()=>{dCT.date=yd})]));
+  if(dCT.type==='ct') box.append(frow('Class',grades.map(g=>tog('Class '+g,dCT.g===g,()=>{dCT.g=g}))));
+  else box.append(frow('Department',deps.map(d=>tog(d,dCT.dep===d,()=>{dCT.dep=d}))));
+  const M=repModel(all); try{ ['800 38px','700 19px','600 18px','500 16px'].forEach(f=>document.fonts.load(f+' "Hanken Grotesk"')); }catch(e){}
+  box.append(el('div',{class:'tools'},el('h2',{class:'lt'},M.title,el('small',{text:M.sub})),el('div',{class:'toolr'},el('button',{type:'button',class:'btn xs',onclick:()=>copyImage(repCanvas(M),(M.title+' '+dCT.date).replace(/[^A-Za-z0-9]+/g,'-'))},'Copy image for WhatsApp'))));
+  const K3=['no','ok','od'], K4=['','ok','no','od'];
+  const tab=s=>{ box.append(el('h3',{class:'rh',text:s.title})); if(!s.rows.length){ box.append(el('div',{class:'empty',text:s.empty})); return; }
+    const cell=(ls,i)=>el('td',{class:s.cc?'n':''},...(ls.length?ls.map(t=>el('span',{class:'wl '+(s.cc?K4[i]+' num':K3[i]),text:t})):[el('span',{class:'wl mu',text:'–'})]));
+    box.append(el('div',{class:'rwrap'},el('table',{class:'rtab'},el('thead',{},el('tr',{},...s.cols.map(c=>el('th',{scope:'col',text:c})))),el('tbody',{},...s.rows.map(r=>r.group?el('tr',{class:'grp'},el('th',{colspan:String(s.cols.length),scope:'colgroup',text:r.group})):el('tr',{class:r.red?'red':''},el('th',{scope:'row',text:r.name}),...r.cols.map(cell))),el('tr',{class:'tot'},...s.total.map((c,i)=>el(i?'td':'th',i?{}:{scope:'row'},String(c)))))))); };
+  M.sections.filter(s=>s.top).forEach(tab);
+  box.append(el('div',{class:'rtiles'},...M.tiles.map(t=>el('div',{class:'rtile',style:'background:'+t.b+';border-top-color:'+t.c},el('b',{style:'color:'+t.c,text:String(t.n)}),el('span',{text:t.l})))),el('p',{class:'note',text:M.note}));
+  M.sections.filter(s=>!s.top).forEach(tab);
+  box.append(el('p',{class:'issued'},el('small',{text:'Issued from'}),'Dean of Academics'));
+}
+let repLogo=null;
+function repCanvas(M){
+  const W=900, P=34, F='"Hanken Grotesk","Noto Sans","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  if(!repLogo){ const im=document.querySelector('.glogo img'); repLogo=im||false; }
+  const mk=(h,S)=>{ const c=document.createElement('canvas'); c.width=W*S; c.height=Math.max(1,h)*S; const g=c.getContext('2d'); g.scale(S,S); g.textBaseline='top'; return [c,g]; };
+  const fit=(g,t,w)=>{ t=String(t); if(g.measureText(t).width<=w) return t; while(t.length>1&&g.measureText(t+'…').width>w) t=t.slice(0,-1); return t+'…'; };
+  const draw=(g,paint)=>{ let y=0; const R=(x,yy,w,h,c)=>{ if(paint){ g.fillStyle=c; g.fillRect(x,yy,w,h); } }, T=(t,x,yy,font,col,align,w)=>{ g.font=font; if(!paint) return; g.fillStyle=col; if(w) t=fit(g,t,w); const tw=g.measureText(t).width; g.fillText(t,align==='c'?x-tw/2:align==='r'?x-tw:x,yy); };
+    R(0,0,W,99999,'#FAF7F1'); if(paint){ const gr=g.createLinearGradient(0,0,W,0); gr.addColorStop(0,'#0B1A3E'); gr.addColorStop(1,'#16357A'); g.fillStyle=gr; g.fillRect(0,0,W,158); } R(0,158,W,6,'#C9A13A');
+    let tx=P; if(repLogo&&repLogo.complete&&repLogo.naturalWidth){ R(P,26,100,100,'#FFFFFF'); if(paint){ try{ g.drawImage(repLogo,P+8,34,84,84); }catch(e){} } tx=P+126; }
+    T(M.title,tx,42,'800 38px '+F,'#FFFFFF',null,W-tx-P); T(M.sub,tx,94,'500 22px '+F,'#F2D27A',null,W-tx-P); y=190;
+    M.sections.filter(s=>s.top).forEach(drawSec); const tw=(W-2*P-3*14)/4; M.tiles.forEach((t,i)=>{ const x=P+i*(tw+14); R(x,y,tw,90,t.b); R(x,y,tw,6,t.c); T(String(t.n),x+tw/2,y+20,'800 40px '+F,t.c,'c'); T(t.l,x+tw/2,y+64,'700 17px '+F,'#0B1A3E','c'); }); y+=98;
+    g.font='500 15px '+F; const words=M.note.split(' '); let line=''; words.forEach(wd=>{ const tr=line?line+' '+wd:wd; if(g.measureText(tr).width<=W-2*P||!line) line=tr; else { T(line,P,y,'500 15px '+F,'#5B6474'); y+=21; line=wd; g.font='500 15px '+F; } }); T(line,P,y,'500 15px '+F,'#5B6474'); y+=44;
+    function drawSec(s){ T(s.title,P,y,'800 24px '+F,'#0B1A3E',null,W-2*P); y+=42; const TW=W-2*P, n=s.cols.length;
+      const xs=[0].concat(s.cols.slice(1).map((c,i)=>TW*0.25+i*(TW*0.75/(n-1)))), ws=xs.map((x,i)=>(i<n-1?xs[i+1]:TW)-x);
+      if(!s.rows.length){ R(P,y,TW,46,'#FFFFFF'); T(s.empty||'Nothing for these choices.',P+12,y+13,'500 18px '+F,'#5B6474'); y+=46+34; return; }
+      R(P,y,TW,44,'#0B1A3E'); s.cols.forEach((c,i)=>T(c,P+xs[i]+12,y+12,'700 17px '+F,'#FFFFFF',null,ws[i]-16)); y+=44;
+      const wrapL=(t,w,font)=>{ g.font=font; const out=[]; let line=''; String(t).split(' ').forEach(wd=>{ const tr=line?line+' '+wd:wd; if(g.measureText(tr).width<=w||!line) line=tr; else { out.push(line); line=wd; } }); if(line) out.push(line); return out; };
+      const CF=s.cc?s.cc.map(()=>'700 19px '+F):['700 16px '+F,'500 16px '+F,'700 16px '+F], CC=s.cc||['#C0182B','#1F7A4D','#8A6200'];
+      s.rows.forEach(r=>{ if(r.group){ R(P,y,TW,38,'#DCE4F5'); R(P,y,5,38,'#C9A13A'); T(r.group,P+16,y+9,'800 18px '+F,'#0B1A3E'); y+=38; return; }
+        const nm=wrapL(r.name,ws[0]-22,'600 18px '+F), cells=r.cols.map((ls,i)=>ls.reduce((a,t)=>a.concat(wrapL(t,ws[i+1]-22,CF[i]),[null]),[]).slice(0,-1));
+        const hOf=L=>L.reduce((a,t)=>a+(t===null?8:21),0), h=Math.max(46,nm.length*24+22,...cells.map(L=>hOf(L)+24)); R(P,y,TW,h,r.red?'#FBE0DC':'#FFFFFF'); if(!s.cc&&r.cols[2]&&r.cols[2].length) R(P+xs[3],y,ws[3],h,'#FDF0D5');
+        nm.forEach((t,k)=>T(t,P+12,y+12+k*24,'600 18px '+F,r.red?'#9B1C1C':'#1C2434'));
+        cells.forEach((L,i)=>{ if(!L.length){ T('–',P+xs[i+1]+12,y+12,'500 17px '+F,'#9AA1AD'); return; } let yy=y+13; L.forEach(t=>{ if(t===null){ yy+=8; return; } T(t,P+xs[i+1]+12,yy,CF[i],CC[i]); yy+=21; }); });
+        R(P,y+h-1,TW,1,'#E1DDD3'); y+=h; });
+      R(P,y,TW,48,'#E3E8F4'); s.total.forEach((c,i)=>T(String(c),P+xs[i]+12,y+12,(i?'800 21px ':'800 19px ')+F,'#0B1A3E')); y+=48+36; }
+    M.sections.filter(s=>!s.top).forEach(drawSec);
+    if(M.foot){ T(M.foot,P,y,'500 16px '+F,'#5B6474',null,W-2*P); y+=40; } R(P,y,W-2*P,2,'#C9A13A'); y+=18; T('Issued from',W/2,y,'600 19px '+F,'#5B6474','c'); y+=28; T("Dean of Academics",W/2,y,'800 38px '+F,'#0B1A3E','c'); y+=74; return y; };
+  const h=draw(mk(10,1)[1],false); if(h>15000){ toast('Too many lines for one picture. Choose one class, one department or a shorter period.',1); return null; }
+  const S=h>6000?1:2, cg=mk(h,S); draw(cg[1],true); return cg[0];
+}
 function renderDash2(all){
   const box=$('dashView'); box.replaceChildren(); if(dashKind==='all'||!dashKind) dashKind='prep';
   box.append(el('div',{class:'chips','aria-label':'Type of work'},...[['prep','Preparation'],['check','Checking'],['mentor','Mentor tasks'],['res','Resources']].map(([v,l])=>el('button',{type:'button',class:'chip','aria-pressed':String(dashKind===v),onclick:()=>{dashKind=v;dSel={};render()}},l))));
   if(dashKind==='res'){ renderResDash(box); return; }
-  box.append(el('div',{class:'frow'},el('span',{class:'flab',text:'Show'}),el('div',{class:'chips'},...[['due','Pending'],['done','Done'],['plan','Master plan']].map(([v,l])=>el('button',{type:'button',class:'chip sm','aria-pressed':String(dMode===v),onclick:()=>{dMode=v;dSel={};editing=mEdit=confirmKey=mConfirm=null;render()}},l)))));
+  box.append(el('div',{class:'frow'},el('span',{class:'flab',text:'Show'}),el('div',{class:'chips'},...[['due','Pending'],['done','Done'],['plan','Master plan'],['rep','CT Reports']].map(([v,l])=>el('button',{type:'button',class:'chip sm','aria-pressed':String(dMode===v),onclick:()=>{dMode=v;dSel={};editing=mEdit=confirmKey=mConfirm=null;render()}},l)))));
+  if(dMode==='rep'){ editing=mEdit=null; window.mBusy=false; renderReport(box,all); return; }
   let groups=new Map(), title='';
   if(dashKind==='mentor'){
     box.append(el('div',{class:'tabs',role:'tablist','aria-label':'Type of task',style:'position:static'},...['d','w','o'].map(k=>el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(dMk===k),onclick:()=>{dMk=k;dSel={};render()}},M_KIND[k]))));
