@@ -24,6 +24,8 @@ const PHOTO_KEYS=["refImg","billImg","handImg","arrImg","refundImg"];
 
 function fail(m){throw new Error(m)}
 function str(v,max){return String(v==null?"":v).trim().slice(0,max)}
+function isFin(u){return u&&(u.role==="admin"||u.role==="manager"||u.role==="accounts")}
+function needFin(u,what){if(!isFin(u))fail("Only the admin, a manager or the accounts person can "+what+".")}
 function isMgr(u){return u.role==="incharge"||u.role==="manager"||u.role==="admin"}
 function addDays(iso,n){const d=new Date(iso+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 
@@ -62,7 +64,9 @@ function publicState(ctx,me,since){
     users:me.role==="admin"?ctx.DB.Users.map(u=>({name:u.name,role:u.role,status:u.status,requestedAt:u.requestedAt||"",approvedAt:u.approvedAt||""})):[],
     items:requests_().filter(r=>SEE_ALL.includes(me.role)||r.kind==="pickdrop"||r.staff===me.name||r.loggedBy===me.name),
     cfg:{depts:config_("depts")},
-    inv:readAll_("Inventory").map(r=>Object.assign(parse_(r.json),{id:r.id}))
+    inv:readAll_("Inventory").map(r=>Object.assign(parse_(r.json),{id:r.id})),
+    exp:isFin(me)?readAll_("Expenses").map(r=>Object.assign(parse_(r.json),{id:r.id})).slice(-6000):[],
+    vend:isFin(me)?readAll_("Vendors").map(r=>Object.assign(parse_(r.json),{id:r.id})):[]
   });
 }
 
@@ -286,6 +290,61 @@ const API={
   },
 
 
+
+  // daily expenses, vendor bills and vendor payments. Admin, manager and accounts only.
+  expSave(ctx,token,e){
+    const me=needUser(ctx,token);needFin(me,"record expenses");
+    if(!e||typeof e!=="object")fail("Nothing to save.");
+    const type=e.type==="pay"?"pay":"bill";
+    const date=str(e.date,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))fail("Choose the date.");
+    const amount=Math.round(Number(e.amount)*100)/100;if(!(amount>0)||amount>10000000)fail("Type a valid amount.");
+    const item=str(e.item,120);if(type==="bill"&&!item)fail("Type what the expense was for.");
+    const vendorId=str(e.vendorId,40);
+    if(vendorId&&!findRow_("Vendors",vendorId))fail("Choose a vendor from the list.");
+    if(type==="pay"&&!vendorId)fail("A payment needs a vendor.");
+    const MODES=["cash","upi","bank","cheque","credit"],DOCS=["bill","challan","none"];
+    const mode=MODES.includes(e.mode)?e.mode:"cash",doc=DOCS.includes(e.doc)?e.doc:"none";
+    let id=str(e.id,40);const isNew=!id;if(isNew)id="e"+ctx.H.salt().slice(0,12);
+    if(!/^[A-Za-z0-9_-]{2,40}$/.test(id))fail("Unknown entry.");
+    const row=findRow_("Expenses",id),cur=row?parse_(row.json):{};
+    if(!isNew&&!row)fail("Entry not found.");
+    const d=Object.assign(cur,{
+      type,date,item,amount,vendorId,cat:str(e.cat,40)||"Other",dept:str(e.dept,80),by:str(e.by,60),appr:str(e.appr,60),
+      doc:type==="pay"?"none":doc,docNo:str(e.docNo,40),mode:type==="pay"&&mode==="credit"?"cash":mode,ref:str(e.ref,60),note:str(e.note,200),
+      paid:type==="pay"?true:(mode!=="credit")
+    });
+    if(isNew){d.loggedBy=me.name;d.loggedAt=new Date(ctx.now).toISOString()}else{d.editedBy=me.name;d.editedAt=new Date(ctx.now).toISOString()}
+    if(e.photo!==undefined)d.photo=storePhoto_(ctx,e.photo)||"";
+    upsert_("Expenses",{id,json:JSON.stringify(d),updated:new Date(ctx.now).toISOString()});
+    bump_();ctx.log(me.name,isNew?"add expense":"edit expense",item||("payment to "+vendorId),String(amount));
+    return publicState(ctx,me);
+  },
+  expDelete(ctx,token,id){
+    const me=needUser(ctx,token);needFin(me,"remove an expense");
+    const row=findRow_("Expenses",str(id,40));if(row){deleteRow_("Expenses",row.id);ctx.log(me.name,"remove expense",row.id,"")}
+    bump_();return publicState(ctx,me);
+  },
+  vendSave(ctx,token,v){
+    const me=needUser(ctx,token);needFin(me,"change vendors");
+    if(!v||typeof v!=="object")fail("Nothing to save.");
+    const name=str(v.name,80);if(!name)fail("Type the vendor's name.");
+    let id=str(v.id,40);const isNew=!id;if(isNew)id="v"+ctx.H.salt().slice(0,12);
+    if(!/^[A-Za-z0-9_-]{2,40}$/.test(id))fail("Unknown vendor.");
+    const row=findRow_("Vendors",id);if(!isNew&&!row)fail("Vendor not found.");
+    const CYC=["immediate","weekly","monthly","ondemand"];
+    const d=Object.assign(row?parse_(row.json):{},{name,what:str(v.what,80),phone:str(v.phone,30),cycle:CYC.includes(v.cycle)?v.cycle:"ondemand",note:str(v.note,200),active:v.active!==false});
+    upsert_("Vendors",{id,json:JSON.stringify(d),updated:new Date(ctx.now).toISOString()});
+    bump_();ctx.log(me.name,isNew?"add vendor":"edit vendor",name,"");
+    return publicState(ctx,me);
+  },
+  vendDelete(ctx,token,id){
+    const me=needUser(ctx,token);needFin(me,"remove a vendor");
+    id=str(id,40);
+    if(readAll_("Expenses").some(r=>parse_(r.json).vendorId===id))fail("This vendor has entries in the ledger, so it can't be removed.");
+    const row=findRow_("Vendors",id);if(row){deleteRow_("Vendors",row.id);ctx.log(me.name,"remove vendor",id,"")}
+    bump_();return publicState(ctx,me);
+  },
+
   // the store room catalogue: one row per material (photo, category, unit, quantity in stock). Store incharge, manager or admin.
   invSave(ctx,token,item){
     const me=needUser(ctx,token);needMgr(me,"change the stock list");
@@ -383,6 +442,8 @@ const COLS={
   Log:["time","who","action","item","detail"],
   Config:["key","json"],
   Inventory:["id","json","updated"],
+  Expenses:["id","json","updated"],
+  Vendors:["id","json","updated"],
 };
 function sheet_(name){
   const ss=SpreadsheetApp.getActiveSpreadsheet();
