@@ -157,7 +157,9 @@ function guardState(stored,incoming){
         return;
       }
       b.marks=b.marks||{};
-      Object.keys(a.marks).forEach(function(k){if(!(k in b.marks)&&stu[k]){b.marks[k]=a.marks[k];fixed++}});
+      let lostN=0,lostNoStu=0;
+      Object.keys(a.marks).forEach(function(k){if(!(k in b.marks)){if(stu[k]){b.marks[k]=a.marks[k];fixed++;lostN++}else lostNoStu++}});
+      if(lostN||lostNoStu){try{const ss0=SpreadsheetApp.getActive();const eh=ss0.getSheetByName("Errors")||ss0.insertSheet("Errors");eh.appendRow([new Date(),"guard","marks dropped by a save: "+id+" restored="+lostN+" notRestored(student gone)="+lostNoStu,"",""])}catch(e){}}
       if(a.sub&&!b.sub){b.sub=a.sub;fixed++}
       if(a.subx){b.subx=b.subx||{};Object.keys(a.subx).forEach(function(k){if(!b.subx[k]){b.subx[k]=a.subx[k];fixed++}})}
       if(b.status==="planned"&&a.status&&a.status!=="planned"){b.status=a.status;fixed++}
