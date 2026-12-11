@@ -990,7 +990,7 @@ function render(){
   else if(S.tab==='desks'||S.tab==='dash')h+=renderDesks();
   else if(S.tab==='setup')h+=renderSetup();
   else h+=renderBoard();
-  h+='<div class="ver">CM Checking Desk · version 12 · 11 Dec 2026</div>';
+  h+='<div class="ver">CM Checking Desk · version 13 · 11 Dec 2026</div>';
   h+=repOverlay();
   if(S.lightbox)h+='<div class="modal light" data-act="img-close"><img src="/_blob/'+esc(S.lightbox)+'" alt="Error photo"></div>';
   m.innerHTML=backBar()+h;
@@ -1111,6 +1111,7 @@ function metaLine(s,date){
   else if(ex&&s.endAt)p.push('<b class="m-ok">Took '+mins(ex.m)+(ex.plan?' of '+mins(ex.plan):'')+'</b>');
   if(isCM(s)&&(s.rv==='yes'||s.rv==='no'))p.push(s.rv==='no'?'<b class="m-warn">'+num(s.notDone)+' not checked</b>':(num(s.errors)?'<b class="m-bad">'+num(s.errors)+' error'+(num(s.errors)===1?'':'s')+'</b>':'<b class="m-ok">Reviewed · no errors</b>'));
   else if(isCM(s)&&s.cm&&s.cm!=='pending')p.push('<span class="m-mute">Review pending</span>');
+  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)p.push('<b class="m-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' posted</b>');
   const li=liveInfo(s,date);
   if(li){const bad=li.cls.indexOf('p-bad')>=0,gold=li.cls.indexOf('p-gold')>=0;p.push('<b class="'+(bad?'m-bad':gold?'m-gold':'m-mute')+'">'+(bad?'Not updated · ':'')+li.txt+'</b>')}
   return p.join(' · ');
@@ -1159,6 +1160,7 @@ function cardBody(s){
       body+='<div class="note">Marked by '+esc(s.cmBy||'CM')+(s.cmAt?' at '+clockTxt(s.cmAt):'')+'</div>';
       body+=reviewBlock(s);
     }
+    body+=findsBlock(s);
   }
   body+=remarkRow(s,canMark);
   if(open==='dup')body+=dupPanel(s);
@@ -1179,7 +1181,7 @@ function trow(s){
   else if(s.cm==='due')act='<button class="tchip wn" data-act="'+tg+'" data-id="'+id+'">Due '+num(s.due)+'</button>';
   else{
     const first=ex&&ex.run?'<span class="tmr" title="Running">▶ '+ex.m+'m</span>':(date===todayStr()?'<button class="tb" data-act="tl-start" data-id="'+id+'" aria-label="Start" title="Start timer"'+(can?'':' disabled')+'>▶</button>':'');
-    act=first+'<button class="tb ok" data-act="cm-checked" data-id="'+id+'" aria-label="Checked" title="Checked"'+dis+'>✓</button><button class="tb wn" data-act="cm-due-open" data-id="'+id+'" aria-label="Due"'+dis+'>Due</button>';
+    act=first+(isMgr()?'<button class="tb" data-act="'+tg+'" data-id="'+id+'" aria-label="Proofread" title="Proofread while checking">✎'+((s.finds||[]).length||'')+'</button>':'')+'<button class="tb ok" data-act="cm-checked" data-id="'+id+'" aria-label="Checked" title="Checked"'+dis+'>✓</button><button class="tb wn" data-act="cm-due-open" data-id="'+id+'" aria-label="Due"'+dis+'>Due</button>';
   }
   const ml=metaLine(s,date);
   return '<div class="tl'+(chk?'':' duty')+sc+'"><div class="tl-row" data-act="'+tg+'" data-id="'+id+'"><div class="tl-t"><b>'+fmt(s.from)+'</b><span>'+fmt(s.to)+'</span></div><div class="tl-b"><div class="tl-title"><span class="tt">'+esc(s.title||s.subject||'Checking')+'</span>'+'</div>'+(ml?'<div class="tl-meta">'+ml+'</div>':'')+'</div><div class="tr-act">'+act+'</div></div>'+(det?'<div class="tl-panel">'+cardBody(s)+'</div>':'')+'</div>';
@@ -1217,10 +1219,11 @@ function prow(s){
   const det=open==='more'||open==='due'||open==='chk'||open==='dup';
   let st=statusPill(s,date);
   if(isCM(s)&&(s.rv==='yes'||s.rv==='no'))st+=s.rv==='no'?'<span class="pill p-warn">'+num(s.notDone)+' not checked</span>':(num(s.errors)?'<span class="pill p-bad">'+num(s.errors)+' error'+(num(s.errors)===1?'':'s')+'</span>':'<span class="pill p-good">Reviewed · no errors</span>');
+  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)st+='<span class="pill p-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' posted</span>';
   let act='';
   if(!isCheck(s)){act+='<button class="qb'+(s.cm==='checked'?' ok':'')+'" data-act="'+(s.cm==='checked'?'cm-reset':'cm-checked')+'" data-id="'+id+'"'+(canMark?'':' disabled')+'>'+(s.cm==='checked'?'Done ✓':'Mark done')+'</button>'}
   else if(isCM(s)){const dis=(canMark&&!locked)?'':' disabled';act+='<button class="qb'+(s.cm==='checked'?' ok':'')+'" data-act="cm-checked" data-id="'+id+'"'+dis+'>Checked</button><button class="qb'+(s.cm==='due'?' wn':'')+'" data-act="cm-due-open" data-id="'+id+'"'+dis+'>Due</button>'}
-  const lbl=isMgr()&&isCM(s)&&s.cm&&s.cm!=='pending'&&s.rv!=='yes'&&s.rv!=='no'?'Review':'Details';
+  const lbl=isMgr()&&isCM(s)&&s.by!=='Mentor'&&s.rv!=='yes'&&s.rv!=='no'?(s.cm&&s.cm!=='pending'?'Review':'Proofread'):'Details';
   act+='<button class="qb" data-act="'+(det?'close':'more')+'" data-id="'+id+'" aria-expanded="'+det+'">'+(det?'Close ▴':lbl+' ▾')+'</button>';
   const tg=tags(s);
   let h='<div class="'+cls.join(' ')+'"><div class="pt-row"><div class="pt-time">'+fmt(s.from)+' – '+fmt(s.to)+'<small>'+durTxt(s.from,s.to)+'</small></div><div><div class="pt-title">'+esc(s.title||s.subject||'Checking')+'</div><div class="pt-sub">'+tg+(li?'<span class="pill '+li.cls+'"><i></i>'+li.txt+'</span>':'')+'</div></div><div class="pt-st">'+st+'</div><div class="pt-act">'+act+'</div></div>';
@@ -1241,14 +1244,34 @@ function poolRow(s,n){
   if(open==='dup')h+='<div class="pt-detail" style="padding-left:16px">'+dupPanel(s)+'</div>';
   return h+'</div>';
 }
+function finSum(s){return (s.finds||[]).reduce((a,f)=>a+num(f.n),0)}
+function findsBlock(s){
+  const id=s.id,mgr=isMgr(),fl=s.finds||[];
+  if(s.by==='Mentor'||(!mgr&&!fl.length))return '';
+  const live=(!s.cm||s.cm==='pending')&&s.startAt&&!s.endAt;
+  let h='<div class="panel"><h4>Proofreading notes '+(fl.length?'<span class="pill p-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' · '+fl.length+' note'+(fl.length===1?'':'s')+'</span>':'<span class="pill p-pending">None yet</span>')+(live?'<span class="pill p-pending">Checking is on</span>':'')+'</h4>';
+  if(mgr&&live)h+='<div class="note">You can proofread while the Class Manager is still checking. Post errors and corrections now.</div>';
+  h+=fl.map(f=>'<div class="note" style="border-left:3px solid var(--bad);padding-left:8px;margin:8px 0"><b>'+esc(f.kind||'Copy')+'</b>'+(f.who?' · '+esc(f.who):'')+' · checked by <b>'+esc(f.cm||s.cmBy||'CM')+'</b> · <b>'+num(f.n)+'</b> error'+(num(f.n)===1?'':'s')+(f.fix?'<br>Correction: '+esc(f.fix):'')+'<br><small>Posted by '+esc(f.by||'')+(f.at?' · '+clockTxt(f.at):'')+'</small>'+thumbs(f.imgs,id,false)+(mgr?' <button class="qb" data-act="fd-del" data-id="'+id+'" data-v="'+esc(f.id)+'">Remove</button>':'')+'</div>').join('');
+  if(mgr){
+    const k='f:'+id,names=cmList(roster(S.unit).cm).slice();if(s.cmBy&&s.cmBy!=='CM'&&!names.some(n=>firstName(n)===firstName(s.cmBy)))names.push(s.cmBy);names.push('Other');
+    const d=S.draft[k]||(S.draft[k]={kind:'Notebook',cm:(s.cmBy&&s.cmBy!=='CM'?s.cmBy:(cmList(roster(S.unit).cm)[0]||'')),n:1,who:'',fix:'',imgs:[]});
+    const kinds=['Notebook','Diary','Book / assignment','Other'];
+    h+='<div class="row"><div class="field"><label for="fk-'+id+'">What was checked</label><select id="fk-'+id+'" data-d="'+k+'" data-k="kind">'+kinds.map(x=>'<option'+(d.kind===x?' selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label for="fc-'+id+'">Checked by</label><select id="fc-'+id+'" data-d="'+k+'" data-k="cm">'+names.map(x=>'<option'+(d.cm===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div class="field"><label for="fn-'+id+'">Errors</label><input id="fn-'+id+'" type="number" min="1" inputmode="numeric" data-d="'+k+'" data-k="n" value="'+esc(d.n)+'"></div></div>';
+    h+='<div class="row"><div class="field grow"><label for="fw-'+id+'">Student name or roll no.</label><input id="fw-'+id+'" type="text" data-d="'+k+'" data-k="who" value="'+esc(d.who)+'" placeholder="Whose copy"></div></div>';
+    h+='<div class="row"><div class="field grow"><label for="ff-'+id+'">Correction</label><input id="ff-'+id+'" type="text" data-d="'+k+'" data-k="fix" value="'+esc(d.fix)+'" placeholder="What was missed or marked wrongly, and the right answer"></div></div>';
+    h+='<div class="row">'+(S.assets?'<label class="btn gold small filebtn">'+(S.uploading==='f:'+id?'Saving photo…':'📷 Take photo')+'<input type="file" accept="image/*" capture="environment" data-photo="f:'+id+'"></label><label class="btn ghost small filebtn">From gallery<input type="file" accept="image/*" multiple data-photo="f:'+id+'"></label>':'<span class="note">Photo upload is not available for this account.</span>')+'<button class="btn small" data-act="fd-add" data-id="'+id+'">Post note</button></div>';
+    if((d.imgs||[]).length)h+=thumbs(d.imgs,id,true,'fimg-del');
+  }
+  return h+'</div>';
+}
 function rvMode(s){if(s.rv==='no')return 'no';if(s.rv==='yes')return num(s.errors)?'err':'ok';return ''}
-function thumbs(arr,id,removable){
+function thumbs(arr,id,removable,delAct){
   if(!arr||!arr.length)return '';
-  return '<div class="thumbs">'+arr.map((x,i)=>'<span class="th"><button type="button" data-act="img-open" data-v="'+esc(x)+'" aria-label="View photo"><img src="/_blob/'+esc(x)+'" alt="Error photo"></button>'+(removable?'<button type="button" class="x" data-act="img-del" data-id="'+id+'" data-v="'+i+'" aria-label="Remove photo">×</button>':'')+'</span>').join('')+'</div>';
+  return '<div class="thumbs">'+arr.map((x,i)=>'<span class="th"><button type="button" data-act="img-open" data-v="'+esc(x)+'" aria-label="View photo"><img src="/_blob/'+esc(x)+'" alt="Error photo"></button>'+(removable?'<button type="button" class="x" data-act="'+(delAct||'img-del')+'" data-id="'+id+'" data-v="'+i+'" aria-label="Remove photo">×</button>':'')+'</span>').join('')+'</div>';
 }
 function reviewBlock(s){
   const id=s.id,k='r:'+id,saved=rvMode(s);
-  const d=S.draft[k]||(S.draft[k]={mode:saved,notDone:s.notDone!=null?s.notDone:'',errors:s.errors!=null?s.errors:'',remark:s.rvRemark||'',names:s.rvNames||'',imgs:(s.rvImgs||[]).slice()});
+  const d=S.draft[k]||(S.draft[k]={mode:saved,notDone:s.notDone!=null?s.notDone:'',errors:s.errors!=null?s.errors:((s.finds||[]).length?finSum(s):''),remark:s.rvRemark||'',names:s.rvNames||'',imgs:(s.rvImgs||[]).slice()});
   const mgr=isMgr();
   const sum=saved?'<span class="pill '+(saved==='ok'?'p-good':saved==='err'?'p-warn':'p-bad')+'">'+(saved==='ok'?'Reviewed · no errors':saved==='err'?'Errors · '+num(s.errors):'Not checked · '+num(s.notDone)+' left')+'</span>':'<span class="pill p-pending">Awaiting review</span>';
   let h='<div class="panel"><h4>Manager review of this bundle '+sum+'</h4>';
@@ -1285,7 +1308,7 @@ async function handlePhoto(id,files){
     try{
       const blob=await new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const sc=Math.min(1,1400/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('x')),'image/jpeg',0.82)};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('x'))};img.src=u});
       const r=await S.assets.upload(blob);
-      const d=S.draft['r:'+id]||(S.draft['r:'+id]={});d.imgs=(d.imgs||[]).concat([r.id]);
+      const dk=String(id).indexOf('f:')===0?id:'r:'+id;const d=S.draft[dk]||(S.draft[dk]={});d.imgs=(d.imgs||[]).concat([r.id]);
     }catch(e){failed++}
   }
   if(failed)toast(failed+' photo'+(failed>1?'s':'')+' could not be saved. Try again.');
@@ -1395,6 +1418,7 @@ function perfOf(rows){
     if(s.cm==='checked')t.checked++;else if(s.cm==='due'){t.due++;t.dueNb+=num(s.due)}else t.pending++;
     const c=copiesDone(s);t.copies+=c;if(s.cm==='checked'||s.cm==='due')t.days[r.d]=1;
     if(s.rv==='yes'||s.rv==='no'){t.revTasks++;t.revCopies+=b;t.nd+=num(s.notDone);if(s.rv==='yes'){const e=num(s.errors),k=errKind(s);if(k==='diary')t.eDiary+=e;else if(k==='nb')t.eNb+=e;else t.eBook+=e}}
+    else if((s.finds||[]).length){s.finds.forEach(f=>{const e=num(f.n);if(f.kind==='Diary')t.eDiary+=e;else if(f.kind==='Notebook')t.eNb+=e;else t.eBook+=e})}
     if(s.startAt&&s.endAt){const m=Math.max(0,Math.round((s.endAt-s.startAt)/60000)),p=s.from&&s.to?toMin(s.to)-toMin(s.from):0;t.timed++;t.timedMin+=m;t.timedCopies+=c;t.planMin+=p;if(p&&m>p)t.over++}
   });
   t.err=t.eNb+t.eDiary+t.eBook;
@@ -1732,6 +1756,9 @@ async function act(a,id,v,el){
   case 'cm-due-open':{const s=getSlot(id);S.draft['d:'+id]={due:s.cm==='due'?num(s.due):'',done:s.cm==='due'&&s.done!=null&&s.done!==''?String(s.done):'',remark:s.cmRemark||''};S.open[id]='due';render();break}
   case 'cm-due-save':{const d=S.draft['d:'+id]||{};const n=num(d.due);if(!n){toast('Enter how many notebooks are due.');break}if(d.done===''||d.done==null||!isFinite(parseInt(d.done,10))){toast('Enter how many copies or books you checked, even if it is 0.');break}{const s0=getSlot(id);S.open[id]=null;await patch(S.unit,S.date,id,{cm:'due',due:n,done:num(d.done),cmBy:me,cmAt:NOW(),cmRemark:(d.remark||'').trim(),endAt:s0.startAt?(s0.endAt||NOW()):0});break}}
   case 'cm-reset':{const s0=getSlot(id);if(s0.cm==='pending'||!s0.cm){S.open[id]=null;render();break}if((s0.rv==='yes'||s0.rv==='no')&&S.resetAsk!==id){S.resetAsk=id;toast('The head already reviewed this. Tap again to clear the status and the review.');break}S.resetAsk=null;S.open[id]=null;delete S.draft['r:'+id];await patch(S.unit,S.date,id,{cm:'pending',due:0,done:0,endAt:0,rv:'pending',errors:0,notDone:0,rvRemark:'',rvImgs:[]});break}
+  case 'fd-add':{const k='f:'+id,d=S.draft[k]||{};const n=num(d.n);if(!n){toast('Enter how many errors.');break}if(!(d.fix||'').trim()&&!(d.imgs||[]).length&&!(d.who||'').trim()){toast('Add a correction, a photo or the student name.');break}const s0=getSlot(id);const it={id:'f'+NOW().toString(36),kind:d.kind||'Notebook',cm:d.cm||s0.cmBy||'',who:(d.who||'').trim(),n:n,fix:(d.fix||'').trim(),imgs:d.imgs||[],by:me,at:NOW()};delete S.draft[k];await patch(S.unit,S.date,id,{finds:(s0.finds||[]).concat([it])});toast('Note posted');break}
+  case 'fd-del':{const s0=getSlot(id);await patch(S.unit,S.date,id,{finds:(s0.finds||[]).filter(f=>f.id!==v)});break}
+  case 'fimg-del':{const d=S.draft['f:'+id];if(d&&d.imgs){d.imgs.splice(parseInt(v,10)||0,1);render()}break}
   case 'rv-pick':{const k='r:'+id,d=S.draft[k]||(S.draft[k]={});d.mode=v;if(v==='ok'){d.errors=0;d.notDone=0}render();break}
   case 'rv-save':{
     const d=S.draft['r:'+id]||{};if(!d.mode){toast('Choose All good, Errors found or Not checked.');break}
