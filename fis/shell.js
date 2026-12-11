@@ -311,4 +311,4 @@
 })(window, document);
 /* Transport Operations: dashboard tick lists (tdaily/ticks.js) */
 (function(){var p=location.pathname;if(!/\/tdaily\/(index\.html)?$/.test(p)||/driver=1/.test(location.search))return;
-  document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='ticks.js?v=202612101700';document.body.appendChild(s)})})();
+  document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('script');s.src='ticks.js?v=202612111000';document.body.appendChild(s)})})();
