@@ -80,6 +80,8 @@ a.app:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .who.ask .wr{display:flex;gap:8px;margin-top:8px}.who.ask input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .who.ask button{background:var(--navy);color:#fff;border-color:var(--navy)}
 #whoErr{color:var(--crimson);margin:6px 0 0;font-size:.8rem}
+.who .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}.who .pick small{width:100%;color:var(--muted)}
+.who .pick button{background:var(--surface);color:var(--ink);border-color:var(--line)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (min-width:560px){.tiles{grid-template-columns:repeat(4,1fr)}}
 a.tile{position:relative;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:96px;box-shadow:0 1px 2px rgba(20,25,60,.04)}
@@ -160,20 +162,32 @@ function draw(q){
 function drawWho(){
   const box = document.getElementById('who'); if (!box) return;
   if (WHO && WHO.c){ box.innerHTML = `<span>${esc(WHO.n)}</span><button type="button" id="whoChange">Change</button>`; box.className = 'who set'; }
-  else { box.className = 'who ask'; box.innerHTML = `<label for="whoIn"><b>Who are you?</b> Pick your name once to see all your apps.</label><div class="wr"><input id="whoIn" list="whoList" placeholder="Type your name" autocomplete="off"><button type="button" id="whoOk">OK</button></div><p id="whoErr" hidden>Pick a name from the list.</p><datalist id="whoList">${STAFF.map(x => `<option value="${esc(x.n)}">`).join('')}</datalist>`;
-    if (WHO && WHO.n) document.getElementById('whoIn').value = WHO.n; }
+  else { box.className = 'who ask'; box.innerHTML = `<label for="whoIn"><b>Who are you?</b> Pick your name once to see all your apps.</label><div class="wr"><input id="whoIn" list="whoList" placeholder="Type your name" autocomplete="off"><button type="button" id="whoOk">OK</button></div><p id="whoErr" hidden>Name not found. Type the first few letters and tap your name.</p><datalist id="whoList">${STAFF.map(x => `<option value="${esc(x.n)}">`).join('')}</datalist>`;
+    if (WHO && WHO.n){ document.getElementById('whoIn').value = WHO.n; const m = matches(WHO.n);
+      if (m.length > 1 && m.length <= 6){ const p = document.createElement('div'); p.className = 'pick'; p.innerHTML = '<small>Which one are you?</small>' + m.map(x => `<button type="button" class="whoPick" data-n="${esc(x.n)}">${esc(x.n)}</button>`).join(''); box.appendChild(p); } } }
 }
-function setWho(v){ const s = STAFF.find(x => x.n.toLowerCase() === String(v || '').trim().toLowerCase()); if (!s) return false;
+function matches(v){ v = String(v || '').trim().toLowerCase().replace(/\s+/g, ' '); if (!v) return [];
+  const ex = STAFF.filter(x => x.n.toLowerCase() === v); if (ex.length) return ex;
+  const first = STAFF.filter(x => x.n.toLowerCase().split(' ')[0] === v.split(' ')[0]);
+  if (first.length > 1 && v.indexOf(' ') > 0){ const full = first.filter(x => x.n.toLowerCase().indexOf(v) === 0); if (full.length) return full; }
+  if (first.length) return first;
+  return STAFF.filter(x => x.n.toLowerCase().indexOf(v) >= 0); }
+function setWho(v){ const m = matches(v); const s = m.length === 1 ? m[0] : null; if (!s) return false;
   WHO = {n: s.n, c: s.c}; try { localStorage.setItem('fisAnnName', s.n); } catch(e){} draw(document.getElementById('q').value); return true; }
 document.addEventListener('click', e => {
   if (e.target.id === 'whoChange'){ WHO = WHO ? {n: WHO.n, c: ''} : null; drawWho(); const i = document.getElementById('whoIn'); if (i){ i.value = ''; i.focus(); } }
+  if (e.target.classList && e.target.classList.contains('whoPick')){ setWho(e.target.dataset.n); return; }
   if (e.target.id === 'whoOk'){ if (!setWho(document.getElementById('whoIn').value)) document.getElementById('whoErr').hidden = false; } });
+document.addEventListener('input', e => { if (e.target.id !== 'whoIn') return; const box = document.getElementById('who'); let p = box.querySelector('.pick'); if (p) p.remove();
+  const v = e.target.value.trim(); document.getElementById('whoErr').hidden = true; if (v.length < 2) return;
+  const lv = v.toLowerCase(), m = STAFF.filter(x => x.n.toLowerCase().split(' ').some(w => w.indexOf(lv) === 0) || x.n.toLowerCase().indexOf(lv) === 0).slice(0, 6);
+  if (!m.length) return; p = document.createElement('div'); p.className = 'pick'; p.innerHTML = '<small>Tap your name</small>' + m.map(x => `<button type="button" class="whoPick" data-n="${esc(x.n)}">${esc(x.n)}</button>`).join(''); box.appendChild(p); });
 document.addEventListener('keydown', e => { if (e.target.id === 'whoIn' && e.key === 'Enter'){ e.preventDefault(); document.getElementById('whoOk').click(); } });
 /* staff names and posts come from the Leaves & Duty Cover staff list, like the Announcements app */
 async function loadStaff(){
   try {
     const html = await fetch('../index.html', {cache:'no-cache'}).then(r => r.text());
-    const m = html.match(/const STAFF_LIST = (\[[\s\S]*?\]\]);/); const g = html.match(/const GONE = (\[[^\]]*\]);/);
+    const m = html.match(/const STAFF_LIST = (\[[\s\S]*?\]\]);/); const g = html.match(/const GONE = (\[[^\]]*\])/);
     const gone = g ? JSON.parse(g[1].replace(/'/g, '"')) : [];
     let fix = {}; try { const f = html.match(/const TEAM_FIX = (\{[\s\S]*?\});/); if (f) fix = JSON.parse(f[1].replace(/'/g, '"')); } catch(e){}
     STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase()) && fix[r[0]] !== '_left').map(r => ({n: r[0], c: fix[r[0]] || r[2]})) : [];
@@ -181,10 +195,10 @@ async function loadStaff(){
     [['Naziya','CM'],['Suhel','CM']].forEach(([n, c]) => { if (!STAFF.some(x => x.n.toLowerCase() === n.toLowerCase())) STAFF.push({n, c}); });
     try { localStorage.setItem('fisHubStaff', JSON.stringify(STAFF)); } catch(e){}
   } catch(e){}
-  if (WHO && WHO.n){ const s = STAFF.find(x => x.n.toLowerCase() === WHO.n.toLowerCase()); WHO = s ? {n: s.n, c: s.c} : {n: WHO.n, c: ''}; }
+  if (WHO && WHO.n){ const m = matches(WHO.n); if (m.length === 1){ WHO = {n: m[0].n, c: m[0].c}; try { localStorage.setItem('fisAnnName', m[0].n); } catch(e){} } else WHO = {n: WHO.n, c: ''}; }
   draw(document.getElementById('q').value);
 }
-try { STAFF = JSON.parse(localStorage.getItem('fisHubStaff') || '[]'); if (WHO){ const s = STAFF.find(x => x.n.toLowerCase() === WHO.n.toLowerCase()); if (s) WHO = {n: s.n, c: s.c}; } } catch(e){ STAFF = []; }
+try { STAFF = JSON.parse(localStorage.getItem('fisHubStaff') || '[]'); if (WHO){ const m = matches(WHO.n); if (m.length === 1) WHO = {n: m[0].n, c: m[0].c}; } } catch(e){ STAFF = []; }
 let OPEN = {}; try { OPEN = JSON.parse(localStorage.getItem('fisHubOpen') || '{}'); } catch(e){}
 document.getElementById('apps').addEventListener('click', e => { const b = e.target.closest('.dd'); if (!b) return;
   const g = b.dataset.g; OPEN[g] = !OPEN[g]; try { localStorage.setItem('fisHubOpen', JSON.stringify(OPEN)); } catch(e){}
