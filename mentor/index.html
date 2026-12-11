@@ -1010,7 +1010,7 @@ function paSet(sec,sub,s,v){let d=paDoc(sec,sub);if(!d){d=paNew(sec,sub);DB[d.p]
   clearTimeout(paT[d.p]);paT[d.p]=setTimeout(()=>putDoc(d),500);return d}
 function paRefresh(d,sec,s){const b=$('paBar');if(b)b.innerHTML=paBar(d,sec);const w=$('paw'+s);if(w)w.innerHTML=paRowWho(d,s);const a=$('paa'+s);if(a)a.setAttribute('aria-pressed',String(d.m[s]==='A'));const i=$('pam'+s);if(i){i.placeholder=d.m[s]==='A'?'Ab':'';i.classList.toggle('low',paLow(d,s))}}
 /* ---------- LOCKED REPORT VIEWS (Reports tab) ---------- */
-const XV=[['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · 7, 15 or 30 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject history','One class · one or more subjects · last week to till date'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
+const XV=[['xst','Student checking status','Each student · books, notebooks, assignments not checked or not submitted'],['xtw','Teacher week','One teacher · last 7 days'],['xsc','Section comparison','A, B, C side by side · 7, 15 or 30 days'],['xrd','Regular defaulters','Repeat non-submitters and poor test marks · last 7 days'],['xsm','Subject history','One class · one or more subjects · last week to till date'],['xpc','Pending checking','Received, not yet checked · by teacher'],['xls','Repeat low scorers','Below minimum in repeated tests'],['xcr','Class report card','Every student, every test'],['xds','Day summary','Everything checked on one date']];
 const XS=a=>Array.isArray(a)?a:[];
 let XSC=null;
 function xScope(){const who=(U.mentor&&isSeeAll())?U.mentor:ME;if(isSeeAll()&&!U.mentor)return{m:'all',who};const mine=new Set([...mineSet()].map(x=>{const i=x.indexOf('|');return x.slice(0,i)+'|'+canon(x.slice(i+1))})),secs=(U.mentor&&isSeeAll())?new Set():plSet();return{m:secs.size?'sec':(mine.size?'mine':'none'),mine,secs,who}}
@@ -1035,6 +1035,29 @@ function xEntRow(e){const t=tally(e),g=defOf(e),nm=[g.N.length?'NS: '+g.N.join('
 function xTestRow(t){const q=tstat(t),a=testAvgM(t);return [fD(t.date),t.sec,t.subj,lessonLabel(t),String(t.max),String(q.k),a==null?'—':fmtN(a)+' / '+t.max,[String(q.low),q.low?R_RED:''],String(q.A+q.NG),String(q.P),xLow(t)]}
 const xSub=(es)=>{const t=zero();es.forEach(e=>addT(t,tally(e)));return t};
 function buildX(k){
+  if(k==='xst'){
+    const cs=xAllCls(),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
+    if(!c)return{title:'Student checking status',sub:'',tables:[{cols:['Class'],rows:[],none:'No class in your view.'}]};
+    const hp=U.xhp||'all',from=hp==='all'?'2000-01-01':dayAgo(+hp-1),to=today(),secs=xSecs([c],U.xsl),it=U.xit||'all',tch=U.xtch||'',showAll=U.xall==='1';
+    const grp=i=>i==='Book'?'Book':i==='Assignment'?'Assignment':'Notebook',LAB={N:'NS',I:'IC',D:'Due',A:'Absent',R:'Received'};
+    const subs=subjectsFor(c).map(x=>x.n),tables=[];let nStu=0,nDue=0,nItems=0,nRec=0;
+    secs.forEach(sec=>{
+      const SS=subs.filter(n=>xOk(sec,n)&&(!tch||first(teacherOf(sec,n))===first(tch)));if(!SS.length)return;
+      const E=[];SS.forEach(n=>xE(sec,n,from,to).forEach(e=>{if(e.item==='Test Notebook')return;if(it!=='all'&&grp(e.item)!==it)return;E.push(e)}));
+      E.sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+      const rows=[];let clear=0;
+      for(const s of rolls(sec)){const G={Book:[],Notebook:[],Assignment:[]};let due=0,rec=0;
+        E.forEach(e=>{const v=e.m[s];let lab='';if(isDue(e,v)){lab=LAB[v]||v;due++}else if(v==='R'){lab='Received';rec++}else return;
+          G[grp(e.item)].push(lab+' · '+e.subj+(e.item!=='Book'&&e.item!=='Assignment'?' '+(IT_SHORT[e.item]||e.item).replace(' NB',''):'')+' · '+lessonLabel(e)+' · '+fD(e.date)+' · '+(teacherOf(sec,e.subj)||'—'))});
+        nStu++;if(!due&&!rec){clear++;if(!showAll)continue}
+        if(due)nDue++;nItems+=due;nRec+=rec;
+        const cell=a=>a.length?[a.join('\n'),a.some(x=>/^(NS|Due|Absent)/.test(x))?R_RED:a.some(x=>/^IC/.test(x))?R_AMB:'']:'—';
+        rows.push({n:due*100+rec,r:[String(s),nameOf(sec,s),[due+(rec?' + '+rec+' received':''),due?R_RED:''],cell(G.Book),cell(G.Notebook),cell(G.Assignment)]})}
+      rows.sort((a,b)=>b.n-a.n||(+a.r[0])-(+b.r[0]));
+      tables.push({meta:{sec,subj:tch?tch:'All teachers',teacher:'',note:'NS not submitted · IC incomplete · Due · Absent (work due) · Received = with the teacher, not checked yet · Pasting is not counted'+(showAll?'':' · '+clear+' students with nothing due are not listed')},h:sec+' · student checking status',cols:['No.','Student','Due','Book','Notebook','Assignment'],rows:rows.map(x=>x.r),none:'Nothing due in '+sec+' for this view.'})});
+    return{title:'Student checking status — Class '+c+(tch?' · '+tch:''),sub:(hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to))+' · '+(it==='all'?'books, notebooks and assignments':it.toLowerCase()+'s')+' · '+nDue+' of '+nStu+' students have work due · '+nItems+' items due · '+nRec+' received, not checked yet',tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No checks recorded for this view.'}]};
+  }
+
   if(k==='xpa'){
     const cs=segClasses(U.seg).filter(c=>PA.cls.includes(c)&&secsOf(c).some(l=>paOk(c+l))),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
     if(!c)return{title:PA.name+' marks',sub:'',tables:[{cols:['Class'],rows:[],none:'No class of 1–9 or 11 in your view. Switch Primary / Secondary at the top.'}]};
@@ -1151,7 +1174,7 @@ function buildX(k){
 function xChips(lab,g,all,cur,allBtn){return '<div class="frow"><span class="lab">'+lab+'</span><div class="fchips">'+(allBtn?'<button class="chip sm" data-act="rclr" data-g="'+g+'" aria-pressed="'+(!cur.length)+'">All</button>':'')+all.map(o=>'<button class="chip sm" data-act="rtog" data-g="'+g+'" data-v="'+esc(o[0])+'" aria-pressed="'+cur.includes(String(o[0]))+'">'+esc(o[1])+'</button>').join('')+'</div></div>'}
 function xPick(k){
   const cAll=xAllCls(),clsCh=xChips('Classes','xcl',cAll.map(c=>[c,'Class '+c]),XS(U.xcl).map(String),1),cs=xCls();
-  const letCh=()=>xChips('Sections','xsl',xLetters(k==='xsm'||k==='xcr'?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:cs).map(l=>[l,l]),XS(U.xsl),1);
+  const letCh=()=>xChips('Sections','xsl',xLetters(k==='xsm'||k==='xcr'||k==='xst'?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:cs).map(l=>[l,l]),XS(U.xsl),1);
   const one=(lab,key,opts,cur)=>kRow(lab,key,opts,cur);
   const cOne=()=>{const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0];return one('Class','xc1',cAll.map(x=>[String(x),'Class '+x]),String(c))};
   const modeRow=()=>one('Show','xmode',[['both','Submissions and tests'],['sub','Submissions only'],['test','Tests only']],U.xmode||'both');
@@ -1162,6 +1185,7 @@ function xPick(k){
   else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[];h+=cOne()+letCh()+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')}
   else if(k==='xpa'){const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l))),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpl'){h+=xChips('Sections','xsl',['A','B','C'].map(l=>[l,l]),XS(U.xsl),1)}
+  else if(k==='xst'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],T=c?[...new Set(secsOf(c).flatMap(l=>subjectsFor(c).map(x=>teacherOf(c+l,x.n)).filter(Boolean)))].sort():[];h+=cOne()+letCh()+one('Teacher','xtch',[['','All teachers']].concat(T.map(t=>[t,t])),T.includes(U.xtch)?U.xtch:'')+one('Item','xit',[['all','All'],['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.xit||'all')+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'all')+one('Students','xall',[['0','Only with work due'],['1','All students']],U.xall==='1'?'1':'0')}
   else if(k==='xpc'){h+=clsCh}
   else if(k==='xls'){const subs=xSubs(cs);h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),1)+one('Last','xn',[['3','3 tests'],['5','5 tests'],['8','8 tests']],String(U.xn||5))+one('Low in','xmin2',[['2','2+ tests'],['3','3+ tests']],String(U.xmin2||2))}
   else if(k==='xcr'){h+=cOne()+letCh()+one('Last','xn2',[['5','5 tests'],['8','8 tests'],['12','12 tests'],['all','All']],U.xn2||'8')}
@@ -1693,7 +1717,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
+const NAVK=['tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','xtch','xit','xall','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
