@@ -3941,7 +3941,7 @@ ui.iv=ui.iv||{k:'all',st:'open',q:''};
 const invOpen=x=>!INV_END.includes(x.st);
 const invVis=x=>invOps()||x.by===ui.me.name||(isCoachView()&&x.dept&&(myCoachObj()||{lanes:[]}).lanes.includes(x.dept))||isMgr();
 function viewInventory(){
- const F=ui.iv;const all=(S.inv||[]).filter(invVis);
+ invFwd();const F=ui.iv;const all=(S.inv||[]).filter(invVis);
  let l=all.filter(x=>(F.k==='all'||x.kind===F.k)&&(F.st==='all'||(F.st==='open'?invOpen(x):!invOpen(x)))&&(!F.q||(x.item+' '+x.by+' '+(x.note||'')).toLowerCase().includes(F.q.toLowerCase())));
  l.sort((a,b)=>b.ts.localeCompare(a.ts));
  const cnt=k=>all.filter(x=>x.kind===k&&invOpen(x)).length;
@@ -3949,11 +3949,27 @@ function viewInventory(){
  <div class="kpis">${Object.entries(INV_KINDS).map(([k,[n,d]],i)=>ctlKpi(n,cnt(k),'open',['navy','amb','bad','mag'][i])).join('')}</div>
  <div class="row mb" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-a="invnew">Post a request</button><div class="seg">${[['open','Open'],['done','Closed'],['all','All']].map(([k,t])=>`<button class="${F.st===k?'on':''}" data-a="invst" data-v="${k}">${t}</button>`).join('')}</div><input type="search" id="invq" value="${h(F.q)}" placeholder="Search item or person" style="width:200px"><span class="sp"></span><button class="btn" data-a="invcsv">Copy as CSV</button></div>
  <div class="chips mb"><button class="chip ${F.k==='all'?'on':''}" data-a="invk" data-v="all">All</button>${Object.entries(INV_KINDS).map(([k,[n]])=>`<button class="chip ${F.k===k?'on':''}" data-a="invk" data-v="${k}">${n}<span class="n">${cnt(k)}</span></button>`).join('')}</div>
- ${l.map(x=>{const fl=INV_FLOW[x.kind]||[];return`<div class="card mb" style="border-left:4px solid ${x.kind==='damage'?'#D93A4B':x.kind==='repair'?'#EFA11D':'#2B9BD6'}"><div class="row"><b>${h(x.item)}</b>${x.qty?`<span class="pill grey">Qty ${h(x.qty)}</span>`:''}<span class="pill sky">${h(INV_KINDS[x.kind][0])}</span>${x.dept&&LANE[x.dept]?laneTag(x.dept):''}${x.urgent?'<span class="pill bad">Urgent</span>':''}<span class="sp"></span><span class="pill ${invOpen(x)?'amb':'ok'}">${h(x.st)}</span></div>
+ ${l.map(x=>{const fl=INV_FLOW[x.kind]||[];return`<div class="card mb" style="border-left:4px solid ${x.kind==='damage'?'#D93A4B':x.kind==='repair'?'#EFA11D':'#2B9BD6'}"><div class="row"><b>${h(x.item)}</b>${x.qty?`<span class="pill grey">Qty ${h(x.qty)}</span>`:''}<span class="pill sky">${h(INV_KINDS[x.kind][0])}</span>${x.fwd==='ok'?'<span class="pill grey">In Purchase Desk</span>':x.fwd==='pending'?'<span class="pill grey">Sending to Purchase Desk</span>':''}${x.dept&&LANE[x.dept]?laneTag(x.dept):''}${x.urgent?'<span class="pill bad">Urgent</span>':''}<span class="sp"></span><span class="pill ${invOpen(x)?'amb':'ok'}">${h(x.st)}</span></div>
  <div class="xs mut" style="margin-top:2px">Posted by ${h(x.by)} · ${h(fds(x.ts.slice(0,10)))} ${h(x.ts.slice(11,16))}${x.where?' · '+h(x.where):''}</div>${x.note?`<p style="margin:8px 0">${h(x.note)}</p>`:''}
  ${(x.hist||[]).map(u=>`<div class="xs mut">${h(u.ts.slice(5,16))} · <b>${h(u.by)}</b> → ${h(u.st)}${u.t?' · '+h(u.t):''}</div>`).join('')}
  ${invOps()?`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><select data-iv="st" data-id="${x.id}" style="width:auto">${fl.concat(['Rejected']).map(s2=>`<option ${s2===x.st?'selected':''}>${s2}</option>`).join('')}</select><input type="text" class="ivrem" data-id="${x.id}" placeholder="Remark for this update" style="flex:1;min-width:140px"><button class="btn sm pri" data-a="invupd" data-id="${x.id}">Update</button></div>`:''}
  <div style="margin-top:8px">${(x.chat||[]).map(c=>`<div class="sm"><b>${h(c.by)}</b> <span class="xs mut">${h(c.ts.slice(5,16))}</span> ${h(c.t)}</div>`).join('')}<input type="text" class="ivchat" data-id="${x.id}" placeholder="Write a remark and press Enter" style="margin-top:4px"></div></div>`}).join('')||'<div class="card empty">Nothing here yet. Tap Post a request.</div>'}`;
+}
+const PD_API='https://script.google.com/macros/s/AKfycbypsYMvyOE9gr1AscFaT9MWLotLamAhUktCfLOox7e9rTyraSaR8iTo30PmHtllMIxI/exec';
+const pdPost=(fn,args)=>fetch(PD_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.err||'failed');return j.v});
+let _fwdBusy=false;
+async function invFwd(){
+ if(_fwdBusy)return;const list=(S.inv||[]).filter(x=>x.fwd==='pending');if(!list.length)return;_fwdBusy=true;
+ try{const j=await pdPost('openJoin',['Co-Curricular Desk']);
+  for(const x of list){
+   const id='cc'+String(x.id).replace(/[^A-Za-z0-9_-]/g,'').slice(0,40),now=new Date().toISOString(),ln=(typeof LANE!=='undefined'&&LANE[x.dept])?LANE[x.dept].name:(x.dept||'');
+   const dl=new Date(Date.now()+(x.urgent?1:3)*864e5);const dls=dl.getFullYear()+'-'+String(dl.getMonth()+1).padStart(2,'0')+'-'+String(dl.getDate()).padStart(2,'0')+'T17:00';
+   const doc={kind:'purchase',origKind:'purchase',createdAt:now,department:'Co-curricular'+(ln?' - '+ln:''),cls:'',staff:x.by,item:x.item,items:[{item:x.item,qty:Number(x.qty)||1,unit:'',est:null,price:null}],qty:Number(x.qty)||1,unit:'',deadline:dls,approvedBy:'',approvedAt:null,estPrice:null,status:'pending',fromApp:'cocurricular',ccId:x.id,
+    log:[{at:now,by:x.by,kind:'event',text:'Posted in the Co-Curricular Desk'+(x.urgent?' (urgent)':'')+(x.where?' . Where: '+x.where:'')},{at:now,by:'System',kind:'event',text:'Sent to purchase automatically'}].concat(x.note?[{at:now,by:x.by,kind:'remark',text:x.note}]:[])};
+   try{await pdPost('write',[j.token,[{op:'set',id,data:doc}]]);x.fwd='ok'}catch(e){if(/already exists/i.test(String(e.message)))x.fwd='ok'}
+  }
+  save();render();
+ }catch(e){}finally{_fwdBusy=false}
 }
 function invModal(){
  const d=ui.ivd;const lanes=isCoachView()?LANES.filter(x=>(myCoachObj()||{lanes:[]}).lanes.includes(x.id)):LANES;
@@ -3972,8 +3988,8 @@ function invClick(a,t){
   case'obsinv':{const ss=S.sessions[t.dataset.sid]||curS();const o=ss&&ss.obs.find(x=>x.id===t.dataset.id);ui.ivd={kind:'repair',dept:ss?ss.lane:'sports',item:'',where:ss?'Class '+targetLabel(ss.targets)+' · '+LANE[ss.lane].name:'',note:o?((o.remark||'')+(o.action?' · Action: '+o.action:'')).trim():''};closeDrawer&&closeDrawer();invModal();return true}
   case'invkind':{const d=ui.ivd;['item','qty','where','note'].forEach(k=>{const e=$('#iv_'+k);if(e)d[k]=e.value});const e=$('#iv_dept');if(e)d.dept=e.value;d.kind=t.dataset.v;invModal();return true}
   case'invsave':{const d=ui.ivd;const item=$('#iv_item').value.trim();if(!item){toast('Write the item name');return true}
-   S.inv=S.inv||[];const first=INV_FLOW[d.kind][0];S.inv.unshift({id:uid(),kind:d.kind,item,qty:$('#iv_qty').value.trim(),dept:$('#iv_dept').value,where:$('#iv_where').value.trim(),note:$('#iv_note').value.trim(),urgent:$('#iv_urg').checked,by:ui.me.name,ts:nowIso(),st:first,hist:[],chat:[]});
-   alog('Posted '+INV_KINDS[d.kind][0].toLowerCase()+': '+item);save();closeModal();render();toast('Sent to the stock group');return true}
+   S.inv=S.inv||[];const first=INV_FLOW[d.kind][0];S.inv.unshift({id:uid(),kind:d.kind,item,qty:$('#iv_qty').value.trim(),dept:$('#iv_dept').value,where:$('#iv_where').value.trim(),note:$('#iv_note').value.trim(),urgent:$('#iv_urg').checked,by:ui.me.name,ts:nowIso(),st:first,hist:[],chat:[],fwd:(d.kind==='purchase'||d.kind==='stock')?'pending':''});
+   alog('Posted '+INV_KINDS[d.kind][0].toLowerCase()+': '+item);save();closeModal();render();toast((d.kind==='purchase'||d.kind==='stock')?'Sent to the Purchase Desk':'Sent to the stock group');invFwd();return true}
   case'invupd':{const x=(S.inv||[]).find(y=>y.id===t.dataset.id);if(!x)return true;const sel=document.querySelector('select[data-iv=st][data-id="'+x.id+'"]'),rm=document.querySelector('.ivrem[data-id="'+x.id+'"]');
    x.st=sel.value;(x.hist=x.hist||[]).push({ts:nowIso(),by:ui.me.name,st:x.st,t:rm.value.trim()});alog('Updated '+x.item+' to '+x.st);save();render();return true}
   case'invst':ui.iv.st=t.dataset.v;render();return true;
