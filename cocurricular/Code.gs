@@ -58,20 +58,24 @@ function writeStateOld(json){
   sh.getRange(2,1,rows.length,2).setValues(rows);
 }
 /* pure helpers: no private observation reaches a non-admin, and a non-admin can never change one */
-function scrub(json){
-  const o=JSON.parse(json);
-  Object.keys(o.sessions||{}).forEach(k=>{const s=o.sessions[k];s.obs=(s.obs||[]).filter(x=>x.conv)});
-  o.acobs=[];
+function scrub(json,name){
+  const o=JSON.parse(json);const me=String(name||"").trim().toLowerCase();
+  /* a person always gets back the observations they wrote themselves */
+  const mine=x=>me&&String(x.by||"").trim().toLowerCase()===me;
+  Object.keys(o.sessions||{}).forEach(k=>{const s=o.sessions[k];s.obs=(s.obs||[]).filter(x=>x.conv||mine(x))});
+  o.acobs=(o.acobs||[]).filter(mine);
   return JSON.stringify(o);
 }
-function mergePriv(inJson,storedJson){
-  const a=JSON.parse(inJson), b=JSON.parse(storedJson);
+function mergePriv(inJson,storedJson,name){
+  const a=JSON.parse(inJson), b=JSON.parse(storedJson);const me=String(name||"").trim().toLowerCase();
+  const mine=x=>me&&String(x.by||"").trim().toLowerCase()===me;
   Object.keys(a.sessions||{}).forEach(k=>{
     const s=a.sessions[k], old=(b.sessions&&b.sessions[k])?b.sessions[k].obs||[]:[];
     const oldConv={};old.filter(x=>x.conv).forEach(x=>oldConv[x.id]=1);
-    s.obs=(s.obs||[]).filter(x=>x.conv&&oldConv[x.id]).concat(old.filter(x=>!x.conv));
+    /* keep: conveyed ones that already existed, and the person's own (new or edited). Other people's private ones stay as stored. */
+    s.obs=(s.obs||[]).filter(x=>(x.conv&&oldConv[x.id])||(mine(x)&&!(x.conv&&oldConv[x.id]))).concat(old.filter(x=>!x.conv&&!mine(x)));
   });
-  if(b.acobs)a.acobs=b.acobs;
+  { const own=(a.acobs||[]).filter(mine),rest=(b.acobs||[]).filter(x=>!mine(x));a.acobs=rest.concat(own) }
   /* sessions a non-admin removed keep their private observations out of reach but are not lost */
   Object.keys(b.sessions||{}).forEach(k=>{if(!a.sessions[k]&&(b.sessions[k].obs||[]).some(x=>!x.conv)){a.sessions[k]=b.sessions[k]}});
   return JSON.stringify(a);
@@ -90,7 +94,7 @@ function doPost(e){
     if(req.fn==="getState"){
       const cur=ver();
       if(cur>0&&Number(a[0])===cur)data={same:true,ver:cur,role:me.role,name:me.name};
-      else{const j=readState();data={ver:cur,json:j?(seeObs?j:scrub(j)):null,role:me.role,name:me.name}}
+      else{const j=readState();data={ver:cur,json:j?(seeObs?j:scrub(j,me.name)):null,role:me.role,name:me.name}}
     }else if(req.fn==="putState"){
       const incoming=String(a[1]||"");
       if(incoming.length<2||incoming.length>MAX_LEN)fail("That is too large to save.");
@@ -99,7 +103,7 @@ function doPost(e){
         if(cur>0&&Number(a[0])!==cur)return {conflict:true,ver:cur};
         if(cur===0&&!admin)fail("Only the Director can load the first data.");
         let json=incoming;
-        if(!seeObs&&cur>0){const st=readState();if(st)json=mergePriv(incoming,st)}
+        if(!seeObs&&cur>0){const st=readState();if(st)json=mergePriv(incoming,st,me.name)}
         JSON.parse(json);
         writeState(json);
         const nv=cur+1;PropertiesService.getScriptProperties().setProperty("VER",String(nv));
