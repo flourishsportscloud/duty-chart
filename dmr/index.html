@@ -371,7 +371,7 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
 .floors button[aria-pressed="true"],.cpick button[aria-pressed="true"]{border-color:var(--gold-b);background:var(--gold-bg);box-shadow:inset 0 0 0 1px var(--gold-b)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.row2{grid-template-columns:1fr}.brow{grid-template-columns:100px 1fr auto}.mast h1{font-size:22px}.kinds{grid-template-columns:1fr}.opt{grid-template-columns:auto 1fr;gap:2px 10px}.opt span{grid-column:2}.perf-top{grid-template-columns:1fr;justify-items:center;text-align:center}.ring{width:132px;height:132px}.kv{font-size:40px}}
-#f-prev{max-width:100%;max-height:200px;border-radius:12px;border:1px solid var(--line);justify-self:start}
+#f-prev{max-width:100%;max-height:200px;border-radius:12px;border:1px solid var(--line);justify-self:start}.mph{display:grid;gap:8px}.mph .mpi{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px}.mph img{width:64px;height:64px;object-fit:cover;border-radius:8px}.mph input{width:100%;min-width:0}.mph .mpx{border:0;background:none;font-size:20px;line-height:1;color:#A32D2D;padding:4px 8px}.mph .mpadd{justify-self:start}.mph .mpn{font-size:12px;color:var(--muted,#667)}
 .err{margin:0;color:var(--open);font-size:14px}
 .lightbox{position:fixed;top:0;left:0;right:0;bottom:0;z-index:60;background:rgb(6 10 22 / .92);display:flex;align-items:center;justify-content:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:12px}
@@ -456,11 +456,12 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
         <input type="date" id="f-date">
       </div>
       <div class="field" id="f-photo-wrap">
-        <label for="f-photo">Photo (optional)</label>
-        <input type="file" id="f-photo" accept="image/*">
+        <label for="f-photo">Photos (optional, up to 6)</label>
+        <input type="file" id="f-photo" accept="image/*" multiple>
       </div>
     </div>
     <img id="f-prev" alt="Selected photo preview" hidden>
+    <div id="f-photos" class="mph" hidden></div>
     <p class="err" id="f-err" role="alert" hidden></p>
     <div class="row">
       <button class="btn primary" id="f-submit" type="submit">Log complaint</button>
@@ -1925,7 +1926,7 @@ function renderPriPick(){
 }
 function showErr(msg){var e=$('f-err');e.textContent=msg;e.hidden=!msg;}
 function openSheet(edit){
-  S.form={floor:edit?edit.floor:'',kind:edit?edit.kind:'complaint',cat:edit?edit.cat:'',priority:edit?edit.prio:'normal',photo:null,edit:edit||null};
+  S.form={floor:edit?edit.floor:'',kind:edit?edit.kind:'complaint',cat:edit?edit.cat:'',priority:edit?edit.prio:'normal',photo:null,photos:[],edit:edit||null};
   $('sheet-title').textContent=edit?'Edit entry':KIND_TITLE.complaint;
   $('f-submit').textContent=edit?'Save changes':KIND_SUBMIT.complaint;$('f-submit').disabled=false;
   $('f-area').value=edit?edit.area:'';$('f-text').value=edit?edit.text:'';$('f-photo').value='';
@@ -1934,7 +1935,7 @@ function openSheet(edit){
   $('f-date-wrap').hidden=!!edit&&!isMgr();
   $('f-photo-wrap').hidden=!!edit;
   $('f-delete').hidden=!edit;$('f-delete').textContent='Delete';$('f-delete').classList.remove('armed');
-  $('f-prev').hidden=true;$('f-prev').removeAttribute('src');
+  $('f-prev').hidden=true;$('f-prev').removeAttribute('src');paintPhotos();
   showErr('');renderKindPick();renderFloorPick();renderCatPick();renderPriPick();syncKind();
   sheet.hidden=false;
   pushRoute(edit?'#/edit/'+edit.id:'#/new');
@@ -1947,13 +1948,42 @@ $('fab').addEventListener('click',function(){openSheet(null);});
 $('newreq').addEventListener('click',function(){openSheet(null);});
 $('f-close').addEventListener('click',closeSheet);
 sheet.addEventListener('click',function(e){if(e.target===sheet)closeSheet();});
+/* Several photos in one log: each photo gets a short note (which spot). They are joined into one picture
+   (numbered, with the note under each) so the server keeps one photo per entry as before. */
+var MAXP=6;
+function paintPhotos(){var w=$('f-photos'),L=S.form.photos||[];w.innerHTML='';w.hidden=!L.length;if(!L.length)return;
+  L.forEach(function(p,i){var r=document.createElement('div');r.className='mpi';
+    var im=document.createElement('img');im.src=p.src;im.alt='Photo '+(i+1);
+    var inp=document.createElement('input');inp.type='text';inp.maxLength=60;inp.placeholder=(i+1)+'. Where? e.g. near main gate';inp.value=p.note||'';inp.addEventListener('input',function(){p.note=inp.value;});
+    var x=document.createElement('button');x.type='button';x.className='mpx';x.setAttribute('aria-label','Remove photo '+(i+1));x.textContent='×';x.addEventListener('click',function(){L.splice(i,1);paintPhotos();});
+    r.appendChild(im);r.appendChild(inp);r.appendChild(x);w.appendChild(r);});
+  var n=document.createElement('div');n.className='mpn';n.textContent=L.length+' of '+MAXP+' photos'+(L.length>1?' · they are saved together as one picture with your notes':'');w.appendChild(n);
+  if(L.length<MAXP){var a=document.createElement('button');a.type='button';a.className='btn mpadd';a.textContent='+ Add more photos';a.addEventListener('click',function(){$('f-photo').click();});w.appendChild(a);}}
 $('f-photo').addEventListener('change',async function(e){
-  var f=e.target.files&&e.target.files[0];
-  S.form.photo=null;$('f-prev').hidden=true;showErr('');
-  if(!f)return;
-  try{S.form.photo=await toJpeg(f);$('f-prev').src=S.form.photo;$('f-prev').hidden=false;}
-  catch(_){e.target.value='';showErr('That photo could not be read or is too large. Try another photo.');}
+  var fs=[].slice.call(e.target.files||[]);showErr('');if(!fs.length)return;
+  var L=S.form.photos=S.form.photos||[],bad=0,over=0;
+  for(var k=0;k<fs.length;k++){if(L.length>=MAXP){over++;continue}try{L.push({src:await toJpeg(fs[k]),note:''});}catch(_){bad++;}}
+  e.target.value='';paintPhotos();
+  if(bad)showErr(bad+' photo'+(bad>1?'s':'')+' could not be read. Try another photo.');else if(over)showErr('Only '+MAXP+' photos can go in one entry.');
 });
+async function joinPhotos(L){
+  var ims=await Promise.all(L.map(function(p){return new Promise(function(res,rej){var i=new Image();i.onload=function(){res(i);};i.onerror=rej;i.src=p.src;});}));
+  var cols=L.length>=2?2:1;
+  for(var W=1100,q=0.72,t=0;t<7;t++,W=Math.round(W*0.85),q=Math.max(0.42,q-0.06)){
+    var g=8,cw=Math.floor((W-g*(cols+1))/cols),cap=Math.max(30,Math.round(cw*0.09)),rows=[],y=g;
+    for(var r=0;r<Math.ceil(ims.length/cols);r++){var hh=0;for(var c2=0;c2<cols;c2++){var im=ims[r*cols+c2];if(im)hh=Math.max(hh,Math.round(cw*Math.min(1.3,im.naturalHeight/im.naturalWidth)));}rows.push(hh);}
+    var H=g+rows.reduce(function(a,b){return a+b+cap+g;},0);
+    var cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+    ims.forEach(function(im,i){var r=Math.floor(i/cols),c3=i%cols,px=g+c3*(cw+g),py=g;for(var k=0;k<r;k++)py+=rows[k]+cap+g;
+      var ch=rows[r],s=Math.min(cw/im.naturalWidth,ch/im.naturalHeight),dw=im.naturalWidth*s,dh=im.naturalHeight*s;
+      x.fillStyle='#EEF1F6';x.fillRect(px,py,cw,ch);x.drawImage(im,px+(cw-dw)/2,py+(ch-dh)/2,dw,dh);
+      x.fillStyle='#0F1F3D';x.fillRect(px,py+ch,cw,cap);
+      x.font='bold '+Math.round(cap*0.5)+'px Arial,sans-serif';x.textBaseline='middle';x.fillStyle='#E8C25A';var lab=(i+1)+'. ';x.fillText(lab,px+10,py+ch+cap/2);
+      var lw=x.measureText(lab).width;x.fillStyle='#fff';x.font=Math.round(cap*0.46)+'px Arial,sans-serif';var note=(L[i].note||'').trim()||'Photo '+(i+1);
+      while(note.length>3&&x.measureText(note).width>cw-lw-20)note=note.slice(0,-2);x.fillText(note,px+10+lw,py+ch+cap/2);});
+    var out=cv.toDataURL('image/jpeg',q);if(out.length<=850000)return out;}
+  throw new Error('big');
+}
 $('f-delete').addEventListener('click',function(){
   var b=this;
   if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete';return;}
@@ -1969,6 +1999,13 @@ form.addEventListener('submit',function(e){
   var date=$('f-date').value;
   if(!$('f-date-wrap').hidden&&!DATE_RE.test(date)){showErr('Pick a valid date.');return;}
   showErr('');
+  var PL=S.form.photos||[];
+  if(!S.form.edit&&PL.length&&!S.form.joined){var bt=$('f-submit');bt.disabled=true;var tx=bt.textContent;bt.textContent='Preparing photos…';
+    var one=PL.length===1&&!(PL[0].note||'').trim();
+    (one?Promise.resolve(PL[0].src):joinPhotos(PL)).then(function(j){S.form.photo=j;S.form.joined=1;bt.disabled=false;bt.textContent=tx;form.requestSubmit?form.requestSubmit():form.dispatchEvent(new Event('submit',{cancelable:true}));})
+      .catch(function(){bt.disabled=false;bt.textContent=tx;showErr('The photos are too large together. Remove one or two and try again.');});return;}
+  var notes=PL.map(function(p,i){return (p.note||'').trim()?(i+1)+') '+p.note.trim():'';}).filter(Boolean);
+  if(!S.form.edit&&PL.length>1){var add=' · '+PL.length+' photos'+(notes.length?': '+notes.join('; '):'');text=(text+add).slice(0,400);}
   var base={floor:S.form.floor,area:$('f-area').value.trim(),text:text,category:S.form.cat,kind:S.form.kind,priority:S.form.priority};
   var vendor=$('f-vendor').value.trim();
   var msg;
