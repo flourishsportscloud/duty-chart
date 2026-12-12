@@ -1043,9 +1043,10 @@ function buildX(k){
     const hp=U.xhp||'all',from=hp==='all'?'2000-01-01':dayAgo(+hp-1),to=today(),secs=xSecs([c],U.xsl),it=U.xit||'all',tch=U.xtch||'',showAll=U.xall==='1';
     const grp=i=>i==='Book'?'Book':i==='Assignment'?'Assignment':'Notebook',PF={Book:'B',Notebook:'NB',Assignment:'A'};
     const subs=subjectsFor(c).map(x=>x.n),tables=[];let nStu=0,nDueStu=0,tNS=0,tIC=0,tRC=0;
+    const cmP=tch.startsWith('cm:')?CMDEF.find(p=>p.n===tch.slice(3)):null,cmF=cmP?[first(cmP.n)].concat(cmP.a||[]):null,tchL=cmP?cmP.n+' (Class Manager)':tch;
     secs.forEach(sec=>{
-      const SS=subs.filter(n=>xOk(sec,n)&&(!tch||first(teacherOf(sec,n))===first(tch)));if(!SS.length)return;
-      const E=[];SS.forEach(n=>xE(sec,n,from,to).forEach(e=>{if(e.item==='Test Notebook')return;if(it!=='all'&&grp(e.item)!==it)return;E.push(e)}));
+      const SS=subs.filter(n=>xOk(sec,n)&&(!tch||cmP||first(teacherOf(sec,n))===first(tch)));if(!SS.length)return;
+      const E=[];SS.forEach(n=>xE(sec,n,from,to).forEach(e=>{if(e.item==='Test Notebook')return;if(cmF&&!cmF.includes(first(e.by||''))&&!(e.lg||[]).some(l=>cmF.includes(first(l[3]||''))))return;if(it!=='all'&&grp(e.item)!==it)return;E.push(e)}));
       E.sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
       const rows=[];let clear=0,sDue=0;
       for(const s of rolls(sec)){const L={ns:[],ic:[],rc:[]};
@@ -1056,8 +1057,8 @@ function buildX(k){
         const cell=(a,cl)=>a.length?[a.join('\n'),cl]:'';
         rows.push({n:L.ns.length*100+L.ic.length*10+L.rc.length,r:[String(s),nameOf(sec,s),cell(L.ns,'tr'),cell(L.ic,'ta'),cell(L.rc,'tp')]})}
       rows.sort((a,b)=>b.n-a.n||(+a.r[0])-(+b.r[0]));
-      tables.push({meta:{sec,subj:CT[sec]||(tch||''),teacher:'',note:rows.filter(x=>x.n).length+' students · '+sDue+' items'+(showAll?'':' · '+clear+' with nothing due not listed')},cols:['Roll','Student','Not submitted','Incomplete','Not checked yet'],hc:[0,0,['#FCEBEB','#B3261E'],['#FFF6DD','#9A5B00'],['#F1ECFB','#5B3B9E']],stack:1,rows:rows.map(x=>x.r),none:'Nothing due in '+sec+' for this view.'})});
-    return{title:'Class-wise incomplete work · '+(secs.length&&secs.length<secsOf(c).length?secs.join(', '):'Class '+c)+(tch?' · '+tch:''),sub:(hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to))+' · B book · NB notebook · A assignment · Not checked yet = with the teacher, still to check · pasting not counted · newest first',
+      tables.push({meta:{sec,subj:CT[sec]||(tchL||''),teacher:'',note:rows.filter(x=>x.n).length+' students · '+sDue+' items'+(showAll?'':' · '+clear+' with nothing due not listed')},cols:['Roll','Student','Not submitted','Incomplete','Not checked yet'],hc:[0,0,['#FCEBEB','#B3261E'],['#FFF6DD','#9A5B00'],['#F1ECFB','#5B3B9E']],stack:1,rows:rows.map(x=>x.r),none:'Nothing due in '+sec+' for this view.'})});
+    return{title:'Class-wise incomplete work · '+(secs.length&&secs.length<secsOf(c).length?secs.join(', '):'Class '+c)+(tch?' · '+tchL:''),sub:(hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to))+' · B book · NB notebook · A assignment · Not checked yet = with the teacher, still to check · pasting not counted · newest first',
       tiles:[[nDueStu+' / '+nStu,'Students with work due','#B3600B','#FDF3E6'],[tNS,'Not submitted','#B3261E','#FCEBEB'],[tIC,'Incomplete','#9A5B00','#FFF6DD'],[tRC,'Not checked yet','#5B3B9E','#F1ECFB']],
       tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No checks recorded for this view.'}]};
   }
@@ -1189,7 +1190,7 @@ function xPick(k){
   else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[];h+=cOne()+letCh()+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')}
   else if(k==='xpa'){const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l))),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpl'){h+=xChips('Sections','xsl',['A','B','C'].map(l=>[l,l]),XS(U.xsl),1)}
-  else if(k==='xst'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],T=c?[...new Set(secsOf(c).flatMap(l=>subjectsFor(c).map(x=>teacherOf(c+l,x.n)).filter(Boolean)))].sort():[];h+=cOne()+letCh()+one('Teacher','xtch',[['','All teachers']].concat(T.map(t=>[t,t])),T.includes(U.xtch)?U.xtch:'')+one('Item','xit',[['all','All'],['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.xit||'all')+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'all')+one('Students','xall',[['0','Only with work due'],['1','All students']],U.xall==='1'?'1':'0')}
+  else if(k==='xst'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],T=c?[...new Set(secsOf(c).flatMap(l=>subjectsFor(c).map(x=>teacherOf(c+l,x.n)).filter(Boolean)))].sort():[];const CMS=c?CMDEF.filter(p=>p.s==='ALL'||(Array.isArray(p.s)&&p.s.some(x=>+x.slice(0,-1)===c))).map(p=>p.n):[];h+=cOne()+letCh()+one('Teacher / CM','xtch',[['','All teachers and CMs']].concat(CMS.map(n=>['cm:'+n,n+' · CM']),T.map(t=>[t,t])),T.includes(U.xtch)||CMS.some(n=>'cm:'+n===U.xtch)?U.xtch:'')+one('Item','xit',[['all','All'],['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.xit||'all')+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'all')+one('Students','xall',[['0','Only with work due'],['1','All students']],U.xall==='1'?'1':'0')}
   else if(k==='xpc'){h+=clsCh}
   else if(k==='xls'){const subs=xSubs(cs);h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),1)+one('Last','xn',[['3','3 tests'],['5','5 tests'],['8','8 tests']],String(U.xn||5))+one('Low in','xmin2',[['2','2+ tests'],['3','3+ tests']],String(U.xmin2||2))}
   else if(k==='xcr'){h+=cOne()+letCh()+one('Last','xn2',[['5','5 tests'],['8','8 tests'],['12','12 tests'],['all','All']],U.xn2||'8')}
