@@ -684,11 +684,30 @@ function morningNames(list){
 }
 
 async function saveSBClass(sg,by){const dr=(S.sbDraft||{})[sg];if(!dr)return;const ids=Object.keys(dr);if(!ids.length)return;const c=KID[ids[0]].cls;const cur=S.sb[sg]||{};const kids=Object.assign({},cur.kids||{});
+  const who=by||$('sbBy').value||'PL';const dlog=dlogNext(cur,ids.map(id=>[id,dr[id]]),who);
   ids.forEach(id=>{kids[id]=dr[id]});
-  await store.set('att/'+S.date+'/sb/'+sg,Object.assign({},cur,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()}));delete S.sbDraft[sg];toast(clsName(c)+' stay back saved')}
+  await store.set('att/'+S.date+'/sb/'+sg,Object.assign({},cur,{cls:c,kids,by:who,time:nowT(),ts:Date.now()},dlog?{dlog}:{}));delete S.sbDraft[sg];toast(clsName(c)+' stay back saved')}
 async function setDaySB(id,val,by){const c=KID[id].cls;const p='att/'+S.date+'/sb/'+seg(c);const cur=S.sb[seg(c)]||{};const kids=Object.assign({},cur.kids||{});
+  const who=by||$('sbBy').value||'PL';const dlog=dlogNext(cur,[[id,val]],who);
   kids[id]=val;
-  await store.set(p,Object.assign({},cur,{cls:c,kids,by:by||$('sbBy').value||'PL',time:nowT(),ts:Date.now()}));}
+  await store.set(p,Object.assign({},cur,{cls:c,kids,by:who,time:nowT(),ts:Date.now()},dlog?{dlog}:{}));}
+/* stay back doubt log: when each doubt was raised and when / how it was cleared (kept for the Day Summary) */
+const DRES={true:'Staying',false:'Not staying',A:'Absent'};
+function dlogNext(cur,changes,who){const old=(cur.kids)||{};let log=null;
+  changes.forEach(([id,v])=>{const prev=old[id];const L=log||(log=JSON.parse(JSON.stringify(cur.dlog||{})));
+    if(v==='D'&&(prev!=='D'||!L[id]||L[id].clr))L[id]={at:nowT(),by:who};
+    else if(v!=='D'&&prev==='D'){L[id]=Object.assign({at:cur.time||'',by:cur.by||''},L[id]||{},{clr:nowT(),clrBy:who,res:DRES[v]||String(v)})}});
+  return log}
+const OUTRES={SB:'Staying (Front Office)',VEH:'Sent in vehicle',HOME:'Went home',GOWALK:'Parent pick-up',EARLY:'Left early'};
+function allDoubts(){const out=[];Object.keys(S.sb||{}).forEach(sg=>{const d=S.sb[sg]||{};const kids=d.kids||{},log=d.dlog||{};
+  new Set(Object.keys(log).concat(Object.keys(kids).filter(id=>kids[id]==='D'))).forEach(id=>{const k=KID[id];if(!k||!cpHas('day',k.cls))return;
+    const L=log[id]||{},g=S.gate[id]||{},o=g.out||{};const r={k,at:L.at||(kids[id]==='D'?d.time:'')||'',by:L.by||d.by||''};
+    if(kids[id]==='D'&&o.type){r.clr=o.time||'';r.clrBy=o.by||g.by||'Front Office';r.res=OUTRES[o.type]||o.type}
+    else if(kids[id]==='D'){r.pending=true}
+    else if(L.clr){r.clr=L.clr;r.clrBy=L.clrBy;r.res=L.res}
+    else return;
+    out.push(r)})});
+  return out.sort((a,b)=>CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls)||a.k.name.localeCompare(b.k.name))}
 
 /* DASHBOARD */
 function renderDash(){
@@ -1307,14 +1326,16 @@ function dayData(){const ks=Object.values(KID).filter(k=>cpHas('day',k.cls));con
     sb:ks.filter(k=>{const s=kidStatus(k.id);return s.present&&s.OUT==='SB'&&!sbDoubt(k.id)}).map(k=>({k,g:G(k)})),doubt:ks.filter(k=>sbDoubt(k.id)).map(k=>({k,g:G(k)})),ss:ks.filter(k=>ssDayVal(k.id)==='P').map(k=>({k,g:G(k)})),unif:ks.filter(k=>G(k).unif&&(G(k).unif.items||[]).length).map(k=>({k,g:G(k)})),lunch:ks.filter(k=>G(k).lunch).map(k=>({k,g:G(k)}))}}
 function sbSrc(k){const v=sbDay(k.id);const d=S.sb[seg(k.cls)]||{};if(((S.gate[k.id]||{}).out||{}).type==='SB')return 'Front Office';if(v===true)return 'Marked by '+byShort(d.by||'PL');if(v==='D')return 'Doubt – to confirm';return 'Regular list – not marked yet'}
 function renderDay(){
-  $('dayH').textContent='Day Summary – '+fmtDL(S.date);cpRender('dayCp','day');const D=dayData();
-  const kp=[['Late Comers',D.late.length,'LATE'],['Early Leavers',D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Stay Back Doubt',D.doubt.length,'LATE'],['Errors',errRows([S.date]).length,'A'],['Uniform Defaulters',D.unif.length,'A'],['Lunch Boxes',D.lunch.length,'SB']];
+  $('dayH').textContent='Day Summary – '+fmtDL(S.date);cpRender('dayCp','day');const D=dayData();const DA=allDoubts();
+  const kp=[['Late Comers',D.late.length,'LATE'],['Early Leavers',D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Stay Back Doubt',DA.length+(DA.length?' <small style="font-size:12px">('+DA.filter(x=>x.pending).length+' pending)</small>':''),'LATE'],['Errors',errRows([S.date]).length,'A'],['Uniform Defaulters',D.unif.length,'A'],['Lunch Boxes',D.lunch.length,'SB']];
   $('dayBody').innerHTML='<div class="daykp">'+kp.map(x=>'<div class="c-'+x[2]+'"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+'</div>'+
     '<div class="card">'+catHead('Late Comers',D.late.length,'LATE')+strips(D.late,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'),{empty:'No late comers.'})+'</div>'+
     '<div class="card">'+catHead('Early Leavers',D.early.length,'EARLY')+strips(D.early,r=>nrow(esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{empty:'No early leavers.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back',D.sb.length,'SB')+strips(D.sb,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(sbSrc(r.k))]),''),{empty:'No stay back students.'})+'</div>'+
     '<div class="card">'+errHtml(errRows([S.date]).filter(r=>!r.k||cpHas('day',r.k.cls)),'day','Errors of the Day')+'</div>'+
     '<div class="card">'+catHead('Stay Back Doubt – confirm with parent',D.doubt.length,'LATE')+strips(D.doubt,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Marked by '+esc(byShort((S.sb[seg(r.k.cls)]||{}).by||''))]),''),{empty:'No doubt cases.'})+'</div>'+
+    '<div class="card">'+catHead('Stay Back Doubts – all received today',DA.length,'LATE')+'<p class="muted" style="margin:0 0 6px">'+DA.filter(x=>!x.pending).length+' cleared · '+DA.filter(x=>x.pending).length+' pending</p>'+
+      strips(DA,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Posted '+esc(r.at||'–')+(r.by?' by '+esc(byShort(r.by)):''),r.pending?'<b style="color:var(--late)">Pending</b>':'Cleared '+esc(r.clr||'–')+(r.clrBy?' by '+esc(byShort(r.clrBy)):'')]),r.pending?'<span class="tag t-LATE">Pending</span>':'<span class="tag t-SB">'+esc(r.res||'Cleared')+'</span>'),{empty:'No stay back doubts today.'})+'</div>'+
     '<div class="card">'+catHead('Lunch Boxes',D.lunch.length,'SB')+strips(D.lunch,r=>{const L=r.g.lunch;return nrow(esc(r.k.name),dots(['Received '+esc(L.recv.time),L.del?'Delivered '+esc(L.del.time):'<b style="color:var(--late)">Not delivered yet</b>',L.appr?'Approved':'Without approval',esc(L.rem||'')]),'')},{empty:'No lunch boxes today.'})+'</div>'+
     '<div class="card">'+catHead('Uniform Defaulters',D.unif.length,'A')+strips(D.unif,r=>nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(r.g.unif))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(r.g.unif.rem),r.g.unif.by?'Logged by '+esc(r.g.unif.by)+(r.g.unif.time?' '+esc(r.g.unif.time):''):'']),''),{empty:'No uniform defaulters.'})+'</div>';
 }
@@ -1325,6 +1346,7 @@ function dayText(){const D=dayData();const a=cpGet('day');let t='*FIS Day Summar
   blk('Early Leavers',D.early,r=>' – '+(r.g.out.time||'')+(r.g.rem?' – '+r.g.rem:'')+' ('+modeLabel(r.k)+')');
   blk('Stay Back',D.sb,r=>' ('+modeLabel(r.k)+')');
   blk('Stay Back Doubt',D.doubt,r=>' ('+modeLabel(r.k)+')');
+  blk('Stay Back Doubts – all received today',allDoubts(),r=>' – posted '+(r.at||'–')+(r.pending?' – pending':' – cleared '+(r.clr||'–')+(r.res?' ('+r.res+')':'')));
   blk('Lunch Boxes',D.lunch,r=>' – '+(r.g.lunch.del?'delivered '+r.g.lunch.del.time:'not delivered')+(r.g.lunch.appr?' (approved)':' (without approval)'));
   blk('Uniform Defaulters',D.unif,r=>' – '+unifTxt(r.g.unif));
   return t}

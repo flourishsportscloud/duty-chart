@@ -11,6 +11,7 @@
 */
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const FULL_NAMES=["harsh","vaishali","nahida","saurabh","jay","anoop","priyanka","chandan","rahul","nishant","sanjana","diksha","divyanshi","karishma","poonam","sharda","asha","sarita","saba"]; /* these people see and do everything, like the Director */
+const OBS_NAMES=["manmohan","akash"]; /* sports and fitness heads: they see and write observations like the Director team */
 const TOKEN_DAYS=120, CHUNK=40000, MAX_LEN=6000000;
 
 function setupCoCurricular(){
@@ -57,18 +58,24 @@ function writeStateOld(json){
   sh.getRange(2,1,rows.length,2).setValues(rows);
 }
 /* pure helpers: no private observation reaches a non-admin, and a non-admin can never change one */
-function scrub(json){
-  const o=JSON.parse(json);
-  Object.keys(o.sessions||{}).forEach(k=>{const s=o.sessions[k];s.obs=(s.obs||[]).filter(x=>x.conv)});
+function scrub(json,name){
+  const o=JSON.parse(json);const me=String(name||"").trim().toLowerCase();
+  /* a person always gets back the observations they wrote themselves */
+  const mine=x=>me&&String(x.by||"").trim().toLowerCase()===me;
+  Object.keys(o.sessions||{}).forEach(k=>{const s=o.sessions[k];s.obs=(s.obs||[]).filter(x=>x.conv||mine(x))});
+  o.acobs=(o.acobs||[]).filter(mine);
   return JSON.stringify(o);
 }
-function mergePriv(inJson,storedJson){
-  const a=JSON.parse(inJson), b=JSON.parse(storedJson);
+function mergePriv(inJson,storedJson,name){
+  const a=JSON.parse(inJson), b=JSON.parse(storedJson);const me=String(name||"").trim().toLowerCase();
+  const mine=x=>me&&String(x.by||"").trim().toLowerCase()===me;
   Object.keys(a.sessions||{}).forEach(k=>{
     const s=a.sessions[k], old=(b.sessions&&b.sessions[k])?b.sessions[k].obs||[]:[];
     const oldConv={};old.filter(x=>x.conv).forEach(x=>oldConv[x.id]=1);
-    s.obs=(s.obs||[]).filter(x=>x.conv&&oldConv[x.id]).concat(old.filter(x=>!x.conv));
+    /* keep: conveyed ones that already existed, and the person's own (new or edited). Other people's private ones stay as stored. */
+    s.obs=(s.obs||[]).filter(x=>(x.conv&&oldConv[x.id])||(mine(x)&&!(x.conv&&oldConv[x.id]))).concat(old.filter(x=>!x.conv&&!mine(x)));
   });
+  { const own=(a.acobs||[]).filter(mine),rest=(b.acobs||[]).filter(x=>!mine(x));a.acobs=rest.concat(own) }
   /* sessions a non-admin removed keep their private observations out of reach but are not lost */
   Object.keys(b.sessions||{}).forEach(k=>{if(!a.sessions[k]&&(b.sessions[k].obs||[]).some(x=>!x.conv)){a.sessions[k]=b.sessions[k]}});
   return JSON.stringify(a);
@@ -82,11 +89,12 @@ function doPost(e){
     const me=readToken(req.code);
     if(!me)return out({ok:false,auth:true,error:"Please log in again."});
     const admin=me.role==="admin"||FULL_NAMES.indexOf(String(me.name||"").trim().toLowerCase().split(/\s+/)[0])>=0;
+    const first=String(me.name||"").trim().toLowerCase().split(/\s+/)[0];const seeObs=admin||OBS_NAMES.indexOf(first)>=0;
     let data=null;
     if(req.fn==="getState"){
       const cur=ver();
       if(cur>0&&Number(a[0])===cur)data={same:true,ver:cur,role:me.role,name:me.name};
-      else{const j=readState();data={ver:cur,json:j?(admin?j:scrub(j)):null,role:me.role,name:me.name}}
+      else{const j=readState();data={ver:cur,json:j?(seeObs?j:scrub(j,me.name)):null,role:me.role,name:me.name}}
     }else if(req.fn==="putState"){
       const incoming=String(a[1]||"");
       if(incoming.length<2||incoming.length>MAX_LEN)fail("That is too large to save.");
@@ -95,7 +103,7 @@ function doPost(e){
         if(cur>0&&Number(a[0])!==cur)return {conflict:true,ver:cur};
         if(cur===0&&!admin)fail("Only the Director can load the first data.");
         let json=incoming;
-        if(!admin&&cur>0){const st=readState();if(st)json=mergePriv(incoming,st)}
+        if(!seeObs&&cur>0){const st=readState();if(st)json=mergePriv(incoming,st,me.name)}
         JSON.parse(json);
         writeState(json);
         const nv=cur+1;PropertiesService.getScriptProperties().setProperty("VER",String(nv));
@@ -153,7 +161,9 @@ function guardState(stored,incoming){
         return;
       }
       b.marks=b.marks||{};
-      Object.keys(a.marks).forEach(function(k){if(!(k in b.marks)&&stu[k]){b.marks[k]=a.marks[k];fixed++}});
+      let lostN=0,lostNoStu=0;
+      Object.keys(a.marks).forEach(function(k){if(!(k in b.marks)){if(stu[k]){b.marks[k]=a.marks[k];fixed++;lostN++}else lostNoStu++}});
+      if(lostN||lostNoStu){try{const ss0=SpreadsheetApp.getActive();const eh=ss0.getSheetByName("Errors")||ss0.insertSheet("Errors");eh.appendRow([new Date(),"guard","marks dropped by a save: "+id+" restored="+lostN+" notRestored(student gone)="+lostNoStu,"",""])}catch(e){}}
       if(a.sub&&!b.sub){b.sub=a.sub;fixed++}
       if(a.subx){b.subx=b.subx||{};Object.keys(a.subx).forEach(function(k){if(!b.subx[k]){b.subx[k]=a.subx[k];fixed++}})}
       if(b.status==="planned"&&a.status&&a.status!=="planned"){b.status=a.status;fixed++}
@@ -267,6 +277,7 @@ function m3(b,l,s){
  const J=JSON.stringify,isO=x=>x&&typeof x==='object'&&!Array.isArray(x);
  if(J(l)===J(b))return s;
  if(J(s)===J(b))return l;
+ if(Array.isArray(l)&&Array.isArray(s)&&l.concat(s).every(x=>x===null||typeof x!=='object'))return l;
  if(Array.isArray(l)&&Array.isArray(s)){
   const bb=Array.isArray(b)?b:[];
   const key=x=>x&&typeof x==='object'?(x.id!=null?'i'+x.id:(x.ts!=null&&x.m!=null?'t'+x.ts+'|'+x.m:'j'+J(x))):'p'+J(x);
@@ -327,3 +338,117 @@ function putPatch(ops,admin){
     return {ver:nv,prev:cur};
   });
 }
+
+
+/* ===== One-time recovery of attendance data lost between 3 and 9 Dec 2026 (9 Dec) =====
+   Fills ONLY what is missing today (never overwrites anything that exists) from the copies in the Backup and Daily sheets, newest copy first.
+   Covers class marks, lesson/week plans, submissions, observations, academy attendance and staff check-ins. Roster, enrolments and the log are left as they are.
+   Run restoreLostDry() first (reports counts, writes nothing), then restoreLostGo(). */
+const RESTORE_SRC=[["Backup","2026-12-09 07:52"],["Backup","2026-12-08 17:58"],["Backup","2026-12-08 15:19"],["Daily","2026-12-08"],["Daily","2026-12-07"],["Daily","2026-12-04"],["Daily","2026-12-03"]];
+function fillMissing_(d,s,rep,key){
+  if(!s||typeof s!=="object"||!d||typeof d!=="object")return;
+  Object.keys(s).forEach(function(k){
+    const v=s[k];
+    if(d[k]===undefined){d[k]=v;rep[key]=(rep[key]||0)+1}
+    else if(v&&typeof v==="object"&&!Array.isArray(v)&&d[k]&&typeof d[k]==="object"&&!Array.isArray(d[k]))fillMissing_(d[k],v,rep,key);
+    else if(Array.isArray(v)&&Array.isArray(d[k])&&v.length&&v[0]&&typeof v[0]==="object"&&v[0].id!=null){
+      const have={};d[k].forEach(function(x){if(x&&x.id!=null)have[x.id]=1});
+      v.forEach(function(x){if(x&&x.id!=null&&!have[x.id]){d[k].push(x);rep[key]=(rep[key]||0)+1}});
+    }
+  });
+}
+function readSnap_(tab,tag){
+  const sh=SpreadsheetApp.getActive().getSheetByName(tab);if(!sh)return null;
+  const last=sh.getLastRow();if(last<1)return null;
+  const tz=Session.getScriptTimeZone(),fmt=tab==="Daily"?"yyyy-MM-dd":"yyyy-MM-dd HH:mm";
+  const a=sh.getRange(1,1,last,1).getValues().map(function(r){const x=r[0];return x instanceof Date?Utilities.formatDate(x,tz,fmt):String(x)});
+  const first=a.indexOf(tag);if(first<0)return null;let end=first;while(end+1<last&&a[end+1]===tag)end++;
+  const rows=sh.getRange(first+1,2,end-first+1,2).getValues().sort(function(x,y){return Number(x[0])-Number(y[0])});
+  return JSON.parse(rows.map(function(r){return r[1]}).join(""));
+}
+function snapTags_(tab,fmt){
+  const sh=SpreadsheetApp.getActive().getSheetByName(tab);if(!sh||sh.getLastRow()<1)return[];
+  const tz=Session.getScriptTimeZone(),seen={},out=[];
+  sh.getRange(1,1,sh.getLastRow(),1).getValues().forEach(function(r){const x=r[0];const t=x instanceof Date?Utilities.formatDate(x,tz,fmt):String(x);if(!seen[t]){seen[t]=1;out.push(t)}});
+  return out.reverse();
+}
+function restoreLost_(dry){
+  return lock(function(){
+    const stored=readState();const cur=JSON.parse(stored);
+    const stu={};(cur.students||[]).forEach(function(x){stu[x.id]=1});
+    cur.sessions=cur.sessions||{};cur.days=cur.days||{};cur.ac=cur.ac||{};cur.ac.att=cur.ac.att||{};cur.staff=cur.staff||{};
+    const rep={};const used=[];
+    const srcs=snapTags_("Backup","yyyy-MM-dd HH:mm").slice(0,12).map(function(t){return["Backup",t]}).concat(snapTags_("Daily","yyyy-MM-dd").slice(0,3).map(function(t){return["Daily",t]}));
+    srcs.forEach(function(src){
+      let s=null;try{s=readSnap_(src[0],src[1])}catch(e){rep["error "+src[1]]=String(e).slice(0,80)}
+      if(!s){used.push(src[1]+": not found");return}
+      used.length<40&&used.push(src[1]+": ok");
+      Object.keys(s.sessions||{}).forEach(function(id){
+        const a=s.sessions[id];if(!a)return;const b=cur.sessions[id];
+        if(!b){
+          if(Object.keys(a.marks||{}).length||a.lp||a.sub){
+            const dup=Object.keys(cur.sessions).some(function(x){const c=cur.sessions[x];return c&&c.date===a.date&&c.lane===a.lane&&c.start===a.start&&String(c.targets)===String(a.targets)});
+            if(dup){rep.skippedDuplicate=(rep.skippedDuplicate||0)+1;return}
+            cur.sessions[id]=a;rep.sessionsBack=(rep.sessionsBack||0)+1;rep.sample=(rep.sample||[]).concat([id+":"+Object.keys(a.marks||{}).length]).slice(0,12);
+            const d=cur.days[a.date]||(cur.days[a.date]={absent:{},note:"",holiday:"",image:null,ids:[],init:false});
+            d.ids=d.ids||[];if(d.ids.indexOf(id)<0)d.ids.push(id);
+          }
+          return;
+        }
+        Object.keys(a).forEach(function(f){
+          if(f==="marks"){
+            b.marks=b.marks||{};
+            Object.keys(a.marks||{}).forEach(function(k){if(!(k in b.marks)&&stu[k]){b.marks[k]=a.marks[k];rep.marks=(rep.marks||0)+1}});
+          }else if(b[f]===undefined){b[f]=a[f];rep["sess."+f]=(rep["sess."+f]||0)+1}
+          else if(a[f]&&typeof a[f]==="object")fillMissing_(b[f],a[f],rep,"sess."+f);
+        });
+        if(b.status==="planned"&&((b.marks&&Object.keys(b.marks).length)||b.sub))b.status="held";
+      });
+      fillMissing_(cur.ac.att,(s.ac&&s.ac.att)||{},rep,"academyAtt");
+      fillMissing_(cur.staff,s.staff||{},rep,"staffCheckin");
+      ["stock","inv","ann","lt","tg","requests","wk"].forEach(function(k){
+        if(s[k]===undefined||s[k]===null)return;
+        if(cur[k]===undefined||cur[k]===null){cur[k]=s[k];rep["top."+k]=(rep["top."+k]||0)+1}
+        else if(typeof s[k]==="object")fillMissing_(cur[k],s[k],rep,"top."+k);
+      });
+    });
+    const json=JSON.stringify(cur);
+    const res={sources:used,restored:rep,size:json.length,before:stored.length,limit:MAX_LEN};
+    if(dry)return res;
+    if(json.length>MAX_LEN)fail("Result too large: "+json.length);
+    const P=PropertiesService.getScriptProperties();
+    P.setProperty("LASTSNAP","0");recordBackup(stored,[]);P.setProperty("LASTSNAP","0");
+    writeStateRaw(json);recordBackup(json,[]);
+    const nv=ver()+1;P.setProperty("VER",String(nv));res.ver=nv;
+    return res;
+  });
+}
+function restoreLostDry(){const r=restoreLost_(true);Logger.log(JSON.stringify(r));return r}
+function restoreLostGo(){const r=restoreLost_(false);Logger.log(JSON.stringify(r));return r}
+
+
+/* ===== Remove the empty sessions the 9 Dec recovery put back (9 Dec) =====
+   The recovery re-added 50 sessions that were later moved to a new start time. They hold nothing (no marks, no submission, no observation), so they only show as duplicate empty classes.
+   Removes a session ONLY if it is not in the copy of 14:43 on 9 Dec (before the recovery), is still "planned", and holds nothing. Run cleanupRestoredDry() first. */
+function cleanupRestored_(dry){
+  return lock(function(){
+    const pre=readSnap_("Backup","2026-12-09 14:43");if(!pre)fail("copy of 14:43 not found");
+    const stored=readState();const cur=JSON.parse(stored);const rep={removed:0,kept:0,ids:[]};
+    Object.keys(cur.sessions||{}).forEach(function(id){
+      if(pre.sessions&&pre.sessions[id])return;
+      const x=cur.sessions[id];if(!x)return;
+      const empty=x.status==="planned"&&!Object.keys(x.marks||{}).length&&!x.sub&&!x.subx&&!(x.obs&&x.obs.length);
+      if(!empty||x.date>"2026-12-09"){rep.kept++;return}
+      rep.removed++;if(rep.ids.length<6)rep.ids.push(id);
+      delete cur.sessions[id];
+      const d=cur.days&&cur.days[x.date];if(d&&d.ids){const i=d.ids.indexOf(id);if(i>=0)d.ids.splice(i,1)}
+    });
+    if(dry)return rep;
+    const json=JSON.stringify(cur);const P=PropertiesService.getScriptProperties();
+    P.setProperty("LASTSNAP","0");recordBackup(stored,[]);
+    writeStateRaw(json);const nv=ver()+1;P.setProperty("VER",String(nv));rep.ver=nv;
+    return rep;
+  });
+}
+function cleanupRestoredDry(){const r=cleanupRestored_(true);Logger.log(JSON.stringify(r));return r}
+function cleanupRestoredGo(){const r=cleanupRestored_(false);Logger.log(JSON.stringify(r));return r}

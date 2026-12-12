@@ -4,7 +4,7 @@ let view = "cm", pcls = 1, psec = "A";
 function mkScope(){ return {cls: new Set(), secs: new Set()}; }     // empty = all
 function inScope(sc, c, s){ return myCls(c) && (!sc.cls.size || sc.cls.has(c)) && (!sc.secs.size || sc.secs.has(s)); }
 function scopeLabel(sc){
-  const c = sc.cls.size ? "Class " + Array.from(sc.cls).sort((a,b) => a - b).join(", ") : !myClasses().length ? "Pre Primary (PG–UKG) — not in this app yet" : limited() ? "Classes " + myClasses()[0] + "–" + myClasses().slice(-1)[0] : "Whole school";
+  const c = sc.cls.size ? Array.from(sc.cls).sort(clsSort).map(CN).join(", ") : !myClasses().length ? "No classes" : limited() ? (myClasses()[0] >= 12 ? "Pre Primary (PG–UKG)" : "Classes " + myClasses()[0] + "–" + myClasses().slice(-1)[0]) : "Whole school";
   const s = sc.secs.size ? " · Section " + Array.from(sc.secs).sort().join(" + ") : sc.cls.size ? " · all sections" : "";
   return c + s;
 }
@@ -12,7 +12,7 @@ function scopePicker(sc){
   const wrap = el("div"); wrap.style.display = "grid"; wrap.style.gap = "8px";
   const cc = el("div","chips"); cc.setAttribute("aria-label","Classes");
   cc.appendChild(btn("chip sm" + (!sc.cls.size ? " on" : ""), limited() ? "All my classes" : "All classes", () => { sc.cls.clear(); render(true); }));
-  myClasses().forEach(c => { const b = btn("chip sm" + (sc.cls.has(c) ? " on" : ""), String(c), () => { if (sc.cls.has(c)) sc.cls.delete(c); else sc.cls.add(c); render(true); }, "Class " + c); b.setAttribute("aria-pressed", String(sc.cls.has(c))); cc.appendChild(b); });
+  myClasses().forEach(c => { const b = btn("chip sm" + (sc.cls.has(c) ? " on" : ""), CS(c), () => { if (sc.cls.has(c)) sc.cls.delete(c); else sc.cls.add(c); render(true); }, CN(c)); b.setAttribute("aria-pressed", String(sc.cls.has(c))); cc.appendChild(b); });
   wrap.appendChild(cc);
   const avail = new Set(); for (const c of myClasses()) if (!sc.cls.size || sc.cls.has(c)) sections(c).forEach(x => avail.add(x));
   Array.from(sc.secs).forEach(x => { if (!avail.has(x)) sc.secs.delete(x); });
@@ -37,7 +37,7 @@ function listCards(box, list, per){
   list.sort((a,b) => (a.dt < b.dt ? 1 : a.dt > b.dt ? -1 : 0) || a.c - b.c || a.s.localeCompare(b.s) || a.i - b.i);
   let last = "";
   list.forEach(it => {
-    const g = (per !== "day" ? nice(it.dt) + " · " : "") + "Class " + it.c + " " + it.s;
+    const g = (per !== "day" ? nice(it.dt) + " · " : "") + CN(it.c) + " " + it.s;
     if (g !== last) { const h = el("div","dgrp", g); h.appendChild(el("small", null, list.filter(x => x.dt === it.dt && x.c === it.c && x.s === it.s).length + "")); box.appendChild(h); last = g; }
     box.appendChild(itemCard(it));
   });
@@ -138,7 +138,7 @@ function renderSms(box, all){
   if (!all.length) { const e = el("div","card"); const m = el("div","empty"); m.appendChild(el("b", null, "No SMS due")); m.appendChild(document.createTextNode("No child has been flagged enough days in a row.")); e.appendChild(m); box.appendChild(e); return; }
   let last = "";
   all.sort((a,b) => (a.sent ? 1 : 0) - (b.sent ? 1 : 0) || a.c - b.c || a.s.localeCompare(b.s) || a.i - b.i).forEach(it => {
-    const g = it.sent ? "Sent" : "Class " + it.c + " " + it.s; if (g !== last) { box.appendChild(el("div","dgrp", g)); last = g; }
+    const g = it.sent ? "Sent" : CN(it.c) + " " + it.s; if (g !== last) { box.appendChild(el("div","dgrp", g)); last = g; }
     const card = el("article","rc"); const h = el("div","rc-h");
     h.appendChild(el("span","roll", String(it.i + 1)));
     const n = el("div","rc-n", title(it.nm)); n.appendChild(el("span","cs", it.c + it.s)); h.appendChild(n);
@@ -162,7 +162,7 @@ let dper = "day", drep = null; const bsc = mkScope();
 function dashRange(){ return dper === "day" ? [date, date] : dper === "week" ? [shiftDate(date, -6), date] : [shiftDate(date, -29), date]; }
 function eachKid(from, to, fn){
   let dt = to, g = 0;
-  while (dt >= from && g++ < 40) { for (let c = 1; c <= 11; c++) { if (!docs[docId(c, dt)]) continue; sections(c).forEach(s => inScope(bsc, c, s) && (ROSTER[c][s] || []).forEach((nm, i) => fn(dt, c, s, i, nm, mark(c, s, i, dt)))); } dt = shiftDate(dt, -1); }
+  while (dt >= from && g++ < 40) { for (const c of ALLC) { if (!docs[docId(c, dt)]) continue; sections(c).forEach(s => inScope(bsc, c, s) && (ROSTER[c][s] || []).forEach((nm, i) => fn(dt, c, s, i, nm, mark(c, s, i, dt)))); } dt = shiftDate(dt, -1); }
 }
 function buildReports(){
   const [from, to] = dashRange(), R = [];
@@ -177,7 +177,7 @@ function buildReports(){
   add("Follow-through", "fup", "Followed up", "sky", mk("fup"));
   const sm = smsDue().filter(x => !x.sent && inScope(bsc, x.c, x.s)).map(x => ({dt:date, c:x.c, s:x.s, i:x.i, nm:x.nm, d:LABEL[x.cat] + " · " + x.n + " days", st:"To send"}));
   add("Follow-through", "sms", "SMS to send", "bad", sm);
-  const nsub = []; for (let c = 1; c <= 11; c++) sections(c).forEach(s => { if (inScope(bsc, c, s) && (ROSTER[c][s] || []).length && !subOf(c, s, date)) nsub.push({dt:date, c, s, i:-1, nm:"Class " + c + " " + s, d: secDone(c, s, date) ? "Marked, not submitted" : "Not marked"}); });
+  const nsub = []; ALLC.forEach(c => sections(c).forEach(s => { if (inScope(bsc, c, s) && (ROSTER[c][s] || []).length && !subOf(c, s, date)) nsub.push({dt:date, c, s, i:-1, nm:CN(c) + " " + s, d: secDone(c, s, date) ? "Marked, not submitted" : "Not marked"}); }));
   add("Follow-through", "nsub", "Sections not submitted", "mute", nsub, "For " + nice(date));
   return R;
 }
@@ -195,7 +195,7 @@ const CELL = {
 };
 function kidProfile(k){
   const card = el("div","card"); const nm = (ROSTER[k.c][k.s] || [])[k.i] || "";
-  const h = el("div","cardh"); const h2 = el("h2", null, title(nm)); h2.appendChild(el("small", null, "Class " + k.c + " " + k.s + " · Roll " + (k.i + 1))); h.appendChild(h2);
+  const h = el("div","cardh"); const h2 = el("h2", null, title(nm)); h2.appendChild(el("small", null, CN(k.c) + " " + k.s + " · Roll " + (k.i + 1))); h.appendChild(h2);
   h.appendChild(btn("btn ghost sm", "Close", () => { kid = null; render(true); })); card.appendChild(h);
   const pad = el("div","pad");
   const per = el("div","seg"); [[7,"Last 7 days"],[30,"Last 30 days"]].forEach(([n,l]) => per.appendChild(btn(kper === n ? "on" : "", l, () => { kper = n; render(true); }))); pad.appendChild(per);
@@ -248,7 +248,7 @@ function lookupCard(){
   if (kq.length >= 2 && !kid) {
     const ms = kidMatches(kq), names = el("div","names");
     if (!ms.length) pad.appendChild(el("div","small muted", "No student found."));
-    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; render(true); }); b.appendChild(el("small", null, x.c + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
+    ms.forEach(x => { const b = btn("nm t-navy", "", () => { kid = {c:x.c, s:x.s, i:x.i}; render(true); }); b.appendChild(el("small", null, (PRE_NAME[x.c] ? PRE_NAME[x.c] + " " : x.c) + x.s)); b.appendChild(document.createTextNode(title(x.n))); names.appendChild(b); });
     pad.appendChild(names);
   }
   card.appendChild(pad);
@@ -287,7 +287,7 @@ function reportPanel(r){
   const act = el("div","row"); act.style.padding = "10px 14px"; act.style.borderBottom = "1px solid var(--line2)";
   act.appendChild(btn("btn sm", "Copy for WhatsApp", () => {
     const L = ["*" + r.l + "* – " + (from === to ? dmy(to) : dmy(from) + " to " + dmy(to)), ""]; let g = "";
-    rows.forEach((x, n) => { const gg = (from === to ? "" : dmy(x.dt) + " · ") + "Class " + x.c + " " + x.s; if (gg !== g) { if (g) L.push(""); L.push("*" + gg + "*"); g = gg; } L.push((x.i >= 0 ? (x.i + 1) + ". " + title(x.nm) : x.nm) + (r.grp === "Attendance & diary" ? "" : " – " + String(x.d).replace(/\s+/g, " ")) + (x.st ? " _(" + x.st + ")_" : "")); });
+    rows.forEach((x, n) => { const gg = (from === to ? "" : dmy(x.dt) + " · ") + CN(x.c) + " " + x.s; if (gg !== g) { if (g) L.push(""); L.push("*" + gg + "*"); g = gg; } L.push((x.i >= 0 ? (x.i + 1) + ". " + title(x.nm) : x.nm) + (r.grp === "Attendance & diary" ? "" : " – " + String(x.d).replace(/\s+/g, " ")) + (x.st ? " _(" + x.st + ")_" : "")); });
     copyText(L.join("\n"), "Report copied for WhatsApp");
   }));
   act.appendChild(btn("btn ghost sm", "Copy for Excel", () => {

@@ -1,0 +1,91 @@
+/* Phone Back closes the list (through the page's own closeOverlay). */
+/* Transport Operations – dashboard tiles open a list of just those names; each can be ticked "Checked".
+   Loaded by ../fis/shell.js on the Transport Operations page. Ticks are kept in that day's report (eod.chk). */
+(function(){
+if(typeof renderDash!=="function"||typeof dayFacts!=="function")return;
+var SHT={noin:"No check-in",abs:"Absent",late:"Staff late arrivals",uni:"Without uniform",male:"Male conductor",bus:"Bus late comers",comp:"Complaints",req:"Transport requests",barr:"Bus late arrival",veh:"Vehicles needing attention",day:"Daily tasks done",sup:"Supervisor tasks done"};
+var VIEW={day:1,sup:1};
+var LBL={"no check-in":"noin","absent":"abs","late arrivals":"late","without uniform":"uni","male conductor":"male","bus late comers":"bus","staff late arrivals":"late","complaints":"comp","transport requests":"req","bus late arrival":"barr"};
+var shOpen="";
+function E(s){return esc(s==null?"":s)}
+function shRows(k){var F=dayFacts(date),cov=coverMap(),N=function(id){return personName(id,id)},ph=function(id){return (roster.phone||{})[id]||""};
+  if(k==="noin")return noCheckIn(date).map(function(x){return{k:x.id+"|"+x.k,n:N(x.id),s:(x.k==="m"?"Morning check-in":x.k==="o"?"No check-out":"Afternoon check-in")+" · "+roleOf(x.id),v:"due "+h12(x.due),c:"red",ph:ph(x.id)}});
+  if(k==="abs")return F.abs.map(function(id){return{k:id,n:N(id),s:roleOf(id),v:slotOf(id)?(cov[id]?"Covered: "+N(cov[id]):"NOT COVERED"):"",c:slotOf(id)&&!cov[id]?"red":"grn",ph:ph(id)}});
+  if(k==="late")return F.late.slice().sort(function(a,b){return b.min-a.min}).map(function(x){return{k:x.id+"|"+x.k,n:N(x.id),s:(x.k==="m"?"Morning":"Afternoon")+" · ideal "+h12(rtOf(x.id,x.k))+" · in "+h12(x.t)+" · "+roleOf(x.id),v:"+"+x.min+" min",c:"red",ph:ph(x.id)}});
+  if(k==="uni")return F.uni.map(function(id){var p=puOf(date,id);return{k:id,n:N(id),s:roleOf(id),v:[p.um?"morning":"",p.ua?"afternoon":""].filter(Boolean).join(" + "),c:"blu",ph:ph(id)}});
+  if(k==="male")return F.male.map(function(m){return{k:m.id,n:N(m.id),s:m.v.label+" conductor seat",v:"Male",c:"red",ph:ph(m.id)}});
+  if(k==="bus")return LC.ros?lcDayRows().map(function(r){return{k:r.id,n:r.k[1]+" · "+r.k[2],s:r.v.l+(r.g.rem?" · "+r.g.rem:"")+" · late "+r.n+"× this month",v:r.st==="abs"?"Absent – no info":(r.g.in.min?r.g.in.min+" min late":"Late"),c:r.st==="abs"?"red":"amb",ph:""}}):[];
+  if(k==="comp"||k==="req"){var X=typeof crDay==="function"?crDay(date):null;if(!X)return[];
+    return (k==="comp"?X.c:X.r).map(function(e){var o=X.ov(e.id)||{},rq=o.rq||{},vh=X.veh(e).join(", ");
+      return{k:String(e.id),n:e.name+" · "+e.cls,s:(vh?vh+" — ":"")+String(e.text||"").slice(0,140),v:k==="req"?(rq.dec||(rq.ack?"Acknowledged":"New")):(vh?"":"vehicle ?"),c:k==="req"?(rq.dec==="Denied"?"red":rq.dec==="Approved"?"grn":"amb"):"red",ph:""}})}
+  if(k==="barr")return barrRows().map(function(r){return{k:r.vk,n:r.l,s:"Arrived "+h12(r.arr)+" · should reach by "+h12(r.cut)+(r.by?" · marked by "+r.by:""),v:"+"+r.min+" min",c:"red",ph:""}});
+  if(k==="veh")return (typeof issNeed==="function"?issNeed():[]).map(function(n){return{k:n.vid,n:issVL(n.vid),s:n.iss.map(function(x){return typL(x.type)+": "+(x.desc||"")+" · "+daysOpen(x)+"d"}).concat(n.auto.map(function(a){return a.t})).slice(0,3).join(" · "),v:n.off?"Off road":(n.iss.length?n.iss.length+" open":"flag"),c:n.off?"red":"amb",ph:""}});
+  if(k==="day"){var D=[];W.forEach(function(w){w.g.forEach(function(g){g[1].forEach(function(t){if(state.s[t[0]]==="done"){var tm2=(state.tt||{})[t[0]]||"";D.push({k:t[0],n:t[1],s:w.t+" · "+w.n+((state.n||{})[t[0]]?" · "+state.n[t[0]]:""),v:tm2?h12(tm2):"✓",c:"grn",ph:"",o:tm2?hmM(tm2):9999})}})})});return D.sort(function(a,b){return a.o-b.o})}
+  if(k==="sup"){var S2=[];SUPS.forEach(function(x){var d=supDay(x[0]);d.list.forEach(function(sl){sl.items.forEach(function(it){if(d.st[it.id]!=="done")return;var t1=d.ts[it.id]||d.at[it.id]||"",t2=d.te[it.id]||"";
+      S2.push({g:x[1],gi:SUPS.indexOf(x),k:x[0]+"|"+it.id,n:hiT(it.name),s:sl.t+(d.n[it.id]?" · "+d.n[it.id]:""),v:t1?h12(t1)+(t2?" – "+h12(t2):""):"✓",c:"grn",ph:"",o:t1?hmM(t1):9999})})})});return S2.sort(function(a,b){return a.gi-b.gi||a.o-b.o})}
+  return[]}
+/* ---- bus late arrival: vehicle arrival times from Arrivals & Departures (att/<date>/veh/<vehicle>.arr) ---- */
+var BA={d:"",at:0,loading:false,err:"",veh:{},cfg:{}};
+function hmM(t){var m=/^(\d{1,2}):(\d{2})/.exec(String(t||""));return m?(+m[1])*60+(+m[2]):null}
+function barrLoad(force){if(BA.loading)return;if(!force&&BA.d===date&&Date.now()-BA.at<120000)return;if(typeof lcCall!=="function")return;
+  BA.loading=true;var d=date;lcCall("days",[[d]]).then(function(v){var D=lcDocs(v),V={};Object.keys(D).forEach(function(p){var m=/^att\/(\d{4}-\d\d-\d\d)\/veh\/(.+)$/.exec(p);if(m&&m[1]===d&&D[p])V[m[2]]=D[p]});
+    BA.veh=V;BA.cfg=D["config/settings"]||BA.cfg||{};BA.d=d;BA.at=Date.now();BA.err=""}).catch(function(e){BA.err=e.login?"Log in again":"Could not load";BA.d=d;BA.at=Date.now()-90000}).then(function(){BA.loading=false;try{render()}catch(e){}})}
+function barrRows(){if(BA.d!==date)return[];var cf=BA.cfg||{},cut=cf.lateAfter||"08:00",ppc=cf.lateAfterPP||"09:00",L={};(LC.ros||[]).forEach(function(v){L[v.k]=v.l});
+  var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<=cm)return;
+    R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,min:a-cm,by:x.by||""})});return R.sort(function(a,b){return b.min-a.min})}
+function allChk(){var e=state.eod||{};return e.chk&&typeof e.chk==="object"?e.chk:{}}
+function shChk(k,rk){var c=(allChk()[k]||{})[rk];return c&&c.at?c:null}
+function shSet(k,rks,on){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").trim()||"Staff",v=on?{by:by,at:Date.now()}:null,p={};
+  state.eod=state.eod||{};if(!state.eod.chk||typeof state.eod.chk!=="object")state.eod.chk={};state.eod.chk[k]=state.eod.chk[k]||{};
+  rks.forEach(function(rk){state.eod.chk[k][rk]=v;p[rk]=v});var q={};q[k]=p;queue({eod:{chk:q}});render()}
+function tm(t){return new Date(t).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}
+function shHTML(){var k=shOpen,R=shRows(k),open=R.filter(function(r){return !shChk(k,r.k)}),done=R.filter(function(r){return shChk(k,r.k)});
+  var row=function(r){var c=shChk(k,r.k);return '<div class="shr '+(c?"ok":"")+'"><div class="shw"><b>'+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+'</div>'+
+    '<div class="shv">'+(r.v?'<span class="v '+r.c+'">'+E(r.v)+'</span>':'')+(r.ph&&!c?'<a class="btn sm" href="tel:'+E(r.ph)+'">📞</a>':'')+
+    (VIEW[k]?'':'<button class="btn sm '+(c?"":"shgo")+'" data-shc="'+E(r.k)+'|'+(c?0:1)+'">'+(c?"Undo":"✓ Checked")+'</button>')+'</div></div>'};
+  return '<div id="shBg" class="shbg" role="dialog" aria-modal="true" aria-label="'+E(SHT[k])+'"><div class="shbox">'+
+    '<div class="shh"><div><b>'+E(SHT[k])+'</b><small>'+dS(date)+' · '+(VIEW[k]?R.length+" done"+(k==="day"?" of "+ALL.length:""):open.length+' to check · '+done.length+' checked')+'</small></div><button class="btn sm" data-shx="1" aria-label="Close">✕</button></div>'+
+    '<div class="shl">'+(R.length?open.map(function(r,i){return (r.g&&(i===0||open[i-1].g!==r.g)?'<div class="shd">'+E(r.g)+' · '+open.filter(function(z){return z.g===r.g}).length+'</div>':'')+row(r)}).join("")+(done.length?'<div class="shd">Checked</div>'+done.map(row).join(""):""):'<div class="empty2">✓ Nobody on this list</div>')+'</div>'+
+    '<div class="shf">'+(open.length>1&&!VIEW[k]?'<button class="btn shgo" data-sha="1">✓ Mark all '+open.length+' checked</button>':'')+(k==="bus"?'<button class="btn" data-go="late" data-shx="1">Open Late comers</button>':'')+(k==="comp"||k==="req"?'<a class="btn" href="../complaints/" style="text-align:center;text-decoration:none">Open Helpdesk</a>':'')+(k==="veh"?'<button class="btn" data-go="issues" data-shx="1">Open Vehicle issues</button>':'')+(k==="day"?'<button class="btn" data-go="tasks" data-shx="1">Open Daily checklist</button>':'')+(k==="sup"?'<button class="btn" data-go="sup" data-shx="1">Open Supervisor duties</button>':'')+(k==="barr"?'<a class="btn" href="../transport/" style="text-align:center;text-decoration:none">Open Arrivals &amp; Departures</a>':'')+'<button class="btn" data-shx="1">Close</button></div></div></div>'}
+function shRender(){var el=document.getElementById("shRoot");if(!shOpen){if(el)el.innerHTML="";return}
+  if(!el){el=document.createElement("div");el.id="shRoot";document.body.appendChild(el)}
+  var sc=el.querySelector(".shl"),top=sc?sc.scrollTop:0;el.innerHTML=shHTML();var n=el.querySelector(".shl");if(n)n.scrollTop=top}
+function shClose(){if(!shOpen)return;shOpen="";shRender()}
+function tag(){var b=document.getElementById("dashBody");if(!b)return;
+  [].forEach.call(b.querySelectorAll(".kp > button[data-go]"),function(t){var sp=t.querySelector("span"),k=sp&&LBL[sp.textContent.trim().toLowerCase()];if(!k)return;
+    t.setAttribute("data-go","__s:"+k);var R=shRows(k);if(!R.length)return;var ck=R.filter(function(r){return shChk(k,r.k)}).length,sm=t.querySelector("small");
+    if(ck===R.length){t.classList.remove("red");t.classList.remove("gold");t.classList.add("grn")}
+    if(sm)sm.insertAdjacentHTML("beforeend",'<em class="tck">'+(ck===R.length?"✓ all checked":ck+" of "+R.length+" checked")+'</em>')});
+  var lt=b.querySelector('.kp > button[data-go="__s:late"] > span');if(lt)lt.textContent="Staff late arrivals";var lh=document.querySelector("#dLate .sh b");if(lh)lh.textContent="Staff late arrivals";
+  if(!b.querySelector('.kp > button[data-go="__s:barr"]')){barrLoad();var bl=b.querySelector('.kp > button[data-go="__s:bus"]'),kp=b.querySelector(".kp");if(!kp)return;
+    var R2=barrRows(),ready=BA.d===date&&!BA.err,ck2=R2.filter(function(r){return shChk("barr",r.vk)}).length,cls=!ready?"grn":R2.length&&ck2<R2.length?"red":"grn";
+    var sub=!ready?(BA.err||"loading from Arrivals & Departures…"):R2.length?R2.slice(0,3).map(function(r){return E(r.l)+" +"+r.min+"m"}).join(", ")+(R2.length?'<em class="tck">'+(ck2===R2.length?"✓ all checked":ck2+" of "+R2.length+" checked")+'</em>':""):"all buses on time · from Arrivals &amp; Departures";
+    var h='<button class="'+cls+'" data-go="__s:barr"><span>Bus late arrival</span><b>'+(ready?R2.length:"…")+'</b><small>'+sub+'</small></button>';
+    if(bl)bl.insertAdjacentHTML("afterend",h);else kp.insertAdjacentHTML("beforeend",h)}
+  [].forEach.call(b.querySelectorAll(".kp > button"),function(t){var sp=t.querySelector("span");if(sp&&sp.textContent.trim().toLowerCase()==="parent information")t.parentNode.removeChild(t)});
+  var kp2=b.querySelector(".kp");if(kp2&&!b.querySelector('.kp > button[data-go="__s:veh"]')){var h2="";
+    try{var V=shRows("veh"),vc=V.filter(function(r){return shChk("veh",r.k)}).length;h2+='<button class="'+(V.length&&vc<V.length?"red":"grn")+'" data-go="__s:veh"><span>Vehicles needing attention</span><b>'+V.length+'</b><small>'+(V.length?V.slice(0,3).map(function(r){return E(r.n)}).join(", ")+'<em class="tck">'+(vc===V.length?"✓ all checked":vc+" of "+V.length+" checked")+'</em>':"no vehicle problem")+'</small></button>'}catch(e){}
+    try{var Dd=shRows("day"),tot=ALL.length,miss=ALL.filter(function(t){return state.s[t.id]==="miss"}).length;h2+='<button class="'+(miss?"gold":"grn")+'" data-go="__s:day"><span>Daily tasks done</span><b>'+Dd.length+'/'+tot+'</b><small>'+(miss?miss+" not done · ":"")+'tap for the list</small></button>'}catch(e){}
+    try{var Sd=shRows("sup"),per=SUPS.map(function(x){return x[1]+" "+Sd.filter(function(r){return r.k.indexOf(x[0]+"|")===0}).length}).join(" · ");h2+='<button class="grn" data-go="__s:sup"><span>Supervisor tasks done</span><b>'+Sd.length+'</b><small>'+E(per)+' · in time order</small></button>'}catch(e){}
+    kp2.insertAdjacentHTML("beforeend",h2)}}
+if(typeof closeOverlay==="function"){var oco=closeOverlay;closeOverlay=function(){if(shOpen){shClose();return true}return oco.apply(this,arguments)}}
+var orig=renderDash;
+renderDash=function(){shRender();var r=orig.apply(this,arguments);try{if(tab==="dash")tag()}catch(e){}return r};
+document.addEventListener("click",function(e){var g=e.target.closest('[data-go^="__s:"]');if(g){e.stopPropagation();e.preventDefault();shOpen=g.getAttribute("data-go").slice(4);shRender();return}
+  if(!shOpen)return;
+  var c=e.target.closest("[data-shc]");if(c){e.stopPropagation();var v=c.getAttribute("data-shc"),i=v.lastIndexOf("|");shSet(shOpen,[v.slice(0,i)],v.slice(i+1)==="1");return}
+  if(e.target.closest("[data-sha]")){e.stopPropagation();shSet(shOpen,shRows(shOpen).filter(function(r){return !shChk(shOpen,r.k)}).map(function(r){return r.k}),true);return}
+  var x=e.target.closest("[data-shx]");if(x||e.target.id==="shBg"){var go=x&&x.getAttribute("data-go");shClose();if(!go)e.stopPropagation();return}},true);
+var st=document.createElement("style");st.textContent=
+'.shbg{position:fixed;inset:0;z-index:70;background:rgba(20,35,63,.55);display:flex;align-items:flex-end;justify-content:center}'+
+'.shbox{background:var(--bg,#F6F3EC);width:100%;max-width:640px;max-height:86vh;border-radius:18px 18px 0 0;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -8px 30px rgba(0,0,0,.25)}'+
+'.shh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:16px 16px 10px;border-bottom:1px solid var(--line,#E5DFD0)}.shh b{font-family:Lora,Georgia,serif;font-size:20px;color:var(--navy);display:block}.shh small{color:var(--muted);font-size:13px}'+
+'.shl{overflow-y:auto;padding:8px 12px;flex:1}.shf{display:flex;gap:8px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line,#E5DFD0)}.shf .btn{flex:1}'+
+'.shr{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line,#E5DFD0);border-radius:12px;padding:10px 12px;margin:6px 0}'+
+'.shr.ok{opacity:.6;background:transparent}.shw{min-width:0}.shw b{display:block;font-size:15px}.shw small{display:block;font-size:12px;color:var(--muted)}.shw .shc{color:var(--done)}'+
+'.shv{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.shv .v{font-weight:700;font-size:13px}.shv .v.red{color:var(--miss)}.shv .v.amb{color:#B45309}.shv .v.blu{color:#1F5FD6}.shv .v.grn{color:var(--done)}'+
+'.shgo{background:var(--done)!important;color:#fff!important;border-color:var(--done)!important}.shd{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 2px 2px}'+
+'.kp small .tck{display:block;font-style:normal;font-weight:700;color:var(--done);margin-top:3px}';
+document.head.appendChild(st);
+try{render()}catch(e){}
+})();
