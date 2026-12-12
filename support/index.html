@@ -2116,7 +2116,14 @@ async function personTimeFlow(q){
 function teamFixes(){
   const F=[];staff.forEach(p=>{const n=anorm(p.name);if(/\bnikhil\b/.test(n)&&p.group!=='helper')F.push([p,'helper']);if(/\bdevi singh\b/.test(n)&&p.group!=='inout')F.push([p,'inout'])});return F;
 }
+/* Admin block washrooms: Reception, Director office, Chairman office, Principal office (Director, 12 Dec 2026). Old ids kept so past checks stay linked. */
+const ADMW=[['w_front','Admin – Reception'],['w_admin','Admin – Director office'],['w_chair','Admin – Chairman office'],['w_princ','Admin – Principal office']];
+const admNeeds=()=>!!(washrooms&&washrooms.length)&&!ADMW.every(a=>washrooms.some(w=>w.id===a[0]&&w.name===a[1]));
+function admCard(){if(!sup()||!admNeeds())return '';const old=washrooms.filter(w=>w.floor==='Admin').map(w=>w.name);
+  return `<div class="card fixc"><b>Admin washrooms</b><div class="hint" style="margin:4px 0 10px">Now: ${esc(old.join(', ')||'none')}.<br>Set to <b>Reception, Director office, Chairman office, Principal office</b>? Past checks stay linked.</div><div class="row"><button class="btn gold" data-act="adm-apply">Apply</button></div></div>`}
 function fixCard(){
+  return admCard()+fixCard1()}
+function fixCard1(){
   if(!sup()||ls('fis_fix1')==='done')return '';const F=teamFixes();if(!F.length)return '';
   return `<div class="card fixc"><b>Team list corrections</b><div class="hint" style="margin:4px 0 10px">${F.map(f=>`${esc(f[0].name)}: ${esc(G[f[0].group].label)} → <b>${esc(G[f[1]].label)}</b>`).join('<br>')}</div><div class="row"><button class="btn gold" data-act="fix-apply">Apply</button><button class="btn ghost" data-act="fix-skip">Not now</button></div></div>`;
 }
@@ -2687,6 +2694,12 @@ document.addEventListener('click',async e=>{
   else if(a==='ds-speed'){DS.speed=!DS.speed;render()}
   else if(a==='eve-f'){S.view.evef=S.view.evef===v?'':v;render()}
   else if(a==='fix-apply'){const F=teamFixes();saveStaff(staff.map(p=>{const f=F.find(z=>z[0].id===p.id);return f?Object.assign({},p,{group:f[1]},f[1]==='helper'&&!/helper/i.test(p.role||'')?{role:'Helper'}:{}):p}));toast('Team list corrected');try{localStorage.setItem('fis_fix1','done')}catch(e){}}
+  else if(a==='adm-apply'){let L=(washrooms||[]).slice();const keep=L.filter(w=>w.floor!=='Admin'||ADMW.some(a=>a[0]===w.id));
+    L=keep.map(w=>{const a=ADMW.find(z=>z[0]===w.id);return a?Object.assign({},w,{name:a[1],floor:'Admin'}):w});
+    ADMW.forEach(a=>{if(!L.some(w=>w.id===a[0]))L.unshift({id:a[0],name:a[1],floor:'Admin',cub:0})});
+    const other=(washrooms||[]).filter(w=>w.floor==='Admin'&&!ADMW.some(a=>a[0]===w.id));
+    other.forEach(w=>L.push(Object.assign({},w,{floor:'Other',name:w.name+' (old)'})));
+    const ord=w=>{const i=ADMW.findIndex(a=>a[0]===w.id);return i<0?99:i};L.sort((x,y)=>ord(x)-ord(y));washrooms=L;rsoon(true);put('cfg','washrooms',{list:L});toast('Admin washrooms set')}
   else if(a==='fix-skip'){try{localStorage.setItem('fis_fix1','done')}catch(e){}render()}
   else if(a==='tlo'){PT.open=PT.open===v?null:v;render()}
   else if(a==='tlog'&&p){const d=activeDate(p);if(v==='in')await inFlow(p);else if(v==='out')await outFlow(p);else{if(!getLog(p,d).in){toast('Log IN first');return}mutLog(p,d,x=>{x[v]=hhmm()});toast((v==='lo'?'Lunch out ':'Back from lunch ')+t12(hhmm()))}}
