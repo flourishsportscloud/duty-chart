@@ -690,6 +690,8 @@ tr.sel td{background:var(--soft)}
 @media (max-width:560px){.tct th:nth-child(4),.tct td:nth-child(4),.tct th:last-child:not(:nth-child(5)),.tct td.tca{display:none}.tcfm{display:block!important}.tcam{display:flex!important;gap:4px;margin-top:6px}.tcam .btn{min-height:30px;padding:0 8px;font-size:12px}.tct td{padding:8px 7px}}
 
 @media (max-width:560px){table.tbl.wide.tct{min-width:0!important;width:100%}.tct td:first-child{width:86px;white-space:normal}.tct td:nth-child(2){width:72px}.tcam{flex-wrap:wrap}}
+
+.tct tr.tce{cursor:pointer}.tct tr.tce:hover td{background:var(--soft)}
 </style>
 </head>
 <body>
@@ -1309,8 +1311,8 @@ function rTaskChart(){
         ps.filter(p=>tcItems(p).length).map(p=>{const L=tcItems(p),any=L.filter(x=>!x.from);return `<div class="tcr"><span><b>${esc(p.name)}</b>${guestTag(p,g)}</span><div class="tcl">${Array.from({length:h1-h0},(_,i)=>`<em style="left:${i/(h1-h0)*100}%"></em>`).join('')}`+
           L.filter(x=>x.from).map(x=>{const a=pos(x.from),b=x.to?pos(x.to):a+60/span*100;return `<button class="tcblk ${x.brk?'brk':''} ${x.extra?'xt':''}" style="left:${a}%;width:${Math.max(2.5,b-a)}%" ${sup()?`data-act="tc-edit" data-p="${p.id}" data-v="${x.id}"`:''} title="${esc(t12(x.from)+' – '+t12(x.to)+' · '+tcName(x))}"><b>${esc(tcName(x))}</b><small>${t12(x.from)}${x.to?'–'+t12(x.to):''}${x.floor?' · '+esc(FLS[x.floor]||x.floor):''}</small></button>`}).join('')+`</div></div>${any.length?`<div class="tcany">Any time: ${any.map(x=>esc(tcName(x))).join(', ')}</div>`:''}`}).join('')+`</div></div></div>`;
     }else{
-      h+=`<div class="card tcb chartc"><div class="tw"><table class="tbl wide tct"><thead><tr><th>Time</th><th>Person</th><th>Task / area / rooms</th><th>Floor</th>${TC.mode==='day'?'<th>Status</th>':''}${sup()?'<th></th>':''}</tr></thead><tbody>`+
-        rows.map(({p,x})=>`<tr class="${x.brk?'brk':''}"><td class="tn">${x.from?t12(x.from)+(x.to?' – '+t12(x.to):''):'Any time'}${x.from&&x.to?`<small>${dur(mins(x.to)-mins(x.from))}</small>`:''}</td><td><button class="lnk" data-act="pick" data-g="${p.group}" data-v="${p.id}">${esc(p.name)}</button>${guestTag(p,g)}</td>
+      h+=`<div class="card tcb chartc"><div class="tw"><table class="tbl wide tct"><thead><tr><th>Time</th><th>Person</th><th>${g==='eve'?'Area / rooms':'Task / area / rooms'}</th><th>Floor</th>${TC.mode==='day'?'<th>Status</th>':''}${sup()?'<th></th>':''}</tr></thead><tbody>`+
+        rows.map(({p,x})=>`<tr class="${x.brk?'brk':''} ${sup()?'tce':''}" ${sup()?`data-act="tc-edit" data-p="${p.id}" data-v="${x.id}"`:''}><td class="tn">${x.from?t12(x.from)+(x.to?' – '+t12(x.to):''):'Any time'}${x.from&&x.to?`<small>${dur(mins(x.to)-mins(x.from))}</small>`:''}</td><td><button class="lnk" data-act="pick" data-g="${p.group}" data-v="${p.id}">${esc(p.name)}</button>${guestTag(p,g)}</td>
           <td><b>${esc(tcName(x))}</b>${x.extra?'<span class="xtag">extra</span>':''}${x.note?`<small>${esc(x.note)}</small>`:''}<small class="tcfm">${x.floor?esc(flName(x.floor)):''}</small>${sup()?`<span class="tcam"><button class="btn ghost sm" data-act="tc-edit" data-p="${p.id}" data-v="${x.id}">✎ Edit</button><button class="btn ghost sm" data-act="tc-move" data-p="${p.id}" data-v="${x.id}">↔ Move</button><button class="btn ghost sm" data-act="tc-del" data-p="${p.id}" data-v="${x.id}">🗑</button></span>`:''}</td><td>${x.floor?esc(flName(x.floor)):'<span class="hint">–</span>'}</td>
           ${TC.mode==='day'?`<td><span class="pill ${x.st==='done'?'g':x.st==='working'?'w':''}">${x.st==='done'?'Done'+(x.t?' '+t12(x.t):''):x.st==='working'?'Working':'Pending'}</span></td>`:''}
           ${sup()?`<td class="tca"><button class="btn ghost sm" data-act="tc-edit" data-p="${p.id}" data-v="${x.id}" title="Edit">✎</button><button class="btn ghost sm" data-act="tc-move" data-p="${p.id}" data-v="${x.id}" title="Give to someone else">↔</button><button class="btn ghost sm" data-act="tc-del" data-p="${p.id}" data-v="${x.id}" title="Delete">🗑</button></td>`:''}</tr>`).join('')+`</tbody></table></div></div>`;
@@ -1321,14 +1323,31 @@ function rTaskChart(){
 }
 async function tcEditFlow(p,id,g){
   const x=id?tcItems(p).find(z=>z.id===id):null;if(id&&!x)return;
-  const ppl=g?(TC.mode==='every'?people(g):peopleOn(g)):[];
-  const r=await sheet({title:x?'Edit task – '+p.name:'Add task – '+G[g].label,sub:TC.mode==='every'?'Every day plan':'Only '+fmtD(S.date),
-    fields:(x?[]:[{k:'who',l:'Who',type:'chips',o:ppl.map(q=>q.name),val:''}]).concat([{k:'name',l:'Task / area / rooms',type:'text',val:x?(x.rooms&&x.rooms.length?x.rooms.join(', '):x.name):'',ph:'e.g. Class 3A–3D, Corridor, Staff room'},{k:'from',l:'From',type:'time',val:x?x.from:''},{k:'to',l:'To',type:'time',val:x?x.to:''},{k:'floor',l:'Floor',type:'chips',o:FLOORS,val:x?x.floor:''}]),
-    photo:'none',ok:'Save',validate:s0=>!x&&!s0.who?'Choose the person':!s0.name?'Type the task':''});
+  g=g||(p&&p.group);
+  /* person: own team first, then everyone else */
+  const ppl=(TC.mode==='every'?people(g):peopleOn(g)).slice().sort((a,b)=>a.name.localeCompare(b.name)),lbl=q=>q.name+(q.group!==g?' · '+G[q.group].label.split(' / ')[0]:'');
+  /* rooms grouped by floor (Plan rooms list); anything else can be typed */
+  const fl={};AL().forEach(a=>(fl[a.f]=fl[a.f]||[]).push(a));
+  const rg=FLOORS.filter(f=>fl[f]).map(f=>[f==='Admin'?'Admin block':f==='Outside'?'Outside':FLL[f]||f,fl[f].map(roomLab),fl[f].map(a=>a.n)]);
+  const allR=[].concat(...rg.map(z=>z[1]));
+  const cur=x?(x.rooms&&x.rooms.length?x.rooms:[]):[],curTxt=x&&!(x.rooms&&x.rooms.length)?x.name:'';
+  const r=await sheet({title:x?'Edit – '+p.name:'Add – '+G[g].label,sub:TC.mode==='every'?'Every day plan':'Only '+fmtD(S.date),
+    fields:[{k:'who',l:'Person (another team: use ↔ Move)',type:'chips',o:ppl.map(lbl),val:x?lbl(p):''},
+      {k:'from',l:'From',type:'time',val:x?x.from:''},{k:'to',l:'To',type:'time',val:x?x.to:''},
+      {k:'rooms',l:'Area / rooms (tap any, any floor)',type:'multig',g:rg,o:allR,val:cur.filter(z=>allR.indexOf(z)>=0)},
+      {k:'name',l:'…or type the area / task',type:'text',val:curTxt||cur.filter(z=>allR.indexOf(z)<0).join(', '),ph:'e.g. Class 3A–3D, Store room, Help in gardening'},
+      {k:'floor',l:'Floor',type:'chips',o:FLOORS,val:x?x.floor:''},
+      {k:'brk',l:'Type',type:'chips',o:['Work','Break'],val:x&&x.brk?'Break':'Work'}],
+    photo:'none',ok:'Save',del:!!x,validate:s0=>!s0.who?'Choose the person':s0.brk!=='Break'&&!s0.rooms.length&&!s0.name.trim()?'Choose rooms or type the area':''});
   if(!r)return;
-  const q=x?p:ppl.find(z=>z.name===r.st.who);if(!q)return;
-  tcSet(q,L=>{if(x){const y=L.find(z=>z.id===id);if(y){y.name=r.st.name.trim();y.rooms=[];y.from=r.st.from||'';y.to=r.st.to||'';y.floor=r.st.floor||''}}
-    else L.push(Object.assign(TC.mode==='every'?{id:'k'+uid()}:{id:'a'+uid(),tid:'',st:'',t:''},{name:r.st.name.trim(),from:r.st.from||'',to:r.st.to||'',floor:r.st.floor||''}));return L});
+  if(r.del){tcSet(p,L=>L.filter(z=>z.id!==id));toast('Deleted');return}
+  const q=ppl.find(z=>lbl(z)===r.st.who);if(!q)return;
+  const rooms=r.st.rooms.slice().concat(r.st.name.trim()&&r.st.rooms.length?[r.st.name.trim()]:[]),brk=r.st.brk==='Break';
+  const fl0=r.st.floor||(()=>{const a=AL().find(z=>roomLab(z)===rooms[0]);return a?a.f:''})();
+  const nm=brk?'Break':(r.st.rooms.length?rooms.join(', '):r.st.name.trim());
+  const apply=y=>Object.assign(y,{name:nm,rooms:brk?[]:(r.st.rooms.length?rooms:[]),from:r.st.from||'',to:r.st.to||'',floor:fl0,brk});
+  if(x&&q.id!==p.id){tcSet(p,L=>L.filter(z=>z.id!==id));tcSet(q,L=>{const y=apply(clone(x));y.id=(TC.mode==='every'?'k':'a')+uid();if(TC.mode==='day'){y.tid='';y.was=p.name}L.push(y);return L});toast('Moved to '+q.name);return}
+  tcSet(q,L=>{if(x){const y=L.find(z=>z.id===id);if(y)apply(y)}else L.push(apply(TC.mode==='every'?{id:'k'+uid()}:{id:'a'+uid(),tid:'',st:'',t:''}));return L});
   toast('Saved');
 }
 async function tcMoveFlow(p,id){
