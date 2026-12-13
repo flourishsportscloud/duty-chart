@@ -74,7 +74,7 @@ a{color:var(--navy3)}
 .btn.red{color:var(--red)}
 .btn:disabled{opacity:.5}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);border:1px solid #eceae3}
-.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .kpi{position:relative;overflow:hidden;padding:15px 16px 14px;border:0;text-align:left;background:#fff;border-radius:var(--r);box-shadow:var(--sh);border-top:3px solid var(--c,var(--gold))}
 .kpi span{display:block;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--mute)}
 .kpi b{display:block;font:700 30px/1.1 Fraunces,Georgia,serif;color:var(--navy);margin:6px 0 2px}
@@ -529,7 +529,7 @@ function showLogin(){
    <div class="err" id="le"></div><button class="btn pri" id="lb">Sign in</button></form></div>`;
   $('#lf').onsubmit=async e=>{e.preventDefault();const n=$('#ln').value.trim(),p=$('#lp').value;if(!n||!p){$('#le').textContent='Type your name and password.';return}
     $('#lb').disabled=true;$('#lb').innerHTML='<span class="spin"></span> Signing in…';
-    try{const r=await call('login',n,p);await pcLogin(n,p);S.tok=r.token;S.name=r.name;S.role=r.role;localStorage.setItem('foDesk',JSON.stringify({tok:S.tok,name:S.name,role:S.role}));await start()}
+    try{let r;if(PREVIEW){const nm=await diaryLogin(n,p);r={token:'demo',name:nm,role:demoRole(nm)}}else{r=await call('login',n,p);await pcLogin(n,p)}S.tok=r.token;S.name=r.name;S.role=r.role;localStorage.setItem('foDesk',JSON.stringify({tok:S.tok,name:S.name,role:S.role}));await start()}
     catch(err){$('#le').textContent=err.message;$('#lb').disabled=false;$('#lb').textContent='Sign in'}};
 }
 
@@ -539,10 +539,10 @@ function badge(v){if(v==='enq')return D('enq').filter(r=>enqOpen(r)&&due(r)).len
 function frame(){
   const role=(ROLES.find(r=>r[0]===S.role)||[])[1]||'';
   $('#root').innerHTML=`<div class="app"><aside class="side"><div class="brand"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div></div><nav class="nav" id="nav"></nav>
-   <div class="me"><b>${esc(S.name)}</b>${esc(role)}<br><button id="lo">${PREVIEW?'On this device':'Sign out'}</button></div></aside>
-   <div class="main"><header class="topbar"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div><div class="who">${esc(S.name)}<button id="lo2">${PREVIEW?'This device':'Sign out'}</button></div></header>
-   <div class="mtabs" id="mtabs"></div>${PREVIEW?'<div class="banner">Real data, kept on this device only. Other staff see it once the desk server is connected (frontoffice/SETUP.md).</div>':''}<main class="view" id="view"></main></div></div>`;
-  const out=()=>{if(!PREVIEW&&confirm('Sign out of the Front Office Desk?'))logout()};$('#lo').onclick=out;$('#lo2').onclick=out;
+   <div class="me"><b>${esc(S.name)}</b>${esc(role)}<br><button id="lo">Sign out</button></div></aside>
+   <div class="main"><header class="topbar"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div><div class="who">${esc(S.name)}<button id="lo2">Sign out</button></div></header>
+   <div class="mtabs" id="mtabs"></div>${PREVIEW?'<div class="banner">Demo data — practise freely, nothing reaches other staff or Parent Connect. Live data starts once the desk server is connected.</div>':''}<main class="view" id="view"></main></div></div>`;
+  const out=()=>{if(confirm('Sign out of the Front Office Desk?'))logout()};$('#lo').onclick=out;$('#lo2').onclick=out;
   nav();
 }
 function nav(){
@@ -1204,14 +1204,14 @@ function pcRecord(c,W){
   const dp={'Academic concern':'Academics','Meeting with teacher':'Academics','Behaviour / discipline':'Behavioural','Transport':'Transport','Fee':'Accounts / Fee','Health':'Health'}[W.agenda]||'General';
   return Object.assign(base,{dp,ct,p:W.agenda==='Complaint'?'High':'Medium',t:`Parent visit at the front office${W.pname?' — '+W.pname+(W.rel?' ('+W.rel+')':''):''}. ${W.agenda?W.agenda+': ':''}${W.details||''}${W.with?' Met: '+W.with+'.':''}${W.action?' Action: '+W.action+(W.owner?' ('+W.owner+')':''):''}`.trim()});
 }
-async function pcPush(c,W){
+async function pcPush(c,W){if(PREVIEW)return;
   const want=c==='desk'||(c==='meet'&&W.pcPost==='Yes'&&(W.sname||W.cls));
   if(!want){if(c==='meet'&&W.pcSent&&PC.tok){try{await pcCall('del','added','fo_'+W.id);W.pcSent='';await save(c,W)}catch(e){}}return}
   if(!PC.tok)return;
   try{await pcCall('set','added','fo_'+W.id,pcRecord(c,W));W.pcSent=new Date().toISOString();await save(c,W)}catch(e){toast('Parent Connect: '+e.message,1)}
 }
 async function pcRetry(){for(const c of ['desk','meet'])for(const r of D(c).slice()){if(r.pcSent)continue;if(c==='meet'&&r.pcPost!=='Yes')continue;await pcPush(c,JSON.parse(JSON.stringify(r)))}}
-async function pcRun(){if(PC.busy)return;PC.busy=true;try{await pcSync();const n=await pcImport();if(PC.tok)await pcRetry();if(n){nav();if(!$('#ov'))draw()}}catch(e){}finally{PC.busy=false}}
+async function pcRun(){if(PC.busy||PREVIEW)return;PC.busy=true;try{await pcSync();const n=await pcImport();if(PC.tok)await pcRetry();if(n){nav();if(!$('#ov'))draw()}}catch(e){}finally{PC.busy=false}}
 
 /* ---------- celebrations ---------- */
 const CEL_STEPS=[['cake','Cake reached'],['dlv','Delivered to class'],['cel','Celebrated'],['photo','Photo shared']];
@@ -1263,16 +1263,61 @@ function monthwise(kind){
 }
 
 
+/* ---------- preview sample (only when no server is connected) ---------- */
+function sample(){
+  const fn=['Aarav','Vihaan','Ananya','Diya','Kabir','Ishaan','Myra','Reyansh','Saanvi','Arjun','Kiara','Vivaan','Aadhya','Rudra','Navya','Atharv','Pari','Shaurya','Anvi','Krish','Ira','Dhruv','Siya','Yuvan'];
+  const ln=['Sharma','Purohit','Rathore','Joshi','Bhati','Soni','Agarwal','Jain','Swami','Vyas','Gehlot','Kothari'];
+  const col=['Jai Narayan Vyas Colony','Rani Bazar','Sadul Ganj','Pawanpuri','Karni Nagar','Mukta Prasad Nagar','Gangashahar','Bhinasar','Sudarshana Nagar','Lalgarh'];
+  const sch=['St. Vivek School','Sunrise Public School','Little Angels','Govt. Sr. Sec. School','Bright Future Academy','Kendriya Vidyalaya'];
+  const R=(a,i)=>a[i%a.length];const t=today();const d=n=>addDays(t,-n);
+  const enq=fn.map((f,i)=>{const l=R(ln,i*7),r={id:'e'+i,name:f+' '+l,cls:R(CLASSES,i*5+2),gender:i%2?'Female':'Male',father:R(['Rajesh','Mahesh','Suresh','Vikram','Anil','Deepak'],i)+' '+l,mobile:'98'+String(28000000+i*1373).padStart(8,'0'),colony:R(col,i),city:i%7===0?'Nokha':'Bikaner',school:R(sch,i*3),src:R(ESRC,i%5===0?2:i%3),date:d(i*3),by:R(['Megha Shekhawat','Harshvardhan Soni','Vaishali Rathore'],i),p:{}};
+    const s=i%9;if(s>=1)r.p.couns={st:'Done',by:'Preeti Jain',date:d(i*3-1)};if(s>=1)r.p.calls=[{d:d(i*3-2),o:'Interested',by:'Megha Shekhawat'}];
+    if(s>=2)r.p.test={date:d(i*3-4),att:'Appeared'};if(s>=3)r.p.result={marks:60+i,res:'Pass'};if(s>=4)r.p.form={iss:d(i*3-5)};if(s>=5)r.p.form.sub=d(i*3-6);
+    if(s===6)r.p.fin={st:'Admitted',date:d(i*3-7)};if(s===7||s===8)r.p.fin={st:'Lost',reason:R(LOST,i),school:R(sch,i)};
+    if(s===0&&i%2)r.p.next=t;if(s===1)r.p.test={date:addDays(t,2)};return r});
+  const cand=['Neha Kapoor','Rohit Bhatia','Sakshi Mathur','Imran Khan','Pooja Rao','Vikas Tanwar','Ritu Chouhan','Manish Gaur','Kavya Pareek','Aditi Sen'].map((n,i)=>({id:'c'+i,name:n,mobile:'97'+String(31000000+i*991).padStart(8,'0'),post:R(['PGT','TGT','PRT','Art / Fine Arts','Sports Coach'],i),subj:R(['Economics','English','Mathematics','Fine Arts','Physical Education','Hindi','Science'],i),src:R(CSRC,i),date:d(i*5),q12:R(['Commerce – Economics, Accounts','Science – PCM','Arts – Economics, History, Hindi'],i),grad:R(['B.Com','B.Sc','B.A. Fine Arts','B.A. Economics'],i),pg:R(['M.A. Economics','M.Sc Maths','','M.A. English'],i),bed:i%3?'Yes':'No',ctet:i%4?'No':'Yes',exp:i%5,st:R(CSTAT,i*2),p:i%3===0?{next:t}:i%4===1?{iv:addDays(t,1)}:{}}));
+  const stu=[];CLASSES.slice(3,13).forEach((c,ci)=>['A','B'].forEach((s,si)=>{for(let k=0;k<3;k++){const i=ci*6+si*3+k;stu.push({id:'st'+i,adm:String(1200+i),name:R(fn,i*5)+' '+R(ln,i),cls:c,sec:s,dob:(2012+ci%6)+'-'+z2(1+i%12)+'-'+z2(1+i%27),father:R(['Rajesh','Mahesh','Suresh','Vikram'],i)+' '+R(ln,i),mobile:'99'+String(29000000+i*77).padStart(8,'0'),adate:(2019+i%6)+'-04-0'+(1+i%5)})}}));
+  stu[3].dob=(2015)+t.slice(4);
+  const tc=[0,5,11,17,23].map((j,i)=>{const s=stu[j];return{id:'t'+i,adm:s.adm,name:s.name,cls:s.cls,sec:s.sec,father:s.father,mobile:s.mobile,jdate:s.adate,appl:d(i*12),lwd:d(i*12-3),reason:R(TCR,i*2),oschool:i%2?'Kendriya Vidyalaya':'Jaipur (relocation)',form:i%2?'Yes':'No',copy:i%2?'Hard copy':'',cfee:'Yes',clib:i%3?'Yes':'',ctrans:'Yes',cbook:'Yes',appr:i===1?'Yes':'',iss:i===1?d(5):''}});
+  const staff=[['Ritika Purohit','Science Teacher','Secondary','B.Sc','M.Sc Chemistry'],['Manisha Sharma','Faculty – Economics','Senior Secondary','B.A. Economics','M.A. Economics'],['Renuka Tak','Art Teacher','Co-curricular','B.F.A.','M.F.A.'],['Amit Sanwal','Mathematics Teacher','Secondary','B.Sc Maths','M.Sc Maths'],['Juhi Ahuja','Teacher','Pre-Primary','B.A.',''],['Mukul Jangid','Accountant','Admin','B.Com','M.Com'],['Swati Sehgal','English Teacher','Secondary','B.A. English','M.A. English'],['Jitesh Mehendiratta','Faculty – Accountancy','Senior Secondary','B.Com','M.Com']].map((x,i)=>({id:'sf'+i,sid:'FIS'+(101+i),name:x[0],desig:x[1],dept:x[2],grad:x[3],pg:x[4],q12:R(['Science – PCB','Commerce – Economics, Accounts','Arts – Fine Arts, History','Science – PCM'],i),bed:i%4===3?'No':'Yes',ctet:i%2?'Yes':'No',dob:(1985+i*2)+t.slice(4,7)+'-'+z2(Math.min(28,+t.slice(8)+i*3%9)),doj:(2016+i)+'-'+t.slice(5,7)+'-'+z2(Math.min(28,+t.slice(8)+i)),mobile:'94'+String(14000000+i*313).padStart(8,'0'),docs:{m10:{s:'yes'},m12:{s:'yes'},grad:{s:i%3?'yes':'no'},photo:{s:'yes'},idp:{s:'yes'},bed:{s:i%4===3?'na':'yes'}}}));
+  const onb=[{id:'o1',type:'join',name:'Neha Kapoor',desig:'PGT – Economics',dept:'Senior Secondary',date:d(2),steps:{profile:{d:1,by:'Rahul Yadav',at:d(2)},contract:{d:1,by:'Rahul Yadav',at:d(2)},studybase:{d:1,by:'Mukul Jangid',at:d(1)}}},
+    {id:'o2',type:'exit',name:'Juhi Ahuja',desig:'Teacher',dept:'Pre-Primary',staff:'sf4',resig:'Soft copy',rdate:d(10),lwd:addDays(t,20),steps:{resign:{d:1,by:'Rahul Yadav',at:d(10)}}}];
+  return {enq,cand,stu,tc,staff,onb};
+}
+
+/* ---------- preview samples for the new parts ---------- */
+function sampleMore(){
+  const t=today(),d=n=>addDays(t,-n),R=(a,i)=>a[i%a.length];
+  const stu=S.data.stu||[];
+  const meet=['Rajesh Sharma','Sunita Purohit','Vikram Rathore','Anil Joshi','Meena Bhati','Deepak Soni','Kavita Jain','Mahesh Vyas'].map((n,i)=>{const s=stu[i*4]||{};return{id:'m'+i,pname:n,rel:i%3?'Father':'Mother',mobile:'98'+String(41000000+i*911).padStart(8,'0'),sname:s.name||'',cls:s.cls||'',sec:s.sec||'',date:d(i*2),tin:z2(9+i%5)+':'+(i%2?'30':'10'),with:R(['Principal','Class teacher','Coordinator','Accounts','Transport manager'],i),agenda:R(AGENDA,i),details:R(['Child finding Maths difficult','Bus timing changed','Wants fee receipt copy','Complaint about late pick-up','Appreciation for annual day'],i),action:i%2?'Extra Maths support twice a week':'',owner:i%2?'Maths teacher':'',due:i%2?d(i-3):'',st:i%3===0?'Closed':'Open',cdate:i%3===0?d(i):'',pcPost:'Yes',pcSent:i%2?new Date().toISOString():'',p:{acts:i%2?[{d:d(1),n:'Teacher called the parent',by:'Megha Shekhawat'}]:[]}}});
+  const desk=[0,1,2,3,4].map(i=>{const s=stu[i*5+1]||{};return{id:'k'+i,sname:s.name||'',cls:s.cls||'',sec:s.sec||'',adm:s.adm||'',date:d(i),from:s.father||'Parent',rel:'Father',via:R(VIA,i),to:R(['Class teacher','Transport','Accounts','Coordinator'],i),dp:R(['Academics','Transport','Accounts / Fee','General'],i),ct:R(PC_TYPE,i),prio:'Low',t:R(['Child will go early at 12:30 today','Please send the PT uniform size list','Fee will be paid on Monday','Child had fever last night, please watch','Requests seat change'],i),pcSent:i?new Date().toISOString():''}});
+  const cel=celItems(t,t).slice(0,3).map((x,i)=>({id:x.id,sid:x.s.id,name:x.s.name,cls:x.s.cls,sec:x.s.sec,bday:x.d,steps:i===0?{cake:{d:1,by:'Megha Shekhawat',at:t},dlv:{d:1,by:'Megha Shekhawat',at:t}}:{}}));
+  return {meet,desk,cel};
+}
+function samplePC(){const t=today();return{'added/a1':{k:'adm',d:t,pn:'Rohit Agarwal',ph:'9829012345',cls:'Class 3',t:'Asked about Class 3 admission and fee',fu:'Visit on Saturday',fud:addDays(t,2),by:'Vaishali Rathore'},'added/a2':{k:'adm',d:addDays(t,-1),pn:'Pooja Kothari',ph:'9414055501',cls:'Nursery',t:'Nursery admission, transport from Pawanpuri',by:'Preeti Jain'},'added/h1':{k:'hr',d:t,pn:'Ankit Mehra',ph:'9772200110',t:'Asked about PGT Physics vacancy',by:'Narendra Dara'},'added/h2':{k:'hr',d:t,pn:'Ritu Saxena',ph:'9460011223',t:'Art teacher — wants to send resume',by:'Narendra Dara'}}}
+
+
+/* ---------- demo sign-in (until the desk server is connected): checked against the Diary app directly ---------- */
+const DIARY_API='https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec';
+const DEMO_USERS={'rahul yadav':'admin','harsh yadav':'admin','santosh yadav':'admin','surender yadav':'admin','sharda yadav':'admin','megha shekhawat':'fo','harshvardhan soni':'fo','vaishali rathore':'fo','preeti jain':'fo','narendra dara':'fo','sumedha':'fo','sumedha chandak':'fo'};
+const ACCESS={admin:['enq','cand','meet','desk','cel','stu','tc','staff','onb'],fo:['enq','cand','meet','desk','cel','stu','tc'],counsellor:['enq'],hr:['staff','onb','cand']};
+async function diaryLogin(n,p){
+  const r=await fetch(DIARY_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'login',args:[n,p]})});
+  const j=await r.json();if(!j||j.ok===false||j.err||j.error)throw new Error(String((j&&(j.err||j.error))||'Wrong name or password.'));
+  const v=j.v||j.data||{},me=(v.state&&v.state.me)||v.me||{};return String(me.name||n).trim();
+}
+const demoRole=n=>DEMO_USERS[low(n).trim()]||'fo';
 /* ---------- start ---------- */
 async function start(){
-  if(PREVIEW){S.name='Rahul Yadav';S.role='admin';S.cols=['enq','cand','meet','desk','cel','stu','tc','staff','onb'];S.users=[{n:'Rahul Yadav',r:'admin'},{n:'Harsh Yadav',r:'admin'},{n:'Megha Shekhawat',r:'fo'},{n:'Harshvardhan Soni',r:'fo'}];S.data=Object.assign({enq:[],cand:[],meet:[],desk:[],cel:[],stu:[],tc:[],staff:[],onb:[]},localLoad()||{})}
+  if(PREVIEW){S.role=ACCESS[S.role]?S.role:demoRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEMO_USERS).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEMO_USERS[k]}));
+    S.data=sample();Object.assign(S.data,sampleMore());const L=localLoad()||{};Object.keys(L).forEach(c=>{if(Array.isArray(L[c])&&L[c].length)S.data[c]=L[c]})}
   else{$('#root').innerHTML=`<div class="login"><div class="lc" style="text-align:center"><img src="${LOGO}" alt=""><h1>Front Office Desk</h1><p><span class="spin" style="border-color:rgba(11,29,63,.2);border-top-color:var(--navy)"></span> Loading…</p></div></div>`;
     try{await load()}catch(e){if(!S.tok)return;$('#root').innerHTML=`<div class="login"><div class="lc"><h1>Could not load</h1><p>${esc(e.message)}</p><button class="btn pri" onclick="start()">Try again</button></div></div>`;return}}
   const h=(location.hash||'').slice(1);S.view=views().some(v=>v[0]===h)?h:'home';
   frame();draw();pcRun();setInterval(()=>{if(!document.hidden&&!$('#ov'))pcRun()},180000);
   if(!PREVIEW)setInterval(async()=>{if($('#ov')||busy||Q.length||document.hidden)return;try{if(await load()){nav();draw()}}catch(e){}},60000);
 }
-if(PREVIEW||S.tok)start();else showLogin();
+if(S.tok)start();else showLogin();
 </script>
 </body>
 </html>
