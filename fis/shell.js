@@ -4,6 +4,8 @@
   'use strict';
   if (w.FIS && w.FIS._v) return;
   var FIS = w.FIS = { _v: 6, pending: 0 };
+  /* sharp WhatsApp report pictures (pages / PDF) */
+  if (!w.FISShare) { var sj = d.createElement('script'); sj.src = '../fis/share.js?v=1'; (d.head || d.documentElement).appendChild(sj); }
   var lastTouch = 0, overlays = 0, ownsHistory = false, bar;
   var OVERLAY = '.sheet,.modal,.dlg,.drawer,.overlay,.sheet-bg,[role=dialog]';
   function ls(f) { try { return f(); } catch (e) { return undefined; } }
