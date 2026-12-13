@@ -8,7 +8,7 @@
 */
 const FLOORS=["LGF","GF","1F","2F","3F","STORE","OUTDOOR","CAMPUS"];
 // departments = the kind of work / trade (not vendors). Old names are mapped so old records still load and save.
-const CATS=["Electrical","Electronics","CCTV & Camera","Digital Board","Computer Lab","Wi-Fi & Network","Machinery",
+const CATS=["Electrical","Electronics","AC","CCTV & Camera","Digital Board","Computer Lab","Wi-Fi & Network","Machinery",
   "Plumbing","Carpentry & Wood","Furniture","Masonry & Civil","Tiles & Flooring","Walls & Plaster","Painting","Iron & Welding","Others"];
 const OLD_CATS={"CCTV":"CCTV & Camera","Computer lab":"Computer Lab","Digital board":"Digital Board","Electric":"Electrical","Wifi":"Wi-Fi & Network","Vendors":"Others"};
 function catOf(v){v=String(v==null?"":v);return OLD_CATS[v]||v}
@@ -16,7 +16,7 @@ const KINDS=["complaint","purchase","damage","task","vendor"]; // complaint = Re
 const PRIOS=["urgent","normal","low"];
 const STATUSES=["open","working","done"];
 const ROLES=["staff","manager","director"];
-const DEFAULT_VENDORS=["Raju ji (carpenter)","Rahul ji (AC)"];
+const DEFAULT_VENDORS=["Raju ji · Carpentry & Wood","Rahul ji · AC"];
 const DEFAULT_TEAM=["Anoop","Rahul","Jay","Saurabh","Vaishali","Harshvardhan"];
 const DEFAULT_DIRECTORS=["Harsh Yadav"];
 const MAX_THREAD=60;

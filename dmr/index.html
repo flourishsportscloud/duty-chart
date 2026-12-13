@@ -144,6 +144,24 @@ button{cursor:pointer}
 .sumsub{display:block;font-size:12px;color:var(--sub,var(--ink));opacity:.75}
 .sumbox+.sumbox{margin-top:10px}
 .sumimg{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);min-height:120px;background:var(--surface-2)}
+.tabhead{margin:14px 2px 4px}
+.tabhead h2{margin:0;font:700 20px/1.25 var(--serif)}
+.tabhead p{margin:4px 0 0;font-size:13.5px;line-height:1.45;color:var(--sub,var(--ink));opacity:.8}
+.toc{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px}
+.toct{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-bottom:8px}
+.toc .chips{flex-wrap:wrap;overflow:visible}
+.vdep{display:block;font-size:11px;font-weight:500;opacity:.7;line-height:1.2}
+.chip.vchip{flex:0 1 auto;max-width:100%;white-space:normal;text-align:left}
+.sec{scroll-margin-top:84px}
+.vbars .brow{grid-template-columns:minmax(0,1.4fr) 1fr auto}
+.vname{font-size:13px;font-weight:600;min-width:0}
+.vgroup{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.vgt{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:4px 0 6px}
+.vrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.vrow:first-of-type{border-top:0}
+.vpick{margin-top:10px}
+.vchecks{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}
+.vchecks label{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:500;text-transform:none;letter-spacing:0}
 .frow{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;min-width:0}
 .frow .chips{min-width:0;flex-wrap:wrap;overflow:visible;gap:6px}
 .frow .chip{padding:6px 11px;font-size:12.5px}
@@ -402,6 +420,7 @@ h3.sub{margin:18px 0 8px;font:700 17px var(--serif)}
   <div id="app" hidden>
     <button class="newreq" id="newreq" type="button"><span aria-hidden="true">+</span> New request <small>Report a problem with photo and location</small></button>
     <nav class="tabs" id="tabs" role="group" aria-label="View"></nav>
+    <div class="tabhead" id="tabhead"></div>
     <div class="fbar" id="filters">
       <div class="search"><input type="search" id="q" placeholder="Search complaints, areas, vendors, names" autocomplete="off" aria-label="Search complaints"></div>
       <div id="fpanel"></div>
@@ -493,7 +512,7 @@ var AREAS=['Classroom','Girls washroom','Boys washroom','Staff room','Corridor',
 var ZONES=['Playground','Gate','Parking','Garden','Boundary','Terrace'];
 var STORES=['Main store','Sports store','Book store','Stationery store'];
 var CAT_GROUPS=[
-  ['Electrical and technology',['Electrical','Electronics','CCTV & Camera','Digital Board','Computer Lab','Wi-Fi & Network','Machinery']],
+  ['Electrical and technology',['Electrical','Electronics','AC','CCTV & Camera','Digital Board','Computer Lab','Wi-Fi & Network','Machinery']],
   ['Civil work and fittings',['Plumbing','Carpentry & Wood','Furniture','Masonry & Civil','Tiles & Flooring','Walls & Plaster','Painting','Iron & Welding']],
   ['Anything else',['Others']]
 ];
@@ -928,6 +947,17 @@ function byDateGroup(a,b){return hotFirst(a,b)||floorThenTime(a,b);}
 function byLocGroup(a,b){return hotFirst(a,b)||dateDescThenTime(a,b);}
 function byUrgency(a,b){return (b.overdue?1:0)-(a.overdue?1:0)||hotFirst(a,b)||cmpStr(a.date||'9',b.date||'9')||cmpStr(a.at,b.at);}
 function byResolved(a,b){return -cmpStr(a.doneAt||a.doneDate,b.doneAt||b.doneDate);}
+function vendorInfo(v){
+  v=String(v||'');var ix=v.indexOf(' · ');
+  var name=ix>-1?v.slice(0,ix):v,deps=ix>-1?v.slice(ix+3).split(',').map(function(x){return x.trim();}).filter(Boolean):[];
+  return {name:name,deps:deps,label:deps.length?deps.join(', '):''};
+}
+function vendorGroup(v){
+  var d=vendorInfo(v).deps;
+  for(var g=0;g<CAT_GROUPS.length;g++){for(var j=0;j<d.length;j++){if(CAT_GROUPS[g][1].indexOf(d[j])>-1)return g;}}
+  return CAT_GROUPS.length-1;
+}
+function vendorKids(v){var x=vendorInfo(v);return [x.name,x.label?h('span',{class:'vdep'},x.label):null];}
 function vendorNames(){var s={};S.vendors.forEach(function(v){s[v]=1;});items().forEach(function(i){if(i.vendor)s[i.vendor]=1;});return Object.keys(s).sort();}
 function isMgr(){return !!S.me&&S.me.role==='manager';}
 function canLog(){return !!S.me;}
@@ -1254,7 +1284,8 @@ function perfPanel(all){
 }
 
 /* ---------- overview ---------- */
-function secHead(title,right){return h('div',{class:'sec'},h('h2',null,title),right||null);}
+function secId(t){return 'sec-'+String(t).toLowerCase().replace(/[^a-z0-9]+/g,'-');}
+function secHead(title,right){return h('div',{class:'sec',id:secId(title)},h('h2',null,title),right||null);}
 function kpi(label,value,sub,key,tone){
   return h('button',{type:'button',class:'kpi'+(tone?' '+tone:''),'data-drill':key,onclick:function(){openDrill(key);}},
     h('span',{class:'kv'},String(value)),h('span',{class:'kl'},label),sub?h('span',{class:'ks'},sub):null,h('span',{class:'kgo','aria-hidden':'true'},'View list ›'));
@@ -1276,6 +1307,7 @@ function drillSpec(key){
     case 'today':return {title:'Logged today',sub:'Everything logged today',test:function(i){return i.date===today;},mode:'pending'};
     case 'resolved':return {title:'Recently resolved',sub:'Newest first, with logged and resolved times',test:function(i){return i.st==='done';},mode:'done'};
     case 'floor':return {title:FLOOR_NAME[v]||v,sub:'Pending at this location, most urgent first',test:function(i){return P(i)&&i.floor===v;},mode:'pending'};
+    case 'vendor':return {title:v==='@none'?'No vendor yet':vendorInfo(v).name,sub:v==='@none'?'Pending jobs with no vendor assigned':'Pending jobs of this vendor'+(vendorInfo(v).label?' ('+vendorInfo(v).label+')':''),test:function(i){return P(i)&&(v==='@none'?!i.vendor:i.vendor===v);},mode:'pending'};
     case 'cat':return {title:v,sub:'All entries in this category, pending first',test:function(i){return i.cat===v;},mode:'mixed'};
     case 'kind':return {title:KINDS[v],sub:'All entries of this type, pending first',test:function(i){return i.kind===v;},mode:'mixed'};
     case 'age':{
@@ -1556,6 +1588,10 @@ function dash(all){
   var doneWeek=all.filter(function(i){return i.st==='done'&&i.doneDate>=weekStart&&i.doneDate<=today;});
   var todayN=all.filter(function(i){return i.date===today;}).length;
   var out=[];
+  var idx=['Day summary','Needs attention','Floor wise check','Vendor wise check','Departments','By type','How long items have waited','Recently resolved'];
+  out.push(h('div',{class:'toc'},h('div',{class:'toct'},'On this page'),h('div',{class:'chips wrapchips'},idx.map(function(t){
+    return h('button',{type:'button',class:'chip',onclick:function(){var el=document.getElementById(secId(t));if(el)el.scrollIntoView({behavior:'smooth',block:'start'});}},t);
+  }))));
   summaryPanel(all).forEach(function(n){out.push(n);});
   out.push(h('div',{class:'kpis'},
     kpi('Pending now',pend.length,pend.length?'open and in progress':'nothing waiting','pending'),
@@ -1577,7 +1613,7 @@ function dash(all){
   out.push(secHead('Last 14 days',null));
   out.push(trendPanel(all));
 
-  out.push(secHead('Pending by location',h('span',{class:'gcount'},pend.length+' open or working')));
+  out.push(secHead('Floor wise check',h('span',{class:'gcount'},pend.length+' pending · tap a floor')));
   var max=1,counts={};
   FLOOR_KEYS.forEach(function(k){
     var g=pend.filter(function(i){return i.floor===k;});
@@ -1590,6 +1626,18 @@ function dash(all){
       h('span',null,h('span',{class:'sign'},k)),
       h('div',{class:'track'},h('div',{class:'fill',style:'width:'+Math.round(c.n/max*100)+'%'})),
       h('span',{class:'num'},String(c.n),c.hot?h('span',{class:'h'},' · '+c.hot+' hot'):null));
+  })));
+
+  out.push(secHead('Vendor wise check',h('span',{class:'gcount'},'pending jobs · tap a vendor')));
+  var vnames=vendorNames(),vrows=vnames.map(function(v){var g=pend.filter(function(i){return i.vendor===v;});return {v:v,n:g.length,hot:g.filter(function(i){return i.hot;}).length};});
+  vrows.push({v:'@none',n:pend.filter(function(i){return !i.vendor;}).length,hot:0});
+  var vmax=1;vrows.forEach(function(r){if(r.n>vmax)vmax=r.n;});
+  out.push(h('div',{class:'bars vbars'},vrows.map(function(r){
+    var nm=r.v==='@none'?'No vendor yet':vendorInfo(r.v).name;
+    return h('button',{type:'button',class:'brow','aria-label':nm+': '+r.n+' pending. View list',onclick:function(){openDrill('vendor:'+r.v);}},
+      h('span',{class:'vname'},r.v==='@none'?nm:vendorKids(r.v)),
+      h('div',{class:'track'},h('div',{class:'fill',style:'width:'+Math.round(r.n/vmax*100)+'%'})),
+      h('span',{class:'num'},String(r.n),r.hot?h('span',{class:'h'},' · '+r.hot+' hot'):null));
   })));
 
   var dstat=CATS.map(function(c){
@@ -1649,12 +1697,33 @@ function adminView(){
   }},'Save names')));
   out.push(h('p',{class:'hint'},'Everyone else can log requests, add remarks and send reminders. A name is trusted as typed, and every change is written with that name to the Log tab of the Google Sheet.'));
   out.push(secHead('Vendors',h('span',{class:'gcount'},'suggested when you assign a job')));
-  var ta=h('textarea',{id:'vendorList',rows:'5',maxlength:'2000',placeholder:'One vendor per line'});
-  ta.value=S.vendors.join('\n');
-  out.push(h('div',{class:'field'},h('label',{for:'vendorList'},'Vendor names, one per line'),ta));
+  var saveV=function(list,msg){write('saveVendors',[token,list]).then(function(ok){if(ok)toast(msg);});};
+  CAT_GROUPS.forEach(function(g,gi){
+    var vs=S.vendors.filter(function(v){return vendorGroup(v)===gi;});
+    if(!vs.length)return;
+    out.push(h('div',{class:'vgroup'},h('div',{class:'vgt'},g[0]),vs.map(function(v){
+      var x=vendorInfo(v);
+      return h('div',{class:'vrow'},h('div',null,h('b',null,x.name),h('span',{class:'vdep'},x.label||'No department yet')),
+        h('button',{type:'button',class:'btn',onclick:function(){saveV(S.vendors.filter(function(y){return y!==v;}),x.name+' removed');}},'Remove'));
+    })));
+  });
+  var vn=h('input',{type:'text',id:'vName',maxlength:'24',placeholder:'Vendor name, e.g. Raju ji'});
+  var boxes=[];
+  var pick=h('div',{class:'vpick'},CAT_GROUPS.map(function(g){
+    return h('div',null,h('div',{class:'vgt'},g[0]),h('div',{class:'vchecks'},g[1].map(function(c){
+      var cb=h('input',{type:'checkbox',value:c});boxes.push(cb);return h('label',null,cb,c);
+    })));
+  }));
+  out.push(h('div',{class:'field',style:'margin-top:14px'},h('label',{for:'vName'},'Add a vendor: name, then tick the departments they work for'),vn,pick));
   out.push(h('div',{class:'row',style:'margin-top:10px'},h('button',{class:'btn primary',type:'button',id:'vendorSave',onclick:function(){
-    write('saveVendors',[token,ta.value.split('\n')]).then(function(ok){if(ok)toast('Vendors saved');});
-  }},'Save vendors')));
+    var nm=vn.value.trim().replace(/\s*·\s*/g,' ');if(!nm){toast('Type the vendor name.');return;}
+    var deps=boxes.filter(function(b){return b.checked;}).map(function(b){return b.value;});
+    if(!deps.length){toast('Tick at least one department.');return;}
+    var val=(nm+' · '+deps.join(', ')).slice(0,60);
+    var rest=S.vendors.filter(function(v){return vendorInfo(v).name.toLowerCase()!==nm.toLowerCase();});
+    saveV(rest.concat([val]),nm+' saved');
+  }},'Save vendor')));
+  out.push(h('p',{class:'hint'},'To change a vendor’s departments, add the same name again with the new ticks. Old jobs keep the vendor they were given.'));
   return out;
 }
 
@@ -1721,6 +1790,13 @@ function render(){
       t[1],t[0]==='admin'&&pendUsers?h('span',{class:'bdg'},String(pendUsers)):null);
   }));
 
+  var TH={dash:['Overview','Day summary picture first, then the whole school at a glance: floor wise, vendor wise, departments and types. Use “On this page” to jump to a heading.'],
+    date:['Date wise check','Every request by the day it came, newest day first. Pick Today, Last 7 days or your own dates, then a status.'],
+    floor:['Floor wise check','LGF, GF, 1F, 2F, 3F, Storage, Outdoor and Campus. Pick a floor to see its jobs, most urgent first.'],
+    vendor:['Vendor wise check','Vendors grouped by the departments they work for. Pick a vendor to see the jobs given to them.'],
+    admin:['Admin','Names of the team and directors, and the vendor list with their departments.']}[S.view];
+  var thEl=$('tabhead');thEl.hidden=!TH||(S.view==='dash'&&!!S.drill);
+  if(TH)replace(thEl,[h('h2',null,TH[0]),h('p',null,TH[1])]);
   var filt=S.view==='date'||S.view==='floor'||S.view==='vendor';
   $('filters').hidden=!filt;
   if(document.activeElement!==$('q')&&$('q').value!==S.q)$('q').value=S.q;
@@ -1743,7 +1819,7 @@ function render(){
     list.forEach(function(i){var k=i.vendor||'';(byV[k]=byV[k]||[]).push(i);});
     var vks=Object.keys(byV).filter(Boolean).sort();
     if(byV[''])vks.push('');
-    vks.forEach(function(k){var g=byV[k].sort(byDateGroup);blocks.push({head:groupHead(k||'No vendor assigned',g),g:g,ctx:'vendor'});});
+    vks.forEach(function(k){var g=byV[k].sort(byDateGroup);blocks.push({head:groupHead(k?vendorKids(k):'No vendor assigned',g),g:g,ctx:'vendor'});});
   }else{
     FLOORS.forEach(function(f){
       var g=list.filter(function(i){return i.floor===f.k;}).sort(byLocGroup);
@@ -1856,10 +1932,17 @@ function renderFilters(all){
     if(S.floorF!=='all')rows.push(h('p',{class:'fhint'},FLOOR_NAME[S.floorF]));
   }else if(views==='vendor'){
     var names=vendorNames().slice();Object.keys(vend).forEach(function(v){if(names.indexOf(v)<0)names.push(v);});
-    var vc=[fChip('All vendors',cnt.v.all||0,S.vendorF==='all',function(){S.vendorF='all';S.limit=PAGE;render();})];
-    names.forEach(function(v){vc.push(fChip(v,cnt.v[v]||0,S.vendorF===v,function(){S.vendorF=v;S.limit=PAGE;render();}));});
-    vc.push(fChip('No vendor yet',cnt.v['@none']||0,S.vendorF==='@none',function(){S.vendorF='@none';S.limit=PAGE;render();}));
-    rows.push(fRow('Vendor',h('div',{class:'chips'},vc)));
+    rows.push(fRow('Vendor',h('div',{class:'chips'},[
+      fChip('All vendors',cnt.v.all||0,S.vendorF==='all',function(){S.vendorF='all';S.limit=PAGE;render();}),
+      fChip('No vendor yet',cnt.v['@none']||0,S.vendorF==='@none',function(){S.vendorF='@none';S.limit=PAGE;render();})])));
+    var VG_SHORT=['Electrical & tech','Civil & fittings','Other vendors'];
+    CAT_GROUPS.forEach(function(g,gi){
+      var vs=names.filter(function(v){return vendorGroup(v)===gi;});
+      if(!vs.length)return;
+      rows.push(fRow(VG_SHORT[gi]||g[0],h('div',{class:'chips'},vs.map(function(v){
+        return fChip(vendorKids(v),cnt.v[v]||0,S.vendorF===v,function(){S.vendorF=v;S.limit=PAGE;render();},'vchip');
+      }))));
+    });
   }
 
   // 3. status
