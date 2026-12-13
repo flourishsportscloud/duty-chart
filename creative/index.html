@@ -259,6 +259,7 @@ body{background:radial-gradient(1200px 400px at 50% -120px,#dfe6f5,transparent),
 .tgtabs{position:static}
 .src{font-size:11.5px;font-weight:700;color:#6A358F;background:rgba(106,53,143,.1);border-radius:999px;padding:3px 10px}
 .phs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:2px 14px 14px}.phb{border:1px solid var(--line,#d9dee8);background:#fff;border-radius:12px;padding:9px 6px;font:600 13px/1.2 inherit;color:#64748b;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}.phb small{font-size:10.5px;font-weight:500;min-height:12px}.phb.ok{background:#e8f6ee;border-color:#9bd3b2;color:#17703f}.phb.nx{background:#19345F;border-color:#19345F;color:#fff}@media(max-width:420px){.phb{font-size:12px;padding:8px 2px}}
+.evx{display:flex;gap:12px;align-items:flex-start}.dbox{flex:0 0 52px;text-align:center;background:#19345F;color:#fff;border-radius:12px;padding:6px 0}.dbox b{display:block;font-size:20px;line-height:1.1}.dbox span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.8}.evm{flex:1;min-width:0}.evm .t{font-weight:600;font-size:16px;overflow-wrap:anywhere}.evm .d{color:var(--mute);font-size:13px;margin:2px 0 6px}.stgs{display:flex;flex-wrap:wrap;gap:6px}.stg{font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:#eef1f6;color:#64748b}.stg.done{background:#e1f5e8;color:#17703f}.stg.doing{background:#dbe7fb;color:#1d4ed8}.stg.ready{background:#fff0d6;color:#a16207}.stg.late{background:#fde1df;color:#b42318}.monbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.monbar>button:not(.chip){width:36px;height:36px;border-radius:10px;border:1px solid var(--line,#d9dee8);background:#fff;font-size:20px;cursor:pointer}.monbar b{min-width:130px;text-align:center;font-size:16px}
 </style>
 </head>
 <body>
@@ -382,8 +383,8 @@ const hubDb={
   doc:p=>({set:d=>hubWrite([{op:"set",path:p,data:d}]),update:d=>hubWrite([{op:"update",path:p,data:d}]),delete:()=>hubWrite([{op:"delete",path:p}])})
 };
 const claude={use:async()=>{await hubPull();if(!HUB.poll)HUB.poll=setInterval(()=>{if(!document.hidden&&!HUB.busy&&!HUB.buf.length)hubPull().then(()=>setSync("live",HUB.edit?"Live":"View only")).catch(()=>setSync("err","Offline"))},8000);return hubDb}};
-const SEC_OF={pre:"Pre-Primary",post:"Posting",design:"Design Tasks",proj:"Projects",shoot:"Shoot"};
-async function moveTask(id,g){const t=tasks.find(x=>x.id===id);if(!t||!db||!SEC_OF[g])return;try{await db.doc("tasks/"+id).update({section:SEC_OF[g],updatedAt:Date.now()});toast("Moved to "+(TGS.find(x=>x[0]===g)||[])[1])}catch(x){toast("Move failed")}}
+const SEC_OF={pre:"Pre-Primary",post:"Ready to Post",design:"Design Tasks",shoot:"Shoot",edit:"Editing"};
+async function moveTask(id,g){const t=tasks.find(x=>x.id===id);if(!t||!db||!SEC_OF[g])return;try{const up={section:SEC_OF[g],updatedAt:Date.now()};if(isOpen(t)){const st=t.status||"todo";if(g==="edit")up.status="editing";else if(g==="post")up.status="ready";else if(st==="editing"||st==="ready")up.status="todo"}await db.doc("tasks/"+id).update(up);toast("Moved to "+(TGS.find(x=>x[0]===g)||[])[1])}catch(x){toast("Move failed")}}
 document.addEventListener("dragstart",e=>{const r=e.target.closest&&e.target.closest("[data-dragid]");if(r){e.dataTransfer.setData("text/plain",r.dataset.dragid);e.dataTransfer.effectAllowed="move"}});
 document.addEventListener("dragover",e=>{if(e.target.closest&&e.target.closest("[data-dropgrp]"))e.preventDefault()});
 document.addEventListener("drop",e=>{const z=e.target.closest&&e.target.closest("[data-dropgrp]");if(!z)return;e.preventDefault();const id=e.dataTransfer.getData("text/plain");if(id)moveTask(id,z.dataset.dropgrp)});
@@ -460,7 +461,7 @@ function go(v){view=v;lsSet("cd_view",v);try{history.replaceState(null,"","#"+v)
 function render(){
   const a=document.activeElement,id=a&&a.id,pos=a&&a.selectionStart;
   const fn={today:vToday,events:vEvents,tasks:vTasks,posts:vPosts,production:vProd,kg:vKg}[view]||vToday;
-  $("#view").innerHTML=(["events","tasks","posts","kg"].indexOf(view)>=0?rngBar():"")+fn();
+  $("#view").innerHTML=(["tasks","posts","kg"].indexOf(view)>=0?rngBar():"")+fn();
   if(id&&$("#"+id)&&$("#view").contains($("#"+id))){const n=$("#"+id);n.focus();try{if(pos!=null)n.setSelectionRange(pos,pos)}catch(e){}}
 }
 
@@ -626,8 +627,8 @@ function taskRow(t,showRole){
     <div class="main"><div class="t">${esc(t.title)}</div><div class="sub">${bits.join("")}</div></div>
     <div class="trail">${["todo","done"].includes(s)?"":`<span class="pill ${STKIND[s]}">${STAT[s]}</span>`}${ma?`<button class="btn sm ${ma[1]}" data-act="run" data-a="${ma[2]}" data-id="${t.id}">${ma[0]}</button>`:""}</div></div>`;
 }
-const TGS=[["pre","Pre-Primary tab","Pre-Primary",["Pre-Primary","Pre-Primary Reels"]],["post","Posts tab","Posting",["Posting","Ready to Post"]],["design","Design Tasks","Design Tasks",["Design Tasks","Photo Editing"]],["proj","Projects","Projects",["Projects","Reel Projects","Group Tasks"]],["shoot","Shooting","Shoot",["Shoot","Reels"]]];
-const TTAB=["design","proj","shoot"];
+const TGS=[["pre","Pre-Primary tab","Pre-Primary",["Pre-Primary","Pre-Primary Reels"]],["design","Design Tasks","Design Tasks",["Design Tasks"]],["shoot","Project shooting","Shoot",["Shoot","Reels","Projects","Reel Projects","Group Tasks"]],["edit","Editing","Editing",["Editing","Photo Editing"]],["post","Ready to post","Ready to Post",["Ready to Post","Posting"]]];
+const TTAB=["design","shoot","edit","post"];
 const tgOf=t=>{const sc=t.section||"";const g=TGS.find(x=>x[3].indexOf(sc)>=0);return g?g[0]:(t.role===R_C?"shoot":"design")};
 function trRow(t){return `<div class="trow" draggable="true" data-dragid="${t.id}">${taskRow(t,F.role==="All"?1:2)}
     <div class="tact">${t.tdId?`<span class="src">Director's Task Desk${t.tdCat?" · "+esc(t.tdCat):""}</span>`:""}<select data-moveid="${t.id}" aria-label="Move to"><option value="">Move to…</option>${TGS.map(x=>`<option value="${x[0]}" ${tgOf(t)===x[0]?"disabled":""}>${x[1]}</option>`).join("")}</select>
@@ -664,14 +665,12 @@ function vTasks(){
   const tg=TTAB.indexOf(F.tg)>=0?F.tg:"all";
   const groups=TGS.filter(g=>TTAB.indexOf(g[0])>=0&&(tg==="all"||g[0]===tg)).map(g=>{
     const arr=list.filter(t=>tgOf(t)===g[0]).sort(cmp);let inner="";
-    if(g[0]==="proj"){const pj={};arr.forEach(t=>(pj[guessProj(t)]=pj[guessProj(t)]||[]).push(t));
-      inner=Object.keys(pj).sort().map(n=>`<div class="pjh">${esc(n)} <span class="n">${pj[n].length}</span></div>${pj[n].map(trRow).join("")}`).join("")}
-    else{const td=arr.filter(t=>t.tdId),ot=arr.filter(t=>!t.tdId);
+    {const td=arr.filter(t=>t.tdId),ot=arr.filter(t=>!t.tdId);
       inner=(td.length?`<div class="pjh">From the Director's Task Desk <span class="n">${td.length}</span></div>${td.map(trRow).join("")}`:"")+(ot.length?`<div class="pjh">Earlier Creative Desk tasks <span class="n">${ot.length}</span></div>${ot.map(trRow).join("")}`:"")}
     return `<div class="group tg" data-dropgrp="${g[0]}"><h2>${esc(g[1])}</h2><span class="n">${arr.length}</span></div><div class="card tgc" data-dropgrp="${g[0]}">${inner||'<div class="empty">Nothing for these dates. Tasks without a date show under 7 days, 1 month and All dates.</div>'}</div>`}).join("");
   const st=[["open","Open"],["late","Overdue"],["approval","Approval"],["ready","Ready"],["rejected","Sent back"],["done","Done"],["all","All"]];
-  return `<div class="page-h"><div><h1>Tasks</h1><div class="sub">${list.length} shown · Pre-Primary tasks are in the Pre-Primary tab, posting tasks in Posts</div></div><div class="sp"></div><button class="btn ghost sm" data-act="tdsync">From Task Desk</button><button class="btn" data-act="newtask">New task</button></div>
-  <div class="tgtabs">${[["all","All"],...TGS.filter(x=>TTAB.indexOf(x[0])>=0).map(x=>[x[0],x[1]])].map(x=>`<button class="${tg===x[0]?"on":""}" data-act="ftg" data-v="${x[0]}">${x[1]}<b>${cnt(x[0])}</b></button>`).join("")}</div>
+  return `<div class="page-h"><div><h1>Tasks</h1><div class="sub">${list.length} shown · drag a task by its row onto a segment above to move it</div></div><div class="sp"></div><button class="btn ghost sm" data-act="tdsync">From Task Desk</button><button class="btn" data-act="newtask">New task</button></div>
+  <div class="tgtabs">${[["all","All"],...TGS.filter(x=>TTAB.indexOf(x[0])>=0).map(x=>[x[0],x[1]])].map(x=>`<button class="${tg===x[0]?"on":""}" data-act="ftg" data-v="${x[0]}" ${x[0]!=="all"?`data-dropgrp="${x[0]}"`:""}>${x[1]}<b>${cnt(x[0])}</b></button>`).join("")}</div>
   <div class="bar">
     <div class="seg" role="tablist">${["All",...ROLES].map(r=>`<button class="${F.role===r?"on":""}" data-act="frole" data-v="${esc(r)}">${r==="All"?"Everyone":RS[r]}</button>`).join("")}</div>
     <div class="chips">${st.map(x=>`<button class="chip ${F.status===x[0]?"on":""}" data-act="fstat" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
@@ -767,34 +766,43 @@ async function evUpdate(id,fn,extra){
 }
 
 /* ---------- Events ---------- */
+let EVM=lsGet("cd_evm",today().slice(0,7));
+const shiftYM=(ym,n)=>{const [y,m]=ym.split("-").map(Number),d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
+const ESTG=[["Notice & design",["notice","npub","design","dpost"]],["Shoot",["ashoot","shoot"]],["Edit",["pedit","vedit","aedit"]],["Post",["fpost"]]];
+function stgState(ev,ks){
+  const r=ks.filter(k=>stOf(ev,k).st!=="na");if(!r.length)return null;
+  if(r.every(k=>stOf(ev,k).st==="done"))return"done";
+  if(r.some(k=>isOver(ev,k)))return"late";
+  if(r.some(k=>stState(ev,k)==="doing"))return"doing";
+  if(r.some(k=>stState(ev,k)==="ready"))return"ready";
+  return"wait";
+}
 function vEvents(){
+  const ym=EVM,inM=ev=>{if(ym==="all")return true;const a=(ev.date||"").slice(0,7),b=(ev.dateEnd||ev.date||"").slice(0,7);return a&&a<=ym&&b>=ym};
   const list=events.filter(ev=>{
     const p=evProg(ev),dn=p[0]===p[1];
     if(F.evShow==="active"&&dn)return false;if(F.evShow==="done"&&!dn)return false;
-    if(F.evRole!=="All"&&!ESTEPS.some(s=>s.r===F.evRole&&!fin(stOf(ev,s.k))))return false;
-    const w=fwdWin();if(w){const t0=today(),openDue=ESTEPS.some(x=>{const st=stOf(ev,x.k);return !fin(st)&&st.due&&(inWin(st.due,w)||(RNG!=="yest"&&st.due<t0))});if(!inWin(ev.date,w)&&!(ev.dateEnd&&ev.date<=w[1]&&ev.dateEnd>=w[0])&&!openDue)return false}
-    return true;
-  }).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
-  const upcoming=list.filter(e=>!e.date||e.date>=today()),past=list.filter(e=>e.date&&e.date<today());
+    return inM(ev);
+  }).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||String(a.title).localeCompare(String(b.title)));
   const sel=F.evSelMode;
   const card=ev=>{
-    const p=evProg(ev),sts=stepsOf(ev),next=sts.find(x=>x.st==="doing")||sts.find(x=>x.st==="ready");
-    const late=sts.filter(x=>isOver(ev,x.s.k)).length,on=evSel.has(ev.id);
+    const sts=stepsOf(ev),next=sts.find(x=>x.st==="doing")||sts.find(x=>x.st==="ready"),p=evProg(ev),on=evSel.has(ev.id),d=ev.date?new Date(ev.date+"T00:00"):null;
     const kl=ev.kind==="internal"?'<span class="pill">Internal</span>':ev.kind==="extra"?'<span class="pill blue">Extra</span>':"";
-    return `<button class="ev" data-act="${sel?"evpick":"event"}" data-id="${ev.id}">
-      <div class="ev-top">${sel?`<span class="kgck ${on?"on":""}">${CHECK}</span>`:""}<div class="t">${esc(ev.title)} ${kl}</div><div class="d">${evSpan(ev)}${ev.date?" · "+rel(ev.date):""}</div></div>
-      <div class="ev-next">${p[0]===p[1]?"All steps complete":next?`Next: ${esc(next.s.l)}${stepOwner(ev,next.s.k)?" · "+esc(stepOwner(ev,next.s.k)):""}`:"Waiting on earlier steps"}${late?` · <span style="color:var(--bad);font-weight:600">${late} overdue</span>`:""}</div>
-      <div class="pipe" aria-label="${p[0]} of ${p[1]} steps done">${sts.map(x=>`<i title="${esc(x.s.s)}" class="${isOver(ev,x.s.k)?"late":x.st}"></i>`).join("")}</div></button>`;
+    const chips=ESTG.map(g=>{const st=stgState(ev,g[1]);return st?`<span class="stg ${st}">${st==="done"?"✓ ":""}${g[0]}</span>`:""}).join("");
+    return `<button class="ev evx" data-act="${sel?"evpick":"event"}" data-id="${ev.id}">
+      ${sel?`<span class="kgck ${on?"on":""}">${CHECK}</span>`:""}
+      <div class="dbox">${d?`<b>${d.getDate()}</b><span>${d.toLocaleDateString("en-GB",{month:"short"})}</span>`:"<b>–</b>"}</div>
+      <div class="evm"><div class="t">${esc(ev.title)} ${kl}</div>
+      <div class="d">${d?d.toLocaleDateString("en-GB",{weekday:"short"})+" · ":""}${esc(evSpan(ev))}${ev.date?" · "+rel(ev.date):""}</div>
+      <div class="stgs">${chips}</div>
+      <div class="ev-next">${p[0]===p[1]?"All steps complete":next?`Next: ${esc(next.s.l)}`:"Waiting on earlier steps"}</div></div></button>`;
   };
-  const legend=`<div class="lg key" style="padding:0 4px;margin:0 0 12px">${[["#34c759","Done"],["var(--accent)","In progress"],["#ff9f0a","Ready to start"],["#ff3b30","Overdue"],["var(--faint)","Waiting"]].map(x=>`<span><i style="background:${x[0]}"></i>${x[1]}</span>`).join("")}</div>`;
-  return `<div class="page-h"><div><h1>Events</h1><div class="sub">Notice to final post, step by step</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="calsheet">From calendar</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
-  ${legend}
-  <div class="bar">
-    <div class="seg">${[["active","In progress"],["done","Completed"],["all","All"]].map(x=>`<button class="${F.evShow===x[0]?"on":""}" data-act="evshow" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
-    <div class="chips">${["All",...ER.map(r=>r[0])].map(r=>`<button class="chip ${F.evRole===r?"on":""}" data-act="evrole" data-v="${r}">${r==="All"?"Everyone":r}</button>`).join("")}</div>
-  </div>
-  ${upcoming.length?`<div class="card">${upcoming.map(card).join("")}</div>`:`<div class="card"><div class="empty">No events in this period. Change the dates above, tap From calendar, or New event.</div></div>`}
-  ${past.length?`<div class="group"><h2>Earlier</h2><span class="n">${past.length}</span></div><div class="card">${past.map(card).join("")}</div>`:""}
+  const byDay=[];list.forEach(ev=>{const k=ev.date||"";let g=byDay.find(x=>x.k===k);if(!g){g={k,l:[]};byDay.push(g)}g.l.push(ev)});
+  const mlab=ym==="all"?"All months":new Date(ym+"-01T00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"});
+  return `<div class="page-h"><div><h1>Events</h1><div class="sub">From the Activity Planner calendar · ${list.length} in ${esc(mlab)}</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="calsheet">From calendar</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
+  <div class="monbar"><button data-act="evm" data-v="-1" aria-label="Previous month">‹</button><b>${esc(mlab)}</b><button data-act="evm" data-v="1" aria-label="Next month">›</button><button class="chip ${ym===today().slice(0,7)?"on":""}" data-act="evm" data-v="now">This month</button><button class="chip ${ym==="all"?"on":""}" data-act="evm" data-v="all">All</button></div>
+  <div class="bar"><div class="seg">${[["active","In progress"],["done","Completed"],["all","All"]].map(x=>`<button class="${F.evShow===x[0]?"on":""}" data-act="evshow" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>
+  ${byDay.length?byDay.map(g=>`<div class="group"><h2>${g.k?fmtDW(g.k):"No date"}</h2><span class="n">${g.l.length}</span></div><div class="card">${g.l.map(card).join("")}</div>`).join(""):`<div class="card"><div class="empty">No events in ${esc(mlab)}. Use the arrows, tap From calendar, or New event.</div></div>`}
   ${sel?`<div class="selbar"><span>${evSel.size} selected</span><button class="btn sm ghost" data-act="evselall">All shown</button><button class="btn sm bad" data-act="evremove" ${evSel.size?"":"disabled"}>${evArm?"Tap again":"Remove"}</button></div>`:""}`;
 }
 function stepControls(ev,s){
@@ -1046,23 +1054,69 @@ function phRow(tk,full){
   const next=PH.find(x=>!p[x[0]]);
   const chips=PH.map(x=>{const d=p[x[0]],isN=next&&next[0]===x[0];
     return `<button class="phb ${d?"ok":isN?"nx":""}" data-act="kgph" data-id="${tk.id}" data-k="${x[0]}">${d?"✓ ":""}${x[1]}<small>${d?fmtD(d):(isN?"tap when done":"")}</small></button>`}).join("");
-  return `<div class="trow"><div class="row"><div class="main"><div class="t">${esc(nm)}</div></div><div class="trail"><button class="btn sm ghost" data-act="topmore" data-id="${tk.id}" aria-label="More">⋯</button></div></div>
+  return `<div class="trow"><div class="row"><div class="main"><div class="t">${esc(nm)}</div>${(tk.due||tk.cls||tk.cat)?`<div class="sub">${tk.due?`<span>Plan ${fmtDW(tk.due)}${tk.due===today()?" · today":""}</span>`:""}${tk.cls?`<span>${esc(tk.cls)}</span>`:""}${tk.cat?`<span>${esc(tk.cat)}</span>`:""}</div>`:""}</div><div class="trail"><button class="btn sm ghost" data-act="topmore" data-id="${tk.id}" aria-label="More">⋯</button></div></div>
   <div class="phs">${chips}</div>
   ${topMore.has(tk.id)?`<div class="tact"><button class="btn sm ghost" data-act="edtask" data-id="${tk.id}">Edit</button><button class="btn sm ghost" data-act="deltaskrow" data-id="${tk.id}" style="color:var(--bad)">Delete</button></div>`:""}</div>`;
 }
+const kgCats=()=>{const l=(HUB.docs["meta/kgcats"]||{}).list;return (l&&l.length?l:["Madhvi","Others"])};
+function contentSheet(){
+  const cats=kgCats();
+  openSheet("Add content",()=>`<form class="form" data-act="savecontent">
+    <div class="grid2"><label class="f">Date<input type="date" id="cDate" value="${today()}" required></label><label class="f">Class<select id="cCls">${[...KGC].map(c=>`<option>${c}</option>`).join("")}</select></label></div>
+    <label class="f">Topic<input type="text" id="cTopic" required maxlength="160" placeholder="Concept - Season"></label>
+    <div class="grid2"><label class="f">Category<select id="cCat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label><label class="f">Or a new category<input type="text" id="cNew" maxlength="40" placeholder="Optional"></label></div>
+    <div class="form-actions"><button class="btn" type="submit">Save</button></div></form>`,false);
+  setTimeout(()=>{const f=$("#cTopic");if(f)f.focus()},60);
+}
+async function saveContent(){
+  const topic=$("#cTopic").value.trim();if(!topic)return;if(!db||!HUB.edit){toast("Not connected. Not saved.");return}
+  let cat=$("#cCat").value;const nw=$("#cNew").value.trim();
+  try{
+    if(nw){cat=nw;const l=kgCats();if(l.indexOf(nw)<0)await db.doc("meta/kgcats").set({list:[...l,nw],at:Date.now()})}
+    const id="kgc"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    await db.doc("tasks/"+id).set({title:topic,role:R_C,section:"Pre-Primary Reels",status:"todo",priority:"normal",due:$("#cDate").value||today(),given:today(),createdAt:Date.now(),by:me()||"",tdCat:"Pre reels",own:1,cls:$("#cCls").value,cat,ph:{}});
+    closeSheet();toast("Added to Reel topics")
+  }catch(e){toast("Save failed. Try again.")}
+}
+/* one-time: shoots already logged become reel topics at the Edit stage */
+let kgMigBusy=false;
+async function kgMigrate(){
+  if(kgMigBusy||!db||!HUB.edit||HUB.docs["meta/kgmig1"]||!kg.length)return;kgMigBusy=true;
+  try{
+    const by={};kg.forEach(c=>{const k=String(c.topic||c.title||"").trim();if(!k)return;(by[k]=by[k]||[]).push(c)});
+    const vid=id=>kgv.find(v=>v.id===id),ops=[];
+    Object.keys(by).forEach(k=>{
+      const cl=by[k],ds=cl.map(c=>c.date).filter(Boolean).sort(),ph={shoot:ds[0]||today()};
+      const edd=cl.map(c=>c.ed&&c.ed.on).filter(Boolean).sort(),allEd=cl.every(c=>c.ed||c.vid);
+      if(allEd)ph.edit=(edd[edd.length-1])||ph.shoot;
+      const vs=cl.map(c=>c.vid&&vid(c.vid)).filter(Boolean);
+      if(allEd&&vs.length===cl.length&&vs.every(v=>v.st==="approved"||v.st==="posted"))ph.appr=ph.edit;
+      if(ph.appr&&vs.every(v=>v.st==="posted"))ph.post=vs.map(v=>v.postedOn).filter(Boolean).sort().pop()||ph.appr;
+      const ex=reelTopics().find(t=>String(t.title).trim().toLowerCase()===k.toLowerCase());
+      if(ex){const m=Object.assign({},ph,phOf(ex));ops.push(["u",ex.id,{ph:m,updatedAt:Date.now()}])}
+      else ops.push(["s","kgm_"+slug(k).slice(0,60),{title:k,role:R_C,section:"Pre-Primary Reels",status:ph.post?"done":"todo",priority:"normal",due:"",given:today(),createdAt:Date.now(),by:"Pre-Primary shoots",tdCat:"Pre reels",own:1,cls:cl[0].cls||"",cat:"Others",ph}])
+    });
+    for(let i=0;i<ops.length;i+=15)await Promise.all(ops.slice(i,i+15).map(o=>o[0]==="u"?db.doc("tasks/"+o[1]).update(o[2]):db.doc("tasks/"+o[1]).set(o[2])));
+    await db.doc("meta/kgmig1").set({at:Date.now(),n:ops.length});
+    toast(ops.length+" shot topics moved into Reel topics");
+  }catch(e){}
+  finally{kgMigBusy=false}
+}
+setInterval(()=>{if(!document.hidden)kgMigrate()},15000);setTimeout(kgMigrate,6000);
 function vKg(){
   const rt=reelTopics(),cnt=k=>rt.filter(t=>phStage(t)===k).length;
-  const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Each reel topic: Shoot → Edit → Approval → Post</div></div></div>
+  const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Each reel topic: Shoot → Edit → Approval → Post</div></div><div class="sp"></div><button class="btn" data-act="addcontent">Add content</button></div>
   <div class="tiles"><div class="tile static ${cnt("toshoot")?"warn":""}"><b>${cnt("toshoot")}</b><span>To shoot</span></div><div class="tile static"><b>${cnt("editing")}</b><span>Editing</span></div><div class="tile static"><b>${cnt("approval")}</b><span>Waiting approval</span></div><div class="tile static"><b>${cnt("ready")}</b><span>Ready to post</span></div></div>
-  <div class="bar" style="margin-top:12px"><div class="seg">${[["topics","Reel topics ("+rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").length+")"],["videos","Videos ("+rt.filter(t=>phOf(t).appr).length+")"],["tasks","Other tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre"&&t.tdCat!=="Pre reels").length+")"]].map(x=>`<button class="${(KF.tab===x[0]||(x[0]==="topics"&&KF.tab==="shoots"))?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
+  <div class="bar" style="margin-top:12px"><div class="seg">${[["topics","Reel topics ("+rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").length+")"],["videos","Videos ("+rt.filter(t=>phOf(t).appr||phStage(t)==="approval").length+")"],["tasks","Other tasks ("+tasks.filter(t=>isOpen(t)&&tgOf(t)==="pre"&&t.tdCat!=="Pre reels").length+")"]].map(x=>`<button class="${(KF.tab===x[0]||(x[0]==="topics"&&KF.tab==="shoots"))?"on":""}" data-act="kgtab" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>`;
   if(KF.tab==="tasks")return head+tabTasks("pre",t=>t.tdCat!=="Pre reels");
   if(KF.tab==="videos"){
-    const ap=rt.filter(t=>phOf(t).appr),rd=ap.filter(t=>!phOf(t).post).sort((a,b)=>phOf(a).appr.localeCompare(phOf(b).appr)),ps=ap.filter(t=>phOf(t).post).sort((a,b)=>phOf(b).post.localeCompare(phOf(a).post));
+    const wa=rt.filter(t=>phStage(t)==="approval"),ap=rt.filter(t=>phOf(t).appr),rd=ap.filter(t=>!phOf(t).post).sort((a,b)=>phOf(a).appr.localeCompare(phOf(b).appr)),ps=ap.filter(t=>phOf(t).post).sort((a,b)=>phOf(b).post.localeCompare(phOf(a).post));
     const vrow=t=>{const p=phOf(t);return `<div class="trow"><div class="row"><div class="main"><div class="t">${esc(t.title)}</div><div class="sub"><span>Shot ${fmtD(p.shoot||p.edit||p.appr)}</span><span>Edited ${fmtD(p.edit||p.appr)}</span><span>Approved ${fmtD(p.appr)}</span>${p.post?`<span>Posted ${fmtD(p.post)}</span>`:""}</div></div><div class="trail">${p.post?`<span class="pill ok">Posted</span>`:`<button class="btn sm" data-act="kgph" data-id="${t.id}" data-k="post">Mark posted</button>`}</div></div></div>`};
-    return head+`<div class="group"><h2>Ready to post</h2><span class="n">${rd.length}</span></div><div class="card">${rd.length?rd.map(vrow).join(""):'<div class="empty">Nothing waiting. Approved topics show up here.</div>'}</div>
+    return head+`<div class="group"><h2>Waiting for approval</h2><span class="n">${wa.length}</span></div><div class="card">${wa.length?wa.map(t=>phRow(t)).join(""):'<div class="empty">Nothing waiting for approval.</div>'}</div>
+    <div class="group"><h2>Ready to post</h2><span class="n">${rd.length}</span></div><div class="card">${rd.length?rd.map(vrow).join(""):'<div class="empty">Nothing waiting. Approved topics show up here.</div>'}</div>
     <div class="group"><h2>Posted</h2><span class="n">${ps.length}</span></div><div class="card">${ps.length?ps.map(vrow).join(""):'<div class="empty">Nothing posted yet.</div>'}</div>`;
   }
-  const rest=rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").sort((a,b)=>String(a.title).localeCompare(String(b.title)));
+  const rest=rt.filter(t=>phStage(t)!=="ready"&&phStage(t)!=="posted").sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||String(a.title).localeCompare(String(b.title)));
   return head+`<div class="group"><h2>Reel topics</h2><span class="n">${rest.length} in progress</span></div><div class="card">${rest.length?rest.map(t=>phRow(t)).join(""):`<div class="empty">${rt.length?"All topics are approved. See the Videos tab.":"No reel topics yet. Add them in the Director's Task Desk under Pre reels and they appear here by themselves."}</div>`}</div>`;
 }
 function vKgOld(){
@@ -1316,6 +1370,8 @@ document.addEventListener("click",async e=>{
     try{setSync("busy","Removing");await Promise.all(ids.map(i=>db.doc("events/"+i).delete()));evSel.clear();F.evSelMode=false;setSync("live","Live");toast(ids.length+" removed")}catch(x){setSync("err","Remove failed");toast("Remove failed. Try again.")}
     render();return}
   if(a==="kgtab"){KF.tab=el.dataset.v;render();return}
+  if(a==="addcontent"){contentSheet();return}
+  if(a==="evm"){const v=el.dataset.v;EVM=v==="all"?"all":v==="now"?today().slice(0,7):shiftYM(EVM==="all"?today().slice(0,7):EVM,+v);lsSet("cd_evm",EVM);render();return}
   if(a==="myd"){MYD=el.dataset.v;lsSet("cd_myd",MYD);render();return}
   if(a==="topmore"){topMore.has(id)?topMore.delete(id):topMore.add(id);render();return}
   if(a==="kgph"&&db){
@@ -1364,7 +1420,7 @@ document.addEventListener("click",async e=>{
 document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches('[role="button"][data-act]')){e.preventDefault();e.target.click()}});
 document.addEventListener("submit",e=>{
   e.preventDefault();const f=e.target,a=f.dataset.act,id=f.dataset.id;
-  if(a==="savetask")saveTask(id||null);else if(a==="saveevent")saveEvent(id||null);else if(a==="savepost")savePost();else if(a==="savekg")saveKg(id||null);else if(a==="savekgmark")saveKgMark();else if(a==="savekgmake")saveKgMake();
+  if(a==="savetask")saveTask(id||null);else if(a==="saveevent")saveEvent(id||null);else if(a==="savepost")savePost();else if(a==="savekg")saveKg(id||null);else if(a==="savekgmark")saveKgMark();else if(a==="savecontent")saveContent();else if(a==="savekgmake")saveKgMake();
   else if(a==="login")doLogin()
 });
 document.addEventListener("input",e=>{if(e.target.id==="tq"){F.q=e.target.value;render()}if(e.target.id==="kgq"){KF.q=e.target.value;render()}});
