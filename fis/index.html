@@ -150,7 +150,7 @@ function draw(q){
   const hit = a => !q || [a.name, a.was, a.desc].join(' ').toLowerCase().includes(q);
   const arrow = '<svg class="go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
   const html = GROUPS.map(([g, label, c]) => { if (!canSee(g)) return ''; const list = APPS.filter(a => (a.group || 'more') === g && hit(a)); if (!list.length) return '';
-    if (g === 'top') return `<section class="sec fixed open topg" style="--c:${c}"><div class="tiles">` + list.map(a => `<a class="tile" href="${esc(a.url)}"><span class="ic">${svg(a.icon)}</span><b>${esc(a.name)}</b>${a.name === 'Announcements' && ANN_NEW ? `<span class="tag new">${ANN_NEW} new</span>` : ''}</a>`).join('') + `</div></section>`;
+    if (g === 'top') return `<section class="sec fixed open topg" style="--c:${c}"><div class="tiles">` + list.map(a => `<a class="tile" href="${esc(a.url)}"><span class="ic">${svg(a.icon)}</span><b>${esc(a.name)}</b>${a.name === 'Announcements' && (ANN_NEW = annCount()) ? `<span class="tag new">${ANN_NEW} new</span>` : ''}</a>`).join('') + `</div></section>`;
     const open = !!q || OPEN[g];
     return `<section class="sec${open ? ' open' : ''}${g === 'wip' ? ' wip' : ''}" style="--c:${c}"><h2><button type="button" class="dd" data-g="${g}" aria-expanded="${open}"><i></i><span>${label}</span><em>${list.length}</em><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h2><div class="grid">` + list.map(a => `<a class="app" href="${esc(a.url)}">
       <span class="ic">${svg(a.icon)}</span><span class="t"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
@@ -174,7 +174,7 @@ function matches(v){ v = String(v || '').trim().toLowerCase().replace(/\s+/g, ' 
   if (first.length) return first;
   return STAFF.filter(x => x.n.toLowerCase().indexOf(v) >= 0); }
 function setWho(v){ const m = matches(v); const s = m.length === 1 ? m[0] : null; if (!s) return false;
-  WHO = {n: s.n, c: s.c}; try { localStorage.setItem('fisAnnName', s.n); } catch(e){} draw(document.getElementById('q').value); return true; }
+  WHO = {n: s.n, c: s.c}; try { localStorage.setItem('fisAnnName', s.n); } catch(e){} draw(document.getElementById('q').value); annLoad(); return true; }
 document.addEventListener('click', e => {
   if (e.target.id === 'whoChange'){ WHO = WHO ? {n: WHO.n, c: ''} : null; drawWho(); const i = document.getElementById('whoIn'); if (i){ i.value = ''; i.focus(); } }
   if (e.target.classList && e.target.classList.contains('whoPick')){ setWho(e.target.dataset.n); return; }
@@ -208,17 +208,44 @@ document.getElementById('q').addEventListener('input', e => draw(e.target.value)
 let ANN_NEW = 0;
 draw('');
 loadStaff();
-/* moving highlights and the "new" count come from the Announcements app */
-(function(){
+/* moving highlights and the "new" count come from the Announcements app.
+   The count is for this profile only: announcements meant for my group, still waiting for my step
+   (read / acknowledge / action), and still current – until the "complete by" date, or 15 days after posting.
+   It refreshes when you come back from the Announcements app, so what you have read drops off at once. */
+const ANN_AUD = {'Pre-primary':['Pre Primary Teacher'], 'Primary':['Primary Teacher','Hindi Teacher','Computer Teacher'],
+  'Middle':['Secondary Teacher','Hindi Teacher','Computer Teacher','Foreign Language Teacher'], 'Secondary':['Secondary Teacher','Hindi Teacher','Computer Teacher','Foreign Language Teacher'],
+  'Co-curricular':['Activity'], 'Admin':['Admin'], 'Floor Managers':['PL','Floor Manager'], 'Class Managers':['CM'], 'Primary Managers':['Primary Manager'], 'Operations':['Operations'],
+  'Admin & Operations':['Admin','PL','CM','Floor Manager','Primary Manager','Operations']};
+const ANN_DAYS = 15;
+var ANN = null;   /* {L, M, me} from the server */
+function annCount(){
+  if (!ANN || !ANN.me) return 0;
+  const now = Date.now(), c = WHO && WHO.c && WHO.n && WHO.n.toLowerCase() === ANN.me.toLowerCase() ? WHO.c : '';
+  return ANN.L.filter(a => {
+    const aud = a.aud && a.aud.length ? a.aud : ['All staff'];
+    if (c && !aud.includes('All staff') && !aud.some(x => (ANN_AUD[x] || []).includes(c))) return false;   /* not for my group */
+    const end = a.due ? new Date(a.due + 'T23:59:59').getTime() : (a.at || 0) + ANN_DAYS * 864e5;
+    if (now > end) return false;                                                                         /* no longer current */
+    const m = ANN.M[a.id] || {}, k = a.act ? 'x' : a.ack ? 'a' : 's';
+    return !m[k];                                                                                        /* my step not done yet */
+  }).length;
+}
+function annLoad(){
   const API = 'https://script.google.com/macros/s/AKfycbyxWYwmvDDlIR6VjS2W4209yu-72ex0vfNlRThchzInQ_pCIWO1ACbH31iuOdk410_JkA/exec';
   let me = ''; try { me = localStorage.getItem('fisAnnName') || ''; } catch(e){}
   fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn:'annList', args:[me]})})
     .then(r => r.json()).then(j => { if (!j.ok) return; const L = j.v.list || [], M = j.v.me || {};
-      const hi = L.filter(a => a.hi);
-      if (hi.length){ const run = document.getElementById('run'); run.innerHTML = hi.map(a => `<span><b>${esc(a.type === 'Notice' ? 'Information' : a.type)}</b>${esc(a.title)}</span>`).join('');
-        run.style.setProperty('--dur', Math.max(18, hi.reduce((n, a) => n + a.title.length, 0) / 5) + 's'); document.getElementById('tick').hidden = false; }
-      if (me){ ANN_NEW = L.filter(a => !(M[a.id] || {}).s || (a.ack && !(M[a.id] || {}).a)).length; draw(document.getElementById('q').value); } }).catch(() => {});
-})();
+      const hi = L.filter(a => a.hi), run = document.getElementById('run');
+      if (hi.length){ run.innerHTML = hi.map(a => `<span><b>${esc(a.type === 'Notice' ? 'Information' : a.type)}</b>${esc(a.title)}</span>`).join('');
+        run.style.setProperty('--dur', Math.max(18, hi.reduce((n, a) => n + a.title.length, 0) / 5) + 's'); }
+      document.getElementById('tick').hidden = !hi.length;
+      ANN = {L, M, me}; const n = annCount(); if (n !== ANN_NEW){ ANN_NEW = n; draw(document.getElementById('q').value); } }).catch(() => {});
+}
+annLoad();
+/* back from Announcements (or the phone woke up): fetch again so read items disappear */
+window.addEventListener('pageshow', e => { if (e.persisted) annLoad(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') annLoad(); });
+setInterval(() => { if (document.visibilityState === 'visible') annLoad(); }, 120000);
 </script>
 </body>
 </html>
