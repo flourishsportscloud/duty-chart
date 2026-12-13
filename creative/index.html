@@ -540,6 +540,39 @@ function runTask(a,id){
 
 /* ---------- Today ---------- */
 function stepsOf(ev){return ESTEPS.map(s=>({s,st:stState(ev,s.k),o:stOf(ev,s.k)}))}
+/* ---------- Overview helpers: My day segments + Ready to post groups ---------- */
+let MYD=lsGet("cd_myd","photos");
+const reelsReady=()=>reelTopics().filter(t=>phStage(t)==="ready");
+const isReelTask=t=>norm(t)===R_C||["Reels","Reel Projects","Shoot","Pre-Primary Reels"].indexOf(t.section||"")>=0;
+const isPhotoTask=t=>(t.section||"")==="Photo Editing";
+function rtpHTML(rdy){
+  const rl=reelsReady(),reels=rdy.filter(isReelTask),imgs=rdy.filter(t=>!isReelTask(t)&&(isPhotoTask(t)||(t.section||"")==="Design Tasks")),oth=rdy.filter(t=>!isReelTask(t)&&!imgs.includes(t));
+  const n=rl.length+rdy.length;if(!n)return "";
+  const sub=(l,c,html)=>c?`<div class="group sm"><h3 style="margin:10px 0 4px;font-size:14px;color:var(--ink2,#475569)">${l} <span class="dim" style="font-weight:400">· ${c}</span></h3></div><div class="card">${html}</div>`:"";
+  const rrow=t=>`<div class="row"><div class="main"><div class="t">${esc(t.title)}</div><div class="sub"><span>Pre-Primary</span><span>Approved ${fmtD(phOf(t).appr)}</span></div></div><div class="trail"><button class="btn sm ok" data-act="kgph" data-id="${t.id}" data-k="post">Mark posted</button></div></div>`;
+  return `<div class="group"><h2>Ready to post</h2><span class="n">${n}</span></div>`
+    +sub("Reels",rl.length+reels.length,rl.map(rrow).join("")+reels.map(x=>taskRow(x,true)).join(""))
+    +sub("Images",imgs.length,imgs.map(x=>taskRow(x,true)).join(""))
+    +sub("Tasks",oth.length,oth.map(x=>taskRow(x,true)).join(""));
+}
+function mydayHTML(evRow){
+  const t0=today(),openT=tasks.filter(isOpen);
+  const activeEv=events.filter(ev=>{const p=evProg(ev);return p[0]<p[1]});
+  const evSt=k=>{const o=[];activeEv.forEach(ev=>{const st=stState(ev,k);if(st==="ready"||st==="doing")o.push({ev,s:ES[k],st,o:stOf(ev,k)})});return o};
+  const doneToday=tasks.filter(t=>{if(t.status!=="done")return false;const ms=t.postedAt||t.doneAt;return ms&&!isNaN(+ms)&&localDate(new Date(+ms))===t0});
+  const segs={
+    photos:{l:"Editing photos",t:openT.filter(isPhotoTask),e:evSt("pedit")},
+    reels:{l:"Editing reels",t:openT.filter(t=>isReelTask(t)&&["editing","shooting","working"].indexOf(t.status)>=0),e:evSt("vedit"),r:reelTopics().filter(t=>["editing","approval"].indexOf(phStage(t))>=0)},
+    design:{l:"Designing",t:openT.filter(t=>tgOf(t)==="design"&&!isPhotoTask(t)&&!isReelTask(t)),e:evSt("design")},
+    done:{l:"Task done",t:doneToday,e:[]}
+  };
+  const cnt=g=>g.t.length+g.e.length+(g.r?g.r.length:0);
+  if(!segs[MYD])MYD="photos";
+  const g=segs[MYD];
+  const body=[...g.e.map(x=>evRow(x.ev,x,false)),...(g.r||[]).map(t=>phRow(t)),...g.t.map(x=>taskRow(x,true))].join("");
+  return `<div class="bar" style="margin-top:8px"><div class="seg">${Object.keys(segs).map(k=>`<button class="${MYD===k?"on":""}" data-act="myd" data-v="${k}">${segs[k].l} (${cnt(segs[k])})</button>`).join("")}</div></div>
+  <div class="card">${body||`<div class="empty">${MYD==="done"?"Nothing marked done today yet.":"Nothing here right now."}</div>`}</div>`;
+}
 function vToday(){
   const t=today(),open=tasks.filter(isOpen),late=tasks.filter(isLate);
   const activeEv=events.filter(ev=>{const p=evProg(ev);return p[0]<p[1]});
@@ -565,16 +598,17 @@ function vToday(){
     <button class="tile" data-act="jump" data-st="open"><b>${open.length}</b><span>Open tasks</span></button>
     <button class="tile ${late.length+lateSteps.length?"bad":""}" data-act="jump" data-st="late"><b>${late.length+lateSteps.length}</b><span>Overdue</span></button>
     <button class="tile ${appr.length?"warn":""}" data-act="jump" data-st="approval"><b>${appr.length}</b><span>Need approval</span></button>
-    <button class="tile" data-act="jump" data-st="ready"><b>${rdy.length}</b><span>Ready to post</span></button>
+    <button class="tile" data-act="jump" data-st="ready"><b>${rdy.length+reelsReady().length}</b><span>Ready to post</span></button>
   </div>
   <div class="group"><h2>My day</h2></div>
   <div class="card"><button class="row" data-act="checkin"><div class="main"><div class="t">${rec&&rec.in?"Checked in at "+esc(rec.in)+(rec.out?" · out "+esc(rec.out):""):"Check in for today"}</div><div class="sub"><span>${esc(RS[myRole()])}</span><span>${myItems.length?myDone+" of "+myItems.length+" daily items done":"No daily items yet"}</span></div></div><div class="trail"><span class="pill ${rec&&rec.in?"ok":"blue"}">${rec&&rec.in?"Open":"Start"}</span></div></button></div>
+  ${mydayHTML(evRow)}
   ${kg.length||kgv.length?`<div class="group"><h2>Pre-Primary</h2></div><div class="card"><button class="row" data-act="nav" data-v="kg"><div class="main"><div class="t">${kg.filter(c=>c.date===t).length} shot today · ${kg.filter(c=>kgSt(c)==="shot").length} waiting for edit</div><div class="sub"><span>${kg.filter(c=>kgSt(c)==="edited").length} edited, not in a video</span><span>${kgv.filter(v=>v.st!=="posted").length} videos in progress</span></div></div></button></div>`:""}
   ${attn.length?`<div class="group"><h2>Needs attention</h2><span class="n">${attn.length}</span></div><div class="card">${attn.slice(0,8).map(a=>a.k==="ev"?evRow(a.ev,a.x,true):taskRow(a.t,true)).join("")}</div>${attn.length>8?`<div class="group"><span class="more" data-act="jump" data-st="late" role="button" tabindex="0">See all ${attn.length}</span></div>`:""}`:""}
   ${prio.length?`<div class="group"><h2>Priorities today</h2></div><div class="card">${prio.map(x=>taskRow(x,true)).join("")}</div>`:""}
-  ${nowSteps.length?`<div class="group"><h2>Event steps ready</h2><span class="n">${nowSteps.length}</span><span class="more" data-act="nav" data-v="events" role="button" tabindex="0">All events</span></div><div class="card">${nowSteps.slice(0,5).map(x=>evRow(x.ev,x,false)).join("")}</div>`:""}
-  ${rdy.length?`<div class="group"><h2>Ready to post</h2><span class="n">${rdy.length}</span></div><div class="card">${rdy.map(x=>taskRow(x,true)).join("")}</div>`:""}
-  ${!attn.length&&!prio.length&&!nowSteps.length&&!rdy.length?`<div class="card"><div class="empty">All clear. Nothing needs action right now.</div></div>`:""}`;
+  ${nowSteps.length?`<div class="group"><h2>Event steps ready</h2><span class="n">${nowSteps.length}</span><span class="more" data-act="nav" data-v="events" role="button" tabindex="0">All events</span></div>${(()=>{const by=[];nowSteps.forEach(x=>{let g=by.find(y=>y.ev.id===x.ev.id);if(!g){g={ev:x.ev,l:[]};by.push(g)}g.l.push(x)});return by.slice(0,8).map(g=>`<div class="group sm"><h3 style="margin:10px 0 4px;font-size:14px;color:var(--ink2,#475569)">${esc(g.ev.title)}${g.ev.date?` <span class="dim" style="font-weight:400">· ${esc(evSpan(g.ev))}</span>`:""}</h3></div><div class="card">${g.l.map(x=>evRow(x.ev,x,false)).join("")}</div>`).join("")})()}`:""}
+  ${rtpHTML(rdy)}
+  ${!attn.length&&!prio.length&&!nowSteps.length&&!rdy.length&&!reelsReady().length?`<div class="card"><div class="empty">All clear. Nothing needs action right now.</div></div>`:""}`;
 }
 
 /* ---------- Tasks ---------- */
@@ -1282,6 +1316,7 @@ document.addEventListener("click",async e=>{
     try{setSync("busy","Removing");await Promise.all(ids.map(i=>db.doc("events/"+i).delete()));evSel.clear();F.evSelMode=false;setSync("live","Live");toast(ids.length+" removed")}catch(x){setSync("err","Remove failed");toast("Remove failed. Try again.")}
     render();return}
   if(a==="kgtab"){KF.tab=el.dataset.v;render();return}
+  if(a==="myd"){MYD=el.dataset.v;lsSet("cd_myd",MYD);render();return}
   if(a==="topmore"){topMore.has(id)?topMore.delete(id):topMore.add(id);render();return}
   if(a==="kgph"&&db){
     const tk=tasks.find(x=>x.id===id);if(!tk)return;const k=el.dataset.k,ph=Object.assign({},phOf(tk)),ks=PH.map(x=>x[0]),ix=ks.indexOf(k),d=today();
