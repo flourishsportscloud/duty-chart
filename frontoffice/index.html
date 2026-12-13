@@ -219,7 +219,7 @@ a{color:var(--navy3)}
 <script>
 'use strict';
 /* ===== FIS Front Office Desk =====
-   Server: Code.gs (Google Apps Script). Until its /exec URL is pasted below the page runs in Preview with sample records. */
+   Server: Code.gs (Google Apps Script). Until its /exec URL is pasted below the page keeps data on the device it is used on. */
 const API=(new URLSearchParams(location.search).get('api'))||"";   /* the Apps Script /exec URL goes between the last two quotes (see SETUP.md) */
 const PREVIEW=!API;
 const LOGO='../fis/fis-logo-192.png';
@@ -272,7 +272,7 @@ function normOcc(v){const t=low(v).replace(/[^a-z]/g,'');if(!t)return '';
   if(/doctor|dr$|physician|surgeon/.test(t))return 'Doctor';
   if(/defen[cs]e|army|airforce|navy|bsf|military/.test(t))return 'Defence';
   if(/private|pvt|employee|emp$|engineer|accountant|banker|professor|teacher/.test(t))return 'Private job';
-  if(/housewife|homemaker/.test(t))return 'House wife';
+  if(/housewi|homemaker|homemake/.test(t))return 'House wife';
   return String(v).trim()}
 const yn=v=>{const s=low(v).trim();if(!s)return '';if(/^(y|yes|haan|ha|1|true|done|✓)/.test(s))return 'Yes';if(/^(n|no|nahi|0|false)/.test(s))return 'No';return String(v)};
 
@@ -364,7 +364,14 @@ const F={
   {g:'Parents',k:'father',l:'Father name',a:["father's name",'fathers name','father']},
   {g:'Parents',k:'mother',l:'Mother name',a:["mother's name",'mothers name','mother']},
   {g:'Parents',k:'mobile',l:'Mobile',t:'tel',a:['primary parent mobile','primary parent contact','mobile no','phone','contact','father mobile',"father's mobile",'mobile number','sms no']},
-  {g:'Parents',k:'occ',l:'Occupation',t:'sel',o:OCC,a:['father occupation','occupation']},
+  {g:'Parents',k:'occ',l:"Father's occupation",t:'sel',o:OCC,a:["father's occupation",'father occupation','occupation']},
+  {g:'Parents',k:'forg',l:"Father's organisation",a:["father's organization","father's organisation",'father organization']},
+  {g:'Parents',k:'fpos',l:"Father's position",a:["father's organization position","father's position",'father designation']},
+  {g:'Parents',k:'fqual',l:"Father's qualification",a:["father's qualification"]},
+  {g:'Parents',k:'mocc',l:"Mother's occupation",t:'sel',o:OCC,a:["mother's occupation",'mother occupation']},
+  {g:'Parents',k:'morg',l:"Mother's organisation",a:["mother's organization","mother's organisation"]},
+  {g:'Parents',k:'mpos',l:"Mother's position",a:["mother's organization position","mother's position"]},
+  {g:'Parents',k:'mqual',l:"Mother's qualification",a:["mother's qualification"]},
   {g:'Address',k:'addr',l:'Address',w:1,a:['address','residential address']},
   {g:'Address',k:'colony',l:'Colony / area',a:['area','locality']},
   {g:'Parents',k:'mmobile',l:"Mother's mobile",t:'tel',a:["mother's mobile",'mother mobile']},
@@ -475,14 +482,18 @@ function toast(m,err){const t=document.createElement('div');t.className='toast'+
 let Q=[],qT=null,busy=false;
 function stamp(rec){rec.upd=new Date().toISOString();rec.ub=S.name;if(!rec.cat){rec.cat=rec.upd;rec.cb=S.name}return rec}
 function upsert(c,rec){const L=S.data[c]=S.data[c]||[];const i=L.findIndex(x=>x.id===rec.id);if(i<0)L.push(rec);else L[i]=rec}
-function save(c,rec){stamp(rec);upsert(c,rec);if(PREVIEW){return Promise.resolve()}Q.push({c,k:'s',id:rec.id,d:rec});return flush()}
-function remove(c,id){S.data[c]=D(c).filter(x=>x.id!==id);if(PREVIEW)return Promise.resolve();Q.push({c,k:'d',id});return flush()}
+/* no server yet: everything is kept in this browser only (never on the website) */
+const LKEY='foLocalData';let lT=null;
+function localLoad(){try{return JSON.parse(localStorage.getItem(LKEY)||'null')}catch(e){return null}}
+function localSave(){clearTimeout(lT);lT=setTimeout(()=>{try{localStorage.setItem(LKEY,JSON.stringify(S.data))}catch(e){toast('This phone is out of storage space for the desk data.',1)}},300)}
+function save(c,rec){stamp(rec);upsert(c,rec);if(PREVIEW){localSave();return Promise.resolve()}Q.push({c,k:'s',id:rec.id,d:rec});return flush()}
+function remove(c,id){S.data[c]=D(c).filter(x=>x.id!==id);if(PREVIEW){localSave();return Promise.resolve()}Q.push({c,k:'d',id});return flush()}
 function flush(){return new Promise((res,rej)=>{clearTimeout(qT);qT=setTimeout(async()=>{if(busy){setTimeout(()=>flush().then(res,rej),400);return}
   const ops=Q.splice(0,500);if(!ops.length)return res();busy=true;
   try{const r=await call('put',ops);S.rev=r.rev;res()}catch(e){Q=ops.concat(Q);toast('Not saved: '+e.message,1);rej(e)}finally{busy=false}},150)})}
 async function saveMany(c,recs,onProg){
   recs.forEach(r=>{stamp(r);upsert(c,r)});
-  if(PREVIEW)return;
+  if(PREVIEW){localSave();return}
   for(let i=0;i<recs.length;i+=250){const ops=recs.slice(i,i+250).map(d=>({c,k:'s',id:d.id,d}));const r=await call('put',ops);S.rev=r.rev;onProg&&onProg(Math.min(recs.length,i+250),recs.length)}
 }
 async function load(){
@@ -528,9 +539,9 @@ function badge(v){if(v==='enq')return D('enq').filter(r=>enqOpen(r)&&due(r)).len
 function frame(){
   const role=(ROLES.find(r=>r[0]===S.role)||[])[1]||'';
   $('#root').innerHTML=`<div class="app"><aside class="side"><div class="brand"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div></div><nav class="nav" id="nav"></nav>
-   <div class="me"><b>${esc(S.name)}</b>${esc(role)}<br><button id="lo">${PREVIEW?'Preview mode':'Sign out'}</button></div></aside>
-   <div class="main"><header class="topbar"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div><div class="who">${esc(S.name)}<button id="lo2">${PREVIEW?'Preview':'Sign out'}</button></div></header>
-   <div class="mtabs" id="mtabs"></div>${PREVIEW?'<div class="banner">Preview with sample records — nothing is saved. The live desk opens once the server is connected (frontoffice/SETUP.md).</div>':''}<main class="view" id="view"></main></div></div>`;
+   <div class="me"><b>${esc(S.name)}</b>${esc(role)}<br><button id="lo">${PREVIEW?'On this device':'Sign out'}</button></div></aside>
+   <div class="main"><header class="topbar"><img src="${LOGO}" alt=""><div><small>Flourish · FIS</small><b>Front Office Desk</b></div><div class="who">${esc(S.name)}<button id="lo2">${PREVIEW?'This device':'Sign out'}</button></div></header>
+   <div class="mtabs" id="mtabs"></div>${PREVIEW?'<div class="banner">Real data, kept on this device only. Other staff see it once the desk server is connected (frontoffice/SETUP.md).</div>':''}<main class="view" id="view"></main></div></div>`;
   const out=()=>{if(!PREVIEW&&confirm('Sign out of the Front Office Desk?'))logout()};$('#lo').onclick=out;$('#lo2').onclick=out;
   nav();
 }
@@ -560,6 +571,7 @@ function vHome(){
   if(can('onb'))K.push(['onb','Pending checklists',D('onb').filter(o=>!onbComplete(o)).length,'joining + exit','var(--amber)']);
   if(can('tc'))K.push(['tc','TC this month',D('tc').filter(r=>(r.appl||r.lwd||'')>=ms).length,`${D('tc').filter(tcPending).length} pending`,'var(--red)']);
   let h=head(`${hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}, ${esc(S.name.split(' ')[0])}`,new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  if(PREVIEW&&!D('stu').length&&!D('staff').length)h+=`<div class="card panel" style="margin-bottom:16px;border-left:4px solid var(--gold)"><h3>Load your Studybase files</h3><p class="note">Upload the Excel files once — the desk fills from your real data. Nothing is put on the website.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${can('stu')?`<button class="btn gold" data-imp="stu">${ic('up',16)} Students by groups (Excel)</button>`:''}${can('staff')?`<button class="btn gold" data-imp="staff">${ic('up',16)} Members / staff (Excel)</button>`:''}</div></div>`;
   h+=`<div class="kpis">${K.map(k=>`<button class="kpi" data-go="${k[0]}" style="--c:${k[4]}"><span>${k[1]}</span><b>${k[2]}</b><small>${k[3]}</small></button>`).join('')}</div><div class="grid2">`;
   const fu=[];
   if(can('enq'))D('enq').filter(r=>enqOpen(r)&&due(r)).forEach(r=>fu.push({c:'enq',r,d:r.p.next,t:r.name,s:`${r.cls||''} · ${r.mobile||''} · ${enqState(r)}`}));
@@ -580,7 +592,7 @@ function vHome(){
   if(can('meet')){const om=D('meet').filter(meetOpen).sort((a,b)=>(a.due||'9')<(b.due||'9')?-1:1);h+=panel('Open office cases',om.length,om.slice(0,8).map(r=>li('meet',r,r.pname||'Visitor',`${r.agenda||''} · ${[r.sname,r.cls,r.sec].filter(Boolean).join(' ')} · ${fds(r.date)}`,meetLate(r)?'<span class="pill r">Overdue</span>':'<span class="pill a">Open</span>')).join('')||'<div class="empty">No open cases.</div>')}
   if(can('onb')){const ob=D('onb').filter(o=>!onbComplete(o));h+=panel('Joining & exit — pending steps',ob.length,ob.slice(0,8).map(o=>li('onb',o,o.name,`${o.type==='exit'?'Exit':'Joining'} · ${onbDone(o)}/${stepsOf(o).length} steps done`,`<span class="pill ${o.type==='exit'?'r':'g'}">${o.type==='exit'?'Exit':'Joining'}</span>`)).join('')||'<div class="empty">All checklists complete.</div>')}
   h+='</div>';$('#view').innerHTML=h;
-  $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));bindLi();
+  $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));$$('[data-imp]').forEach(b=>b.onclick=()=>importFlow(b.dataset.imp));bindLi();
 }
 const panel=(t,n,body)=>`<div class="card panel"><h3>${t}<em>${n||''}</em></h3>${body}</div>`;
 const li=(c,r,t,s,rt)=>`<div class="li" data-c="${c}" data-id="${esc(r.id)}"><div class="av">${esc(initials(t))}</div><div class="tx"><b>${esc(t)}</b><small>${esc(s)}</small></div>${rt||''}</div>`;
@@ -597,7 +609,7 @@ const LIST={
   sort:(a,b)=>(b.date||'')>(a.date||'')?1:-1,
   row:r=>[r.name,`${r.post||'—'}${r.subj?' · '+r.subj:''} · ${r.exp?r.exp+' yrs':'fresher'}${r.bed==='Yes'?' · B.Ed':''} · ${r.mobile||''}`,`<span class="pill ${CSTAT_CLS[r.st||'New']}">${r.st||'New'}</span><small>${fds(r.date)} · ${r.src||''}</small>`]},
  stu:{chips:[['all','All',()=>1],['bday','Birthday today',r=>nextOcc(r.dob)===today()],['new','New this session',r=>(r.adate||'')>=sessionStart()]],
-  sel:[['cls','All classes',CLASSES],['sec','All sections','SEC'],['gender','All',GENDER]],
+  sel:[['cls','All classes',CLASSES],['sec','All sections','SEC'],['gender','All',GENDER],['occ','Father: any occupation',OCC],['mocc','Mother: any occupation',OCC]],
   sort:(a,b)=>clsIdx(a.cls)-clsIdx(b.cls)||String(a.sec).localeCompare(String(b.sec))||String(a.name).localeCompare(String(b.name)),
   row:r=>[r.name,`${r.cls||''} ${r.sec||''} · Adm ${r.adm||'—'} · ${r.father||''}`,`<small>${r.dob?'DOB '+fd(r.dob):''}</small><small>${r.mobile||''}</small>`]},
  tc:{chips:[['all','All',()=>1],['pend','Pending',tcPending],['done','Issued & complete',r=>!tcPending(r)],['noform','Form not filled',r=>r.form!=='Yes']],
@@ -645,7 +657,7 @@ function vList(c){
 function filtered(c,noChip){
   const f=S.f||{},L=LIST[c],q=low(f.q).trim();
   let a=D(c).filter(r=>{
-    if(q){const hay=low([r.name,r.mobile,r.mobile2,r.father,r.mother,r.adm,r.email,r.sid,r.subj,r.post,r.desig,r.school,r.colony,r.city,r.q12,r.grad,r.gsub,r.pg,r.qual,r.teach,r.last,r.pname,r.sname,r.details,r.agenda,r.from,r.to,r.t,r.with].join(' '));if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
+    if(q){const hay=low([r.name,r.mobile,r.mobile2,r.father,r.mother,r.adm,r.email,r.sid,r.subj,r.post,r.desig,r.school,r.colony,r.city,r.q12,r.grad,r.gsub,r.pg,r.qual,r.teach,r.last,r.pname,r.sname,r.details,r.agenda,r.from,r.to,r.t,r.with,r.occ,r.forg,r.fpos,r.fqual,r.mocc,r.morg,r.mpos,r.mqual].join(' '));if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
     for(const[k]of L.sel){if(!f[k])continue;if(k==='stage'){if(enqState(r)!==f.stage)return false}else if(k==='subj'){if(!low(r.subj).includes(low(f.subj)))return false}else if(k==='bed'||k==='ctet'){if((r[k]==='Yes'?'Yes':'No')!==f[k])return false}else if(String(r[k]||'')!==f[k])return false}
     if(L.dates){const d=r[L.dates]||'';if(f.from&&d<f.from)return false;if(f.to&&d>f.to)return false}
     if(L.qual){if(f.q12&&!low(r.q12).includes(low(f.q12)))return false;if(f.qg&&!low([r.grad,r.gsub,r.qual].join(' ')).includes(low(f.qg)))return false;if(f.qpg&&!low([r.pg,r.qual].join(' ')).includes(low(f.qpg)))return false;
@@ -769,7 +781,7 @@ function docsPanel(W){
 function toB64(blob){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=rej;fr.readAsDataURL(blob)})}
 function shrink(file,max=1800){return new Promise(res=>{if(!/^image\//.test(file.type)){res(file);return}const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height));const cv=document.createElement('canvas');cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);cv.toBlob(b=>res(b||file),'image/jpeg',.85);URL.revokeObjectURL(im.src)};im.onerror=()=>res(file);im.src=URL.createObjectURL(file)})}
 async function upload(file,name){
-  if(PREVIEW)throw new Error('Files are kept once the server is connected (Preview).');
+  if(PREVIEW)throw new Error('Files are kept once the desk server is connected.');
   if(file.size>12e6)throw new Error('File is larger than 12 MB.');
   toast('Uploading…');const b=await shrink(file,2200);const ext=/pdf/.test(file.type)?'.pdf':/^image/.test(file.type)?'.jpg':'';
   return await call('fileUp',name.replace(/[^\w .()-]/g,'')+ext,b.type||file.type,await toB64(b));
@@ -893,7 +905,7 @@ function listSheet(title,c,recs,grp){
    cand:[['name','Name'],['post','Post'],['subj','Subject'],['mobile','Mobile'],['st','Status'],['date','Received']],
    meet:[['date','Date'],['pname','Parent'],['sname','Student'],['cls','Class'],['agenda','Purpose'],['with','Met with'],[r=>r.st==='Closed'?'Closed':'Open','Status']],
    desk:[['date','Date'],['sname','Student'],['cls','Class'],['from','Told by'],['to','For'],['t','Information']],
-   stu:[['adm','Adm no.'],['name','Name'],['cls','Class'],['sec','Sec'],['dob','DOB'],['father','Father'],['mobile','Mobile']],
+   stu:[['adm','Adm no.'],['name','Name'],['cls','Class'],['sec','Sec'],['dob','DOB'],['father','Father'],[r=>[r.occ,r.fpos,r.forg].filter(Boolean).join(', '),'Father works'],['mother','Mother'],[r=>[r.mocc,r.mpos,r.morg].filter(Boolean).join(', '),'Mother works'],['mobile','Mobile']],
    tc:[['adm','Adm no.'],['name','Name'],['cls','Class'],['reason','Reason'],['lwd','Last day'],[r=>tcPending(r)?'Pending':'Complete','Status']],
    staff:[['name','Name'],['desig','Designation'],['q12','12th'],['grad','Graduation'],['pg','PG'],['bed','B.Ed'],['ctet','CTET']]}[c];
   const v=(r,k)=>typeof k==='function'?k(r):(/date|lwd|dob|doj/.test(k)?fd(r[k]):r[k]||'');
@@ -905,7 +917,7 @@ function listSheet(title,c,recs,grp){
 function vRep(){
   const f=S.f=S.f||{};f.from=f.from||sessionStart();f.to=f.to||today();
   const inR=d=>(d||'')>=f.from&&(d||'')<=f.to;
-  const tabs=[];if(can('enq'))tabs.push(['adm','Admissions']);if(can('cand')||can('staff'))tabs.push(['people','Careers & staff']);if(can('meet'))tabs.push(['meet','Office meetings']);if(can('cel')&&can('stu'))tabs.push(['cel','Celebrations']);if(can('desk'))tabs.push(['desk','Desk information']);tabs.push(['month','Month-wise lists']);if(can('tc'))tabs.push(['tc','TC']);
+  const tabs=[];if(can('enq'))tabs.push(['adm','Admissions']);if(can('stu'))tabs.push(['parents','Parents']);if(can('cand')||can('staff')||can('stu'))tabs.push(['people','Search people']);if(false)tabs.push(['people','Careers & staff']);if(can('meet'))tabs.push(['meet','Office meetings']);if(can('cel')&&can('stu'))tabs.push(['cel','Celebrations']);if(can('desk'))tabs.push(['desk','Desk information']);tabs.push(['month','Month-wise lists']);if(can('tc'))tabs.push(['tc','TC']);
   f.tab=f.tab||(tabs[0]||[''])[0];
   let h=head('Reports','Tap any bar to see the names behind it, then download them as Excel',`<input type="date" id="rf" value="${f.from}" style="height:40px;border:1px solid var(--line);border-radius:11px;padding:0 10px"><input type="date" id="rt" value="${f.to}" style="height:40px;border:1px solid var(--line);border-radius:11px;padding:0 10px">`);
   h+=`<div class="chips">${tabs.map(([k,l])=>`<button class="chip ${f.tab===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
@@ -924,7 +936,7 @@ function vRep(){
     h+='<div class="grid2">'+bdBox('Class-wise demand','enq',E,r=>r.cls)+bdBox('Source','enq',E,r=>r.src)+bdBox('Current school','enq',E,r=>r.school,25)+bdBox('City','enq',E,r=>r.city)+bdBox('Colony / area','enq',E,r=>r.colony,25)+bdBox('Lost — reason','enq',E.filter(r=>enqState(r)==='Lost'),r=>(r.p.fin||{}).reason)+bdBox('Lost — went to school','enq',E.filter(r=>enqState(r)==='Lost'),r=>(r.p.fin||{}).school)+bdBox('Handled by','enq',E,r=>r.by)+bdBox('Month','enq',E,r=>(r.date||'').slice(0,7)&&MON[+(r.date||'').slice(5,7)-1]+' '+(r.date||'').slice(0,4))+'</div>';
   }
   if(f.tab==='people'){
-    h+=`<div class="card panel" style="margin-bottom:16px"><h3>People search — candidates and staff</h3><div class="tools"><label class="search">${ic('search',16)}<input id="ps" placeholder="Subject or degree, e.g. Fine Arts, Economics, B.Com" value="${esc(f.ps||'')}"></label><button class="btn pri" id="psg">Search</button></div><div id="psr"></div></div>`;
+    h+=`<div class="card panel" style="margin-bottom:16px"><h3>Search everyone — parents, staff, candidates, enquiries</h3><div class="note" style="margin-bottom:8px">Type a profession, organisation, subject or degree: Doctor, Army, Defence, Railway, Business, Economics, B.Ed…</div><div class="tools"><label class="search">${ic('search',16)}<input id="ps" placeholder="e.g. Doctor, Army, Govt job, Fine Arts, Economics" value="${esc(f.ps||'')}"></label><button class="btn pri" id="psg">Search</button></div><div id="psr"></div></div>`;
     h+='<div class="grid2">';
     if(can('cand')){const C=D('cand').filter(r=>inR(r.date));h+=bdBox('Resumes by subject','cand',C,r=>r.subj)+bdBox('Resumes by post','cand',C,r=>r.post)+bdBox('Resumes by status','cand',C,r=>r.st||'New')+bdBox('Received through','cand',C,r=>r.src)}
     if(can('staff')){const T=D('staff').filter(r=>!r.left);h+=bdBox('Staff — B.Ed','staff',T,r=>r.bed==='Yes'?'B.Ed':'No B.Ed')+bdBox('Staff — CTET / REET','staff',T,r=>r.ctet==='Yes'?'Has CTET / REET':'No CTET / REET')+bdBox('Staff — qualification','staff',T,r=>r.qual||r.pg||r.grad,25)+bdBox('Staff — department','staff',T,r=>r.dept)+bdBox('Documents pending','staff',T.filter(r=>docPending(r)),r=>docPending(r)+' pending')}
@@ -934,6 +946,8 @@ function vRep(){
     const T=D('tc').filter(r=>inR(r.appl||r.lwd));
     h+='<div class="grid2">'+bdBox('Reason for leaving','tc',T,r=>r.reason)+bdBox('Leaving after class','tc',T,r=>r.cls)+bdBox('Class-wise TC','tc',T,r=>(r.cls||'')+' '+(r.sec||''))+bdBox('Going to','tc',T,r=>r.oschool,20)+bdBox('TC form','tc',T,r=>r.form==='Yes'?'Filled — '+(r.copy||'copy not marked'):'Not filled'+(r.nofill?' — '+r.nofill:''))+bdBox('Pending','tc',T.filter(tcPending),r=>[r.form!=='Yes'?'form':'',r.cfee!=='Yes'?'fee':'',r.clib!=='Yes'?'library':'',r.ctrans!=='Yes'?'transport':'',r.cbook!=='Yes'?'books/ID':'',r.appr!=='Yes'?'approval':'',!r.iss?'not issued':''].filter(Boolean).join(', '))+bdBox('Years at FIS','tc',T,r=>r.jdate&&(r.lwd||r.appl)?(Math.max(0,Math.floor(((new Date(r.lwd||r.appl))-(new Date(r.jdate)))/31557600000)))+' years':'(joining date missing)')+'</div>';
   }
+  if(f.tab==='parents'){const P2=D('stu');const org=r=>{const o=low((r.forg||'')+' '+(r.fpos||''));return /army|military|defen|air ?force|navy|bsf|crpf|itbp|cisf/.test(o)?'Defence / Army':/railway/.test(o)?'Railways':/hospital|medical|doctor|aiims|pbm/.test(o)?'Hospital / Medical':/bank/.test(o)?'Bank':/school|college|university|education/.test(o)?'Education':/police/.test(o)?'Police':r.forg?'Other organisation':''};
+    h+=`<p class="note" style="margin-bottom:12px">${P2.length} students in the database · tap a bar for the names, or "View all" for the full list by group</p><div class="grid2">`+bdBox("Father's occupation",'stu',P2,r=>r.occ)+bdBox("Mother's occupation",'stu',P2,r=>r.mocc)+bdBox("Father's organisation type",'stu',P2,org)+bdBox("Father's position",'stu',P2,r=>r.fpos&&r.fpos.trim().replace(/\b\w/g,x=>x.toUpperCase()))+bdBox('Students by class','stu',P2,r=>r.cls)+bdBox('City','stu',P2,r=>r.city)+'</div>'}
   if(f.tab==='meet'){const M=D('meet').filter(r=>inR(r.date)),ms=monthStart();
     const astat=r=>r.st==='Closed'?'Case closed':((r.p||{}).acts||[]).length?'Action taken, still open':'No action yet';
     h+='<div class="grid2">'+bdBox('Visits by class','meet',M,r=>r.cls)+bdBox('Purpose of visit','meet',M,r=>r.agenda)+bdBox('Case status','meet',M,astat)+bdBox('Met with','meet',M,r=>r.with)+bdBox('Actions this month','meet',D('meet').filter(r=>((r.p||{}).acts||[]).some(a=>(a.d||'')>=ms)||(r.cdate||'')>=ms),r=>r.st==='Closed'?'Closed this month':'Action taken, open')+bdBox('Action overdue','meet',M.filter(meetLate),r=>r.owner||'(no owner)')+bdBox('Month','meet',M,r=>r.date&&MON[+r.date.slice(5,7)-1]+' '+r.date.slice(0,4))+'</div>'}
@@ -957,10 +971,15 @@ function vRep(){
   $$('[data-drop]').forEach(e=>e.onclick=()=>{const[t,l]=REPS.drop[+e.dataset.drop];listSheet(t,'enq',l)});
   $$('[data-fun]').forEach(e=>e.onclick=()=>{const k=e.dataset.fun;if(k==='lost')listSheet('Lost enquiries','enq',REPS.lost);else listSheet('Reached: '+ENQ_STAGES[+k],'enq',REPS.fun[+k])});
   if($('#psg')){const run=()=>{f.ps=$('#ps').value.trim();const q=low(f.ps);if(!q){$('#psr').innerHTML='';return}
-    const C=can('cand')?D('cand').filter(r=>low([r.subj,r.post,r.q12,r.grad,r.pg,r.oq].join(' ')).includes(q)):[];
-    const T=can('staff')?D('staff').filter(r=>low([r.teach,r.q12,r.grad,r.gsub,r.pg,r.qual,r.oq,r.net].join(' ')).includes(q)):[];
-    $('#psr').innerHTML=`<div class="grid2" style="margin-top:8px"><div><b>Candidates (${C.length})</b>${C.map(r=>li('cand',r,r.name,`${r.post||''} · ${r.st||'New'} · ${r.mobile||''}`,'')).join('')||'<div class="empty">None</div>'}</div><div><b>Staff (${T.length})</b>${T.map(r=>li('staff',r,r.name,`${r.desig||''}${r.left?' · left':''}`,'')).join('')||'<div class="empty">None</div>'}</div></div>`+(C.length?`<button class="btn sm" id="psx" style="margin-top:10px">${ic('down',14)} Download candidates</button>`:'');
-    bindLi($('#psr'));if($('#psx'))$('#psx').onclick=()=>exportX('Candidates '+f.ps,'cand',C)};
+    const syn=r=>[r.occ,r.mocc].includes('Defence')?' army military defence officer':'';
+    const has=(r,ks)=>{const hay=low(ks.map(k=>r[k]).join(' ')+syn(r));return q.split(/\s+/).every(w=>hay.includes(w))};
+    const G=[['stu','Parents of students',can('stu')?D('stu').filter(r=>has(r,['occ','forg','fpos','fqual','mocc','morg','mpos','mqual','father','mother','colony','city'])):[],r=>`${[r.cls,r.sec].filter(Boolean).join(' ')} · F: ${r.father||'—'} (${[r.occ,r.fpos,r.forg].filter(Boolean).join(', ')||'—'}) · M: ${r.mother||'—'} (${[r.mocc,r.mpos,r.morg].filter(Boolean).join(', ')||'—'})`],
+      ['staff','Staff',can('staff')?D('staff').filter(r=>has(r,['teach','q12','grad','gsub','pg','qual','oq','net','desig','dept'])):[],r=>`${r.desig||''} · ${r.qual||[r.grad,r.pg].filter(Boolean).join(', ')}${r.left?' · left':''}`],
+      ['cand','Candidates (resumes)',can('cand')?D('cand').filter(r=>has(r,['subj','post','q12','grad','pg','oq','last','note'])):[],r=>`${r.post||''} ${r.subj||''} · ${r.st||'New'} · ${r.mobile||''}`],
+      ['enq','Admission enquiries',can('enq')?D('enq').filter(r=>has(r,['occ','school','colony','city','father','mother','note'])):[],r=>`${r.cls||''} · ${r.father||''} (${r.occ||'—'}) · ${enqState(r)}`]];
+    REPS.ps=G;
+    $('#psr').innerHTML=G.filter(g=>g[2].length||can(g[0])).map((g,gi)=>`<div style="margin-top:12px"><div style="display:flex;align-items:center;gap:8px"><b>${g[1]} (${g[2].length})</b>${g[2].length?`<button class="btn sm" data-psv="${gi}" style="margin-left:auto">View all &amp; Excel</button>`:''}</div>${g[2].slice(0,6).map(r=>li(g[0],r,g[0]==='stu'?r.name:r.name,g[3](r),'')).join('')||'<div class="empty">None</div>'}</div>`).join('');
+    bindLi($('#psr'));$$('[data-psv]').forEach(b=>b.onclick=()=>{const g=REPS.ps[+b.dataset.psv];listSheet(g[1]+' — '+f.ps,g[0],g[2])})};
     $('#psg').onclick=run;$('#ps').onkeydown=e=>{if(e.key==='Enter')run()};if(f.ps)run()}
 }
 
@@ -1006,7 +1025,7 @@ function importFlow(c){
     const idx={};D(c).forEach(r=>{idx[keyOf[c](r)]=r});
     plan=rows.map(rw=>{const o={};map.forEach((k,i)=>{if(!k)return;const f=fld(c,k);let v=rw[i];if(v===''||v==null)return;
       if(f.t==='date')v=normDate(v);else if(k==='cls'||k==='jcls')v=normClass(v);else if(f.t==='yn')v=yn(v);else if(f.t==='tel')v=String(v).replace(/\.0$/,'').replace(/[^\d+]/g,'').slice(-10);else v=String(v instanceof Date?normDate(v):v).trim();
-      if(k==='occ')v=normOcc(v);else if(k==='sec')v=String(v).trim().split(/\s+/).pop();
+      if(k==='occ'||k==='mocc')v=normOcc(v);else if(k==='sec')v=String(v).trim().split(/\s+/).pop();
       else if(f.t==='sel'&&k!=='cls'&&k!=='jcls'){const nv=normH(v);const m=f.o.find(x=>normH(x)===nv)||f.o.find(x=>nv.includes(normH(x)));if(m)v=m}
       o[k]=v});
       if(c==='staff'&&o.qual){if(!o.bed&&/\bb\.?\s?ed\b|d\.?\s?el\.?\s?ed/i.test(o.qual))o.bed='Yes';if(!o.pg&&/\bm\.?\s?(a|sc|com|phil|ed|ba|tech)\b|post ?grad|\bmd\b/i.test(o.qual))o.pg=o.qual}
@@ -1035,7 +1054,7 @@ function vSet(){
   h+=`<div class="card panel"><h3>Staff list</h3><p class="note">Add every name from the FIS staff list (the one used in Leaves &amp; Duty Cover) as staff profiles with designation. Existing profiles are not changed. Then upload the staff Excel for DOB, DOJ and qualifications.</p><button class="btn" id="seed">Add names from FIS staff list</button></div>`;
   $('#view').innerHTML=h;drawU();
   $('#uadd').onclick=()=>{U.push({n:'',r:'fo'});drawU()};
-  $('#usv').onclick=async()=>{const L=U.filter(u=>u.n.trim());if(PREVIEW){S.users=L;toast('Saved (preview)');return}
+  $('#usv').onclick=async()=>{const L=U.filter(u=>u.n.trim());if(PREVIEW){S.users=L;toast('Saved on this device');return}
     try{const r=await call('setUsers',L);S.users=r.users;toast('Users saved');vSet()}catch(e){toast(e.message,1)}};
   $('#seed').onclick=async()=>{try{const html=await (await fetch('../index.html',{cache:'no-store'})).text();const m=html.match(/const STAFF_LIST = (\[[\s\S]*?\]\]);/);if(!m)throw new Error('Staff list not found');
       const list=JSON.parse(m[1]);const have=new Set(D('staff').map(s=>low(s.name)));
@@ -1045,27 +1064,6 @@ function vSet(){
       if(!confirm(`Add ${add.length} staff names?`))return;await saveMany('staff',add);toast(add.length+' staff added');nav()}catch(e){toast(e.message,1)}};
 }
 
-/* ---------- preview sample (only when no server is connected) ---------- */
-function sample(){
-  const fn=['Aarav','Vihaan','Ananya','Diya','Kabir','Ishaan','Myra','Reyansh','Saanvi','Arjun','Kiara','Vivaan','Aadhya','Rudra','Navya','Atharv','Pari','Shaurya','Anvi','Krish','Ira','Dhruv','Siya','Yuvan'];
-  const ln=['Sharma','Purohit','Rathore','Joshi','Bhati','Soni','Agarwal','Jain','Swami','Vyas','Gehlot','Kothari'];
-  const col=['Jai Narayan Vyas Colony','Rani Bazar','Sadul Ganj','Pawanpuri','Karni Nagar','Mukta Prasad Nagar','Gangashahar','Bhinasar','Sudarshana Nagar','Lalgarh'];
-  const sch=['St. Vivek School','Sunrise Public School','Little Angels','Govt. Sr. Sec. School','Bright Future Academy','Kendriya Vidyalaya'];
-  const R=(a,i)=>a[i%a.length];const t=today();const d=n=>addDays(t,-n);
-  const enq=fn.map((f,i)=>{const l=R(ln,i*7),r={id:'e'+i,name:f+' '+l,cls:R(CLASSES,i*5+2),gender:i%2?'Female':'Male',father:R(['Rajesh','Mahesh','Suresh','Vikram','Anil','Deepak'],i)+' '+l,mobile:'98'+String(28000000+i*1373).padStart(8,'0'),colony:R(col,i),city:i%7===0?'Nokha':'Bikaner',school:R(sch,i*3),src:R(ESRC,i%5===0?2:i%3),date:d(i*3),by:R(['Megha Shekhawat','Harshvardhan Soni','Vaishali Rathore'],i),p:{}};
-    const s=i%9;if(s>=1)r.p.couns={st:'Done',by:'Preeti Jain',date:d(i*3-1)};if(s>=1)r.p.calls=[{d:d(i*3-2),o:'Interested',by:'Megha Shekhawat'}];
-    if(s>=2)r.p.test={date:d(i*3-4),att:'Appeared'};if(s>=3)r.p.result={marks:60+i,res:'Pass'};if(s>=4)r.p.form={iss:d(i*3-5)};if(s>=5)r.p.form.sub=d(i*3-6);
-    if(s===6)r.p.fin={st:'Admitted',date:d(i*3-7)};if(s===7||s===8)r.p.fin={st:'Lost',reason:R(LOST,i),school:R(sch,i)};
-    if(s===0&&i%2)r.p.next=t;if(s===1)r.p.test={date:addDays(t,2)};return r});
-  const cand=['Neha Kapoor','Rohit Bhatia','Sakshi Mathur','Imran Khan','Pooja Rao','Vikas Tanwar','Ritu Chouhan','Manish Gaur','Kavya Pareek','Aditi Sen'].map((n,i)=>({id:'c'+i,name:n,mobile:'97'+String(31000000+i*991).padStart(8,'0'),post:R(['PGT','TGT','PRT','Art / Fine Arts','Sports Coach'],i),subj:R(['Economics','English','Mathematics','Fine Arts','Physical Education','Hindi','Science'],i),src:R(CSRC,i),date:d(i*5),q12:R(['Commerce – Economics, Accounts','Science – PCM','Arts – Economics, History, Hindi'],i),grad:R(['B.Com','B.Sc','B.A. Fine Arts','B.A. Economics'],i),pg:R(['M.A. Economics','M.Sc Maths','','M.A. English'],i),bed:i%3?'Yes':'No',ctet:i%4?'No':'Yes',exp:i%5,st:R(CSTAT,i*2),p:i%3===0?{next:t}:i%4===1?{iv:addDays(t,1)}:{}}));
-  const stu=[];CLASSES.slice(3,13).forEach((c,ci)=>['A','B'].forEach((s,si)=>{for(let k=0;k<3;k++){const i=ci*6+si*3+k;stu.push({id:'st'+i,adm:String(1200+i),name:R(fn,i*5)+' '+R(ln,i),cls:c,sec:s,dob:(2012+ci%6)+'-'+z2(1+i%12)+'-'+z2(1+i%27),father:R(['Rajesh','Mahesh','Suresh','Vikram'],i)+' '+R(ln,i),mobile:'99'+String(29000000+i*77).padStart(8,'0'),adate:(2019+i%6)+'-04-0'+(1+i%5)})}}));
-  stu[3].dob=(2015)+t.slice(4);
-  const tc=[0,5,11,17,23].map((j,i)=>{const s=stu[j];return{id:'t'+i,adm:s.adm,name:s.name,cls:s.cls,sec:s.sec,father:s.father,mobile:s.mobile,jdate:s.adate,appl:d(i*12),lwd:d(i*12-3),reason:R(TCR,i*2),oschool:i%2?'Kendriya Vidyalaya':'Jaipur (relocation)',form:i%2?'Yes':'No',copy:i%2?'Hard copy':'',cfee:'Yes',clib:i%3?'Yes':'',ctrans:'Yes',cbook:'Yes',appr:i===1?'Yes':'',iss:i===1?d(5):''}});
-  const staff=[['Ritika Purohit','Science Teacher','Secondary','B.Sc','M.Sc Chemistry'],['Manisha Sharma','Faculty – Economics','Senior Secondary','B.A. Economics','M.A. Economics'],['Renuka Tak','Art Teacher','Co-curricular','B.F.A.','M.F.A.'],['Amit Sanwal','Mathematics Teacher','Secondary','B.Sc Maths','M.Sc Maths'],['Juhi Ahuja','Teacher','Pre-Primary','B.A.',''],['Mukul Jangid','Accountant','Admin','B.Com','M.Com'],['Swati Sehgal','English Teacher','Secondary','B.A. English','M.A. English'],['Jitesh Mehendiratta','Faculty – Accountancy','Senior Secondary','B.Com','M.Com']].map((x,i)=>({id:'sf'+i,sid:'FIS'+(101+i),name:x[0],desig:x[1],dept:x[2],grad:x[3],pg:x[4],q12:R(['Science – PCB','Commerce – Economics, Accounts','Arts – Fine Arts, History','Science – PCM'],i),bed:i%4===3?'No':'Yes',ctet:i%2?'Yes':'No',dob:(1985+i*2)+t.slice(4,7)+'-'+z2(Math.min(28,+t.slice(8)+i*3%9)),doj:(2016+i)+'-'+t.slice(5,7)+'-'+z2(Math.min(28,+t.slice(8)+i)),mobile:'94'+String(14000000+i*313).padStart(8,'0'),docs:{m10:{s:'yes'},m12:{s:'yes'},grad:{s:i%3?'yes':'no'},photo:{s:'yes'},idp:{s:'yes'},bed:{s:i%4===3?'na':'yes'}}}));
-  const onb=[{id:'o1',type:'join',name:'Neha Kapoor',desig:'PGT – Economics',dept:'Senior Secondary',date:d(2),steps:{profile:{d:1,by:'Rahul Yadav',at:d(2)},contract:{d:1,by:'Rahul Yadav',at:d(2)},studybase:{d:1,by:'Mukul Jangid',at:d(1)}}},
-    {id:'o2',type:'exit',name:'Juhi Ahuja',desig:'Teacher',dept:'Pre-Primary',staff:'sf4',resig:'Soft copy',rdate:d(10),lwd:addDays(t,20),steps:{resign:{d:1,by:'Rahul Yadav',at:d(10)}}}];
-  return {enq,cand,stu,tc,staff,onb};
-}
 
 
 /* ================= Office Meetings · Desk Information · Celebrations · Parent Connect link ================= */
@@ -1137,7 +1135,7 @@ function todayStrip(c){
     return `<div class="kpis">${[['Resumes today',L.length,src,'var(--navy3)'],['New — not screened',R.filter(r=>!r.st||r.st==='New').length,'all dates','var(--gold)'],['Enquiry calls today',calls.length,`${D('cand').filter(r=>r.kind==='call').length} in all · Parent Connect`,'var(--green)'],['Interviews this week',D('cand').filter(r=>{const d=(r.p||{}).iv;return d&&d>=t&&d<=addDays(t,7)}).length,'arranged','var(--blue)']].map(k=>`<div class="kpi" style="--c:${k[3]}"><span>${k[0]}</span><b>${k[1]}</b><small>${esc(k[2])}</small></div>`).join('')}</div>`}
   if(c==='meet'){const L=D('meet');return `<div class="kpis">${[['Today',L.filter(r=>r.date===today()).length,'parent visits','var(--navy3)'],['Open cases',L.filter(meetOpen).length,'all dates','var(--gold)'],['Action overdue',L.filter(meetLate).length,'past the due date','var(--red)'],['Closed this month',L.filter(r=>r.st==='Closed'&&(r.cdate||'')>=monthStart()).length,'cases','var(--green)']].map(k=>`<div class="kpi" style="--c:${k[3]}"><span>${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></div>`).join('')}</div>`}
   if(c==='desk'){const L=D('desk');const ns=L.filter(r=>!r.pcSent).length;
-    return (PC.tok||PREVIEW?'':`<div class="card panel" style="margin-bottom:12px;border-left:4px solid var(--gold)"><b>Parent Connect is not linked on this phone.</b><div class="note" style="margin:4px 0 8px">Desk notes are saved here and go to Parent Connect as soon as you link it (same Diary password).</div><button class="btn gold sm" id="pclink">Link Parent Connect</button></div>`)
+    return (PC.tok?'':`<div class="card panel" style="margin-bottom:12px;border-left:4px solid var(--gold)"><b>Parent Connect is not linked on this phone.</b><div class="note" style="margin:4px 0 8px">Desk notes are saved here and go to Parent Connect as soon as you link it (same Diary password).</div><button class="btn gold sm" id="pclink">Link Parent Connect</button></div>`)
      +`<div class="kpis">${[['Today',L.filter(r=>r.date===today()).length,'desk notes','var(--navy3)'],['In Parent Connect',L.filter(r=>r.pcSent).length,'source: Front office desk','var(--green)'],['Not sent yet',ns,ns?'will send when linked':'all sent','var(--amber)']].map(k=>`<div class="kpi" style="--c:${k[3]}"><span>${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></div>`).join('')}</div>`}
   return '';
 }
@@ -1182,7 +1180,6 @@ function pcLinkSheet(){
 }
 const pcCalls=k=>Object.keys(PC.rows).filter(x=>x.startsWith('added/')).map(x=>{const v=PC.rows[x];return v&&v.k===k?Object.assign({key:x.slice(6)},v):null}).filter(Boolean);
 async function pcSync(){
-  if(PREVIEW){PC.rows=samplePC();return true}
   if(!PC.tok)return false;
   const r=await pcCall('sync',PC.ver);if(r.same)return false;
   Object.keys(r.rows||{}).forEach(k=>{const v=r.rows[k];if(k.startsWith('added/')&&(!v||v.k==='adm'||v.k==='hr'))PC.rows[k]=v});   /* keep only enquiry calls */
@@ -1210,12 +1207,11 @@ function pcRecord(c,W){
 async function pcPush(c,W){
   const want=c==='desk'||(c==='meet'&&W.pcPost==='Yes'&&(W.sname||W.cls));
   if(!want){if(c==='meet'&&W.pcSent&&PC.tok){try{await pcCall('del','added','fo_'+W.id);W.pcSent='';await save(c,W)}catch(e){}}return}
-  if(PREVIEW){W.pcSent=new Date().toISOString();upsert(c,W);return}
   if(!PC.tok)return;
   try{await pcCall('set','added','fo_'+W.id,pcRecord(c,W));W.pcSent=new Date().toISOString();await save(c,W)}catch(e){toast('Parent Connect: '+e.message,1)}
 }
 async function pcRetry(){for(const c of ['desk','meet'])for(const r of D(c).slice()){if(r.pcSent)continue;if(c==='meet'&&r.pcPost!=='Yes')continue;await pcPush(c,JSON.parse(JSON.stringify(r)))}}
-async function pcRun(){if(PC.busy)return;PC.busy=true;try{await pcSync();const n=await pcImport();if(PC.tok||PREVIEW)await pcRetry();if(n){nav();if(!$('#ov'))draw()}}catch(e){}finally{PC.busy=false}}
+async function pcRun(){if(PC.busy)return;PC.busy=true;try{await pcSync();const n=await pcImport();if(PC.tok)await pcRetry();if(n){nav();if(!$('#ov'))draw()}}catch(e){}finally{PC.busy=false}}
 
 /* ---------- celebrations ---------- */
 const CEL_STEPS=[['cake','Cake reached'],['dlv','Delivered to class'],['cel','Celebrated'],['photo','Photo shared']];
@@ -1266,20 +1262,10 @@ function monthwise(kind){
   return h+'</div>';
 }
 
-/* ---------- preview samples for the new parts ---------- */
-function sampleMore(){
-  const t=today(),d=n=>addDays(t,-n),R=(a,i)=>a[i%a.length];
-  const stu=S.data.stu||[];
-  const meet=['Rajesh Sharma','Sunita Purohit','Vikram Rathore','Anil Joshi','Meena Bhati','Deepak Soni','Kavita Jain','Mahesh Vyas'].map((n,i)=>{const s=stu[i*4]||{};return{id:'m'+i,pname:n,rel:i%3?'Father':'Mother',mobile:'98'+String(41000000+i*911).padStart(8,'0'),sname:s.name||'',cls:s.cls||'',sec:s.sec||'',date:d(i*2),tin:z2(9+i%5)+':'+(i%2?'30':'10'),with:R(['Principal','Class teacher','Coordinator','Accounts','Transport manager'],i),agenda:R(AGENDA,i),details:R(['Child finding Maths difficult','Bus timing changed','Wants fee receipt copy','Complaint about late pick-up','Appreciation for annual day'],i),action:i%2?'Extra Maths support twice a week':'',owner:i%2?'Maths teacher':'',due:i%2?d(i-3):'',st:i%3===0?'Closed':'Open',cdate:i%3===0?d(i):'',pcPost:'Yes',pcSent:i%2?new Date().toISOString():'',p:{acts:i%2?[{d:d(1),n:'Teacher called the parent',by:'Megha Shekhawat'}]:[]}}});
-  const desk=[0,1,2,3,4].map(i=>{const s=stu[i*5+1]||{};return{id:'k'+i,sname:s.name||'',cls:s.cls||'',sec:s.sec||'',adm:s.adm||'',date:d(i),from:s.father||'Parent',rel:'Father',via:R(VIA,i),to:R(['Class teacher','Transport','Accounts','Coordinator'],i),dp:R(['Academics','Transport','Accounts / Fee','General'],i),ct:R(PC_TYPE,i),prio:'Low',t:R(['Child will go early at 12:30 today','Please send the PT uniform size list','Fee will be paid on Monday','Child had fever last night, please watch','Requests seat change'],i),pcSent:i?new Date().toISOString():''}});
-  const cel=celItems(t,t).slice(0,3).map((x,i)=>({id:x.id,sid:x.s.id,name:x.s.name,cls:x.s.cls,sec:x.s.sec,bday:x.d,steps:i===0?{cake:{d:1,by:'Megha Shekhawat',at:t},dlv:{d:1,by:'Megha Shekhawat',at:t}}:{}}));
-  return {meet,desk,cel};
-}
-function samplePC(){const t=today();return{'added/a1':{k:'adm',d:t,pn:'Rohit Agarwal',ph:'9829012345',cls:'Class 3',t:'Asked about Class 3 admission and fee',fu:'Visit on Saturday',fud:addDays(t,2),by:'Vaishali Rathore'},'added/a2':{k:'adm',d:addDays(t,-1),pn:'Pooja Kothari',ph:'9414055501',cls:'Nursery',t:'Nursery admission, transport from Pawanpuri',by:'Preeti Jain'},'added/h1':{k:'hr',d:t,pn:'Ankit Mehra',ph:'9772200110',t:'Asked about PGT Physics vacancy',by:'Narendra Dara'},'added/h2':{k:'hr',d:t,pn:'Ritu Saxena',ph:'9460011223',t:'Art teacher — wants to send resume',by:'Narendra Dara'}}}
 
 /* ---------- start ---------- */
 async function start(){
-  if(PREVIEW){S.name='Rahul Yadav';S.role='admin';S.cols=['enq','cand','meet','desk','cel','stu','tc','staff','onb'];S.users=[{n:'Rahul Yadav',r:'admin'},{n:'Harsh Yadav',r:'admin'},{n:'Megha Shekhawat',r:'fo'},{n:'Harshvardhan Soni',r:'fo'}];S.data=sample();Object.assign(S.data,sampleMore())}
+  if(PREVIEW){S.name='Rahul Yadav';S.role='admin';S.cols=['enq','cand','meet','desk','cel','stu','tc','staff','onb'];S.users=[{n:'Rahul Yadav',r:'admin'},{n:'Harsh Yadav',r:'admin'},{n:'Megha Shekhawat',r:'fo'},{n:'Harshvardhan Soni',r:'fo'}];S.data=Object.assign({enq:[],cand:[],meet:[],desk:[],cel:[],stu:[],tc:[],staff:[],onb:[]},localLoad()||{})}
   else{$('#root').innerHTML=`<div class="login"><div class="lc" style="text-align:center"><img src="${LOGO}" alt=""><h1>Front Office Desk</h1><p><span class="spin" style="border-color:rgba(11,29,63,.2);border-top-color:var(--navy)"></span> Loading…</p></div></div>`;
     try{await load()}catch(e){if(!S.tok)return;$('#root').innerHTML=`<div class="login"><div class="lc"><h1>Could not load</h1><p>${esc(e.message)}</p><button class="btn pri" onclick="start()">Try again</button></div></div>`;return}}
   const h=(location.hash||'').slice(1);S.view=views().some(v=>v[0]===h)?h:'home';
