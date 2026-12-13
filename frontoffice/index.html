@@ -120,7 +120,7 @@ a{color:var(--navy3)}
 .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .tbl th{text-align:left;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--mute);font-weight:800;padding:8px 10px;border-bottom:1px solid var(--line);background:#faf9f6;position:sticky;top:0}
 .tbl td{padding:8px 10px;border-bottom:1px solid #f0efe9;vertical-align:top}
-.tbl tr.ck td{cursor:pointer}.tbl tr.ck:hover td{background:#faf8f1}
+.tbl tr.rk td{cursor:pointer}.tbl tr.rk:hover td{background:#faf8f1}.tbl tr.gh td{background:var(--navy);color:var(--gold2);font-weight:800;font-size:12px;letter-spacing:.3px}
 .tw{overflow:auto;max-height:560px;border-radius:12px;border:1px solid var(--line);background:#fff}
 .bar{height:8px;border-radius:6px;background:linear-gradient(90deg,var(--gold),var(--gold2));min-width:2px}
 .yes{color:var(--green);font-weight:800}.no{color:var(--red);font-weight:800}.na{color:#9aa1b2;font-weight:700}
@@ -873,26 +873,33 @@ function syncStaff(o){ /* joining: make the staff profile once "profile" is tick
 LIST.staff.chips[0]=['all','Working',r=>!r.left];LIST.staff.chips.push(['left','Left FIS',r=>!!r.left]);
 
 /* ---------- reports ---------- */
-function breakdown(list,keyFn,limit){const m={};list.forEach(r=>{let k=keyFn(r);k=(k==null||k==='')?'(not filled)':String(k).trim();m[k]=(m[k]||[]).concat(r)});
-  return Object.entries(m).sort((a,b)=>b[1].length-a[1].length).slice(0,limit||40)}
+function breakdown(list,keyFn){const m={};list.forEach(r=>{let k=keyFn(r);k=(k==null||k==='')?'(not filled)':String(k).trim();m[k]=(m[k]||[]).concat(r)});
+  const E=Object.entries(m),ks=E.map(e=>e[0]).filter(k=>k!=='(not filled)');
+  const clsOf=k=>{const c=CLASSES.slice().sort((a,b)=>b.length-a.length).find(x=>k===x||k.startsWith(x+' '));return c?clsIdx(c)*100+(k.slice(c.length).trim().charCodeAt(0)||0):null};
+  const monOf=k=>{const m2=k.match(/^([A-Z][a-z]{2}) (\d{4})$/);return m2&&MON.includes(m2[1])?+m2[2]*12+MON.indexOf(m2[1]):null};
+  const last=e=>e[0]==='(not filled)'?1:0;
+  if(ks.length&&ks.every(k=>clsOf(k)!=null))return E.sort((a,b)=>last(a)-last(b)||clsOf(a[0])-clsOf(b[0]));
+  if(ks.length&&ks.every(k=>monOf(k)!=null))return E.sort((a,b)=>last(a)-last(b)||monOf(a[0])-monOf(b[0]));
+  return E.sort((a,b)=>last(a)-last(b)||b[1].length-a[1].length)}
 function bdBox(title,c,list,keyFn,limit){
-  const rows=breakdown(list,keyFn,limit);const max=Math.max(1,...rows.map(r=>r[1].length));const id='b'+Math.random().toString(36).slice(2,8);
-  REPS[id]=rows;
-  return `<div class="card panel"><h3>${title}<em>${list.length}</em></h3>${rows.map(([k,v],i)=>`<div class="bd-row" data-rb="${id}" data-i="${i}" data-c="${c}" data-t="${esc(title)}"><span title="${esc(k)}">${esc(k)}</span><div class="bar" style="width:${Math.max(2,v.length*100/max)}%"></div><b>${v.length}</b></div>`).join('')||'<div class="empty">No records in this range.</div>'}</div>`;
+  const rows=breakdown(list,keyFn);const max=Math.max(1,...rows.map(r=>r[1].length));const id='b'+Math.random().toString(36).slice(2,8);
+  REPS[id]=rows;const SHOW=12;
+  return `<div class="card panel"><h3>${title}<em>${list.length} · ${rows.length} group${rows.length===1?'':'s'}</em></h3>${rows.map(([k,v],i)=>`<div class="bd-row" data-rb="${id}" data-i="${i}" data-c="${c}" data-t="${esc(title)}" ${i>=SHOW?`data-more="${id}" hidden`:''}><span title="${esc(k)}">${esc(k)}</span><div class="bar" style="width:${Math.max(2,v.length*100/max)}%"></div><b>${v.length}</b></div>`).join('')||'<div class="empty">No records in this range.</div>'}
+   ${list.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${rows.length>SHOW?`<button class="btn sm" data-showall="${id}">Show all ${rows.length} groups</button>`:''}<button class="btn sm pri" data-viewall="${id}" data-c="${c}" data-t="${esc(title)}">View all ${list.length} names</button></div>`:''}</div>`;
 }
 const REPS={};
-function listSheet(title,c,recs){
+function listSheet(title,c,recs,grp){
   const cols={enq:[['name','Student'],['cls','Class'],['mobile','Mobile'],['school','Current school'],['colony','Colony'],['date','Enquiry'],[r=>enqState(r),'Stage']],
    cand:[['name','Name'],['post','Post'],['subj','Subject'],['mobile','Mobile'],['st','Status'],['date','Received']],
    meet:[['date','Date'],['pname','Parent'],['sname','Student'],['cls','Class'],['agenda','Purpose'],['with','Met with'],[r=>r.st==='Closed'?'Closed':'Open','Status']],
    desk:[['date','Date'],['sname','Student'],['cls','Class'],['from','Told by'],['to','For'],['t','Information']],
-   stu:[['adm','Adm no.'],['name','Name'],['cls','Class'],['sec','Sec'],['mobile','Mobile']],
+   stu:[['adm','Adm no.'],['name','Name'],['cls','Class'],['sec','Sec'],['dob','DOB'],['father','Father'],['mobile','Mobile']],
    tc:[['adm','Adm no.'],['name','Name'],['cls','Class'],['reason','Reason'],['lwd','Last day'],[r=>tcPending(r)?'Pending':'Complete','Status']],
    staff:[['name','Name'],['desig','Designation'],['q12','12th'],['grad','Graduation'],['pg','PG'],['bed','B.Ed'],['ctet','CTET']]}[c];
-  const v=(r,k)=>typeof k==='function'?k(r):(/date|lwd/.test(k)?fd(r[k]):r[k]||'');
-  sheet(title,recs.length+' records',`<div class="tw"><table class="tbl"><thead><tr>${cols.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>${recs.map(r=>`<tr class="ck" data-c="${c}" data-id="${esc(r.id)}">${cols.map(x=>`<td>${esc(v(r,x[0]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
+  const v=(r,k)=>typeof k==='function'?k(r):(/date|lwd|dob|doj/.test(k)?fd(r[k]):r[k]||'');
+  sheet(title,recs.length+' records',`<div class="tw" style="max-height:none"><table class="tbl"><thead><tr>${cols.map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>${recs.map((r,i)=>(grp&&(i===0||grp.get(recs[i-1])!==grp.get(r))?`<tr class="gh"><td colspan="${cols.length}">${esc(grp.get(r))} · ${recs.filter(x=>grp.get(x)===grp.get(r)).length}</td></tr>`:'')+`<tr class="rk" data-c="${c}" data-id="${esc(r.id)}">${cols.map(x=>`<td>${esc(v(r,x[0]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`,
    `<button class="btn" id="lsx">${ic('down',16)} Download Excel</button><button class="btn pri" onclick="closeSheet()">Close</button>`);
-  $('#lsx').onclick=()=>exportX(title,c,recs);
+  $('#lsx').onclick=()=>exportX(title,c,recs,grp);
   $$('#sbd tr[data-id]').forEach(t=>t.onclick=()=>{closeSheet();openRec(c,t.dataset.id)});
 }
 function vRep(){
@@ -902,6 +909,8 @@ function vRep(){
   f.tab=f.tab||(tabs[0]||[''])[0];
   let h=head('Reports','Tap any bar to see the names behind it, then download them as Excel',`<input type="date" id="rf" value="${f.from}" style="height:40px;border:1px solid var(--line);border-radius:11px;padding:0 10px"><input type="date" id="rt" value="${f.to}" style="height:40px;border:1px solid var(--line);border-radius:11px;padding:0 10px">`);
   h+=`<div class="chips">${tabs.map(([k,l])=>`<button class="chip ${f.tab===k?'on':''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  {const y=today().slice(0,4),se=sessionStart(),RG=[['Today',today(),today()],['This month',monthStart(),addDays(iso(new Date(+y,new Date().getMonth()+1,1)),-1)],['Session so far',se,today()],['Whole session',se,(+se.slice(0,4)+1)+'-03-31'],['This year (Jan–Dec)',y+'-01-01',y+'-12-31'],['Everything','2000-01-01','2099-12-31']];
+   REPS.rg=RG;h+=`<div class="chips"><span class="note" style="align-self:center">Dates:</span>${RG.map((r,i)=>`<button class="chip ${f.from===r[1]&&f.to===r[2]?'on':''}" data-rg="${i}">${r[0]}</button>`).join('')}</div>`}
   if(f.tab==='adm'){
     let E=D('enq').filter(r=>inR(r.date));if(f.cls)E=E.filter(r=>r.cls===f.cls);
     h+=`<div class="tools"><select id="rcls"><option value="">All classes</option>${CLASSES.map(c=>`<option ${f.cls===c?'selected':''}>${c}</option>`).join('')}</select><span class="note">${E.length} enquiries from ${fd(f.from)} to ${fd(f.to)}</span></div>`;
@@ -929,9 +938,9 @@ function vRep(){
     const astat=r=>r.st==='Closed'?'Case closed':((r.p||{}).acts||[]).length?'Action taken, still open':'No action yet';
     h+='<div class="grid2">'+bdBox('Visits by class','meet',M,r=>r.cls)+bdBox('Purpose of visit','meet',M,r=>r.agenda)+bdBox('Case status','meet',M,astat)+bdBox('Met with','meet',M,r=>r.with)+bdBox('Actions this month','meet',D('meet').filter(r=>((r.p||{}).acts||[]).some(a=>(a.d||'')>=ms)||(r.cdate||'')>=ms),r=>r.st==='Closed'?'Closed this month':'Action taken, open')+bdBox('Action overdue','meet',M.filter(meetLate),r=>r.owner||'(no owner)')+bdBox('Month','meet',M,r=>r.date&&MON[+r.date.slice(5,7)-1]+' '+r.date.slice(0,4))+'</div>'}
   if(f.tab==='desk'){const K=D('desk').filter(r=>inR(r.date));h+='<div class="grid2">'+bdBox('By class','desk',K,r=>r.cls)+bdBox('Department','desk',K,r=>r.dp)+bdBox('Type','desk',K,r=>r.ct)+bdBox('For whom','desk',K,r=>r.to)+bdBox('Parent Connect','desk',K,r=>r.pcSent?'Sent':'Not sent yet')+bdBox('Logged by','desk',K,r=>r.cb)+'</div>'}
-  if(f.tab==='cel'){const C=celItems(f.from,f.to>today()?today():f.to);const recs=C.map(x=>Object.assign({},x.s,{_c:celRec(x.id),_d:x.d}));
+  if(f.tab==='cel'){const C=celItems(f.from,f.to);const recs=C.map(x=>Object.assign({},x.s,{_c:celRec(x.id),_d:x.d}));
     h+=`<div class="card panel" style="margin-bottom:16px"><h3>Steps done<em>${C.length} birthdays</em></h3><table class="tbl"><thead><tr><th>Step</th><th>Done</th><th>Not done</th></tr></thead><tbody>${CEL_STEPS.map(([k,l])=>{const dn=recs.filter(r=>r._c&&(r._c.steps||{})[k]&&r._c.steps[k].d).length;return `<tr><td><b>${l}</b></td><td class="yes">${dn}</td><td class="no">${recs.length-dn}</td></tr>`}).join('')}</tbody></table></div>`;
-    h+='<div class="grid2">'+bdBox('Celebration status','stu',recs,r=>{const n=celDone(r._c);return n===CEL_STEPS.length?'All steps done':n?'In progress ('+n+'/'+CEL_STEPS.length+')':'Not started'})+bdBox('Photo not shared','stu',recs.filter(r=>!(r._c&&(r._c.steps||{}).photo&&r._c.steps.photo.d)),r=>r.cls)+bdBox('Birthdays by class','stu',recs,r=>r.cls)+bdBox('Month','stu',recs,r=>MON[+r._d.slice(5,7)-1]+' '+r._d.slice(0,4))+'</div>'}
+    h+='<div class="grid2">'+bdBox('Celebration status','stu',recs,r=>{const n=celDone(r._c);return n===CEL_STEPS.length?'All steps done':n?'In progress ('+n+'/'+CEL_STEPS.length+')':r._d>today()?'Upcoming':'Not started'})+bdBox('Photo not shared (past birthdays)','stu',recs.filter(r=>r._d<=today()&&!(r._c&&(r._c.steps||{}).photo&&r._c.steps.photo.d)),r=>r.cls)+bdBox('Birthdays by class','stu',recs,r=>r.cls)+bdBox('Month','stu',recs,r=>MON[+r._d.slice(5,7)-1]+' '+r._d.slice(0,4))+'</div>'}
   if(f.tab==='month'){const kinds=[];if(can('staff'))kinds.push(['sbd','Staff birthdays'],['sdoj','Staff date of joining']);if(can('stu'))kinds.push(['stbd','Student birthdays']);if(can('meet'))kinds.push(['meet','Office meetings']);if(can('desk'))kinds.push(['desk','Desk information']);if(can('tc'))kinds.push(['tc','TC cases']);
     f.mk=f.mk&&kinds.some(k=>k[0]===f.mk)?f.mk:(kinds[0]||[''])[0];
     h+=`<div class="tools"><select id="mk">${kinds.map(([k,l])=>`<option value="${k}" ${f.mk===k?'selected':''}>${l}</option>`).join('')}</select>${f.mk==='stbd'?`<select id="mcls"><option value="">All classes</option>${CLASSES.map(c=>`<option ${f.mcls===c?'selected':''}>${c}</option>`).join('')}</select>`:''}<button class="btn" id="mprint">Print / PDF</button><span class="note">${['meet','desk','tc'].includes(f.mk)?'Uses the dates at the top':'All months, January to December'}</span></div>`+(f.mk?monthwise(f.mk):'')}
@@ -939,9 +948,12 @@ function vRep(){
   $('#view').innerHTML=h;
   $('#rf').onchange=e=>{f.from=e.target.value;draw()};$('#rt').onchange=e=>{f.to=e.target.value;draw()};
   $$('[data-tab]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.tab;draw()});
+  $$('[data-rg]').forEach(b=>b.onclick=()=>{const r=REPS.rg[+b.dataset.rg];f.from=r[1];f.to=r[2];draw()});
   if($('#rcls'))$('#rcls').onchange=e=>{f.cls=e.target.value;draw()};
   if($('#mk'))$('#mk').onchange=e=>{f.mk=e.target.value;draw()};if($('#mcls'))$('#mcls').onchange=e=>{f.mcls=e.target.value;draw()};if($('#mprint'))$('#mprint').onclick=()=>window.print();
   $$('[data-rb]').forEach(e=>e.onclick=()=>{const[k,v]=REPS[e.dataset.rb][+e.dataset.i];listSheet(e.dataset.t+' — '+k,e.dataset.c,v)});
+  $$('[data-showall]').forEach(b=>b.onclick=()=>{const on=b.dataset.open!=='1';$$(`[data-more="${b.dataset.showall}"]`).forEach(x=>x.hidden=!on);b.dataset.open=on?'1':'';b.textContent=on?'Show fewer':`Show all ${REPS[b.dataset.showall].length} groups`});
+  $$('[data-viewall]').forEach(b=>b.onclick=()=>{const G=REPS[b.dataset.viewall],grp=new Map(),all=[];G.forEach(([k,v])=>v.forEach(r=>{if(!grp.has(r)){grp.set(r,k);all.push(r)}}));listSheet(b.dataset.t+' — all',b.dataset.c,all,grp)});
   $$('[data-drop]').forEach(e=>e.onclick=()=>{const[t,l]=REPS.drop[+e.dataset.drop];listSheet(t,'enq',l)});
   $$('[data-fun]').forEach(e=>e.onclick=()=>{const k=e.dataset.fun;if(k==='lost')listSheet('Lost enquiries','enq',REPS.lost);else listSheet('Reached: '+ENQ_STAGES[+k],'enq',REPS.fun[+k])});
   if($('#psg')){const run=()=>{f.ps=$('#ps').value.trim();const q=low(f.ps);if(!q){$('#psr').innerHTML='';return}
@@ -953,9 +965,9 @@ function vRep(){
 }
 
 /* ---------- Excel export ---------- */
-function exportX(title,c,recs){
+function exportX(title,c,recs,grp){
   if(!window.XLSX){toast('Excel tool is still loading — try again.',1);return}
-  const rows=recs.map(r=>{const o={};F[c]?F[c].forEach(f=>{o[f.l]=f.t==='date'?fd(r[f.k]):r[f.k]==null?'':r[f.k]}):Object.assign(o,{Name:r.name});
+  const rows=recs.map(r=>{const o=grp?{Group:grp.get(r)}:{};F[c]?F[c].forEach(f=>{o[f.l]=f.t==='date'?fd(r[f.k]):r[f.k]==null?'':r[f.k]}):Object.assign(o,{Name:r.name});
     if(c==='enq'){const p=r.p||{};Object.assign(o,{Stage:enqState(r),Counselling:(p.couns||{}).st||'',Calls:(p.calls||[]).length,'Last call':((p.calls||[]).slice(-1)[0]||{}).o||'','Next follow-up':fd(p.next),'Test date':fd((p.test||{}).date),'Test':(p.test||{}).att||'','Marks':(p.result||{}).marks||'','Result':(p.result||{}).res||'','Form issued':fd((p.form||{}).iss),'Form submitted':fd((p.form||{}).sub),'Lost reason':(p.fin||{}).reason||''})}
     if(c==='cand'){const p=r.p||{};Object.assign(o,{Status:r.st||'New',Calls:(p.calls||[]).length,'Next follow-up':fd(p.next),Interview:fd(p.iv),'Interview result':p.ivres||''})}
     if(c==='tc')o.Status=tcPending(r)?'Pending':'Complete';
