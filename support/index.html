@@ -620,6 +620,24 @@ img.th.xs{width:44px;height:44px;object-fit:cover;border-radius:7px}
 
 .sunt td.tn small{display:block;color:var(--mute)}
 @media (max-width:560px){.sunt thead{display:none}.sunt tr.fbr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;border-bottom:1px solid var(--line)}.sunt tr.fbr td{border-bottom:0;padding:8px 9px}.sunt tr.fbr td:nth-child(4){grid-column:1/-1;padding-top:0}.sunt tr.fbr td:nth-child(3){text-align:right}}
+
+/* calendar */
+.datebar .calb{min-width:48px}.datebar.rng b{font-size:14.5px}.datebar.rng button{padding:0 12px}
+/* tables: team bands, not-coming strip, sticky headings on laptop */
+.tband td{background:var(--fc)!important;color:#fff;font:700 13.5px Inter,sans-serif;padding:7px 10px!important}
+.sunno td{background:#fff7e6!important;color:#7a5200;font-size:12.5px;padding:5px 10px!important;border-bottom:1px solid var(--line)}
+.sunb small{font-weight:500;opacity:.85}
+.wpt td small,.crt td small{display:block;color:var(--mute);font-size:12px}.wpt td,.crt td{vertical-align:top}.crt tr{cursor:pointer}
+.pill.w{background:var(--warnbg);color:var(--warn)}
+.rpp{width:100%;border-collapse:collapse;margin-top:6px}.rpp td{padding:5px 0;border-top:1px solid var(--line);vertical-align:top;font-size:13px}.rpp td:first-child{width:38%;padding-right:8px}
+.rpp td:last-child{display:flex;flex-wrap:wrap;gap:3px;align-items:center}.vtt.bad{background:var(--bad)}
+.supb{border-left:5px solid var(--gold)}.supb .sbh{font-weight:800;margin-top:10px;color:var(--navy)}.supb ul{margin:4px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5}
+tr.sel td{background:var(--soft)}
+@media (min-width:1000px){
+  .chartc .tw{overflow:visible}.chartc{overflow:visible}
+  .chartc table thead th,.fbtab thead th{position:sticky;top:0;z-index:3;box-shadow:0 2px 0 var(--line)}
+  .tbl thead th{background:#eef1f7}
+}
 </style>
 </head>
 <body>
@@ -974,7 +992,7 @@ function resTag(x){const m=resMin(x);if(x.res&&x.res.t)return `<span class="tag 
 async function resolveFlow(c,id){
   const x=(c==='wash'?D.wash:D.visits)[id];if(!x)return;
   const r=await sheet({title:'Problem fixed?',sub:(c==='wash'?(x.wname||'Washroom'):x.name)+' · reported '+t12(x.t)+' by '+(x.by||'?')+(c==='wash'?' · '+washBad(x).join(', '):' · '+vProbTxt(x)),
-    fields:[{k:'t',l:'Fixed at',type:'time',val:x.res&&x.res.t||hhmm()},{k:'remark',l:'What was done',type:'ta',val:x.res?x.res.remark:'',ph:'e.g. Cleaned again, soap refilled, guard warned'}],photo:'multi',max:3,
+    fields:[{k:'t',l:'Fixed at',type:'time',val:x.res&&x.res.t||hhmm()},{k:'remark',l:'What was done',type:'ta',val:x.res?x.res.remark:'',ph:'e.g. Plumber fixed the tap, cleaned again, soap refilled'}],photo:'multi',max:4,
     photoIds:x.res&&x.res.phs||[],del:!!x.res,ok:'Save – fixed'});
   if(!r)return;
   const y=clone(x);if(r.del){delete y.res}else{const phs=r.pids.slice();for(const d of r.pics)phs.push(await savePhoto(d));y.res={t:r.st.t||hhmm(),by:S.me,remark:r.st.remark||'',phs,iso:new Date().toISOString()}}
@@ -1160,13 +1178,16 @@ function rSunday(){
   h+=`<div class="fbh"><div><small>Sunday duty roster</small><h2>${fmtD(d)}</h2></div><div class="fbk"><span><b>${rows.length}</b> on roster</span><span class="ok"><b>${rows.filter(x=>getLog(x.p,d).in).length}</b> came</span><span><b>${dur(hrs)}</b> worked</span></div></div>`;
   if(sup())h+=`<div class="row" style="background:var(--card);border:1px solid var(--line);border-top:0;padding:10px;gap:8px"><button class="btn" data-act="sun-add" style="flex:1">＋ Add people</button>${prev&&!rows.length?`<button class="btn sec" data-act="sun-copy" data-v="${prev}" style="flex:1">Copy ${fmtD(prev)} roster</button>`:''}<button class="btn sec" data-act="sun-img" style="flex:1">🖼 Share roster image</button></div>`;
   if(!rows.length)return h+`<div class="card hint" style="border-radius:0 0 16px 16px">Nobody on the Sunday roster yet. ${sup()?'Tap “Add people”, choose who will come and their time, then add their tasks.':''}</div>`+sunHistory(d);
-  let cur='';
+  let cur='';const onR={};rows.forEach(x=>onR[x.p.id]=1);
+  const notStrip=g=>{const L=people(g).filter(q=>!onR[q.id]);return L.length?`<tr class="sunno"><td colspan="4"><b>Not coming:</b> ${L.map(q=>esc(q.name)).join(', ')}</td></tr>`:''};
+  const teams=GK.filter(g=>g!=='inout'&&people(g).length);
   h+=`<div class="card fbt"><div class="tw"><table class="fbtab sunt"><thead><tr><th>Name</th><th>Planned</th><th>In / Out</th><th>Tasks</th></tr></thead><tbody>`+rows.map(({r,p})=>{
-    const l=getLog(p,d),it=itemsOf(p,d).filter(x=>x.sun),dn=it.filter(x=>x.st==='done').length,gr=p.group!==cur?(cur=p.group,`<tr class="sunb" style="--fc:${G[p.group].c}"><td colspan="4">${G[p.group].ico} ${esc(G[p.group].label)}</td></tr>`):'';
+    const l=getLog(p,d),it=itemsOf(p,d).filter(x=>x.sun),dn=it.filter(x=>x.st==='done').length,gr=p.group!==cur?((cur?notStrip(cur):'')+(cur=p.group,`<tr class="sunb" style="--fc:${G[p.group].c}"><td colspan="4">${G[p.group].ico} ${esc(G[p.group].label)} <small>· ${rows.filter(z=>z.p.group===p.group).length} coming</small></td></tr>`)):'';
     const io=l.att==='A'?'<span class="fbs bad">Absent</span>':`${l.in?`<span class="fbs ok">In ${t12(l.in)}</span>`:(sup()&&d<=today()?`<button class="btn ok sm" data-act="sun-in" data-v="${p.id}">In now</button>`:'<span class="fbn">–</span>')} ${l.out?`<span class="fbs">Out ${t12(l.out)}</span>`:(l.in&&sup()?`<button class="btn sec sm" data-act="sun-out" data-v="${p.id}">Out now</button>`:'')}${l.in&&l.out?`<small class="hint"> · ${dur(mins(l.out)-mins(l.in))}</small>`:''}`;
     return gr+`<tr class="fbr" style="--fc:${G[p.group].c}"><td><button class="fbp" data-act="pick" data-g="${p.group}" data-v="${p.id}"><b>${esc(p.name)}</b></button>${sup()?`<div><button class="lnk sm" data-act="sun-edit" data-v="${p.id}">edit</button></div>`:''}</td>
       <td class="tn">${r.from?t12(r.from):'–'}<small>${r.to?t12(r.to):''}</small></td><td>${io}</td>
-      <td>${it.map(x=>`<button class="sunk ${x.st||'p'}" ${sup()||p.id===S.pid?`data-act="sun-st" data-p="${p.id}" data-v="${x.id}"`:''}>${x.st==='done'?'✓':x.st==='working'?'◐':'○'} ${esc(x.name)}${x.from?` <small>${t12(x.from)}</small>`:''}</button>`).join('')||'<span class="fbn">no task</span>'}${sup()?`<button class="lnk sm" data-act="sun-task" data-v="${p.id}">＋ task</button>`:''}${it.length?`<small class="hint"> ${dn}/${it.length} done</small>`:''}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+      <td>${it.map(x=>`<button class="sunk ${x.st||'p'}" ${sup()||p.id===S.pid?`data-act="sun-st" data-p="${p.id}" data-v="${x.id}"`:''}>${x.st==='done'?'✓':x.st==='working'?'◐':'○'} ${esc(x.name)}${x.from?` <small>${t12(x.from)}</small>`:''}</button>`).join('')||'<span class="fbn">no task</span>'}${sup()?`<button class="lnk sm" data-act="sun-task" data-v="${p.id}">＋ task</button>`:''}${it.length?`<small class="hint"> ${dn}/${it.length} done</small>`:''}</td></tr>`}).join('')+(cur?notStrip(cur):'')+
+    teams.filter(g=>!rows.some(x=>x.p.group===g)).map(g=>`<tr class="sunb" style="--fc:${G[g].c}"><td colspan="4">${G[g].ico} ${esc(G[g].label)} <small>· nobody coming</small></td></tr>`+notStrip(g)).join('')+`</tbody></table></div></div>`;
   h+=`<p class="hint">Plan first and share the image with the team. On Sunday mark In / Out here (or on In / Out); tap a task to mark it working → done.</p>`;
   return h+sunHistory(d);
 }
@@ -1186,7 +1207,7 @@ async function sunAddFlow(pid){
   const d=SUN.d,doc=clone(sunDoc(d)),L=staff.filter(q=>q.group!=='inout').sort((a,b)=>GK.indexOf(a.group)-GK.indexOf(b.group)||a.name.localeCompare(b.name)),lbl=q=>q.name+' · '+G[q.group].label.split(' / ')[0];
   const one=pid&&doc.rows.find(r=>r.pid===pid);
   const r=await sheet({title:one?'Sunday – '+staff.find(q=>q.id===pid).name:'Sunday roster – add people',sub:fmtD(d),
-    fields:(one?[]:[{k:'who',l:'Who will come',type:'multi',o:L.map(lbl),val:L.filter(q=>doc.rows.some(z=>z.pid===q.id)).map(lbl)}]).concat([{k:'from',l:'From',type:'time',val:one?one.from:'08:00'},{k:'to',l:'To',type:'time',val:one?one.to:'14:00'}]),
+    fields:(one?[]:[{k:'who',l:'Who will come – by team',type:'multig',g:GK.filter(g=>g!=='inout'&&people(g).length).map(g=>[G[g].ico+' '+G[g].label,people(g).map(lbl),people(g).map(q=>q.name)]),o:L.map(lbl),val:L.filter(q=>doc.rows.some(z=>z.pid===q.id)).map(lbl)}]).concat([{k:'from',l:'From',type:'time',val:one?one.from:'08:00'},{k:'to',l:'To',type:'time',val:one?one.to:'14:00'}]),
     photo:'none',del:!!one,ok:'Save',validate:x=>!one&&!x.who.length?'Choose at least one person':''});
   if(!r)return;
   if(one){if(r.del)doc.rows=doc.rows.filter(z=>z.pid!==pid);else{one.from=r.st.from;one.to=r.st.to}}
@@ -1201,8 +1222,12 @@ async function sunTaskFlow(q){
 }
 function sunImage(){
   const d=SUN.d,rows=sunDoc(d).rows.map(r=>({r,p:staff.find(q=>q.id===r.pid)})).filter(x=>x.p);
-  const gs=GK.map(g=>({band:G[g].label,color:({guard:'#3b4cc2',clean:'#0c7667',eve:'#7a45c9',water:'#0a76a3',garden:'#4a7710',helper:'#b4436c'})[g]||'#475569',rows:rows.filter(x=>x.p.group===g).sort((a,b)=>(a.r.from||'').localeCompare(b.r.from||'')).map(({r,p})=>{const l=getLog(p,d),it=itemsOf(p,d).filter(y=>y.sun);
-    return [p.name,(r.from?t12(r.from):'')+' – '+(r.to?t12(r.to):''),l.in?{t:'In '+t12(l.in)+(l.out?' · Out '+t12(l.out):''),c:'#137a3f',bg:'#e3f5ea'}:'—',it.map(y=>(y.st==='done'?'✓ ':'')+y.name).join(', ')||'—']})})).filter(g=>g.rows.length);
+  const onR={};rows.forEach(x=>onR[x.p.id]=1);
+  const gs=GK.filter(g=>g!=='inout'&&people(g).length).map(g=>{const rr=rows.filter(x=>x.p.group===g).sort((a,b)=>(a.r.from||'').localeCompare(b.r.from||'')).map(({r,p})=>{const l=getLog(p,d),it=itemsOf(p,d).filter(y=>y.sun);
+    return [p.name,(r.from?t12(r.from):'')+' – '+(r.to?t12(r.to):''),l.in?{t:'In '+t12(l.in)+(l.out?' · Out '+t12(l.out):''),c:'#137a3f',bg:'#e3f5ea'}:'—',it.map(y=>(y.st==='done'?'✓ ':'')+y.name).join(', ')||'—']});
+    const no=people(g).filter(q=>!onR[q.id]).map(q=>q.name);
+    if(no.length)rr.push([{t:'Not coming',c:'#8a5a00'},{t:no.join(', '),c:'#6b7280'},'','']);
+    return {band:G[g].label+' · '+(rr.length-(no.length?1:0))+' coming',color:({guard:'#3b4cc2',clean:'#0c7667',eve:'#7a45c9',water:'#0a76a3',garden:'#4a7710',helper:'#b4436c'})[g]||'#475569',rows:rr}});
   return tableImage({kicker:'Flourish International School · Support Staff',title:'Sunday Duty Roster',sub:fmtD(d),stats:[['people',rows.length,'#fff']],cols:[['Name',24],['Time',22],['In / Out',22],['Tasks',32]],groups:gs,foot:'Planned by '+(S.me||'supervisor')});
 }
 async function extraFlow(pre){
@@ -1219,11 +1244,12 @@ async function extraFlow(pre){
 const extrasOn=(d=S.date)=>{const o=[];staff.forEach(p=>itemsOf(p,d).forEach(x=>{if(x.extra)o.push({p,x})}));return o.sort((a,b)=>(a.x.from||'99').localeCompare(b.x.from||'99'))};
 function extraTable(d,full){
   const L=extrasOn(d),isT=d===today(),nowT=isT?hhmm():'23:59';
-  let h=`<div class="fh">Extra tasks<span class="fhn">beyond routine · ${L.length}</span>${sup()?`<button class="btn sec sm" data-act="x-new" style="margin-left:auto">＋ Give an extra task</button>`:''}</div>`;
+  let h=`<div class="fh">Extra tasks<span class="fhn">${L.length}</span>${sup()?`<button class="btn sec sm" data-act="x-new" style="margin-left:auto">＋ Give an extra task</button>`:''}</div>`;
   if(!L.length)return h+`<div class="card hint">No extra task for ${isT?'today':fmtD(d)}.</div>`;
-  return h+`<div class="card chartc"><div class="tw"><table class="tbl wide xt"><thead><tr><th>Time</th><th>Person</th><th>Task</th><th>Status</th><th>Visits</th></tr></thead><tbody>`+
-    L.map(({p,x})=>{const s=slotState(x,isT,nowT),vs=vOf(p,d).filter(v=>v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to));
-      return `<tr><td class="tn">${x.from?t12(x.from):'Any'}<small>${x.to?t12(x.to):''}</small></td><td><button class="lnk" data-act="pick" data-g="${p.group}" data-v="${p.id}">${esc(p.name)}</button><small>${esc(G[p.group].label)}</small></td><td><b>${esc(x.name)}</b>${x.floor?`<small>${esc(FLS[x.floor]||x.floor)}</small>`:''}${x.note?`<small>${esc(x.note)}</small>`:''}${full&&x.by?`<small>given by ${esc(x.by.split(' ')[0])}</small>`:''}</td><td><span class="pill ${s[1]}">${s[0]}${x.t&&x.st==='done'?' '+t12(x.t):''}</span></td><td class="tn">${vs.length?vs.map(v=>t12(v.t)+(vPhotos(v).length?' 📷':'')).join('<br>'):'<span class="hint">–</span>'}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+  let cur='';
+  return h+`<div class="card chartc"><div class="tw"><table class="tbl wide xt"><thead><tr><th>Time</th><th>Person</th><th>Task</th><th>Floor</th><th>Status</th><th>Visits</th></tr></thead><tbody>`+
+    L.slice().sort((a,b)=>GK.indexOf(a.p.group)-GK.indexOf(b.p.group)||(a.x.from||'99').localeCompare(b.x.from||'99')).map(({p,x})=>{const band=p.group!==cur?(cur=p.group,`<tr class="tband" style="--fc:${G[p.group].c}"><td colspan="6">${G[p.group].ico} ${esc(G[p.group].label)}</td></tr>`):'';const s=slotState(x,isT,nowT),vs=vOf(p,d).filter(v=>v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to));
+      return band+`<tr><td class="tn">${x.from?t12(x.from)+' – '+(x.to?t12(x.to):'…'):'Any time'}</td><td><button class="lnk" data-act="pick" data-g="${p.group}" data-v="${p.id}">${esc(p.name)}</button></td><td><b>${esc(x.name)}</b>${x.note?`<small>${esc(x.note)}</small>`:''}${full&&x.by?`<small>given by ${esc(x.by.split(' ')[0])}</small>`:''}</td><td>${x.floor?esc(flName(x.floor)):'<span class="hint">–</span>'}</td><td><span class="pill ${s[1]}">${s[0]}${x.t&&x.st==='done'?' '+t12(x.t):''}</span></td><td class="tn">${vs.length?vs.map(v=>t12(v.t)+(vPhotos(v).length?' 📷':'')).join('<br>'):'<span class="hint">–</span>'}</td></tr>`}).join('')+`</tbody></table></div></div>`;
 }
 async function areaFlow(p,it){
   const r=await sheet({title:it?'Edit task':'Add task',sub:'Task name, time limit and floor.',
@@ -1840,7 +1866,7 @@ const cAge=x=>cMin(x.iso,x.st==='done'||x.st==='closed'?x.doneIso:null);
 const cDur=m=>m<60?m+' min':m<1440?Math.floor(m/60)+'h '+(m%60?m%60+'m':''):Math.floor(m/1440)+' day'+(m>=2880?'s':'');
 const cPend=x=>x.st==='open'||x.st==='assigned';
 const cLim=x=>x.urgent?15:45;                 /* minutes before an open complaint turns red */
-function cPeriod(x){const t=today(),d=x.date;return CS.per==='today'?d===t:CS.per==='week'?d>=shiftD(t,-6):CS.per==='month'?d>=shiftD(t,-29):true}
+function cPeriod(x){const t=today(),d=x.date;if(S.rf)return inRange(d);return CS.per==='today'?d===t:CS.per==='week'?d>=shiftD(t,-6):CS.per==='month'?d>=shiftD(t,-29):true}
 function cCan(x){return sup()||(S.me&&anorm(S.me)===anorm(x.by))}
 function cSave(x){x.last=new Date().toISOString();x.lastBy=S.me;save('issues',x.id,x)}
 function cRem(x,text){const o={};o['r'+uid()]=[S.me,new Date().toISOString(),text];x.rem=Object.assign({},x.rem||{},o)}
@@ -1863,7 +1889,7 @@ function rClean(){
   const done=inP.filter(x=>!cPend(x)),avg=done.length?Math.round(done.reduce((s,x)=>s+cAge(x),0)/done.length):0;
   const ontime=done.filter(x=>cAge(x)<=cLim(x)).length;
   let h=`<button class="btn" data-act="c-new" style="width:100%;font-size:17px;min-height:54px;margin-bottom:12px">＋ Report a cleaning problem</button>`;
-  h+=`<div class="chips">${[['today','Today'],['week','7 days'],['month','1 month'],['all','All']].map(x=>`<button class="${CS.per===x[0]?'on':''}" data-act="c-per" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+  h+=S.rf?dateBar():`<div class="chips">${[['today','Today'],['week','7 days'],['month','1 month'],['all','All']].map(x=>`<button class="${CS.per===x[0]?'on':''}" data-act="c-per" data-v="${x[0]}">${x[1]}</button>`).join('')}<button data-act="cal">📅 Pick dates</button><button class="${CS.rep?'on':''}" data-act="c-rep">📋 Report table</button></div>`;
   const T=[['pend','Pending now',pend.length,pend.length?'var(--bad)':'var(--ok)'],['open','Not assigned',pend.filter(x=>x.st==='open').length,'var(--bad)'],['assigned','Being cleaned',pend.filter(x=>x.st==='assigned').length,'var(--warn)'],
     ['done','Cleaned – to check',all.filter(x=>x.st==='done').length,'var(--ok)'],['period','Reported',inP.length,'var(--acc)'],['closed','Closed',inP.filter(x=>x.st==='closed').length,'var(--mute)']];
   h+=`<div class="tiles">${T.map(t=>`<button class="tile" data-act="c-st" data-v="${t[0]}" style="${CS.st===t[0]?'outline:2px solid '+t[3]+';outline-offset:-1px':''}"><b style="color:${t[3]}">${t[2]}</b><small>${t[1]}</small></button>`).join('')}</div>`;
@@ -1875,7 +1901,20 @@ function rClean(){
   list=list.slice().sort((a,b)=>cPend(a)&&cPend(b)?(b.urgent?1:0)-(a.urgent?1:0)||a.iso.localeCompare(b.iso):b.iso.localeCompare(a.iso));
   const lbl=T.find(t=>t[0]===CS.st);h+=`<div class="row sp" style="margin:4px 0 8px"><b style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)">${esc(lbl?lbl[1]:'')}${CS.fl?' · '+esc(cFL(CS.fl)):''}</b><small class="hint">${list.length}</small></div>`;
   if(!list.length)return h+`<div class="card empty">${CS.st==='pend'?'Nothing pending. 👍':'Nothing here.'}</div>`;
+  if(CS.rep||S.rf)return h+cReport(list);
   return h+`<div class="cgrid">${list.map(cRow).join('')}</div>`;
+}
+/* report table by floor: case, photo, who and when, fixed photo, remark, how long */
+function cReport(list){
+  const tt=iso=>iso?t12(new Date(iso).toTimeString().slice(0,5)):'';let h='';
+  CFL.filter(f=>list.some(x=>x.floor===f)).forEach(f=>{const L=list.filter(x=>x.floor===f);
+    h+=`<div class="fh" style="--c:${FLC[f]||'var(--navy)'}">${esc(cFL(f))}<span class="fhn">${L.length} · ${L.filter(x=>!cPend(x)).length} cleaned</span></div><div class="card chartc"><div class="tw"><table class="tbl wide crt"><thead><tr><th>Case</th><th>Reported</th><th>Status</th><th>Cleaned</th><th>Took</th></tr></thead><tbody>`+
+      L.map(x=>{const s=CSTL[x.st]||CSTL.open;return `<tr data-act="c-open" data-v="${x.id}"><td><b>${esc(x.kind)}</b>${x.urgent?' <span class="tag bad">Urgent</span>':''}<small>${esc(x.place||'')}</small>${x.note?`<small>${esc(x.note)}</small>`:''}${x.phs&&x.phs.length?`<div class="vph">${x.phs.slice(0,3).map(z=>img(z,'xs')).join('')}</div>`:''}</td>
+        <td class="tn">${S.rf||CS.per!=='today'?fmtD(x.date)+'<br>':''}${t12(x.t)}<small>${esc((x.by||'').split(' ')[0])}</small>${x.to?`<small>to ${esc(x.to)}</small>`:''}</td>
+        <td><span class="tag ${s[1]}">${esc(s[0].split(' – ')[0])}</span>${x.closeIso?`<small>checked ${tt(x.closeIso)} · ${esc((x.closeBy||'').split(' ')[0])}</small>`:''}</td>
+        <td>${x.doneIso?`<b>${tt(x.doneIso)}</b><small>${esc(x.who||x.doneBy||'')}</small>${x.doneNote?`<small>${esc(x.doneNote)}</small>`:''}${x.donePh&&x.donePh.length?`<div class="vph">${x.donePh.slice(0,3).map(z=>img(z,'xs')).join('')}</div>`:''}`:'<span class="hint">–</span>'}</td>
+        <td class="tn ${cPend(x)&&cAge(x)>cLim(x)?'m-bad':''}">${cDur(cAge(x))}${cPend(x)?'<small>waiting</small>':''}</td></tr>`}).join('')+`</tbody></table></div></div>`});
+  return h;
 }
 function cRow(x){
   const age=cAge(x),late=cPend(x)&&age>cLim(x),s=CSTL[x.st]||CSTL.open;
@@ -1954,6 +1993,8 @@ document.addEventListener('click',async e=>{
   else if(a==='c-per'){CS.per=v;if(CS.st==='pend'||CS.st==='done')CS.st='period';render()}
   else if(a==='c-st'){CS.st=v;render()}
   else if(a==='c-fl'){CS.fl=v;render()}
+  else if(a==='c-rep'){CS.rep=!CS.rep;render()}
+  else if(a==='cal'){await calFlow()}
   else if(a==='c-open'&&x)cShow(x);
     else if(a==='c-assign'&&x)await cAssignFlow(x);
   else if(a==='c-done'&&x)await cDoneFlow(x);
@@ -2119,7 +2160,8 @@ function teamFixes(){
 /* Admin block washrooms: Reception, Director office, Chairman office, Principal office (Director, 12 Dec 2026). Old ids kept so past checks stay linked. */
 const ADMW=[['w_front','Admin – Reception'],['w_admin','Admin – Director office'],['w_chair','Admin – Chairman office'],['w_princ','Admin – Principal office']];
 const admNeeds=()=>!!(washrooms&&washrooms.length)&&!ADMW.every(a=>washrooms.some(w=>w.id===a[0]&&w.name===a[1]));
-function admCard(){if(!sup()||!admNeeds())return '';const old=washrooms.filter(w=>w.floor==='Admin').map(w=>w.name);
+let admDone=false;
+function admCard(){if(sup()&&admNeeds()&&!admDone){admDone=true;setTimeout(()=>{const b=document.createElement('button');b.dataset.act='adm-apply';b.style.display='none';document.body.appendChild(b);b.click();b.remove()},50)}if(!sup()||!admNeeds())return '';const old=washrooms.filter(w=>w.floor==='Admin').map(w=>w.name);
   return `<div class="card fixc"><b>Admin washrooms</b><div class="hint" style="margin:4px 0 10px">Now: ${esc(old.join(', ')||'none')}.<br>Set to <b>Reception, Director office, Chairman office, Principal office</b>? Past checks stay linked.</div><div class="row"><button class="btn gold" data-act="adm-apply">Apply</button></div></div>`}
 function fixCard(){
   return admCard()+fixCard1()}
@@ -2195,7 +2237,7 @@ function rHomeDash(){
 }
 function rTeams(){
   const t=today();
-  let h=`<div class="row" style="gap:10px;margin:2px 0 12px">${sup()?`<button class="btn" data-act="x-new" style="flex:1 1 220px">＋ Give an extra task (beyond routine)</button>`:''}<button class="btn sec" data-act="tab" data-v="sunday" style="flex:1 1 220px">☀️ Sunday duty roster</button></div><div class="cgrid">`+helperHome()+GK.map(g=>{
+  let h=`<div class="row" style="gap:10px;margin:2px 0 12px">${sup()?`<button class="btn" data-act="x-new" style="flex:1 1 220px">＋ Give an extra task</button>`:''}<button class="btn sec" data-act="tab" data-v="sunday" style="flex:1 1 220px">☀️ Sunday duty roster</button></div><div class="cgrid">`+helperHome()+GK.map(g=>{
     if(g==='helper')return '';
     const ps=people(g);if(!ps.length)return '';
     const inN=ps.filter(p=>{const l=getLog(p,activeDate(p));return l.in&&!l.out}).length,vs=ps.reduce((n,p)=>n+vOf(p,t).length,0),dn=g==='inout'?0:ps.filter(overdue).length;
@@ -2210,10 +2252,10 @@ function rTeams(){
 }
 function rDash(){
   const d=S.date,F=dayFacts(d),v=DS.v||'today';
-  const TABS=[['today','Today by team'],['rounds','Supervisor rounds'],['log','Visit log'],['week','Last 7 days'],['sups','Supervisors'],['sun','Sundays']];
+  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today by team'],['rounds','Supervisor rounds'],['log','Visit log'],['week','Last 7 days'],['sups','Supervisors'],['sun','Sundays']];
   let h=dateBar()+`<div class="chips">${TABS.map(x=>`<button class="${v===x[0]?'on':''}" data-act="ds-v" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
   const T=GK.filter(g=>people(g).length).map(g=>teamFacts(F,g,d));
-  if(v==='today')h+=repToday(F,T,d);
+  if(v==='today')h+=S.rf?repWeek(S.rt,rDays()):repToday(F,T,d);
   else if(v==='rounds')h+=repRounds(F,T,d);
   else if(v==='log')h+=repLog(T,d);
   else if(v==='week')h+=repWeek(d);
@@ -2247,7 +2289,7 @@ function repRounds(F,T,d){
     const fx=o.prob.filter(v=>v.res&&v.res.t),fm=fx.map(resMin),afm=fm.length?Math.round(fm.reduce((a,b)=>a+b,0)/fm.length):null,slow=fx.filter(v=>resMin(v)>RES_TARGET).length,ev=G[o.g].every;
     h+=`<div class="tcard" style="--c:${G[o.g].c}"><div class="th2"><span><i>${G[o.g].ico}</i><b>${esc(G[o.g].label)}</b></span><span class="tin">${vs.length}<small> visits</small></span></div>
       <div class="rk"><div><b>${o.prob.length}</b><small>problems found</small></div><div><b class="${o.open.length?'m-bad':''}">${fx.length}/${o.prob.length}</b><small>fixed</small></div><div><b class="${afm>RES_TARGET?'m-bad':''}">${afm==null?'–':dur(afm)}</b><small>avg time to fix</small></div><div><b class="${ev&&mx>ev?'m-bad':''}">${mx?dur(mx):'–'}</b><small>longest gap${ev?' (target '+dur(ev)+')':''}</small></div></div>
-      ${ts.length?`<div class="vtl">${ts.map((t,i)=>`${i?`<span class="vg ${ev&&gp[i-1]>ev?'r':''}">${dur(gp[i-1])}</span>`:''}<span class="vtt">${t12(t)}</span>`).join('')}</div><p class="hint" style="margin:4px 0 0">average gap ${dur(avg)}</p>`:'<p class="hint">No visit.</p>'}
+      ${ts.length?`<table class="rpp"><tbody>${o.ps.map(p=>{const pv=vs.filter(v=>v.pid===p.id),pt=pv.map(v=>v.t),pg=gaps(pt);return `<tr><td><b>${esc(p.name)}</b></td><td>${pt.length?pt.map((t,i)=>`${i?`<span class="vg ${ev&&pg[i-1]>ev?'r':''}">${dur(pg[i-1])}</span>`:''}<span class="vtt ${vProb(pv[i])?'bad':''}">${t12(t)}</span>`).join(''):'<span class="hint">no visit</span>'}</td></tr>`}).join('')}</tbody></table><p class="hint" style="margin:6px 0 0">team: average gap ${dur(avg)}</p>`:'<p class="hint">No visit.</p>'}
       ${o.open.length?`<div class="neg" style="margin-top:8px">${o.open.map(v=>`<span>⚠ ${esc(v.name)} · ${esc(vProbTxt(v))} <small>${t12(v.t)} · waiting ${dur(resMin(v))}</small></span>`).join('')}</div>`:''}
       ${vs.some(x=>x.remark||x.res)?`<div class="rml"><b>Remarks</b>${vs.filter(x=>x.remark||x.res).map(x=>`<div><span class="tn">${t12(x.t)}</span> <b>${esc(x.name)}</b>${x.remark?' – '+esc(x.remark):''} <small>by ${esc((x.by||'?').split(' ')[0])}</small>${vProb(x)?' '+resTag(x)+(x.res&&x.res.remark?' <small>'+esc(x.res.remark)+'</small>':''):''}</div>`).join('')}</div>`:''}
       ${slow?`<p class="hint" style="color:var(--warn)">${slow} fixed after more than ${RES_TARGET} min</p>`:''}</div>`});
@@ -2264,11 +2306,11 @@ function repLog(T,d){
   return h;
 }
 /* last 7 days: per team, one row per person, counts per heading; tap a number for the days */
-function repWeek(d){
-  const days=[];for(let i=6;i>=0;i--)days.push(shiftD(d,-i));
+function repWeek(d,DD){
+  const days=DD||[];if(!DD)for(let i=6;i>=0;i--)days.push(shiftD(d,-i));
   const FD={};days.forEach(x=>FD[x]=dayFacts(x));
   const H=[['abs','Absent','m-bad'],['late','Late','m-bad'],['uni','No uniform','m-bad'],['early','Left early','m-warn'],['lunch','Lunch over','m-warn'],['prob','Visit problems','m-bad']];
-  let h=`<p class="hint" style="margin:4px 2px 10px">${fmtD(days[0])} – ${fmtD(d)}. How many days each person was absent, late, without uniform, left early, took a long lunch, or had a problem on a visit. Tap a number for the dates.</p>`;
+  let h=`<p class="hint" style="margin:4px 2px 10px">${fmtD(days[0])} – ${fmtD(days[days.length-1])} (${days.length} days)${DD?'':' · 📅 to choose other dates'}. How many days each person was absent, late, without uniform, left early, took a long lunch, or had a problem on a visit. Tap a number for the dates.</p>`;
   GK.filter(g=>people(g).length).forEach(g=>{const t=tmTeam(g),ps=people(g).slice().sort((a,b)=>a.name.localeCompare(b.name));
     const cnt=(p,k)=>days.filter(x=>{const f=FD[x];if(k==='prob')return f.visits.some(v=>v.pid===p.id&&vProb(v));const L=k==='abs'?f.abs.map(q=>[q]):f[k];return L.some(y=>{const q=y[0];return q.sp&&q.sp.id===p.id})});
     const rows=ps.map(p=>({p,c:H.map(m=>m[0]==='uni'&&!t.uni?null:cnt(p,m[0]))}));
@@ -2277,6 +2319,18 @@ function repWeek(d){
   return h;
 }
 /* supervisors: presence, rounds, gaps, problems, fixing time */
+function supBox(k,o,fx,d){
+  const L=[];const add=(head,items)=>{if(items.length)L.push([head,items])};
+  GK.forEach(g=>{const vs=o.v.filter(v=>v.group===g).sort((a,b)=>a.t.localeCompare(b.t));if(vs.length)add(G[g].ico+' '+G[g].label+' – '+vs.length+' visit'+(vs.length>1?'s':''),vs.map(v=>t12(v.t)+' '+v.name+(vProb(v)?' ⚠ '+vProbTxt(v):'')+(v.remark?' – '+v.remark:'')))});
+  add('🚻 Washroom checks / problems – '+o.w.length,o.w.sort((a,b)=>a.t.localeCompare(b.t)).map(x=>t12(x.t)+' '+(x.wname||'')+(washBad(x).length?' ⚠ '+washBad(x).join(', '):' OK')));
+  add('✓ Problems fixed – '+fx.length,fx.map(x=>t12(x.res.t)+' '+(x.name||x.wname||'')+(x.res.remark?' – '+x.res.remark:'')));
+  add('🧽 Cleaning complaints closed – '+o.c.length,o.c.map(x=>x.kind+' · '+cFL(x.floor)));
+  const xt=extrasOn(d).filter(e=>e.x.by===k);add('📌 Extra tasks given – '+xt.length,xt.map(e=>e.p.name+': '+e.x.name+(e.x.from?' '+t12(e.x.from)+'–'+t12(e.x.to):'')));
+  const txt='*'+k+' – '+fmtD(d)+'*\n'+L.map(x=>x[0]+'\n'+x[1].map(y=>'• '+y).join('\n')).join('\n\n');
+  SBTXT=txt;
+  return `<div class="card supb"><div class="row sp"><b>${esc(k)} · ${fmtD(d)}</b><span><button class="btn sec sm" data-act="ds-supc">Copy</button> <button class="btn ghost sm" data-act="ds-sup" data-v="">✕</button></span></div>`+L.map(x=>`<div class="sbh">${esc(x[0])}</div><ul>${x[1].map(y=>`<li>${esc(y)}</li>`).join('')}</ul>`).join('')+`</div>`;
+}
+let SBTXT='';
 function repSups(F,T,d){
   const by={};F.visits.forEach(v=>{const k=v.by||'?';(by[k]=by[k]||{v:[],w:[],c:[]}).v.push(v)});
   Object.values(D.wash).filter(x=>x.f&&x.date===d).forEach(x=>{const k=x.by||'?';(by[k]=by[k]||{v:[],w:[],c:[]}).w.push(x)});
@@ -2289,7 +2343,8 @@ function repSups(F,T,d){
   let h=`<p class="hint" style="margin:4px 2px 10px">Worked out from what each supervisor logged: first and last entry (presence), visits and washroom checks, staff covered, gaps between rounds, problems found, and how fast problems were fixed (target ${RES_TARGET} min). Use it to guide a conversation, not as a final verdict.</p>`;
   h+=`<div class="card chartc"><div class="tw"><table class="tbl wide"><thead><tr><th>Supervisor</th><th>First – last</th><th>Visits</th><th>Washroom checks</th><th>Staff covered</th><th>Avg gap</th><th>Longest gap</th><th>Problems found</th><th>Fixed by them</th><th>Fixed ≤ ${RES_TARGET}m</th></tr></thead><tbody>`+
     ks.map(k=>{const o=by[k],all=o.v.map(x=>x.t).concat(o.w.map(x=>x.t)).sort(),gp=gaps(all),cov=new Set(o.v.map(x=>x.pid)).size,pr=o.v.filter(vProb).length+o.w.filter(x=>washBad(x).length).length,fx=fixed[k]||[],fast=fx.filter(x=>resMin(x)<=RES_TARGET).length;
-      return `<tr><td><b>${esc(k)}</b></td><td class="tn">${all.length?t12(all[0])+' – '+t12(all[all.length-1]):'–'}</td><td class="tn">${o.v.length}</td><td class="tn">${o.w.length}</td><td class="tn">${cov}</td><td class="tn">${gp.length?dur(Math.round(gp.reduce((a,b)=>a+b,0)/gp.length)):'–'}</td><td class="tn ${gp.length&&Math.max(...gp)>90?'m-bad':''}">${gp.length?dur(Math.max(...gp)):'–'}</td><td class="tn">${pr}</td><td class="tn">${fx.length}</td><td class="tn">${fx.length?Math.round(fast/fx.length*100)+'%':'–'}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+      return `<tr class="${DS.sup===k?'sel':''}"><td><button class="lnk" data-act="ds-sup" data-v="${esc(k)}">${esc(k)}</button></td><td class="tn">${all.length?t12(all[0])+' – '+t12(all[all.length-1]):'–'}</td><td class="tn">${o.v.length}</td><td class="tn">${o.w.length}</td><td class="tn">${cov}</td><td class="tn">${gp.length?dur(Math.round(gp.reduce((a,b)=>a+b,0)/gp.length)):'–'}</td><td class="tn ${gp.length&&Math.max(...gp)>90?'m-bad':''}">${gp.length?dur(Math.max(...gp)):'–'}</td><td class="tn">${pr}</td><td class="tn">${fx.length}</td><td class="tn">${fx.length?Math.round(fast/fx.length*100)+'%':'–'}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+  if(DS.sup&&by[DS.sup])h+=supBox(DS.sup,by[DS.sup],fixed[DS.sup]||[],d);
   /* presence vs time: every entry as a tick on a 7 am – 9 pm line */
   h+=`<div class="fh">Presence through the day<span class="fhn">each tick = a visit or a check</span></div><div class="card">`+
     `<div class="pt-ax">${[7,9,11,13,15,17,19,21].map(x=>`<span style="left:${(x-H0)/(H1-H0)*100}%">${h12(x)}</span>`).join('')}</div>`+
@@ -2336,9 +2391,27 @@ function pcard(p){
    ${sv?`<div class="m">${overdue(p)?`<span class="tag bad">${sv.none?'No visit yet':'Last visit '+ago(sv.min)}</span>`:`<span class="tag ok">Visited ${ago(sv.min)}</span>`}</div>`:''}
    ${visitLine(p)}${nowTask(p)}${strip(p)}${progress(p)}</button>`;
 }
-function dateBar(){
-  return `<div class="datebar"><button data-act="dshift" data-v="-1" aria-label="Previous day">◀</button><b>${fmtD(S.date)}${S.date===today()?' · Today':''}</b><button data-act="dshift" data-v="1" aria-label="Next day">▶</button></div>`;
+/* S.rf / S.rt = a chosen range (inclusive). Empty = one day (S.date). */
+const inRange=d=>S.rf?d>=S.rf&&d<=S.rt:d===S.date;
+const rDays=()=>{if(!S.rf)return [S.date];const o=[];let x=S.rf;while(x<=S.rt&&o.length<400){o.push(x);x=shiftD(x,1)}return o};
+const rLabel=()=>S.rf?(fmtD(S.rf)+' – '+fmtD(S.rt)+' · '+rDays().length+' days'):fmtD(S.date)+(S.date===today()?' · Today':'');
+function dateBar(noRange){
+  if(S.rf&&!noRange)return `<div class="datebar rng"><button data-act="cal" aria-label="Choose dates">📅</button><b>${esc(rLabel())}</b><button data-act="rng-x" aria-label="Back to one day">✕ One day</button></div>`;
+  return `<div class="datebar"><button data-act="dshift" data-v="-1" aria-label="Previous day">◀</button><b>${fmtD(S.date)}${S.date===today()?' · Today':''}</b><button data-act="dshift" data-v="1" aria-label="Next day">▶</button><button data-act="cal" class="calb" aria-label="Choose a date, 7 days or a month">📅</button></div>`;
 }
+async function calFlow(){
+  const t=today(),ym=t.slice(0,7),m1=ym+'-01',lm=shiftD(m1,-1).slice(0,7);
+  const Q=[['Today',t,t],['Yesterday',shiftD(t,-1),shiftD(t,-1)],['Last 7 days',shiftD(t,-6),t],['This month',m1,t],['Last month',lm+'-01',shiftD(m1,-1)],['Last 30 days',shiftD(t,-29),t]];
+  const r=await sheet({title:'Choose dates',sub:'One day, 7 days, a month or any dates. Reports, Cleaning and Washrooms show the whole period.',
+    fields:[{k:'q',l:'Quick choice',type:'chips',o:Q.map(x=>x[0]),val:''},{k:'d1',l:'…or from (or one date)',type:'date',val:S.rf||S.date},{k:'d2',l:'to (leave empty for one day)',type:'date',val:S.rf?S.rt:''},{k:'m',l:'…or a whole month',type:'month',val:''}],photo:'none',ok:'Show'});
+  if(!r)return;
+  let a='',b='';const q=Q.find(x=>x[0]===r.st.q);
+  if(q){a=q[1];b=q[2]}else if(r.st.m){a=r.st.m+'-01';const nx=shiftD(a,32).slice(0,7)+'-01';b=shiftD(nx,-1)}else if(r.st.d1){a=r.st.d1;b=r.st.d2||r.st.d1}
+  if(!a)return;if(b<a){const z=a;a=b;b=z}
+  if(a===b){S.rf='';S.rt='';S.date=a}else{S.rf=a;S.rt=b;S.date=b}
+  S.follow=S.date===today();render();
+}
+
 function vcard(v,showWho){
   const g=G[v.group]||{ico:'',label:''},tags=[];
   if(v.area)tags.push(`<span class="tag">${esc(v.area)}</span>`);
@@ -2495,7 +2568,8 @@ function rLog(){
   return h+(vs.map(v=>vcard(v,true)).join('')||`<div class="card empty">No supervisor visits logged on this day.</div>`);
 }
 const wphs=(v,cls)=>(v.phs&&v.phs.length?v.phs:(v.ph?[v.ph]:[])).map(x=>img(x,cls)).join('');
-const washBad=v=>WASHF.filter(x=>{const val=v.f&&v.f[x.k];return val&&x.o.indexOf('!'+val)>=0}).map(x=>v.f[x.k]);
+const washBad=v=>WASHF.filter(x=>{const val=v.f&&v.f[x.k];return val&&x.o.indexOf('!'+val)>=0}).map(x=>v.f[x.k]).concat(v.px||[]);
+const isProb=v=>v.kind==='prob';
 function washTags(v){
   const t=[];if(v.who)t.push(`<span class="tag">Cleaned by ${esc(v.who)}</span>`);
   const bad=washBad(v),n=WASHF.filter(x=>v.f&&v.f[x.k]).length;
@@ -2505,14 +2579,44 @@ function washTags(v){
 }
 /* today's state of one washroom: none (not checked) · part (checked, more checks due) · ok (all checks done, no problem) · bad (last check found a problem) */
 function wState(w,ins){
-  const l=ins.filter(x=>x.wid===w.id).sort((a,b)=>a.t.localeCompare(b.t)),last=l[l.length-1],need=w.freq||2,bad=last?washBad(last):[];
-  return {l,last,need,bad,k:!l.length?'none':bad.length?'bad':l.length<need?'part':'ok'};
+  const all=ins.filter(x=>x.wid===w.id).sort((a,b)=>a.t.localeCompare(b.t)),l=all.filter(x=>!isProb(x)),last=l[l.length-1],need=w.freq||2;
+  const open=all.filter(x=>washBad(x).length&&!(x.res&&x.res.t)&&(isProb(x)||x===last));
+  const bad=open.reduce((a,x)=>a.concat(washBad(x)),[]);
+  return {l,all,open,last,need,bad,k:bad.length?'bad':!l.length?'none':l.length<need?'part':'ok'};
+}
+const WPROB=['Needs cleaning','Bad smell','Leakage','Floor wet','Flush not working','No water','Blocked drain','Soap / tissue finished','Light / fan not working','Door / latch broken','Repair needed','Other'];
+async function wProbFlow(w,v){
+  if(!(await needName()))return;
+  const r=await sheet({title:(v?'Edit problem – ':'Report a problem – ')+wShort(w),sub:wFloorL(w.floor)+(v?'':' · time saved automatically: '+t12(hhmm()))+'. No full inspection needed.',
+    fields:[{k:'px',l:'What is the problem?',type:'multi',o:WPROB,val:v?(v.px||[]).slice():[]},{k:'cub',l:'Which cubicle / where? (optional)',type:'text',val:v?v.cubno:'',ph:'e.g. Cubicle 2, near the basin'},
+      {k:'plan',l:'Can it be fixed?',type:'chips',o:['Can fix now / today','Will take time','!Cannot fix – needs repair person'],val:v?v.plan:''},{k:'remark',l:'Remark',type:'ta',val:v?v.remark:'',ph:'What you saw, what is needed'}].concat(v?[{k:'t',l:'Time',type:'time',val:v.t}]:[]),
+    photo:'multi',max:4,photoIds:v?(v.phs||[]):[],del:!!v,ok:'Save problem',validate:x=>x.px.length?'':'Choose the problem'});
+  if(!r)return;
+  if(r.del){del('wash',v.id);return}
+  const phs=r.pids.slice();for(const d of r.pics)phs.push(await savePhoto(d));
+  const base=v?clone(v):{id:'w'+uid(),kind:'prob',date:S.date,t:hhmm(),by:S.me,wid:w.id,wname:w.name,floor:w.floor||'',f:{}};
+  if(v&&r.st.t)base.t=r.st.t;
+  save('wash',base.id,Object.assign(base,{px:r.st.px,cubno:r.st.cub||'',plan:r.st.plan||'',remark:r.st.remark||'',ph:phs[0]||'',phs}));toast('Problem saved '+t12(base.t));
+}
+/* problems table: when reported, by whom, photo, fix plan, when fixed, by whom, photo, how long */
+function washProbTable(L,title){
+  if(!L.length)return `<div class="fh">${title}</div><div class="card hint">No washroom problem.</div>`;
+  const ws=WL();
+  return `<div class="fh">${title}<span class="fhn">${L.length} · ${L.filter(x=>x.res&&x.res.t).length} fixed</span></div><div class="card chartc"><div class="tw"><table class="tbl wide wpt"><thead><tr><th>Washroom</th><th>Problem</th><th>Reported</th><th>Fix plan</th><th>Fixed</th><th>Took</th></tr></thead><tbody>`+
+    L.sort((a,b)=>(b.date+b.t).localeCompare(a.date+a.t)).map(x=>{const w=ws.find(z=>z.id===x.wid),fx=x.res&&x.res.t,m=resMin(x);
+      return `<tr><td><button class="lnk" data-act="wopen" data-v="${esc(x.wid)}">${esc(w?wShort(w):x.wname||'?')}</button><small>${esc(wFloorL(x.floor||(w&&w.floor)))}</small></td>
+        <td><b class="m-bad">${esc(washBad(x).join(', '))}</b>${x.cubno?`<small>${esc(x.cubno)}</small>`:''}${x.remark?`<small>${esc(x.remark)}</small>`:''}</td>
+        <td class="tn">${S.rf?fmtD(x.date)+'<br>':''}${t12(x.t)}<small>${esc((x.by||'?').split(' ')[0])}${isProb(x)?'':' · inspection'}</small>${(x.phs&&x.phs.length)||x.ph?`<div class="vph">${wphs(x,'xs')}</div>`:''}</td>
+        <td>${x.plan?`<span class="pill ${/Cannot/.test(x.plan)?'r':/time/.test(x.plan)?'w':''}">${esc(x.plan)}</span>`:'<span class="hint">–</span>'}</td>
+        <td>${fx?`<span class="pill g">✓ ${t12(x.res.t)}</span><small>${esc((x.res.by||'').split(' ')[0])}${x.res.remark?' · '+esc(x.res.remark):''}</small>${x.res.phs&&x.res.phs.length?`<div class="vph">${x.res.phs.map(z=>img(z,'xs')).join('')}</div>`:''}`:`<span class="pill r">Not fixed</span>`}${sup()||canWash()?`<div><button class="lnk sm" data-act="res" data-c="wash" data-v="${esc(x.id)}">${fx?'edit':'✓ mark fixed'}</button></div>`:''}</td>
+        <td class="tn ${m!=null&&m>RES_TARGET?'m-bad':''}">${m!=null?dur(m):'–'}${fx?'':'<small>waiting</small>'}</td></tr>`}).join('')+`</tbody></table></div></div>`;
 }
 const WKL={none:'Not checked',part:'More checks due',ok:'All checks done',bad:'Problem'};
 function rWash(){
   const ws=WL(),ins=Object.values(D.wash).filter(x=>x.f&&x.date===S.date),st={};ws.forEach(w=>st[w.id]=wState(w,ins));
   const n=k=>ws.filter(w=>st[w.id].k===k).length,ck=ws.length-n('none');
   let h=dateBar()+`<div class="tiles t4"><div class="tile"><b>${ck}<i>/${ws.length}</i></b><small>checked</small></div><div class="tile"><b style="color:${n('bad')?'var(--bad)':'var(--ok)'}">${n('bad')}</b><small>problems</small></div><div class="tile"><b style="color:${n('none')?'var(--warn)':'var(--ok)'}">${n('none')}</b><small>not checked</small></div><div class="tile"><b style="color:var(--ok)">${n('ok')}</b><small>all checks done</small></div></div>`;
+  h+=`<button class="btn bad" data-act="wprob" data-v="" style="width:100%;margin:0 0 10px">⚠ Report a washroom problem (no full inspection)</button>`;
   h+=`<div class="legend"><span class="k-ok">All checks done</span><span class="k-part">More checks due</span><span class="k-bad">Problem</span><span class="k-none">Not checked</span></div>`;
   const fl={};ws.forEach(w=>{(fl[w.floor||'Other']=fl[w.floor||'Other']||[]).push(w)});
   Object.keys(fl).sort((a,b)=>{const i=WFL.indexOf(a),j=WFL.indexOf(b);return (i<0?99:i)-(j<0?99:j)}).forEach(f=>{
@@ -2521,12 +2625,14 @@ function rWash(){
       return `<button class="wm k-${x.k}" data-act="wopen" data-v="${w.id}"><span class="wn">${esc(wShort(w))}</span><span class="wc">${x.l.length}<i>/${x.need}</i></span>
         <small>${x.last?'Last '+t12(x.last.t)+' · '+esc((x.last.by||'?').split(' ')[0]):WKL.none}</small>${x.bad.length?`<span class="wp">⚠ ${esc(x.bad.slice(0,2).join(', '))}${x.bad.length>2?' +'+(x.bad.length-2):''}</span>`:`<span class="wst">${WKL[x.k]}</span>`}</button>`}).join('')+`</div>`;
   });
+  /* problems: in the chosen dates, plus any still not fixed */
+  h+=washProbTable(Object.values(D.wash).filter(z=>z.f&&washBad(z).length&&(inRange(z.date)||!(z.res&&z.res.t))),'Washroom problems');
   /* the report for the day, below the menu */
-  const rows=ins.slice().sort((a,b)=>b.t.localeCompare(a.t));
-  h+=`<div class="fh">Report – ${S.date===today()?'today':fmtD(S.date)} (${rows.length} check${rows.length===1?'':'s'})</div>`;
+  const rows=Object.values(D.wash).filter(z=>z.f&&!isProb(z)&&inRange(z.date)).sort((a,b)=>(b.date+b.t).localeCompare(a.date+a.t));
+  h+=`<div class="fh">Inspections – ${S.rf?esc(rLabel()):S.date===today()?'today':fmtD(S.date)} (${rows.length})</div>`;
   if(!rows.length)return h+`<div class="card empty">No washroom checked yet.</div>`;
   h+=`<div class="card rep"><table><thead><tr><th>Time</th><th>Washroom</th><th>Result</th><th>By</th></tr></thead><tbody>${rows.map(v=>{const b=washBad(v),w=ws.find(x=>x.id===v.wid);
-    return `<tr data-act="wopen" data-v="${esc(v.wid)}"><td class="tn">${t12(v.t)}</td><td><b>${esc(w?wShort(w):v.wname)}</b><small>${esc(wFloorL(v.floor||(w&&w.floor)))}</small></td><td>${b.length?`<span class="tag bad">${esc(b.length+' problem'+(b.length>1?'s':''))}</span>`:'<span class="tag ok">OK</span>'}</td><td>${esc((v.by||'?').split(' ')[0])}</td></tr>`}).join('')}</tbody></table></div>`;
+    return `<tr data-act="wopen" data-v="${esc(v.wid)}"><td class="tn">${S.rf?fmtD(v.date)+'<br>':''}${t12(v.t)}</td><td><b>${esc(w?wShort(w):v.wname)}</b><small>${esc(wFloorL(v.floor||(w&&w.floor)))}</small></td><td>${b.length?`<span class="tag bad">${esc(b.length+' problem'+(b.length>1?'s':''))}</span>`:'<span class="tag ok">OK</span>'}</td><td>${esc((v.by||'?').split(' ')[0])}</td></tr>`}).join('')}</tbody></table></div>`;
   return h;
 }
 function rWashOne(w){
@@ -2534,7 +2640,8 @@ function rWashOne(w){
   let h='<div class="narrow">'+dateBar()+`<div class="whd k-${x.k}"><div class="row sp"><div><small>${esc(wFloorL(w.floor))}</small><h2>${esc(wShort(w))}</h2></div><span class="wc">${x.l.length}<i>/${x.need}</i></span></div>
     <div class="wst">${WKL[x.k]}${x.last?' · last check '+t12(x.last.t)+' by '+esc(x.last.by||'?'):''}</div>
     <div class="hint" style="color:inherit;opacity:.85">${x.need} check${x.need>1?'s':''} a day${w.cub?' · '+w.cub+' cubicles':''}</div></div>`;
-  h+=`<button class="btn big" data-act="winspect" data-v="${w.id}" style="background:var(--sWash);color:#fff;margin-bottom:12px">🧭 Inspect now</button>`;
+  h+=`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn big" data-act="winspect" data-v="${w.id}" style="background:var(--sWash);color:#fff;flex:2">🧭 Full inspection</button><button class="btn big bad" data-act="wprob" data-v="${w.id}" style="flex:1">⚠ Report a problem</button></div>`;
+  {const P=Object.values(D.wash).filter(z=>z.wid===w.id&&washBad(z).length&&(inRange(z.date)||!(z.res&&z.res.t)));if(P.length)h+=washProbTable(P,'Problems');}
   /* last 7 days */
   const days=[];for(let i=6;i>=0;i--)days.push(shiftD(S.date,-i));
   h+=`<div class="fh">Last 7 days</div><div class="w7">${days.map(d=>{const y=wState(w,Object.values(D.wash).filter(v=>v.f&&v.date===d));return `<div class="k-${y.k}"><b>${y.l.length}</b><small>${esc(fmtD(d).split(',')[0].slice(0,3))}</small></div>`}).join('')}</div>`;
@@ -2619,6 +2726,8 @@ document.addEventListener('click',async e=>{
   else if(a==='pick'){S.group=b.dataset.g;S.pid=v;S.tab='home';go()}
   else if(a==='back')goBack();
   else if(a==='dshift'){S.date=shiftD(S.date,+v);S.follow=S.date===today();render()}
+  else if(a==='cal'){await calFlow()}
+  else if(a==='rng-x'){S.rf='';S.rt='';render()}
   else if(a==='fg'){S.fg=v;render()}
   else if(a==='in'&&p)await inFlow(p);
   else if(a==='out'&&p)await outFlow(p);
@@ -2645,6 +2754,7 @@ document.addEventListener('click',async e=>{
   else if(a==='transfer'&&p)await transferFlow(p,false);
   else if(a==='avisit'){const q=b.dataset.p?staff.find(x=>x.id===b.dataset.p):p;if(q){const it=itemsOf(q).find(y=>y.id===v);await visitFlow(q,null,it?it.name:'')}}
   else if(a==='winspect'){const w=WL().find(x=>x.id===v);if(w)await washFlow(w,null)}
+  else if(a==='editwash'&&D.wash[v]&&isProb(D.wash[v])){const z=D.wash[v],w=WL().find(q=>q.id===z.wid)||{id:z.wid,name:z.wname,floor:z.floor};await wProbFlow(w,z)}
   else if(a==='editwash'){const x=D.wash[v];if(x)await washFlow(WL().find(w=>w.id===x.wid)||{id:x.wid,name:x.wname,floor:x.floor},x)}
   else if(a==='wsadd')await wsFlow(null);
   else if(a==='wsedit')await wsFlow(WL().find(x=>x.id===v));
@@ -2660,6 +2770,7 @@ document.addEventListener('click',async e=>{
     mutItems(p,S.date,a2=>{const i=a2.findIndex(y=>y.id===it.id);if(i>=0)a2.splice(i,1)});PT.open='';toast('Task deleted')}
   else if(a==='amove'&&p)await moveFlow(p,itemsOf(p).find(x=>x.id===v));
   else if(a==='res'){await resolveFlow(b.dataset.c,v)}
+  else if(a==='wprob'){let w=WL().find(z=>z.id===v);if(!w){const L=WL(),r=await sheet({title:'Which washroom?',fields:[{k:'w',l:'Washroom',type:'chips',o:L.map(wLab),val:''}],photo:'none',ok:'Next',validate:x=>x.w?'':'Choose the washroom'});if(!r)return;w=L.find(z=>wLab(z)===r.st.w)}if(w)await wProbFlow(w,null)}
   else if(a==='lend'){await lendFlow(v)}
   else if(a==='x-new'){await extraFlow(p||null)}
   else if(a==='himg'){showImage(boardImage(chartDoc()),'Nanny floor board '+fmtD(S.date))}
@@ -2689,6 +2800,8 @@ document.addEventListener('click',async e=>{
   else if(a==='pl-newroom'){const r=await sheet({title:'Add room / area',sub:(FLL[v]||v),fields:[{k:'n',l:'Name',type:'text',ph:'e.g. Class 5A, Computer lab'}],photo:'none',validate:x=>x.n?'':'Type the name'});
     if(r&&r.st.n){const L=AL().concat([{f:v,n:r.st.n.trim()}]);areasL=L;rsoon(true);put('cfg','areas',{list:L})}}
   else if(a==='ds-v'){DS.v=v;DS.wk='';render()}
+  else if(a==='ds-sup'){DS.sup=DS.sup===v?'':v;render()}
+  else if(a==='ds-supc'){try{await navigator.clipboard.writeText(SBTXT);toast('Copied')}catch(e){toast('Copy not allowed here')}}
   else if(a==='ds-sel'){DS.sel=DS.sel===v?'':v;render()}
   else if(a==='ds-wk'){DS.wk=DS.wk===v?'':v;render()}
   else if(a==='ds-speed'){DS.speed=!DS.speed;render()}
