@@ -337,7 +337,7 @@ function vehStats(v){
 }
 
 /* ---------- views ---------- */
-function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button,.gear').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   ['ss','duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
 render()}
 
@@ -351,7 +351,7 @@ function render(){
   if(S.view==='ss')renderSS();
   if(S.view==='late')renderLate();
   if(S.view==='early')renderEarly();
-  if(S.view==='lunch')renderLunch();
+  if(S.view==='lunch')renderWell();
   if(S.view==='rem')renderRem();
   if(S.view==='day')renderDay();
   if(S.view==='unif')renderUnif();
@@ -946,8 +946,8 @@ function lateMonthlyText(){const mon=new Date(S.date+'T00:00').toLocaleDateStrin
   return '*Late Defaulters – '+mon+'*\n'+lateMonthlyRows().map((r,i)=>(i+1)+'. '+r.k.name+' '+shortCls(r.k.cls)+' - '+vehShort(r.k)+' - '+r.a.length+' time'+(r.a.length>1?'s':'')+' late').join('\n')}
 
 /* STUDENT RECORDS (Dashboard) */
-const REC_SEGS=[['LATE','Late Comers'],['LBUS','Late Buses'],['MISS','Missed Bus'],['EARLY','Early Leavers'],['PARENT','Parent Pick-up'],['DROP','Parent Drop'],['SB','Stay Back'],['DOUBT','Stay Back Doubt'],['MISSSB','Stay Back Defaulters'],['UNIF','Student Uniform'],['DRVU','Driver Uniform'],['CONU','Conductor Uniform'],['ABS','Absentees'],['LUNCH','Lunch Boxes'],['ERR','Error in Data']];
-const REC_GROUPS=[['Arrival',['LATE','LBUS','MISS','DROP','ABS']],['Departure',['EARLY','PARENT','SB','DOUBT','MISSSB']],['Uniform',['UNIF','DRVU','CONU']],['Other',['LUNCH','ERR']]];
+const REC_SEGS=[['LATE','Late Comers'],['LBUS','Late Buses'],['MISS','Missed Bus'],['EARLY','Early Leavers'],['PARENT','Parent Pick-up'],['DROP','Parent Drop'],['SB','Stay Back'],['DOUBT','Stay Back Doubt'],['MISSSB','Stay Back Defaulters'],['UNIF','Student Uniform'],['DRVU','Driver Uniform'],['CONU','Conductor Uniform'],['ABS','Absentees'],['LUNCH','Lunch Boxes'],['WELL','Wellbeing Checks'],['ERR','Error in Data']];
+const REC_GROUPS=[['Arrival',['LATE','LBUS','MISS','DROP','ABS']],['Departure',['EARLY','PARENT','SB','DOUBT','MISSSB']],['Uniform',['UNIF','DRVU','CONU']],['Wellbeing',['LUNCH','WELL']],['Other',['ERR']]];
 const VEH_SEGS={LBUS:'Late bus',DRVU:'Driver uniform',CONU:'Conductor uniform'};
 /* report period: any day, any range (calendar), with quick choices */
 function prevSchoolDay(d){const x=new Date(d+'T00:00');do{x.setDate(x.getDate()-1)}while(x.getDay()===0);return ymd(x)}
@@ -1014,6 +1014,7 @@ function dayEvents(date){const ev=[];
     if(!k.walk){const m=((S.veh[k.v]||{}).marks||{})[k.n];if(m==='A'&&st.present)ev.push({date,id,seg:'MISS',time:g.in&&g.in.time,rem:g.rem,by:g.by,extra:outPlan(k,g).t});}
     if(!k.walk&&st.OUT==='GOWALK')ev.push({date,id,seg:'PARENT',time:g.out&&g.out.time,rem:g.rem,by:g.out&&g.out.type==='GOWALK'?g.by:'Special by-walk list'});
   });
+  Object.keys(S.gate||{}).forEach(id=>{const g=S.gate[id],k=KID[id];if(!k||!g||!g.wb)return;Object.keys(g.wb).forEach(T=>{const w=g.wb[T];if(!w)return;ev.push({date,id,seg:'WELL',time:w.time,extra:(WBN[T]||T)+': '+(w.met===1?'met '+w.time:w.met===0?'NOT met '+w.time:'remark'),rem:w.rem,by:w.by})})});
   dayDoubts().forEach(r=>{ev.push({date,id:r.id,seg:'DOUBT',time:r.at,open:!!r.open,extra:'Raised '+(r.at||'')+(r.by?' by '+byShort(r.by):'')+(r.open?' · STILL OPEN':' · cleared '+(r.clr||'')+': '+(r.res||'')+(r.clrBy?' ('+byShort(r.clrBy)+')':'')),by:r.by})});
   return ev;}
 function collectEvents(dates){
@@ -1063,7 +1064,7 @@ function renderDashRecords(){
   const label=REC_SEGS.find(s=>s[0]===sg)[1];const tc=sg==='MISS'||sg==='MISSSB'||sg==='UNIF'||sg==='ABS'?'A':sg==='PARENT'?'GOWALK':sg==='DOUBT'?'LATE':sg==='SS'?'SB':sg;
   const nK=Object.keys(byKid).length;
   const fuOfE=e=>fuOf(gdoc(e.date,e.id),sg);const acted=ev.filter(e=>fuOfE(e)).length;
-  let h=recControls(per,sg,cnt,lb)+catHead(label+' – '+range,nK,tc)+'<div class="sbcount"><span class="tag t-U">'+nK+' students</span><span class="tag t-U">'+ev.length+' times</span><span class="tag t-A">Repeat (2+) '+Object.keys(byKid).filter(id=>byKid[id].length>1).length+'</span>'+(sg==='DOUBT'?'<span class="tag t-LATE">Raised '+ev.length+'</span><span class="tag t-P">Resolved '+ev.filter(e=>!e.open).length+'</span><span class="tag t-A">Still open '+ev.filter(e=>e.open).length+'</span>':sg==='LUNCH'?'<span class="tag t-P">Delivered '+ev.filter(e=>/Delivered/.test(e.extra)).length+'</span><span class="tag t-LATE">Not delivered '+ev.filter(e=>!/Delivered/.test(e.extra)).length+'</span>':'<span class="tag t-P">Action taken '+acted+'</span><span class="tag t-LATE">No action yet '+(ev.length-acted)+'</span>')+(per!=='day'?'<span class="tag t-U">'+dates.filter(d=>{const dd=d===S.date?S:RG.data[d];return dd&&(Object.keys(dd.veh||{}).length||Object.keys(dd.gate||{}).length)}).length+' school days with data</span>':'')+'</div>';
+  let h=recControls(per,sg,cnt,lb)+catHead(label+' – '+range,nK,tc)+'<div class="sbcount"><span class="tag t-U">'+nK+' students</span><span class="tag t-U">'+ev.length+' times</span><span class="tag t-A">Repeat (2+) '+Object.keys(byKid).filter(id=>byKid[id].length>1).length+'</span>'+(sg==='DOUBT'?'<span class="tag t-LATE">Raised '+ev.length+'</span><span class="tag t-P">Resolved '+ev.filter(e=>!e.open).length+'</span><span class="tag t-A">Still open '+ev.filter(e=>e.open).length+'</span>':sg==='LUNCH'?'<span class="tag t-P">Delivered '+ev.filter(e=>/Delivered/.test(e.extra)).length+'</span><span class="tag t-LATE">Not delivered '+ev.filter(e=>!/Delivered/.test(e.extra)).length+'</span>':(FUSEG[sg]?'<span class="tag t-P">Action taken '+acted+'</span><span class="tag t-LATE">No action yet '+(ev.length-acted)+'</span>':''))+(per!=='day'?'<span class="tag t-U">'+dates.filter(d=>{const dd=d===S.date?S:RG.data[d];return dd&&(Object.keys(dd.veh||{}).length||Object.keys(dd.gate||{}).length)}).length+' school days with data</span>':'')+'</div>';
   if(sg==='MISS'&&ev.length){const evs=ev.slice().sort((a,b)=>vehOrd(KID[a.id])-vehOrd(KID[b.id])||a.date.localeCompare(b.date));h+='<h3>Missed bus – vehicle-wise</h3><div class="tw" style="max-height:none"><table class="cnum mbt"><tr><th>No.</th><th class="l">Bus / Van</th><th class="l">Child</th><th class="l">Class</th>'+(per!=='day'?'<th>Date</th>':'')+'<th class="l">Remark</th></tr>'+evs.map((e,i)=>{const k=KID[e.id];return '<tr><td>'+(i+1)+'</td><td class="l"><b>'+esc(VBY[k.v].l)+'</b></td><td class="l"><b>'+esc(k.name)+'</b></td><td class="l">'+esc(secLbl(k.cls))+'</td>'+(per!=='day'?'<td>'+esc(fmtD(e.date))+'</td>':'')+'<td class="l" style="white-space:normal">'+(e.rem?esc(e.rem):'<span class="muted">—</span>')+(e.time?' <span class="muted">(came '+esc(e.time)+')</span>':'')+'</td></tr>'}).join('')+'</table></div>'}
   // class-wise / transport-wise – names, not numbers
   const rv=S.recView||'cls';const kidsOf=ids=>ids.slice().sort((a,b)=>KID[a].name.localeCompare(KID[b].name));
@@ -1317,6 +1318,78 @@ function lunchBtns(k,view){const L=lunchOf(k.id);const st=L?(L.del?'<span class=
   return '<div class="lbtn">'+(L?'<button class="sbo on l sm" disabled>✓ Recd '+esc(L.recv.time)+'</button>':'<button class="sbo sm" data-lrecv="'+k.id+'">Received</button>')+
     (L&&L.del?'<button class="sbo on s sm" data-ldel="'+k.id+'">✓ Delivered '+esc(L.del.time)+'</button>':'<button class="sbo sm" data-ldel="'+k.id+'">Delivered</button>')+'</div>'}
 function lunchKid(k,view,extra){return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+(lunchList()[k.id]?' · <b style="color:var(--green,#1a7f37)">Approved list</b>':'')+'</span></div>'+lunchBtns(k,view)+(extra||'')+'</div>'}
+/* ===== Student Wellbeing: Lunch · Fruit break · Washroom · Medical · Water intake ===== */
+const WBT=[['LUNCH','Lunch','🍱'],['FRUIT','Fruit break','🍎'],['WASH','Washroom','🚻'],['MED','Medical','💊'],['WATER','Water intake','💧']];
+const WBN=Object.fromEntries(WBT.map(x=>[x[0],x[1]]));
+const WBKW={LUNCH:/lunch|tiffin|food|eat|meal|khana|khaana|hungry/i,FRUIT:/fruit|apple|banana|snack|break/i,WASH:/wash ?room|toilet|potty|urin|pee|loo|bath ?room|diaper|wet|nappy/i,
+  MED:/medic|medicine|syrup|tablet|fever|sick|ill\b|injur|hurt|asthma|allerg|doctor|health|vomit|cough|cold|pain|inhaler|dose/i,WATER:/water|bottle|thirst|dehydrat|drink/i};
+function wbTab(){const t=LS.get('wbTab','LUNCH');return WBN[t]?t:'LUNCH'}
+function wbAll(){return ((S.settings||{}).wb)||{}}
+function wbList(T){const m=wbAll();return Object.keys(m).filter(k=>k.split('|')[0]===T&&m[k]&&!m[k].off&&KID[k.split('|')[1]]).map(k=>Object.assign({key:k,id:k.split('|')[1],k:KID[k.split('|')[1]]},m[k]))}
+async function wbSave(key,val){const cur=wbAll();const m=Object.assign({},cur);m[key]=val;
+  await store.set('config/settings',Object.assign({},S.settings||{},{wb:m}));S.settings=Object.assign({},S.settings||{},{wb:m})}
+function wbDay(g,T){return ((g||{}).wb||{})[T]||null}
+async function wbSet(id,T,fn){const path='att/'+S.date+'/gate/'+id;const g=Object.assign({},S.gate[id]||{});const w=Object.assign({},g.wb||{});const v=fn(Object.assign({},w[T]||{}));
+  if(v)w[T]=v;else delete w[T];if(Object.keys(w).length)g.wb=w;else delete g.wb;g.ts=Date.now();
+  if(!Object.keys(g).some(k=>k!=='ts'))await store.del(path);else await store.set(path,g)}
+function wbSrc(e){return (e.src==='PC'?'Parent Connect'+(e.srcDate?' · '+fmtD(e.srcDate):''):'Added by '+byShort(e.by||''))+(e.at?' · '+e.at:'')}
+function wbHist(id,T){const H=histGate();const ds=histDates().slice(0,5).reverse().concat([S.date]);
+  return ds.map(d=>{const w=wbDay(d===S.date?S.gate[id]:(H[d]||{})[id],T);return {d,w}})}
+const WB_PC={st:'',rows:[],at:0,err:''};
+async function wbPCLoad(force){let tok='';try{tok=JSON.parse(localStorage.getItem('pc_tok')||'""')}catch(e){}
+  if(!tok){WB_PC.st='nolog';render();return}
+  if(WB_PC.st==='load'||(!force&&WB_PC.st==='ok'&&Date.now()-WB_PC.at<300000))return;
+  WB_PC.st='load';render();
+  try{const r=await fetch(PC_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'data',args:[false,true,0],code:tok})});const j=await r.json();
+    if(!j.ok){WB_PC.st=j.auth?'nolog':'err';WB_PC.err=j.error||'';render();return}
+    WB_PC.rows=(j.data&&j.data.fb)||[];WB_PC.st='ok';WB_PC.at=Date.now()}catch(e){WB_PC.st='err';WB_PC.err='No connection to Parent Connect.'}
+  render()}
+const PC_API='https://script.google.com/macros/s/AKfycbz7s2dv7a3mtqyvLodOfr-X6aiALC3QsdEqhkDxqgl826kFHKjsKYGvCxFGjlNhqqcMfw/exec';
+const nkey=x=>String(x||'').toLowerCase().replace(/[^a-z]/g,'');
+const ckey=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function wbPCRows(T,all){const byN={};Object.values(KID).forEach(k=>{if(cpHas('well',k.cls))(byN[nkey(k.name)]=byN[nkey(k.name)]||[]).push(k)});
+  const out=[];WB_PC.rows.forEach(r=>{const ks=byN[nkey(r[2])];if(!ks)return;let k=ks[0];if(ks.length>1){const c=ckey(r[3]);k=ks.find(x=>ckey(shortCls(x.cls))===c)||ks[0]}
+    const txt=String(r[8]||'');if(!all&&!WBKW[T].test(txt))return;out.push({k,id:r[0],date:r[1],txt,cls:r[3]})});
+  return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,60)}
+function renderWell(){const T=wbTab();
+  $('wbTabs').innerHTML=WBT.map(x=>{const n=wbList(x[0]).filter(e=>cpHas('well',e.k.cls)).length;return '<button class="wbt'+(x[0]===T?' on':'')+'" data-wbt="'+x[0]+'"><span>'+x[2]+'</span>'+esc(x[1])+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
+  $('wbLunch').classList.toggle('hide',T!=='LUNCH');
+  if(T==='LUNCH')renderLunch();
+  else if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
+  const view=$('lunchBy').value===ALLBY;
+  const ae=document.activeElement;if(!(ae&&$('wbCp').contains(ae)&&ae.classList.contains('cpq')))$('wbCp').innerHTML=cpHtml('well');
+  const q=($('wbQ').value||'').trim().toLowerCase();
+  const L=wbList(T).filter(e=>cpHas('well',e.k.cls)&&(!q||e.k.name.toLowerCase().includes(q))).sort((a,b)=>clsKey(a.k.cls)[0]-clsKey(b.k.cls)[0]||a.k.cls.localeCompare(b.k.cls)||a.k.name.localeCompare(b.k.name));
+  const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===0}).length;
+  $('wbHead').innerHTML='<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Met today '+met+'</span><span class="tag t-A">Not met '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
+  $('wbAct').innerHTML=view?'<p class="muted" style="margin:8px 0 0">Choose your name in <b>Marked by</b> to add children or mark checks.</p>':
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-wbadd="1">+ Add child</button><button class="btn ghost sm" data-wbpc="1">⬇ From Parent Connect</button></div>';
+  let ph='';
+  if(S.wbAdd&&!view){const A=S.wbAdd;const cl=A.cls||'';const kids=cl?Object.values(KID).filter(k=>k.cls===cl&&(!A.q||k.name.toLowerCase().includes(A.q.toLowerCase()))).sort((a,b)=>a.name.localeCompare(b.name)):[];const on=new Set(wbList(T).map(e=>e.id));
+    ph+='<div class="wbpanel"><div class="row" style="justify-content:space-between"><b>Add child – '+esc(WBN[T])+'</b><button class="btn ghost sm" data-wbaddx="1">Close</button></div>'+
+      '<div class="row" style="margin-top:8px;gap:8px"><select id="wbAddCls" style="flex:1;min-width:140px"><option value="">Choose class…</option>'+CLASSES.map(c=>'<option value="'+esc(c)+'"'+(c===cl?' selected':'')+'>'+esc(clsName(c))+'</option>').join('')+'</select><input type="search" id="wbAddQ" placeholder="Search name…" value="'+esc(A.q||'')+'" style="flex:1;min-width:120px" autocomplete="off"></div>'+
+      '<input type="text" id="wbAddWhy" placeholder="Concern – e.g. parent says he does not use the washroom" value="'+esc(A.why||'')+'" style="width:100%;margin-top:8px">'+
+      (cl?kids.map(k=>'<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(modeLabel(k))+'</span></div>'+(on.has(k.id)?'<span class="tag t-P">On list</span>':'<button class="btn sm" data-wbaddk="'+k.id+'">+ Add</button>')+'</div>').join('')||'<p class="muted">No names match.</p>':'<p class="muted" style="margin:8px 0 0">Choose the class first.</p>')+'</div>'}
+  if(S.wbPCOpen&&!view){const st=WB_PC.st;const rows=st==='ok'?wbPCRows(T,!!S.wbPCAll):[];const on=new Set(wbList(T).map(e=>e.id));
+    ph+='<div class="wbpanel"><div class="row" style="justify-content:space-between"><b>Parent Connect cases – '+esc(WBN[T])+'</b><button class="btn ghost sm" data-wbpcx="1">Close</button></div>'+
+      (st==='nolog'?'<p class="muted">Open <a href="../parentconnect/" target="_blank" rel="noopener">Parent Connect</a> once on this phone and log in. Then come back and tap <b>From Parent Connect</b> again.</p>':
+       st==='load'?'<p class="muted">Loading parent feedback…</p>':st==='err'?'<p class="muted">Could not load Parent Connect. '+esc(WB_PC.err)+' <button class="btn ghost sm" data-wbpcr="1">Try again</button></p>':
+       '<label class="seck" style="margin:8px 0"><input type="checkbox" id="wbPCAll"'+(S.wbPCAll?' checked':'')+'> Show all feedback of the chosen classes (not only '+esc(WBN[T].toLowerCase())+')</label>'+
+       (rows.length?rows.map(r=>'<div class="kid"><div class="nm"><div>'+esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(r.k.cls))+(r.date?' · '+esc(fmtD(r.date)):'')+'</span></div><span>'+esc(r.txt.slice(0,220))+'</span></div>'+(on.has(r.k.id)?'<span class="tag t-P">On list</span>':'<button class="btn sm" data-wbpck="'+r.k.id+'|'+esc(r.id)+'|'+esc(r.date||'')+'">+ Add</button>')+'</div>').join(''):'<p class="muted">No matching parent feedback for the chosen classes.</p>'))+'</div>'}
+  $('wbPanel').innerHTML=ph;
+  $('wbList').innerHTML=L.length?strips(L,e=>{const w=wbDay(S.gate[e.id],T);const h=wbHist(e.id,T);const nm=h.filter(x=>x.w&&x.w.met===1).length,nx=h.filter(x=>x.w&&x.w.met===0).length;const op=S.wbOpen===e.key;
+      const st=w&&w.met===1?'<span class="tag t-P">Met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':w&&w.met===0?'<span class="tag t-A">Not met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':'<span class="tag t-U">Not checked yet</span>';
+      return nrow(esc(e.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(e.k))+'</span>',
+        '<b>'+esc(e.why||'—')+'</b><br><span class="wbsrc">'+esc(wbSrc(e))+'</span><div style="margin-top:6px">'+st+(w&&w.rem?' 💬 '+esc(w.rem)+(w.remBy?' <i>– '+esc(byShort(w.remBy))+'</i>':''):'')+'</div>'+
+        '<div class="wbdots">'+h.map(x=>'<span title="'+esc(fmtD(x.d))+'"><i class="'+(x.w&&x.w.met===1?'ok':x.w&&x.w.met===0?'no':'na')+'">'+(x.w&&x.w.met===1?'✓':x.w&&x.w.met===0?'✗':'–')+'</i>'+esc(fmtD(x.d).split(',')[0])+'</span>').join('')+'<em>Met '+nm+' · missed '+nx+'</em></div>'+
+        (op&&!view?'<div class="wbpanel" style="margin-top:8px"><input type="text" id="wbRem" placeholder="Remark – what you saw or did" value="'+esc((w&&w.rem)||'')+'" style="width:100%"><input type="text" id="wbWhy" placeholder="Concern" value="'+esc(e.why||'')+'" style="width:100%;margin-top:6px">'+
+          '<div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-wbsv="'+e.key+'">Save</button><button class="btn ghost sm" data-wbdel="'+e.key+'" style="color:var(--a)">Remove from list</button></div>'+
+          h.filter(x=>x.w&&x.w.rem).reverse().map(x=>'<div class="muted" style="margin-top:6px">'+esc(fmtD(x.d))+' – '+esc(x.w.rem)+' ('+esc(byShort(x.w.by))+')</div>').join('')+'</div>':''),
+        view?'':'<button class="sbo'+(w&&w.met===1?' on g':'')+'" data-wbm="'+e.id+'|1">✓ Met</button><button class="sbo'+(w&&w.met===0?' on r':'')+'" data-wbm="'+e.id+'|0">Not met</button><button class="sbo" data-wbo="'+e.key+'">'+(op?'Close':'✎ Remark / edit')+'</button>')},
+    {empty:'No child on the '+WBN[T].toLowerCase()+' list.'}):'<p class="muted empty">No child on the '+esc(WBN[T].toLowerCase())+' list'+(q?' for this search':'')+'. Use <b>+ Add child</b> or take a case from Parent Connect.</p>';
+}
+function wbText(){const T=wbTab();const L=wbList(T).filter(e=>cpHas('well',e.k.cls));let t='*FIS Student Wellbeing – '+WBN[T]+' – '+fmtDL(S.date)+'*\n';
+  L.forEach((e,i)=>{const w=wbDay(S.gate[e.id],T);t+=(i+1)+'. *'+e.k.name+'* ('+shortCls(e.k.cls)+') – '+(e.why||'')+' – '+(w?(w.met===1?'met '+w.time:'not met')+' ('+byShort(w.by)+')'+(w.rem?' – '+w.rem:''):'*not checked yet*')+'\n'});return t+'\n*Total: '+L.length+'*'}
 function renderLunch(){
   if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
   const view=$('lunchBy').value===ALLBY;
@@ -1561,6 +1634,25 @@ document.addEventListener('click',async e=>{
   if(t.dataset.cpg){const [key,g]=t.dataset.cpg.split('|');const secs=CLASSES.filter(c=>c.split(' - ')[0]===g);const a=new Set(cpGet(key));const all=secs.every(c=>a.has(c));secs.forEach(c=>all?a.delete(c):a.add(c));cpSet(key,[...a]);return}
   if(t.dataset.cps){const [key,c]=t.dataset.cps.split('|');const a=new Set(cpGet(key));a.has(c)?a.delete(c):a.add(c);cpSet(key,[...a]);return}
   if(t.dataset.lappr){LS.set('lunchTyp',t.dataset.lappr);render();return}
+  if(t.dataset.wbt){LS.set('wbTab',t.dataset.wbt);S.wbOpen=null;render();return}
+  if(t.dataset.wbadd){if(needBy('lunchBy'))return;S.wbAdd=S.wbAdd||{};S.wbPCOpen=false;render();return}
+  if(t.dataset.wbaddx){S.wbAdd=null;render();return}
+  if(t.dataset.wbaddk){if(needBy('lunchBy'))return;const T=wbTab(),id=t.dataset.wbaddk;const why=($('wbAddWhy').value||'').trim();if(!why){toast('Write the concern first');$('wbAddWhy').focus();return}
+    S.wbAdd.why=why;await wbSave(T+'|'+id,{why,src:'ADD',by:$('lunchBy').value,at:fmtD(S.date)+' '+nowT()});toast(KID[id].name+' added to '+WBN[T]);render();return}
+  if(t.dataset.wbpc){if(needBy('lunchBy'))return;S.wbPCOpen=true;S.wbAdd=null;wbPCLoad();render();return}
+  if(t.dataset.wbpcr){wbPCLoad(true);return}
+  if(t.dataset.wbpcx){S.wbPCOpen=false;render();return}
+  if(t.dataset.wbpck){if(needBy('lunchBy'))return;const T=wbTab();const [id,ref,dt]=t.dataset.wbpck.split('|');const row=WB_PC.rows.find(x=>String(x[0])===ref);
+    await wbSave(T+'|'+id,{why:'Parent: '+String(row?row[8]:'').slice(0,160),src:'PC',ref,srcDate:dt,by:$('lunchBy').value,at:fmtD(S.date)+' '+nowT()});toast(KID[id].name+' added from Parent Connect');render();return}
+  if(t.dataset.wbm){if(needBy('lunchBy'))return;const [id,m]=t.dataset.wbm.split('|');const T=wbTab(),by=$('lunchBy').value;
+    await wbSet(id,T,w=>{if(w.met===+m){delete w.met;delete w.time;delete w.by;return w.rem?w:null}return Object.assign(w,{met:+m,time:nowT(),by})});render();return}
+  if(t.dataset.wbo){S.wbOpen=S.wbOpen===t.dataset.wbo?null:t.dataset.wbo;render();return}
+  if(t.dataset.wbsv){if(needBy('lunchBy'))return;const key=t.dataset.wbsv,[T,id]=key.split('|'),by=$('lunchBy').value;const rem=($('wbRem').value||'').trim(),why=($('wbWhy').value||'').trim();
+    const e=wbAll()[key]||{};if(why&&why!==e.why)await wbSave(key,Object.assign({},e,{why,editBy:by,editAt:nowT()}));
+    await wbSet(id,T,w=>{if(rem)return Object.assign(w,{rem,remBy:by,remAt:nowT()});delete w.rem;return (w.met===1||w.met===0)?w:null});S.wbOpen=null;toast('Saved');render();return}
+  if(t.dataset.wbdel){if(needBy('lunchBy'))return;const key=t.dataset.wbdel;if(!confirm('Remove '+KID[key.split('|')[1]].name+' from the '+WBN[key.split('|')[0]]+' list?'))return;
+    await wbSave(key,Object.assign({},wbAll()[key]||{},{off:true,offBy:$('lunchBy').value,offAt:fmtD(S.date)+' '+nowT()}));S.wbOpen=null;toast('Removed from the list');render();return}
+  if(t.id==='wbCopy'){navigator.clipboard.writeText(wbText()).then(()=>toast('Copied – paste in WhatsApp'),()=>toast('Copy failed'));return}
   if(t.dataset.laladd){if(needBy('lunchBy'))return;S.lAddOpen=true;await lunchListSet(t.dataset.laladd,true);toast(KID[t.dataset.laladd].name+' added to the approved list');render();return}
   if(t.dataset.lalrm){if(needBy('lunchBy'))return;const id=t.dataset.lalrm;if(!confirm('Remove '+KID[id].name+' from the approved lunch list?'))return;await lunchListSet(id,false);toast('Removed from the approved list');render();return}
   if(t.dataset.ltyp){if(needBy('lunchBy'))return;const id=t.dataset.ltyp;await lunchSet(id,L=>{const o=['A','N','C'];const n=o[(o.indexOf(lunchTyp(L))+1)%3];return Object.assign(L,{typ:n,appr:n==='A',apprBy:$('lunchBy').value})});render();return}
@@ -1651,6 +1743,9 @@ document.addEventListener('change',async e=>{
 });
 $('unifQ').addEventListener('input',()=>{clearTimeout(window._uq);window._uq=setTimeout(renderUnif,200)});
 $('lunchQ').addEventListener('input',()=>{clearTimeout(window._lq);window._lq=setTimeout(renderLunch,200)});
+$('wbQ').addEventListener('input',()=>{clearTimeout(window._wq);window._wq=setTimeout(renderWell,200)});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='wbAddQ'&&S.wbAdd){S.wbAdd.q=t.value;S.wbAdd.why=($('wbAddWhy').value||'');clearTimeout(window._waq);window._waq=setTimeout(()=>{renderWell();const x=$('wbAddQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='wbAddCls'&&S.wbAdd){S.wbAdd.cls=t.value;S.wbAdd.q='';S.wbAdd.why=($('wbAddWhy').value||'');renderWell()}else if(t.id==='wbPCAll'){S.wbPCAll=t.checked;renderWell()}});
 $('lunchCls').addEventListener('change',e=>{LS.set('lunchCls',e.target.value);$('lunchQ').value='';renderLunch()});
 $('earlyQ').addEventListener('input',()=>{clearTimeout(window._eq);window._eq=setTimeout(renderEarly,200)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.cpq){S.cpQ=S.cpQ||{};S.cpQ[t.dataset.cpq]=t.value;const b=t.parentElement.querySelector('[data-cpbox]');if(b)b.innerHTML=cpSecs(t.dataset.cpq)}});
