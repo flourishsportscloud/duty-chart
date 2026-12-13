@@ -236,6 +236,26 @@ const API={
   },
 
   // ops = [{op:"set"|"update"|"delete", id, data}]
+  // Co-Curricular Desk posts a purchase request straight in (no password; the person is named in the log).
+  // The same request id is never created twice, so a retry is safe.
+  coIntake(ctx,name,r){
+    name=str(name,60);r=r||{};if(!name)fail("Who is posting this request?");
+    const id=str(r.id,60);if(!/^co[A-Za-z0-9_-]{4,50}$/.test(id))fail("Bad request id.");
+    if(findRow_("Requests",id))return {ok:true,id:id,dup:true};
+    const nowIso=new Date(ctx.now).toISOString();
+    const item=str(r.item,120),qty=Number(r.qty)||1;if(!item)fail("Fill in the item.");
+    const kind=r.kind==="stock"?"stock":"purchase";
+    const dl=/^\d{4}-\d\d-\d\d$/.test(String(r.deadline||""))?r.deadline+"T17:00":"";
+    const doc={kind:kind,origKind:kind,createdAt:nowIso,loggedBy:name,department:str(r.department,60)||"Co-Curricular",cls:"",staff:name,item:item,
+      items:[{item:item,qty:qty,unit:str(r.unit,20),est:r.est!==""&&r.est!=null&&Number(r.est)>=0?Number(r.est):null}],qty:qty,unit:str(r.unit,20),deadline:dl,
+      refImg:null,approvedBy:"",approvedAt:null,estPrice:r.est!==""&&r.est!=null&&Number(r.est)>=0?Number(r.est):null,status:"pending",
+      note:str(r.note,300),source:"Co-Curricular Desk",needBy:/^\d{4}-\d\d-\d\d$/.test(String(r.needBy||""))?r.needBy:"",
+      log:[{at:nowIso,by:name,kind:"event",text:"Posted from the Co-Curricular Desk ("+str(r.department,60)+")"+(r.note?": "+str(r.note,200):"")}]};
+    upsert_("Requests",{id:id,json:JSON.stringify(doc),updated:nowIso});
+    ctx.log(name,"new request",id,item);bump_();
+    return {ok:true,id:id};
+  },
+
   write(ctx,token,ops){
     const me=needUser(ctx,token);
     if(!Array.isArray(ops)||!ops.length||ops.length>60)fail("Nothing to save.");
