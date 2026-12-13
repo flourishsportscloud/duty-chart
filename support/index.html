@@ -668,6 +668,28 @@ tr.sel td{background:var(--soft)}
  .ebc{position:relative;border-top:0;border-right:1px solid var(--line);border-radius:0;padding:6px 6px 22px;align-content:flex-start;justify-content:center}
  .ebadd{position:absolute;right:4px;bottom:3px;min-width:24px;min-height:20px;font-size:13px;padding:0;opacity:0}.ebc:hover .ebadd,.ebc.em .ebadd{opacity:.8}.ebtm{display:none}.ebt{min-width:0;width:100%;max-width:none}
 }
+
+/* task chart */
+.tch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--fc);color:#fff;border-radius:14px 14px 0 0;padding:10px 14px;margin-top:14px}
+.tch b{font:700 16px var(--head);flex:1}.tch span{font-size:12.5px;opacity:.9}.tch button{border:1.5px solid rgba(255,255,255,.7);background:transparent;color:#fff;border-radius:9px;padding:5px 10px;font:700 13px Inter,sans-serif;cursor:pointer}
+.tcb{border-radius:0 0 14px 14px;margin-top:0}
+.tct td{vertical-align:top}.tct td small{display:block;color:var(--mute);font-size:12px}.tct tr.brk td{background:repeating-linear-gradient(135deg,var(--soft),var(--soft) 6px,transparent 6px,transparent 12px)}
+.tca{white-space:nowrap;text-align:right}.tca .btn{min-height:32px;padding:0 9px}
+.tcn{border-radius:0 0 12px 12px;padding:6px 12px;margin-top:-6px;margin-bottom:4px;font-size:12.5px}
+.tcg{min-width:760px}.tcr{display:grid;grid-template-columns:150px 1fr;align-items:stretch;border-bottom:1px solid var(--line);min-height:52px}
+.tcr>span{padding:8px 8px 8px 4px;font-size:13.5px;align-self:center}.tcl{position:relative}
+.tcl i{position:absolute;top:6px;font-style:normal;font-size:11px;color:var(--mute);transform:translateX(-50%)}.tcl i:first-child{transform:none}
+.tcl em{position:absolute;top:0;bottom:0;border-left:1px dashed var(--line)}
+.tchd{min-height:28px;border-bottom:2px solid var(--line)}
+.tcblk{position:absolute;top:6px;bottom:6px;border:0;border-radius:8px;background:color-mix(in srgb,var(--fc,#0c7667) 16%,var(--card));border-left:4px solid var(--fc,#0c7667);padding:3px 6px;text-align:left;overflow:hidden;cursor:pointer;color:var(--ink)}
+.tcblk b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tcblk small{display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcblk.brk{background:var(--soft);border-left-color:var(--mute)}.tcblk.xt{border-left-color:#c58a00;background:#fff3d6}
+.tcany{font-size:12px;color:var(--mute);padding:4px 4px 8px 154px;border-bottom:1px solid var(--line)}
+
+.tcfm,.tcam{display:none!important}
+@media (max-width:560px){.tct th:nth-child(4),.tct td:nth-child(4),.tct th:last-child:not(:nth-child(5)),.tct td.tca{display:none}.tcfm{display:block!important}.tcam{display:flex!important;gap:4px;margin-top:6px}.tcam .btn{min-height:30px;padding:0 8px;font-size:12px}.tct td{padding:8px 7px}}
+
+@media (max-width:560px){table.tbl.wide.tct{min-width:0!important;width:100%}.tct td:first-child{width:86px;white-space:normal}.tct td:nth-child(2){width:72px}.tcam{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -1259,6 +1281,64 @@ function sunImage(){
     if(no.length)rr.push([{t:'Not coming',c:'#8a5a00'},{t:no.join(', '),c:'#6b7280'},'','']);
     return {band:G[g].label+' · '+(rr.length-(no.length?1:0))+' coming',color:({guard:'#3b4cc2',clean:'#0c7667',eve:'#7a45c9',water:'#0a76a3',garden:'#4a7710',helper:'#b4436c'})[g]||'#475569',rows:rr}});
   return tableImage({kicker:'Flourish International School · Support Staff',title:'Sunday Duty Roster',sub:fmtD(d),stats:[['people',rows.length,'#fff']],cols:[['Name',24],['Time',22],['In / Out',22],['Tasks',32]],groups:gs,foot:'Planned by '+(S.me||'supervisor')});
+}
+/* ---------- Task chart: every person's tasks in one place – time, person, task / area, floor; edit, move, delete ----------
+   "Every day" = the standing plan (staff.tasks). "This day" = that date's plan (routine/ar_<date>_<pid>). */
+const TC={mode:'every',g:'',view:'table'};
+const tcItems=(p)=>(TC.mode==='every'?defTasks(p):itemsOf(p,S.date)).slice().sort((a,b)=>(a.from||'99').localeCompare(b.from||'99'));
+function tcSet(p,fn){if(TC.mode==='every'){const ts=fn(clone(defTasks(p)));saveStaff(staff.map(x=>x.id===p.id?Object.assign({},x,{tasks:ts}):x))}else mutItems(p,S.date,a=>{const r=fn(a.slice());a.length=0;r.forEach(z=>a.push(z))})}
+const tcName=x=>x.brk?'☕ Break':(x.rooms&&x.rooms.length?x.rooms.join(', '):x.name||'–');
+function rTaskChart(){
+  const teams=GK.filter(g=>g!=='inout'&&people(g).length);
+  let h=`<div class="row sp" style="margin:2px 0 10px;gap:8px"><div class="seg2"><button class="${TC.mode==='every'?'on':''}" data-act="tc-mode" data-v="every">Every day plan</button><button class="${TC.mode==='day'?'on':''}" data-act="tc-mode" data-v="day">One day</button></div>
+    <div class="seg2"><button class="${TC.view==='table'?'on':''}" data-act="tc-view" data-v="table">Table</button><button class="${TC.view==='chart'?'on':''}" data-act="tc-view" data-v="chart">Time chart</button></div></div>`;
+  if(TC.mode==='day')h+=dateBar(true);
+  h+=`<div class="chips">${[''].concat(teams).map(g=>`<button class="${TC.g===g?'on':''}" data-act="tc-g" data-v="${g}">${g?G[g].ico+' '+esc(G[g].label):'All teams'}</button>`).join('')}</div>`;
+  h+=`<p class="hint" style="margin:0 2px 10px">${TC.mode==='every'?'The standing plan – used every day.':'Plan for '+fmtD(S.date)+' only (includes extra and Sunday tasks).'} ${sup()?'Tap ✎ to change time, task or floor, ↔ to give it to someone else, 🗑 to remove.':''}</p>`;
+  (TC.g?[TC.g]:teams).forEach(g=>{
+    const ps=TC.mode==='every'?people(g):peopleOn(g),rows=[];ps.forEach(p=>tcItems(p).forEach(x=>rows.push({p,x})));
+    rows.sort((a,b)=>(a.x.from||'99').localeCompare(b.x.from||'99')||a.p.name.localeCompare(b.p.name));
+    const noT=ps.filter(p=>!tcItems(p).length);
+    h+=`<div class="tch" style="--fc:${G[g].c}"><b>${G[g].ico} ${esc(G[g].label)}</b><span>${rows.length} task${rows.length===1?'':'s'} · ${ps.length-noT.length}/${ps.length} people</span>${sup()?`<button data-act="tc-add" data-v="${g}">＋ Add task</button>`:''}</div>`;
+    if(!rows.length){h+=`<div class="card tcb hint">No fixed tasks for this team${g==='guard'?' – guards are on post duty':''}.</div>`;return}
+    if(TC.view==='chart'){
+      const fr=rows.filter(r=>r.x.from).map(r=>mins(r.x.from)),to=rows.filter(r=>r.x.to).map(r=>mins(r.x.to));
+      const h0=Math.floor(Math.min(...fr.concat([G[g].h0*60]))/60),h1=Math.ceil(Math.max(...to.concat([(G[g].h1)*60]))/60),span=(h1-h0)*60||60;
+      const pos=t=>(mins(t)-h0*60)/span*100;
+      h+=`<div class="card tcb chartc" style="--fc:${G[g].c}"><div class="tw"><div class="tcg" style="--n:${h1-h0}"><div class="tcr tchd"><span></span><div class="tcl">${Array.from({length:h1-h0},(_,i)=>`<i style="left:${i/(h1-h0)*100}%">${h12(h0+i)}</i>`).join('')}</div></div>`+
+        ps.filter(p=>tcItems(p).length).map(p=>{const L=tcItems(p),any=L.filter(x=>!x.from);return `<div class="tcr"><span><b>${esc(p.name)}</b>${guestTag(p,g)}</span><div class="tcl">${Array.from({length:h1-h0},(_,i)=>`<em style="left:${i/(h1-h0)*100}%"></em>`).join('')}`+
+          L.filter(x=>x.from).map(x=>{const a=pos(x.from),b=x.to?pos(x.to):a+60/span*100;return `<button class="tcblk ${x.brk?'brk':''} ${x.extra?'xt':''}" style="left:${a}%;width:${Math.max(2.5,b-a)}%" ${sup()?`data-act="tc-edit" data-p="${p.id}" data-v="${x.id}"`:''} title="${esc(t12(x.from)+' – '+t12(x.to)+' · '+tcName(x))}"><b>${esc(tcName(x))}</b><small>${t12(x.from)}${x.to?'–'+t12(x.to):''}${x.floor?' · '+esc(FLS[x.floor]||x.floor):''}</small></button>`}).join('')+`</div></div>${any.length?`<div class="tcany">Any time: ${any.map(x=>esc(tcName(x))).join(', ')}</div>`:''}`}).join('')+`</div></div></div>`;
+    }else{
+      h+=`<div class="card tcb chartc"><div class="tw"><table class="tbl wide tct"><thead><tr><th>Time</th><th>Person</th><th>Task / area / rooms</th><th>Floor</th>${TC.mode==='day'?'<th>Status</th>':''}${sup()?'<th></th>':''}</tr></thead><tbody>`+
+        rows.map(({p,x})=>`<tr class="${x.brk?'brk':''}"><td class="tn">${x.from?t12(x.from)+(x.to?' – '+t12(x.to):''):'Any time'}${x.from&&x.to?`<small>${dur(mins(x.to)-mins(x.from))}</small>`:''}</td><td><button class="lnk" data-act="pick" data-g="${p.group}" data-v="${p.id}">${esc(p.name)}</button>${guestTag(p,g)}</td>
+          <td><b>${esc(tcName(x))}</b>${x.extra?'<span class="xtag">extra</span>':''}${x.note?`<small>${esc(x.note)}</small>`:''}<small class="tcfm">${x.floor?esc(flName(x.floor)):''}</small>${sup()?`<span class="tcam"><button class="btn ghost sm" data-act="tc-edit" data-p="${p.id}" data-v="${x.id}">✎ Edit</button><button class="btn ghost sm" data-act="tc-move" data-p="${p.id}" data-v="${x.id}">↔ Move</button><button class="btn ghost sm" data-act="tc-del" data-p="${p.id}" data-v="${x.id}">🗑</button></span>`:''}</td><td>${x.floor?esc(flName(x.floor)):'<span class="hint">–</span>'}</td>
+          ${TC.mode==='day'?`<td><span class="pill ${x.st==='done'?'g':x.st==='working'?'w':''}">${x.st==='done'?'Done'+(x.t?' '+t12(x.t):''):x.st==='working'?'Working':'Pending'}</span></td>`:''}
+          ${sup()?`<td class="tca"><button class="btn ghost sm" data-act="tc-edit" data-p="${p.id}" data-v="${x.id}" title="Edit">✎</button><button class="btn ghost sm" data-act="tc-move" data-p="${p.id}" data-v="${x.id}" title="Give to someone else">↔</button><button class="btn ghost sm" data-act="tc-del" data-p="${p.id}" data-v="${x.id}" title="Delete">🗑</button></td>`:''}</tr>`).join('')+`</tbody></table></div></div>`;
+    }
+    if(noT.length)h+=`<div class="sunno tcn"><b>No task:</b> ${noT.map(p=>esc(p.name)).join(', ')}</div>`;
+  });
+  return h;
+}
+async function tcEditFlow(p,id,g){
+  const x=id?tcItems(p).find(z=>z.id===id):null;if(id&&!x)return;
+  const ppl=g?(TC.mode==='every'?people(g):peopleOn(g)):[];
+  const r=await sheet({title:x?'Edit task – '+p.name:'Add task – '+G[g].label,sub:TC.mode==='every'?'Every day plan':'Only '+fmtD(S.date),
+    fields:(x?[]:[{k:'who',l:'Who',type:'chips',o:ppl.map(q=>q.name),val:''}]).concat([{k:'name',l:'Task / area / rooms',type:'text',val:x?(x.rooms&&x.rooms.length?x.rooms.join(', '):x.name):'',ph:'e.g. Class 3A–3D, Corridor, Staff room'},{k:'from',l:'From',type:'time',val:x?x.from:''},{k:'to',l:'To',type:'time',val:x?x.to:''},{k:'floor',l:'Floor',type:'chips',o:FLOORS,val:x?x.floor:''}]),
+    photo:'none',ok:'Save',validate:s0=>!x&&!s0.who?'Choose the person':!s0.name?'Type the task':''});
+  if(!r)return;
+  const q=x?p:ppl.find(z=>z.name===r.st.who);if(!q)return;
+  tcSet(q,L=>{if(x){const y=L.find(z=>z.id===id);if(y){y.name=r.st.name.trim();y.rooms=[];y.from=r.st.from||'';y.to=r.st.to||'';y.floor=r.st.floor||''}}
+    else L.push(Object.assign(TC.mode==='every'?{id:'k'+uid()}:{id:'a'+uid(),tid:'',st:'',t:''},{name:r.st.name.trim(),from:r.st.from||'',to:r.st.to||'',floor:r.st.floor||''}));return L});
+  toast('Saved');
+}
+async function tcMoveFlow(p,id){
+  const x=tcItems(p).find(z=>z.id===id);if(!x)return;
+  const others=staff.filter(q=>q.id!==p.id&&q.group!=='inout').sort((a,b)=>(b.group===p.group)-(a.group===p.group)||a.name.localeCompare(b.name)),lbl=q=>q.name+(q.group!==p.group?' · '+G[q.group].label.split(' / ')[0]:'');
+  const r=await sheet({title:'Give "'+tcName(x)+'" to someone else',sub:(x.from?t12(x.from)+' – '+t12(x.to)+' · ':'')+(TC.mode==='every'?'every day':fmtD(S.date)),fields:[{k:'to',l:'Give to',type:'chips',o:others.map(lbl),val:''}],photo:'none',ok:'Move',validate:s0=>s0.to?'':'Choose who'});
+  if(!r)return;const q=others.find(z=>lbl(z)===r.st.to);if(!q)return;
+  tcSet(p,L=>L.filter(z=>z.id!==id));
+  tcSet(q,L=>{const y=clone(x);y.id=(TC.mode==='every'?'k':'a')+uid();if(TC.mode==='day'){y.tid='';y.was=p.name}L.push(y);return L});
+  toast('Moved to '+q.name);
 }
 async function extraFlow(pre){
   const L=staff.filter(q=>q.group!=='inout'||true).slice().sort((a,b)=>GK.indexOf(a.group)-GK.indexOf(b.group)||a.name.localeCompare(b.name)),lbl=q=>q.name+' · '+G[q.group].label.split(' / ')[0];
@@ -2267,7 +2347,7 @@ function rHomeDash(){
 }
 function rTeams(){
   const t=today();
-  let h=`<div class="row" style="gap:10px;margin:2px 0 12px">${sup()?`<button class="btn" data-act="x-new" style="flex:1 1 220px">＋ Give an extra task</button>`:''}<button class="btn sec" data-act="tab" data-v="sunday" style="flex:1 1 220px">☀️ Sunday duty roster</button></div><div class="cgrid">`+helperHome()+GK.map(g=>{
+  let h=`<div class="row" style="gap:10px;margin:2px 0 12px">${sup()?`<button class="btn" data-act="x-new" style="flex:1 1 220px">＋ Give an extra task</button>`:''}<button class="btn sec" data-act="tab" data-v="tasks" style="flex:1 1 220px">🗓 Task chart – everyone’s tasks</button><button class="btn sec" data-act="tab" data-v="sunday" style="flex:1 1 220px">☀️ Sunday duty roster</button></div><div class="cgrid">`+helperHome()+GK.map(g=>{
     if(g==='helper')return '';
     const ps=people(g);if(!ps.length)return '';
     const inN=ps.filter(p=>{const l=getLog(p,activeDate(p));return l.in&&!l.out}).length,vs=ps.reduce((n,p)=>n+vOf(p,t).length,0),dn=g==='inout'?0:ps.filter(overdue).length;
@@ -2703,6 +2783,7 @@ function rSetup(){
   let h=`<div class="card"><h2>You</h2><div class="row sp"><div><b>${esc(S.me)||'Not set'}</b><div class="hint">${esc(S.role==='sup'?'Supervisor':S.role)||'No role'}</div></div><button class="btn sec sm" data-act="setname">Change</button></div></div>`;
   if(!sup())return h;
   h+=`<div class="row sp" style="margin-bottom:10px"><h2 style="font-size:16px">Staff</h2><div class="row"><button class="btn sec sm" data-act="sbulk">Add many</button><button class="btn sm" data-act="sadd">＋ Add staff</button></div></div>`;
+  h+=`<button class="btn big" data-act="tab" data-v="tasks" style="margin:4px 0 12px">🗓 Task chart – everyone’s tasks by time</button>`;
   h+='<div class="cgrid">';GK.forEach(g=>{const ps=people(g);if(!ps.length)return;h+=`<div class="card"><h2>${G[g].ico} ${G[g].label} (${ps.length})</h2>`+ps.map(p=>`<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><div><b>${esc(p.name)}</b><div class="hint">${esc(p.role||'')}${g==='guard'?' · '+esc(p.shift||'Day'):''}${g==='helper'&&p.floor?' · usual floor '+esc(FLS[p.floor]||p.floor):''} · ${defTasks(p).length} daily tasks</div></div><button class="btn sec sm" data-act="sedit" data-v="${p.id}">Edit</button></div>`).join('')+`</div>`});h+='</div>';
   h+=`<div class="row sp" style="margin:14px 0 10px"><h2 style="font-size:16px">Washrooms (${WL().length})</h2><button class="btn sm" data-act="wsadd">＋ Add</button></div><div class="card">`+WL().map(w=>`<div class="row sp" style="padding:6px 0;border-top:1px solid var(--line)"><div><b>${esc(w.name)}</b><div class="hint">${esc(wFloorL(w.floor))} · ${w.freq||2} checks a day${w.cub?' · '+w.cub+' cubicles':''}</div></div><button class="btn sec sm" data-act="wsedit" data-v="${w.id}">Edit</button></div>`).join('')+`</div>`;
   h+=`<p class="hint">Open a person to give daily tasks with a time limit. Removing a person keeps all past records.</p>`;
@@ -2721,6 +2802,7 @@ function render(){
   }else if(t==='teams'){title='Teams';sub='Tap a team';body=rTeams()}
   else if(t==='sunday'){title='Sunday duty';sub='Roster · in / out · tasks';body=rSunday()}
   else if(t==='eboard'){title='Evening board';sub='Evening housekeeping · rooms by time';body=rEBoard()}
+  else if(t==='tasks'){title='Task chart';sub='Everyone’s tasks by time';body=rTaskChart()}
   else if(t==='att'){title='In / Out';sub='Support staff';body=rAtt()}
   else if(t==='clean'){if(CS.open){const x=D.issues[CS.open];title='Cleaning Complaint';sub=x?cFL(x.floor)+(x.place?' · '+x.place:''):'';back=true;body=x?cDetail(x):'<div class="card empty">Loading…</div>'}else{title='Cleaning Complaints';sub='Report · assign · cleaned with photo';body=rClean()}}
   else if(t==='wash'){const w=WS.open&&WL().find(x=>x.id===WS.open);if(w){title=wShort(w);sub=wFloorL(w.floor).split(' · ')[0]+' · '+(w.freq||2)+' checks a day';back=true;body=rWashOne(w)}else{title='Washrooms';sub='Tap a washroom to inspect';body=rWash()}}
@@ -2730,7 +2812,7 @@ function render(){
   $('ttl').textContent=title;$('sub').textContent=sub;
   const app=$('app'),y=window.scrollY;
   $('tback').hidden=!back;$('tfis').hidden=back;
-  const SEG={sunday:'var(--gold)',teams:'var(--gold)',home:'var(--gold)',att:'var(--sIn)',clean:'var(--sClean)',wash:'var(--sWash)',dash:'var(--sRep)',log:'var(--sRep)',setup:'var(--gold)'};
+  const SEG={tasks:'var(--gold)',sunday:'var(--gold)',teams:'var(--gold)',home:'var(--gold)',att:'var(--sIn)',clean:'var(--sClean)',wash:'var(--sWash)',dash:'var(--sRep)',log:'var(--sRep)',setup:'var(--gold)'};
   document.documentElement.style.setProperty('--seg',t==='home'&&S.group?G[S.group].c:SEG[t]||'var(--gold)');
   app.innerHTML=body;
   if(y&&Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);
@@ -2955,6 +3037,15 @@ document.addEventListener('click',async e=>{
   else if(a==='wprob'){let w=WL().find(z=>z.id===v);if(!w){const L=WL(),r=await sheet({title:'Which washroom?',fields:[{k:'w',l:'Washroom',type:'chips',o:L.map(wLab),val:''}],photo:'none',ok:'Next',validate:x=>x.w?'':'Choose the washroom'});if(!r)return;w=L.find(z=>wLab(z)===r.st.w)}if(w)await wProbFlow(w,null)}
   else if(a==='lend'){await lendFlow(v)}
   else if(a==='x-new'){await extraFlow(p||null)}
+  else if(a==='tc-mode'){TC.mode=v;render()}
+  else if(a==='tc-view'){TC.view=v;render()}
+  else if(a==='tc-g'){TC.g=v;render()}
+  else if(a==='tc-add'){await tcEditFlow(null,'',v)}
+  else if(a==='tc-edit'){const q=staff.find(x=>x.id===b.dataset.p);if(q)await tcEditFlow(q,v,q.group)}
+  else if(a==='tc-move'){const q=staff.find(x=>x.id===b.dataset.p);if(q)await tcMoveFlow(q,v)}
+  else if(a==='tc-del'){const q=staff.find(x=>x.id===b.dataset.p);if(!q)return;const x=tcItems(q).find(z=>z.id===v);if(!x)return;
+    const r=await sheet({title:'Delete task?',sub:q.name+' · '+tcName(x)+(x.from?' · '+t12(x.from)+' – '+t12(x.to):'')+(TC.mode==='every'?' · from the every day plan':' · only '+fmtD(S.date)),fields:[],photo:'none',ok:'Delete'});
+    if(r){tcSet(q,L=>L.filter(z=>z.id!==v));toast('Deleted')}}
   else if(a==='himg'){showImage(boardImage(chartDoc()),'Nanny floor board '+fmtD(S.date))}
   else if(a==='sun-d'){SUN.d=shiftD(SUN.d,+v);render()}
   else if(a==='sun-go'){SUN.d=v;render();scrollTo(0,0)}
@@ -3019,7 +3110,7 @@ function applyRoute(h){h=(h||'').replace(/^#/,'');S.group=null;S.pid=null;
   else if(/^g-/.test(h)){S.tab='home';S.group=G[h.slice(2)]?h.slice(2):null}
   else if(/^c-/.test(h)){S.tab='clean';CS.open=h.slice(2)}
   else if(/^w-/.test(h)){S.tab='wash';WS.open=h.slice(2)}
-  else{S.tab=['att','wash','log','dash','setup','clean','teams','sunday','eboard'].indexOf(h)>=0?h:'home';CS.open=null;WS.open=null}}
+  else{S.tab=['att','wash','log','dash','setup','clean','teams','sunday','eboard','tasks'].indexOf(h)>=0?h:'home';CS.open=null;WS.open=null}}
 function go(){const h=routeOf();if(location.hash!==h){history.pushState({r:1},'',h);depth++}render();window.scrollTo(0,0)}
 function goBack(){if(depth>0){history.back();return}if(S.pid)S.pid=null;else if(S.group)S.group=null;else if(S.tab==='clean'&&CS.open)CS.open=null;else if(S.tab==='wash'&&WS.open)WS.open=null;else S.tab='home';history.replaceState({r:1},'',routeOf());render();window.scrollTo(0,0)}
 addEventListener('popstate',e=>{
