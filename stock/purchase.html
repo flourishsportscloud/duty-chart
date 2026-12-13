@@ -768,7 +768,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     admin: ['overview', 'mine', 'sboard', 'pboard', 'inv', 'accounts', 'exp', 'vend', 'pickdrop', 'tilldate']
   };
   var S_OVW_FORCE = 'purchase';
-  var APP = 'purchase', APP_TABS = ['pboard','overview','tilldate'], OTHER = { href: 'store.html', name: 'Store Desk' };
+  var APP = 'purchase', APP_TABS = ['pboard','exp','vend','overview','tilldate'], OTHER = { href: 'store.html', name: 'Store Desk' };
   S.kind = APP === 'purchase' ? 'purchase' : APP === 'store' ? 'stock' : 'all';
   var tabsFor = function () { var t = (TABS_FOR[role()] || TABS_FOR.staff).filter(function (x) { return APP_TABS.indexOf(x) >= 0; }); return t; };
 
@@ -1388,6 +1388,91 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       return '<div class="clk" data-ef-set="' + esc(key + '|' + k) + '" title="Show only ' + esc(k) + '">' + barRow(k, m[k].amt, mx, '', '<em>' + esc(money(round2(m[k].amt))) + ' · ' + m[k].n + ' · ' + (total ? Math.round(m[k].amt / total * 100) : 0) + '%</em>') + '</div>';
     }).join('');
   }
+
+  /* how often we buy from a shop or vendor, and when */
+  function vBuys(id) {
+    var b = S.exp.filter(function (e) { return e.vendorId === id && e.type !== 'pay'; });
+    return { n: b.length, cash: b.filter(function (e) { return e.mode === 'cash'; }).length, last: b.reduce(function (a, e) { return e.date > a ? e.date : a; }, ''), amt: b.reduce(function (a, e) { return a + e.amount; }, 0), dates: b.map(function (e) { return e.date; }).sort().reverse() };
+  }
+  function buyPanel(rows) {
+    var m = {};
+    rows.forEach(function (e) { if (!e.vendorId || e.type === 'pay') return; var o = m[e.vendorId] || (m[e.vendorId] = { n: 0, cash: 0, amt: 0, last: '', dates: [] }); o.n++; o.amt += e.amount; if (e.mode === 'cash') o.cash++; if (e.date > o.last) o.last = e.date; o.dates.push(e.date); });
+    var ks = Object.keys(m).sort(function (a, b) { return m[b].n - m[a].n; });
+    if (!ks.length) return '';
+    var mx = m[ks[0]].n;
+    return '<h3 class="sh">Where we buy from <i>' + ks.length + '</i></h3><p class="hint">How many times we bought from each shop on these dates, the last date, and how many were paid in cash.</p><div class="ovc">' + ks.slice(0, 12).map(function (k) {
+      var v = vById(k), o = m[k], ds = o.dates.sort().reverse().slice(0, 4).map(fmtD).join(', ');
+      return '<div class="clk" data-vopen="' + esc(k) + '">' + barRow(v ? v.name : 'Vendor', o.n, mx, '', '<em>' + o.n + ' times · ' + esc(money(round2(o.amt))) + ' · ' + o.cash + ' cash · last ' + esc(fmtD(o.last)) + '</em>') + '<small class="muted">Dates: ' + esc(ds) + (o.dates.length > 4 ? ' and ' + (o.dates.length - 4) + ' more' : '') + '</small></div>';
+    }).join('') + '</div>';
+  }
+  /* sample data so every view can be seen once; removed with one tap */
+  function ymdAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function hasSample() { return S.vend.some(function (v) { return /\(Sample\)$/.test(v.name); }); }
+  function sampleBtn() {
+    if (!ME || ['admin', 'manager', 'accounts'].indexOf(ME.role) < 0) return '';
+    return hasSample() ? '<button type="button" class="btn" data-demo-clear>Remove sample data</button>' : '<button type="button" class="btn" data-demo-load>Load sample data</button>';
+  }
+  async function loadSample(btn) {
+    btn.disabled = true; var T = btn.textContent;
+    var V = [['Arvind Stationers (Sample)', 'Stationery and paper', 'monthly', '98290 11111'], ['Shree Sweets (Sample)', 'Refreshments and sweets', 'immediate', '98290 22222'], ['Balaji General Store (Sample)', 'Cleaning and daily items', 'weekly', '98290 33333'], ['Om Sports House (Sample)', 'Sports goods', 'ondemand', '98290 44444'], ['Gupta Hardware (Sample)', 'Repairs and hardware', 'ondemand', '98290 55555']];
+    /* [vendor index or -1, type, days ago, item, amount, category, dept, by, approver, doc, doc no, mode, ref] */
+    var E = [
+      [0, 'bill', 45, 'A4 paper, 20 reams', 8400, 'Stationery', 'Office', 'Store Incharge', 'Harsh Yadav', 'challan', 'CH-220', 'credit', ''],
+      [0, 'bill', 25, 'Registers and files', 5600, 'Stationery', 'Office', 'Store Incharge', 'Harsh Yadav', 'bill', 'AS-1088', 'credit', ''],
+      [0, 'pay', 20, '', 8400, '', '', 'Accounts', '', 'none', '', 'bank', 'NEFT 5521'],
+      [0, 'bill', 9, 'Chart paper and markers', 3150, 'Stationery', 'EPL', 'Store Incharge', 'Harsh Yadav', 'challan', 'CH-251', 'credit', ''],
+      [1, 'bill', 12, 'Snacks for visitors', 850, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [1, 'bill', 9, 'Tea and samosa, PTM', 1200, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'bill', 'SS-77', 'cash', ''],
+      [1, 'bill', 7, 'Sweets for guests', 640, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [1, 'bill', 5, 'Meeting snacks, Annual Day', 2300, 'Refreshment', 'Events', 'Events Team', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [1, 'bill', 3, 'Staff tea and biscuits', 780, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [1, 'bill', 1, 'Snacks, board visit', 950, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [2, 'bill', 30, 'Phenyl and handwash', 2800, 'Cleaning', 'Housekeeping', 'Store Incharge', 'Harsh Yadav', 'challan', 'BG-901', 'credit', ''],
+      [2, 'pay', 14, '', 2800, '', '', 'Accounts', '', 'none', '', 'upi', 'UPI 8841'],
+      [2, 'bill', 16, 'Dusters and mops', 1950, 'Cleaning', 'Housekeeping', 'Store Incharge', 'Harsh Yadav', 'bill', 'BG-934', 'credit', ''],
+      [2, 'bill', 3, 'Garbage bags and tissue', 2200, 'Cleaning', 'Housekeeping', 'Store Incharge', 'Harsh Yadav', 'bill', 'BG-960', 'credit', ''],
+      [3, 'bill', 18, 'Cricket balls and cones', 6400, 'Sports', 'Sports', 'Sports Incharge', 'Harsh Yadav', 'bill', 'OS-312', 'upi', ''],
+      [4, 'bill', 52, 'Tap and pipe fittings', 3600, 'Repairs', 'Maintenance', 'Maintenance Manager', 'Harsh Yadav', 'challan', 'GH-18', 'credit', ''],
+      [4, 'bill', 11, 'Door locks', 2450, 'Repairs', 'Maintenance', 'Maintenance Manager', 'Harsh Yadav', 'bill', 'GH-44', 'credit', ''],
+      [-1, 'bill', 13, 'Petrol, school vehicle', 600, 'Petrol', 'Transport', 'Driver Ramesh', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 9, 'Petrol, school vehicle', 700, 'Petrol', 'Transport', 'Driver Ramesh', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 5, 'Petrol, school vehicle', 650, 'Petrol', 'Transport', 'Driver Ramesh', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 1, 'Petrol, school vehicle', 720, 'Petrol', 'Transport', 'Driver Ramesh', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 7, 'Courier charges', 320, 'Courier', 'Admin Office', 'Front Office', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 6, 'Cooking class items', 1450, 'Class activity', 'Culinary Arts', 'Skill Course Teacher', 'Harsh Yadav', 'none', '', 'cash', ''],
+      [-1, 'bill', 4, 'Photocopy charges', 260, 'Printing', 'Front Office', 'Front Office', '', 'none', '', 'cash', ''],
+      [-1, 'bill', 2, 'Tea and snacks, staff room', 480, 'Refreshment', 'Admin Office', 'Reception', 'Harsh Yadav', 'none', '', 'cash', '']
+    ];
+    try {
+      var ids = [], st = null;
+      for (var i = 0; i < V.length; i++) {
+        btn.textContent = 'Adding vendors ' + (i + 1) + '/' + V.length + '…';
+        st = await tcall('vendSave', [{ id: '', name: V[i][0], what: V[i][1], cycle: V[i][2], phone: V[i][3], note: 'Sample entry', active: true }]);
+        var nv = (st.vend || []).filter(function (x) { return x.name === V[i][0]; })[0]; ids.push(nv ? nv.id : '');
+      }
+      for (var j = 0; j < E.length; j++) {
+        btn.textContent = 'Adding entries ' + (j + 1) + '/' + E.length + '…';
+        var r = E[j];
+        st = await tcall('expSave', [{ id: '', type: r[1], date: ymdAgo(r[2]), item: r[3], amount: r[4], vendorId: r[0] >= 0 ? ids[r[0]] : '', cat: r[5], dept: r[6], by: r[7], appr: r[8], doc: r[9], docNo: r[10], mode: r[11], ref: r[12], note: 'Sample entry' }]);
+      }
+      S.rngs.exp = 'all'; S.dates.exp = [];
+      if (st) applyState(st);
+      toast('Sample data added. Open Vendors to see the ledgers.');
+    } catch (err) { toast(errMsg(err)); if (btn) { btn.disabled = false; btn.textContent = T; } }
+  }
+  async function clearSample(btn) {
+    if (!confirm('Remove all sample vendors and sample entries? Your real entries stay.')) return;
+    btn.disabled = true;
+    try {
+      var st = null;
+      var ex = S.exp.filter(function (e) { return e.note === 'Sample entry'; });
+      for (var i = 0; i < ex.length; i++) { btn.textContent = 'Removing ' + (i + 1) + '/' + ex.length + '…'; st = await tcall('expDelete', [ex[i].id]); }
+      var vs = S.vend.filter(function (v) { return /\(Sample\)$/.test(v.name); });
+      for (var k = 0; k < vs.length; k++) st = await tcall('vendDelete', [vs[k].id]);
+      if (st) applyState(st);
+      S.vid = ''; toast('Sample data removed');
+    } catch (err) { toast(errMsg(err)); btn.disabled = false; }
+  }
   function expView() {
     var f = ef(), all = S.exp.filter(function (e) { return e.type !== 'pay' && inRng(eDate(e), 'exp'); }), rows = expRows();
     var tot = rows.reduce(function (a, e) { return a + e.amount; }, 0), nobill = rows.filter(function (e) { return e.doc === 'none'; }), nbAmt = nobill.reduce(function (a, e) { return a + e.amount; }, 0);
@@ -1402,7 +1487,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var out = boardHead('Expenses', 'Daily running costs and vendor bills: what, who, which department, how it was paid, and whether the bill is there.') + rangeBar('exp') + periodTag('exp') +
       '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total expense') + kpi(esc(money(round2(daily))), 'Daily expenses') + kpi(esc(money(round2(vb))), 'Vendor bills') +
       kpi(esc(money(round2(nbAmt))), 'Without bill (' + nobill.length + ')', nobill.length ? 'warn' : 'ok') + kpi((tot ? Math.round(cash / tot * 100) : 0) + '%', 'Paid in cash') + kpi(esc(money(round2(owed))), 'Owed to vendors', owed ? 'warn' : 'ok') + '</div>' +
-      '<div class="rowbar"><button type="button" class="btn primary" data-exp-new>+ Add expense</button><button type="button" class="btn" data-exp-csv="exp">Download as CSV</button></div>' +
+      '<div class="rowbar"><button type="button" class="btn primary" data-exp-new>+ Add expense</button><button type="button" class="btn" data-exp-csv="exp">Download as CSV</button>' + sampleBtn() + '</div>' +
       '<div class="efrow">' + '<select class="efsel" data-ef="head" aria-label="Head"><option value="">All heads</option><option value="daily"' + (f.head === 'daily' ? ' selected' : '') + '>Daily expenses</option><option value="vendor"' + (f.head === 'vendor' ? ' selected' : '') + '>Vendor bills</option></select>' +
       sel('cat', 'All categories', uniq(function (e) { return e.cat; }), f.cat) + sel('dept', 'All departments', uniq(function (e) { return e.dept; }), f.dept) + sel('by', 'Everyone', uniq(function (e) { return e.by; }), f.by) +
       '<select class="efsel" data-ef="vendor" aria-label="Vendor"><option value="">All vendors</option>' + S.vend.map(function (v) { return '<option value="' + esc(v.id) + '"' + (f.vendor === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
@@ -1418,6 +1503,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var why = []; if (e.doc === 'none') why.push('No bill'); if (!e.appr) why.push('No approver'); if (e.mode === 'cash' && e.amount >= CASH_FLAG) why.push('Large cash');
         return '<div class="flagrow" data-exp-open="' + esc(e.id) + '"><div><b>' + esc(e.item) + '</b><small>' + esc(fmtD(e.date)) + ' · ' + esc(e.by || 'Not entered') + ' · ' + esc(e.dept || 'No department') + '</small></div><div class="fr"><b>' + esc(money(round2(e.amount))) + '</b><small class="bad">' + esc(why.join(', ')) + '</small></div></div>';
       }).join('') + '</div>' : '<p class="empty">Everything on these dates has a bill and an approver.</p>');
+    out += buyPanel(rows);
     out += '<h3 class="sh">All entries <i>' + rows.length + '</i></h3>' + expTable(rows, true);
     return out;
   }
@@ -1439,12 +1525,13 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var show = rows.filter(function (r) { return f === 'due' ? r.bal > 0 : f === 'clear' ? r.bal <= 0 : true; }).sort(function (a, b) { return b.bal - a.bal; });
     var out = boardHead('Vendors', 'Every vendor with what was bought, what was paid and what is still to pay.') +
       '<div class="kpis six">' + kpi(S.vend.length, 'Vendors') + kpi(esc(money(round2(tb))), 'Billed, all time') + kpi(esc(money(round2(tp))), 'Paid') + kpi(esc(money(round2(tbal))), 'Still to pay', tbal ? 'warn' : 'ok') + kpi(rows.filter(function (r) { return r.bal > 0; }).length, 'Vendors with balance') + kpi(rows.filter(function (r) { return r.v.cycle === 'monthly'; }).length, 'Pay monthly') + '</div>' +
-      '<div class="rowbar"><button type="button" class="btn primary" data-vend-new>+ Add vendor</button><button type="button" class="btn" data-exp-csv="vend">Download as CSV</button></div>' +
+      '<div class="rowbar"><button type="button" class="btn primary" data-vend-new>+ Add vendor</button><button type="button" class="btn" data-exp-csv="vend">Download as CSV</button>' + sampleBtn() + '</div>' +
       chipBar('data-vf', f, [['', 'All', rows.length], ['due', 'Balance to pay', rows.filter(function (r) { return r.bal > 0; }).length], ['clear', 'Settled', rows.filter(function (r) { return r.bal <= 0; }).length]]);
     if (!S.vend.length) return out + '<p class="empty">No vendors yet. Tap Add vendor, then add bills and payments inside each vendor.</p>';
-    return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Vendor</th><th>Pays</th><th class="n">Billed</th><th class="n">Paid</th><th class="n">Balance</th><th>Oldest unpaid</th><th>Last payment</th></tr></thead><tbody>' + show.map(function (r) {
+    out += buyPanel(S.exp.filter(function (e) { return inRng(eDate(e), 'exp'); }));
+    return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Vendor</th><th>Pays</th><th class="n">Times bought</th><th>Last bought</th><th class="n">Billed</th><th class="n">Paid</th><th class="n">Balance</th><th>Oldest unpaid</th><th>Last payment</th></tr></thead><tbody>' + show.map(function (r) {
       var age = r.oldest ? Math.max(0, daysTo(todayStr()) - daysTo(r.oldest)) : 0;
-      return '<tr data-vopen="' + esc(r.v.id) + '"><td class="wrap"><b>' + esc(r.v.name) + '</b><small>' + esc(r.v.what || '') + '</small></td><td>' + esc(CYCLE_NAMES[r.v.cycle] || '') + '</td><td class="n">' + esc(money(round2(r.bill))) + '</td><td class="n">' + esc(money(round2(r.paid))) + '</td><td class="n"><b class="' + (r.bal > 0 ? 'bad' : '') + '">' + esc(money(round2(r.bal))) + '</b></td><td>' + (r.oldest ? esc(fmtD(r.oldest)) + ' <small>' + plural(age, 'day') + '</small>' : '-') + '</td><td>' + (r.lastPay ? esc(fmtD(r.lastPay)) : '-') + '</td></tr>';
+      return '<tr data-vopen="' + esc(r.v.id) + '"><td class="wrap"><b>' + esc(r.v.name) + '</b><small>' + esc(r.v.what || '') + '</small></td><td>' + esc(CYCLE_NAMES[r.v.cycle] || '') + '</td><td class="n">' + vBuys(r.v.id).n + (vBuys(r.v.id).cash ? ' <small>(' + vBuys(r.v.id).cash + ' cash)</small>' : '') + '</td><td>' + (r.last ? esc(fmtD(r.last)) : '-') + '</td><td class="n">' + esc(money(round2(r.bill))) + '</td><td class="n">' + esc(money(round2(r.paid))) + '</td><td class="n"><b class="' + (r.bal > 0 ? 'bad' : '') + '">' + esc(money(round2(r.bal))) + '</b></td><td>' + (r.oldest ? esc(fmtD(r.oldest)) + ' <small>' + plural(age, 'day') + '</small>' : '-') + '</td><td>' + (r.lastPay ? esc(fmtD(r.lastPay)) : '-') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   function vendLedger(id) {
@@ -2991,6 +3078,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var xo = e.target.closest('[data-exp-open]'); if (xo) { expForm(xo.dataset.expOpen); return; }
     var xc = e.target.closest('[data-exp-csv]'); if (xc) { var cv = csvFor(xc.dataset.expCsv); csvDl(cv.n, cv.r); return; }
     var vn = e.target.closest('[data-vend-new]'); if (vn) { vendForm(''); return; }
+    var dsl = e.target.closest('[data-demo-load]'); if (dsl) { loadSample(dsl); return; }
+    var dsc = e.target.closest('[data-demo-clear]'); if (dsc) { clearSample(dsc); return; }
     var vo = e.target.closest('[data-vopen]'); if (vo) { S.vid = vo.dataset.vopen; renderList(); window.scrollTo(0, 0); return; }
     var vb = e.target.closest('[data-vback]'); if (vb) { S.vid = ''; renderList(); return; }
     var ve = e.target.closest('[data-vend-edit]'); if (ve) { vendForm(ve.dataset.vendEdit); return; }
