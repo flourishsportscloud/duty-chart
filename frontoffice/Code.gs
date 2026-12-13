@@ -5,7 +5,8 @@
 
    Roles
      admin      — Director / Principal / Management: every module, reports, user list
-     fo         — Front Office: Enquiries, Careers, Students, TC
+     fo         — Front Office: Admission Enquiries, Careers, Office Meetings, Desk Information,
+                  Celebrations, Students, TC
      counsellor — Admission counsellor: Enquiries
      hr         — HR / Admin manager: Staff, Joining & Exit, Careers
 
@@ -20,14 +21,14 @@ const DEFAULT_USERS = [                                     /* first user list; 
   { n: "Megha Shekhawat", r: "fo" }, { n: "Harshvardhan Soni", r: "fo" }, { n: "Vaishali Rathore", r: "fo" },
   { n: "Preeti Jain", r: "fo" }, { n: "Narendra Dara", r: "fo" }, { n: "Sumedha", r: "fo" }
 ];
-const COLS = ["enq", "cand", "stu", "tc", "staff", "onb"];
+const COLS = ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "staff", "onb"];
 const ACCESS = {
   admin: COLS,
-  fo: ["enq", "cand", "stu", "tc"],
+  fo: ["enq", "cand", "meet", "desk", "cel", "stu", "tc"],
   counsellor: ["enq"],
   hr: ["staff", "onb", "cand"]
 };
-const TAB = { enq: "Enquiries", cand: "Careers", stu: "Students", tc: "TC Cases", staff: "Staff", onb: "Joining & Exit" };
+const TAB = { enq: "Admission Enquiries", cand: "Careers", meet: "Office Meetings", desk: "Desk Information", cel: "Celebrations", stu: "Students", tc: "TC Cases", staff: "Staff", onb: "Joining & Exit" };
 const TOKEN_DAYS = 30, MAX_CHARS = 45000, MAX_FILE = 12 * 1024 * 1024;
 
 function setupFrontOffice() {
@@ -119,8 +120,13 @@ function doPost(e) {
   }
 }
 
+function tab(c) {
+  const b = book(); let s = b.getSheetByName(TAB[c]);
+  if (!s) { s = b.insertSheet(TAB[c]); s.appendRow(["id", "saved at", "saved by", "json"]); }
+  return s;
+}
 function readCol(c) {
-  const s = book().getSheetByName(TAB[c]), n = s.getLastRow(), list = [];
+  const s = tab(c), n = s.getLastRow(), list = [];
   if (n >= 2) s.getRange(2, 1, n - 1, 4).getValues().forEach(r => {
     if (!r[0]) return; try { list.push(JSON.parse(r[3])); } catch (e) {}
   });
@@ -147,7 +153,7 @@ function put(me, ops) {
     });
     const now = new Date();
     Object.keys(by).forEach(c => {
-      const s = book().getSheetByName(TAB[c]), n = s.getLastRow();
+      const s = tab(c), n = s.getLastRow();
       let rows = n >= 2 ? s.getRange(2, 1, n - 1, 4).getValues() : [];
       const pos = {}; rows.forEach((r, i) => { pos[String(r[0])] = i; });
       const gone = {};

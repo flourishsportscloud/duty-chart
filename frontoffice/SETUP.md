@@ -9,7 +9,7 @@ and each role sees only its modules (the server checks this on every call):
 | Role | Modules |
 | --- | --- |
 | admin (Director, Principal, Management) | Everything + Settings |
-| fo (Front Office) | Enquiries, Careers, Students, TC |
+| fo (Front Office) | Admission Enquiries, Careers, Office Meetings, Desk Information, Celebrations, Students, TC |
 | counsellor | Enquiries |
 | hr (HR / Admin manager) | Staff, Joining & Exit, Careers |
 
@@ -30,3 +30,10 @@ After any change to `Code.gs`: **Manage deployments → ✏️ Edit → New vers
 
 - Student, parent and staff personal details live only in the private Sheet and Drive folder, never in this public repository.
 - Excel files are read inside the browser and only the rows are sent to the Sheet.
+
+## Parent Connect link
+
+The desk signs in to Parent Connect with the same Diary name and password (nothing to set up):
+
+- **From Parent Connect:** admission enquiry calls → Admission Enquiries (source "Phone call"); HR calls → Careers (enquiry calls).
+- **To Parent Connect:** every Desk Information note, and every Office Meeting marked "Post to Parent Connect", is added there as feedback with source **Front office desk**.
