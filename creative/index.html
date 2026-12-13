@@ -1102,7 +1102,22 @@ async function kgMigrate(){
   }catch(e){}
   finally{kgMigBusy=false}
 }
-setInterval(()=>{if(!document.hidden)kgMigrate()},15000);setTimeout(kgMigrate,6000);
+/* one-time: earlier Pre-Primary reel tasks (already shot) become reel topics at the Edit stage */
+let ppBusy=false;
+async function ppMigrate(){
+  if(ppBusy||!db||!HUB.edit||HUB.docs["meta/ppmig1"]||!Object.keys(HUB.docs).length)return;ppBusy=true;
+  try{
+    const l=tasks.filter(t=>!t.tdCat&&!t.own&&(t.section||"")==="Pre-Primary Reels");
+    for(let i=0;i<l.length;i+=15)await Promise.all(l.slice(i,i+15).map(t=>{
+      const d=t.createdAt&&!isNaN(+t.createdAt)?localDate(new Date(+t.createdAt)):today(),ph={shoot:d};
+      if(t.status==="done"){ph.edit=ph.appr=ph.post=d}
+      return db.doc("tasks/"+t.id).update({tdCat:"Pre reels",own:1,ph,cat:"Others",updatedAt:Date.now()})}));
+    await db.doc("meta/ppmig1").set({at:Date.now(),n:l.length});
+    if(l.length)toast(l.length+" shot reels moved into Reel topics");
+  }catch(e){}
+  finally{ppBusy=false}
+}
+setInterval(()=>{if(!document.hidden){kgMigrate();ppMigrate()}},15000);setTimeout(()=>{kgMigrate();ppMigrate()},6000);
 function vKg(){
   const rt=reelTopics(),cnt=k=>rt.filter(t=>phStage(t)===k).length;
   const head=`<div class="page-h"><div><h1>Pre-Primary</h1><div class="sub">Each reel topic: Shoot → Edit → Approval → Post</div></div><div class="sp"></div><button class="btn" data-act="addcontent">Add content</button></div>
