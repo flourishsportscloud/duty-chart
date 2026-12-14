@@ -923,14 +923,15 @@ function repImage(R){
 function pwData(CL,secsAll,SN,from,to){
   const G=[['Book','Books'],['Notebook','Notebooks'],['Assignment','Assignments']],grp=i=>i==='Book'?'Book':i==='Assignment'?'Assignment':'Notebook',NBS={'Content Notebook':'CW','Homework Notebook':'HW','Practice Notebook':'PR','Notebook':''};
   const out=[];
-  G.forEach(([gk,gl])=>CL.forEach(c=>{const secs=secsAll.filter(s=>+s.slice(0,-1)===c);if(!secs.length)return;const rows=[],tot=secs.map(()=>0);
+  const SA=secsAll.slice().sort(secSort),CH=[];for(let i=0;i<SA.length;i+=3)CH.push(SA.slice(i,i+3));
+  G.forEach(([gk,gl])=>{let first=true;CH.forEach(secs=>{const c=+secs[0].slice(0,-1);const rows=[],tot=secs.map(()=>0);
     SN.forEach(sn=>{const cells=secs.map((sec,si)=>{if(!xOk(sec,sn))return null;const E=xE(sec,sn,from,to).filter(e=>e.item!=='Test Notebook'&&grp(e.item)===gk).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
         const st=new Set();let ns=0,ic=0;const lines=[];
         E.forEach(e=>{const L=[];rolls(sec).forEach(s=>{const v=e.m[s];if(v==='N'||v==='D'||(v==='A'&&isDue(e,v))){L.push({t:nameOf(sec,s)+(v==='A'?' (ab)':''),c:'ns'});ns++;st.add(s)}else if(v==='I'){L.push({t:nameOf(sec,s),c:'ic'});ic++;st.add(s)}});
           if(L.length)lines.push({lab:(gk==='Notebook'&&NBS[e.item]?NBS[e.item]+' · ':'')+lessonLabel(e)+' · '+fD(e.date),L})});
         tot[si]+=st.size;return lines.length?{n:st.size,ns,ic,lines}:null});
       if(cells.some(Boolean))rows.push({subj:sn,cells})});
-    if(rows.length)out.push({g:gl,c,secs,rows,tot})}));
+    if(rows.length){out.push({g:gl,c,secs,rows,tot,first,many:CH.length>1});first=false}})});
   return out}
 function pwPages(D,meta){
   const W=1240,H=1754,P=48,HB=118,F='Roboto,Arial,sans-serif',NAVY='#16213D',pages=[];let cv,g,y;
@@ -950,17 +951,17 @@ function pwPages(D,meta){
   newPage();
   D.forEach(blk=>{
     const n=blk.secs.length,c0=210,cw=(W-2*P-c0)/n,inner=cw-22;
-    const title=()=>{g.fillStyle=NAVY;font('700',34);g.fillText(blk.g+' · pending work'+(meta.multi?' · Class '+blk.c:''),P,y);y+=46;g.fillStyle='#555';font('400',15.5);
-      g.fillText('Bold = number of students · each line = lesson / page · date : students · ',P,y);let lx=P+g.measureText('Bold = number of students · each line = lesson / page · date : students · ').width;g.fillStyle=COL.ns;g.fillText('red = not submitted',lx,y);lx+=g.measureText('red = not submitted').width;g.fillStyle='#555';g.fillText(' · ',lx,y);lx+=g.measureText(' · ').width;g.fillStyle=COL.ic;g.fillText('amber = incomplete',lx,y);lx+=g.measureText('amber = incomplete').width;g.fillStyle='#555';g.fillText(' · (ab) = absent · CW content · HW homework · newest first',lx,y);y+=34;
+    const title=(cont)=>{if(blk.first&&!cont){g.fillStyle=NAVY;font('700',34);g.fillText(blk.g+' · pending work',P,y);y+=46;g.fillStyle='#555';font('400',15.5);
+      g.fillText('Bold = number of students · each line = lesson / page · date : students · ',P,y);let lx=P+g.measureText('Bold = number of students · each line = lesson / page · date : students · ').width;g.fillStyle=COL.ns;g.fillText('red = not submitted',lx,y);lx+=g.measureText('red = not submitted').width;g.fillStyle='#555';g.fillText(' · ',lx,y);lx+=g.measureText(' · ').width;g.fillStyle=COL.ic;g.fillText('amber = incomplete',lx,y);lx+=g.measureText('amber = incomplete').width;g.fillStyle='#555';g.fillText(' · (ab) = absent · CW content · HW homework · newest first',lx,y);y+=30}else if(cont){g.fillStyle=NAVY;font('700',24);g.fillText(blk.g+' · pending work (continued)',P,y);y+=34}else y+=4;
       g.fillStyle=NAVY;g.fillRect(P,y,W-2*P,54);g.fillStyle='#fff';font('700',24);g.fillText('Subject',P+14,y+15);blk.secs.forEach((s,i)=>g.fillText(s,P+c0+i*cw+12,y+15));y+=54};
-    if(y+260>H-P)newPage();title();
+    if(y+(blk.first?260:200)>H-P)newPage();title(false);
     blk.rows.forEach((r,ri)=>{const rh=Math.max(64,...r.cells.map(cl=>cellH(cl,inner)))+12;
-      if(y+rh>H-P-10){newPage();title()}
+      if(y+rh>H-P-10){newPage();title(true)}
       g.fillStyle='#EEF1F7';g.fillRect(P,y,c0,rh);g.fillStyle=ri%2?'#FAFBFD':'#fff';g.fillRect(P+c0,y,W-2*P-c0,rh);
       g.strokeStyle='#D3DAE9';g.lineWidth=1.5;g.strokeRect(P,y,W-2*P,rh);for(let i=0;i<=n;i++){g.beginPath();g.moveTo(P+c0+i*cw,y);g.lineTo(P+c0+i*cw,y+rh);g.stroke()}
       g.fillStyle=NAVY;font('700',22);wrap([{t:r.subj,b:1,sz:22,col:NAVY}],P+12,c0-20,true,y+rh/2-13,26);
       r.cells.forEach((cl,i)=>drawCell(cl,P+c0+i*cw+11,y+10,inner));y+=rh});
-    if(y+56>H-P)newPage();g.fillStyle='#E3E8F4';g.fillRect(P,y,W-2*P,52);g.fillStyle=NAVY;font('700',24);g.fillText('Total',P+14,y+14);blk.tot.forEach((t,i)=>{g.textAlign='center';g.fillText(String(t),P+c0+i*cw+cw/2,y+14);g.textAlign='left'});y+=52+40});
+    if(y+56>H-P)newPage();g.fillStyle='#E3E8F4';g.fillRect(P,y,W-2*P,52);g.fillStyle=NAVY;font('700',24);g.fillText('Total',P+14,y+14);blk.tot.forEach((t,i)=>{g.textAlign='center';g.fillText(String(t),P+c0+i*cw+cw/2,y+14);g.textAlign='left'});y+=52+(blk.many?22:40)});
   if(!D.length){g.fillStyle='#555';font('400',26);g.fillText('Nothing pending in this view.',P,y+20)}
   pages.forEach((p,i)=>{const gg=p.getContext('2d');gg.fillStyle='#8A93A5';gg.font='400 16px '+F;gg.textBaseline='alphabetic';gg.fillText('FIS Mentor Student Record · '+meta.title+' · printed '+fDT(Date.now())+(ME?' by '+ME:''),P,H-22);gg.textAlign='right';gg.fillText('Page '+(i+1)+' of '+pages.length,W-P,H-22);gg.textAlign='left'});
   return pages}
@@ -1206,7 +1207,7 @@ function buildX(k){
         const rows=[];for(const s of rolls(sec)){let pe=0;const cells=L.map(e=>{const v=e.m[s];if(isDue(e,v))pe++;if(v==='C')return'✓';if(v==='I'||v==='N')return[CODES[v].t,v==='N'?R_RED:R_AMB];if(v==='W')return['P',R_AMB];if(v==='R')return['●',R_AMB];if(v==='D')return['D',R_RED];return v==='A'?['A',isDue(e,v)?R_RED:'prp']:v==='E'?'EX':'·'});if(dueOnly&&!pe)continue;nDue+=pe;rows.push([String(s),nameOf(sec,s)].concat(cells,[[String(pe),pe?R_RED:'']]))}
         if(dueOnly&&!rows.length)return;
         tables.push({meta:{sec,subj:sn,teacher:teacherOf(sec,sn)||'',note:(IT_SHORT[it]||it)+' · '+L.length+' check'+(L.length===1?'':'s')+(dueOnly?' with work still due':'')+' · ✓ checked · NS · IC · D due · ● received · A absent · P pasting (not due)'},h:sec+' · '+sn+' · '+(IT_SHORT[it]||it),cols:['No.','Student'].concat(L.map(e=>shortL(e)+' | '+fD(e.date))).concat(['Due']),rows,none:''})})}));
-    const pwT='Pending work — '+(CL.length>1?'Classes '+CL.join(', '):'Class '+c),pw=tm?null:{data:pwData(CL,secs,SN,from,to),meta:{title:pwT,sub:'Bikaner · Mentor Student Record · '+(secs.length?(CL.length>1?'Classes '+CL.join(', '):'Classes '+secs.join(', ')):''),till:hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to),multi:CL.length>1}};
+    const pwT='Pending work — '+(CL.length>1?'Classes '+CL.join(', '):'Class '+c),pw=tm?null:{data:pwData(CL,secs,SN,from,to),meta:{title:pwT,sub:'Bikaner · Mentor Student Record · '+(secs.length?(secs.length<=8?secs.slice().sort(secSort).join(', '):'Classes '+CL.join(', ')):''),till:hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to),multi:CL.length>1}};
     return{pw,title:'Subject history — '+(CL.length>1?'Classes '+CL.join(', '):'Class '+c)+' · '+(pick.length?SN.join(', '):'all subjects'),sub:(hp==='all'?'All records till '+fD(to):fD(from)+' – '+fD(to)+' ('+perTxt+')')+' · '+(tm?'tests':'notebook, assignment and book checks')+(dueOnly?' · only work still due'+(tm?'':' · '+nDue+' due in all'):'')+' · oldest → newest',tables:tables.length?tables:[{cols:['Student'],rows:[],none:dueOnly?'Nothing is due in this view.':'Nothing recorded in this period.'}]};
   }
   if(k==='xpc'){
