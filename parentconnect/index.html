@@ -901,7 +901,7 @@ async function initDB(){
     const m={};const take=d=>{const v=typeof d.data==='function'?d.data():d.data;if(v)m[d.id]=v};
     const docs=snap.docs||[];if(docs.length)docs.forEach(take);else if(typeof snap.forEach==='function')snap.forEach(take);
     const lost=name==='acks'?ackLost(m,store):[];
-    Object.assign(store,m);lost.forEach(([i,x])=>{ACK[i]=ACK[i]||{items:[]};ACK[i].items=ACK[i].items||[];ACK[i].items.push(x)});lsSet(key,store);SYNC='shared';paintSync();cb&&cb(m);softRender();lost.forEach(([i])=>saveACK(i));
+    Object.assign(store,m);if(name==='acks')AKX=null;lost.forEach(([i,x])=>{ACK[i]=ACK[i]||{items:[]};ACK[i].items=ACK[i].items||[];ACK[i].items.push(x)});lsSet(key,store);SYNC='shared';paintSync();cb&&cb(m);softRender();lost.forEach(([i])=>saveACK(i));
   },()=>{SYNC='local';paintSync()})}catch(e){SYNC='local';paintSync()}};
   if(window.GH)GH.onStat(paintSync);
   watch('followups',FU,'pc2_fu');watch('calls',CS,'pc2_cs');watch('remarks',REM,'pc2_rm');watch('added',ADD,'pc2_ad',mergeAdded);watch('acks',ACK,'pc2_ak');watch('callreq',CQ,'pc2_cq',onCQ);watch('retag',RT,'pc2_rt',applyRT);
@@ -1198,13 +1198,17 @@ function refreshThreads(id){document.querySelectorAll('[data-th="'+id+'"]').forE
 /* ---------- acknowledgements ---------- */
 const AK={teacher:'Teacher',pl:'PL',admin:'Administration',director:'Director'};
 const akRole=()=>ME.role==='teacher'?'teacher':ME.role==='coord'?'pl':ME.role==='admin'?'admin':'director';
-const akItems=id=>(ACK[id]&&ACK[id].items)||[];
+/* each person's acknowledgement is saved in its own record (id__name), so two people acknowledging at the same time can never overwrite each other */
+let AKX=null,AKN=-1;
+const akKey=id=>id+'__'+String(ME.name||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40);
+function akIdx(){const n=Object.keys(ACK).length;if(AKX&&AKN===n)return AKX;AKX={};AKN=n;Object.keys(ACK).forEach(k=>{const i=k.indexOf('__');if(i>0)(AKX[k.slice(0,i)]=AKX[k.slice(0,i)]||[]).push(k)});return AKX}
+const akItems=id=>{const base=(ACK[id]&&ACK[id].items)||[],ex=akIdx()[id];if(!ex)return base;const seen=new Set(),out=[];base.concat(...ex.map(k=>(ACK[k]&&ACK[k].items)||[])).forEach(x=>{if(!x)return;const s=x.role+'|'+x.by+'|'+x.at;if(seen.has(s))return;seen.add(s);out.push(x)});return out.sort((a,b)=>a.at-b.at)};
 function akStrip(r){
   const it=akItems(r.id),slots=['teacher','pl','admin'].concat(it.some(x=>x.role==='director')?['director']:[]);
-  return'<div class="ak">'+slots.map(k=>{const x=it.filter(z=>z.role===k);if(x.length){const l=x[x.length-1];return'<span class="a ok"><b>'+AK[k]+'</b> ✓ '+esc(l.by)+' · '+fmtT(l.at)+(x.length>1?' +'+(x.length-1):'')+'</span>'}return'<span class="a w"><b>'+AK[k]+'</b> waiting · '+ago(r.d)+'</span>'}).join('')+'</div>';
+  return'<div class="ak">'+slots.map(k=>{const x=it.filter(z=>z.role===k);if(x.length){const l=x[x.length-1];return'<span class="a ok"><b>'+AK[k]+'</b> ✓ '+x.map(z=>esc(z.by)+' · '+fmtT(z.at)).join(', ')+'</span>'}return'<span class="a w"><b>'+AK[k]+'</b> waiting · '+ago(r.d)+'</span>'}).join('')+'</div>';
 }
 function akBtn(r){const mine=akItems(r.id).some(x=>x.by===ME.name&&x.role===akRole());return mine?'<span class="st ok">You acknowledged</span>':'<button class="btn sm navy" data-a="ack" data-id="'+r.id+'">Acknowledge</button>'}
-function ackDo(id){ACK[id]=ACK[id]||{items:[]};{const t=Date.now(),ro=akRole();ACK[id].items.push({id:ro+'|'+ME.name+'|'+t,role:ro,by:ME.name,at:t})}saveACK(id);toast('Acknowledged by '+ME.name+' as '+AK[akRole()]);render(true);if(document.querySelector('.drawer'))openDrawer(id)}
+function ackDo(id){const k=akKey(id);ACK[k]=ACK[k]||{items:[]};ACK[k].items=ACK[k].items||[];{const t=Date.now(),ro=akRole();ACK[k].items.push({id:ro+'|'+ME.name+'|'+t,role:ro,by:ME.name,at:t})}AKX=null;saveACK(k);toast('Acknowledged by '+ME.name+' as '+AK[akRole()]);render(true);if(document.querySelector('.drawer'))openDrawer(id)}
 const waitTxt=ms=>{const m=Math.max(0,Math.round((Date.now()-ms)/6e4));return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' days'};
 
 /* ---------- cards ---------- */
