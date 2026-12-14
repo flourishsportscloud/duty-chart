@@ -917,6 +917,58 @@ function repImage(R){
   cx.fillStyle=NAVY;cx.fillRect(0,H-40,W,40);cx.fillStyle=GOLD;cx.fillRect(0,H-40,W,2);cx.font=fnt('',11.5);cx.fillStyle='#C9D4EA';cx.fillText('Flourish International School · Mentor Student Record',PAD,H-28);cx.textAlign='right';cx.fillText('Generated '+fDT(Date.now()),W-PAD,H-28);cx.textAlign='left';
   return cv;
 }
+/* ---------- Pending work report (A4 / WhatsApp), format of "Class 6 Pending Work" sample ----------
+   One block per item group (Books, Notebooks, Assignments) and class: subjects down, sections across. Each cell: number of students,
+   "x NS · y Inc", then one line per check (lesson / page · date: students), red = not submitted, amber = incomplete, newest first. */
+function pwData(CL,secsAll,SN,from,to){
+  const G=[['Book','Books'],['Notebook','Notebooks'],['Assignment','Assignments']],grp=i=>i==='Book'?'Book':i==='Assignment'?'Assignment':'Notebook',NBS={'Content Notebook':'CW','Homework Notebook':'HW','Practice Notebook':'PR','Notebook':''};
+  const out=[];
+  G.forEach(([gk,gl])=>CL.forEach(c=>{const secs=secsAll.filter(s=>+s.slice(0,-1)===c);if(!secs.length)return;const rows=[],tot=secs.map(()=>0);
+    SN.forEach(sn=>{const cells=secs.map((sec,si)=>{if(!xOk(sec,sn))return null;const E=xE(sec,sn,from,to).filter(e=>e.item!=='Test Notebook'&&grp(e.item)===gk).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+        const st=new Set();let ns=0,ic=0;const lines=[];
+        E.forEach(e=>{const L=[];rolls(sec).forEach(s=>{const v=e.m[s];if(v==='N'||v==='D'||(v==='A'&&isDue(e,v))){L.push({t:nameOf(sec,s)+(v==='A'?' (ab)':''),c:'ns'});ns++;st.add(s)}else if(v==='I'){L.push({t:nameOf(sec,s),c:'ic'});ic++;st.add(s)}});
+          if(L.length)lines.push({lab:(gk==='Notebook'&&NBS[e.item]?NBS[e.item]+' · ':'')+lessonLabel(e)+' · '+fD(e.date),L})});
+        tot[si]+=st.size;return lines.length?{n:st.size,ns,ic,lines}:null});
+      if(cells.some(Boolean))rows.push({subj:sn,cells})});
+    if(rows.length)out.push({g:gl,c,secs,rows,tot})}));
+  return out}
+function pwPages(D,meta){
+  const W=1240,H=1754,P=48,HB=118,F='Roboto,Arial,sans-serif',NAVY='#16213D',pages=[];let cv,g,y;
+  const font=(w,sz)=>g.font=w+' '+sz+'px '+F;
+  const newPage=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    g.fillStyle=NAVY;g.fillRect(P,P,W-2*P,HB);g.fillStyle='#C9A227';g.fillRect(P,P+HB,W-2*P,6);
+    g.fillStyle='#fff';font('700',34);g.textBaseline='top';g.fillText('FLOURISH INTERNATIONAL SCHOOL',P+22,P+24);
+    g.fillStyle='#D6DCEA';font('400',21);g.fillText(meta.sub,P+22,P+74);g.textAlign='right';g.fillText(meta.till,W-P-22,P+74);g.textAlign='left';
+    y=P+HB+24;pages.push(cv)};
+  const wrap=(segs,x0,maxW,draw,y0,lh)=>{let x=x0,yy=y0;segs.forEach(sg=>{font(sg.b?'700':'400',sg.sz||19);const words=sg.t.split(/(\s+)/);words.forEach(wd=>{if(!wd)return;const w=g.measureText(wd).width;if(x+w>x0+maxW&&x>x0&&wd.trim()){x=x0;yy+=lh}if(x===x0&&!wd.trim())return;if(draw){if(sg.bg){g.fillStyle=sg.bg;g.fillRect(x-2,yy-1,w+4,lh-3)}g.fillStyle=sg.col||'#222';g.fillText(wd,x,yy)}x+=w})});return yy+lh-y0};
+  const COL={ns:'#B3202F',ic:'#9A6B00'};
+  const cellSegs=cell=>{const out=[];cell.lines.forEach(l=>{out.push({nl:1});out.push({t:l.lab,b:1,col:NAVY,bg:'#E6ECF7'},{t:' : ',col:'#444'});l.L.forEach((st,i)=>out.push({t:st.t+(i<l.L.length-1?', ':''),col:COL[st.c]}))});return out};
+  const cellH=(cell,w)=>{if(!cell)return 44;let h=40;let cur=[];const flush=()=>{if(cur.length){h+=wrap(cur,0,w,false,0,25)+2;cur=[]}};cellSegs(cell).forEach(s=>{if(s.nl){flush()}else cur.push(s)});flush();return h+10};
+  const drawCell=(cell,x,y0,w)=>{if(!cell){g.fillStyle='#9AA1AD';font('400',20);g.textAlign='center';g.fillText('–',x+w/2,y0+12);g.textAlign='left';return}
+    g.fillStyle=NAVY;font('700',30);g.fillText(String(cell.n),x,y0+4);const nw=g.measureText(String(cell.n)).width;g.fillStyle='#6B7280';font('400',17);g.fillText(cell.ns+' NS · '+cell.ic+' Inc',x+nw+10,y0+14);
+    let yy=y0+42,cur=[];const flush=()=>{if(cur.length){yy+=wrap(cur,x,w,true,yy,25)+2;cur=[]}};cellSegs(cell).forEach(s=>{if(s.nl)flush();else cur.push(s)});flush()};
+  newPage();
+  D.forEach(blk=>{
+    const n=blk.secs.length,c0=210,cw=(W-2*P-c0)/n,inner=cw-22;
+    const title=()=>{g.fillStyle=NAVY;font('700',34);g.fillText(blk.g+' · pending work'+(meta.multi?' · Class '+blk.c:''),P,y);y+=46;g.fillStyle='#555';font('400',15.5);
+      g.fillText('Bold = number of students · each line = lesson / page · date : students · ',P,y);let lx=P+g.measureText('Bold = number of students · each line = lesson / page · date : students · ').width;g.fillStyle=COL.ns;g.fillText('red = not submitted',lx,y);lx+=g.measureText('red = not submitted').width;g.fillStyle='#555';g.fillText(' · ',lx,y);lx+=g.measureText(' · ').width;g.fillStyle=COL.ic;g.fillText('amber = incomplete',lx,y);lx+=g.measureText('amber = incomplete').width;g.fillStyle='#555';g.fillText(' · (ab) = absent · CW content · HW homework · newest first',lx,y);y+=34;
+      g.fillStyle=NAVY;g.fillRect(P,y,W-2*P,54);g.fillStyle='#fff';font('700',24);g.fillText('Subject',P+14,y+15);blk.secs.forEach((s,i)=>g.fillText(s,P+c0+i*cw+12,y+15));y+=54};
+    if(y+260>H-P)newPage();title();
+    blk.rows.forEach((r,ri)=>{const rh=Math.max(64,...r.cells.map(cl=>cellH(cl,inner)))+12;
+      if(y+rh>H-P-10){newPage();title()}
+      g.fillStyle='#EEF1F7';g.fillRect(P,y,c0,rh);g.fillStyle=ri%2?'#FAFBFD':'#fff';g.fillRect(P+c0,y,W-2*P-c0,rh);
+      g.strokeStyle='#D3DAE9';g.lineWidth=1.5;g.strokeRect(P,y,W-2*P,rh);for(let i=0;i<=n;i++){g.beginPath();g.moveTo(P+c0+i*cw,y);g.lineTo(P+c0+i*cw,y+rh);g.stroke()}
+      g.fillStyle=NAVY;font('700',22);wrap([{t:r.subj,b:1,sz:22,col:NAVY}],P+12,c0-20,true,y+rh/2-13,26);
+      r.cells.forEach((cl,i)=>drawCell(cl,P+c0+i*cw+11,y+10,inner));y+=rh});
+    if(y+56>H-P)newPage();g.fillStyle='#E3E8F4';g.fillRect(P,y,W-2*P,52);g.fillStyle=NAVY;font('700',24);g.fillText('Total',P+14,y+14);blk.tot.forEach((t,i)=>{g.textAlign='center';g.fillText(String(t),P+c0+i*cw+cw/2,y+14);g.textAlign='left'});y+=52+40});
+  if(!D.length){g.fillStyle='#555';font('400',26);g.fillText('Nothing pending in this view.',P,y+20)}
+  pages.forEach((p,i)=>{const gg=p.getContext('2d');gg.fillStyle='#8A93A5';gg.font='400 16px '+F;gg.textBaseline='alphabetic';gg.fillText('FIS Mentor Student Record · '+meta.title+' · printed '+fDT(Date.now())+(ME?' by '+ME:''),P,H-22);gg.textAlign='right';gg.fillText('Page '+(i+1)+' of '+pages.length,W-P,H-22);gg.textAlign='left'});
+  return pages}
+function pwOut(R,kind){
+  const pages=pwPages(R.pw.data,R.pw.meta),name=(R.pw.meta.title||'Pending work').replace(/[^A-Za-z0-9 ,\-]+/g,' ').trim().slice(0,60);
+  const give=files=>{if(navigator.canShare&&navigator.canShare({files}))return navigator.share({files,title:name}).catch(()=>{});files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});toast(kind==='pdf'?'PDF saved':'Pictures saved · attach them in WhatsApp')};
+  if(kind==='pdf'){if(!window.FISShare){toast('PDF tool is still loading · try again in a moment');return}window.FISShare.pdfOf(pages).then(b=>give([new File([b],name+'.pdf',{type:'application/pdf'})]));return}
+  Promise.all(pages.map((p,i)=>new Promise(res=>p.toBlob(b=>res(new File([b],name+' - page '+(i+1)+'.png',{type:'image/png'})),'image/png')))).then(give)}
 function shareImg(R,fn){
   const mk=()=>new Promise(res=>repImage(R).toBlob(res,'image/png'));
   const fb=()=>mk().then(b=>{const f=new File([b],fn,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:R.title}).catch(()=>{});else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();a.remove();toast('Image saved · attach it in WhatsApp')}});
@@ -1138,12 +1190,12 @@ function buildX(k){
     return{title:'Regular defaulters — '+(both?'submissions and tests':'submissions'),sub:fD(from)+' – '+fD(to)+' · classes '+cs.join(', ')+' · '+nStu+' students · any missed submission (NS not submitted · IC incomplete · D due)'+(both?' · tests: below minimum in '+tmin+'+ test'+(tmin>1?'s':''):''),tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No sections in this choice.'}]};
   }
   if(k==='xsm'){
-    const cs=xAllCls(),c=cs.includes(+U.xc1)?+U.xc1:cs[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[],pick=XS(U.xsbm).filter(x=>subs.includes(x)),SN=pick.length?subs.filter(x=>pick.includes(x)):subs;
+    const cs=xAllCls(),selC=XS(U.xcl).map(Number).filter(x=>cs.includes(x)),CL=selC.length?selC.sort((a,b)=>a-b):(cs.length?[cs.includes(+U.xc1)?+U.xc1:cs[0]]:[]),c=CL[0],subs=[...new Set(CL.flatMap(cc=>subjectsFor(cc).map(x=>x.n).filter(n=>secsOf(cc).some(l=>xOk(cc+l,n)))))],pick=XS(U.xsbm).filter(x=>subs.includes(x)),SN=pick.length?subs.filter(x=>pick.includes(x)):subs;
     const hp=U.xhp||'30',from=hp==='all'?'2000-01-01':dayAgo(+hp-1),to=today(),tm=(U.xm2||'sub')==='test',dueOnly=U.xdo==='1',tables=[],perTxt=hp==='all'?'till date':(hp==='7'?'last week':'last '+hp+' days');
     let nDue=0;
     if(!SN.length)return{title:'Subject history',sub:'',tables:[{cols:['Subject'],rows:[],none:'No subject for this class.'}]};
-    const secs=c?xSecs([c],U.xsl):[];
-    secs.forEach(sec=>SN.filter(sn=>xOk(sec,sn)).forEach(sn=>{
+    const secs=CL.length?xSecs(CL,U.xsl).sort(secSort):[];
+    secs.forEach(sec=>SN.filter(sn=>xOk(sec,sn)).forEach(sn=>{const c=+sec.slice(0,-1);
       if(tm){const L=xT(sec,sn,from,to).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);if(!L.length)return;
         const rows=[];for(const s of rolls(sec)){let sum=0,mx=0,low=0;const cells=L.map(t=>{const v=t.m[s];if(typeof v==='number'){sum+=v;mx+=+t.max;if(isLow(t,s))low++;return[fmtN(v),isLow(t,s)?R_RED:'']}return v||'—'});if(dueOnly&&!low)continue;rows.push([String(s),nameOf(sec,s)].concat(cells,[mx?fmtN(sum)+'/'+fmtN(mx):'—']))}
         if(dueOnly&&!rows.length)return;
@@ -1154,7 +1206,8 @@ function buildX(k){
         const rows=[];for(const s of rolls(sec)){let pe=0;const cells=L.map(e=>{const v=e.m[s];if(isDue(e,v))pe++;if(v==='C')return'✓';if(v==='I'||v==='N')return[CODES[v].t,v==='N'?R_RED:R_AMB];if(v==='W')return['P',R_AMB];if(v==='R')return['●',R_AMB];if(v==='D')return['D',R_RED];return v==='A'?['A',isDue(e,v)?R_RED:'prp']:v==='E'?'EX':'·'});if(dueOnly&&!pe)continue;nDue+=pe;rows.push([String(s),nameOf(sec,s)].concat(cells,[[String(pe),pe?R_RED:'']]))}
         if(dueOnly&&!rows.length)return;
         tables.push({meta:{sec,subj:sn,teacher:teacherOf(sec,sn)||'',note:(IT_SHORT[it]||it)+' · '+L.length+' check'+(L.length===1?'':'s')+(dueOnly?' with work still due':'')+' · ✓ checked · NS · IC · D due · ● received · A absent · P pasting (not due)'},h:sec+' · '+sn+' · '+(IT_SHORT[it]||it),cols:['No.','Student'].concat(L.map(e=>shortL(e)+' | '+fD(e.date))).concat(['Due']),rows,none:''})})}));
-    return{title:'Subject history — Class '+c+' · '+(pick.length?SN.join(', '):'all subjects'),sub:(hp==='all'?'All records till '+fD(to):fD(from)+' – '+fD(to)+' ('+perTxt+')')+' · '+(tm?'tests':'notebook, assignment and book checks')+(dueOnly?' · only work still due'+(tm?'':' · '+nDue+' due in all'):'')+' · oldest → newest',tables:tables.length?tables:[{cols:['Student'],rows:[],none:dueOnly?'Nothing is due in this view.':'Nothing recorded in this period.'}]};
+    const pwT='Pending work — '+(CL.length>1?'Classes '+CL.join(', '):'Class '+c),pw=tm?null:{data:pwData(CL,secs,SN,from,to),meta:{title:pwT,sub:'Bikaner · Mentor Student Record · '+(secs.length?(CL.length>1?'Classes '+CL.join(', '):'Classes '+secs.join(', ')):''),till:hp==='all'?'Till '+fD(to):fD(from)+' – '+fD(to),multi:CL.length>1}};
+    return{pw,title:'Subject history — '+(CL.length>1?'Classes '+CL.join(', '):'Class '+c)+' · '+(pick.length?SN.join(', '):'all subjects'),sub:(hp==='all'?'All records till '+fD(to):fD(from)+' – '+fD(to)+' ('+perTxt+')')+' · '+(tm?'tests':'notebook, assignment and book checks')+(dueOnly?' · only work still due'+(tm?'':' · '+nDue+' due in all'):'')+' · oldest → newest',tables:tables.length?tables:[{cols:['Student'],rows:[],none:dueOnly?'Nothing is due in this view.':'Nothing recorded in this period.'}]};
   }
   if(k==='xpc'){
     const cs=xCls(),secs=xSecs(cs,[]).sort(secSort),by={};
@@ -1200,7 +1253,7 @@ function xPick(k){
   if(k==='xtw'){const T=xTeachers();if(XSC.m==='mine')h+='<div class="frow"><span class="lab">Teacher</span><b>'+esc(T.find(t=>first(t)===first(XSC.who))||XSC.who)+'</b></div>'+modeRow();else h+='<div class="frow"><span class="lab">Teacher</span><select data-act="xsel" data-k="xtch" style="flex:1;min-width:200px;padding:9px;border:1px solid var(--line);border-radius:10px;font-size:15px"><option value="">Choose a teacher…</option>'+T.map(t=>'<option '+(U.xtch===t?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></div>'+modeRow()}
   else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+kRow('Period','xper',[['7','7 days'],['15','15 days'],['30','30 days']],String([7,15,30].includes(+U.xper)?+U.xper:7))+modeRow()+one('Student names','xnm',[['0','Hide'],['1','Show']],U.xnm==='1'?'1':'0')}
   else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+((U.xrm||'sub')==='both'?one('Tests below minimum','xmin',[['1','1+ test'],['2','2+ tests'],['3','3+ tests']],String(U.xmin||1)):'')}
-  else if(k==='xsm'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],subs=c?subjectsFor(c).map(x=>x.n).filter(n=>secsOf(c).some(l=>xOk(c+l,n))):[];h+=cOne()+letCh()+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')}
+  else if(k==='xsm'){const selC=XS(U.xcl).map(Number).filter(x=>cAll.includes(x)),CL=selC.length?selC:(cAll.length?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:[]),subs=[...new Set(CL.flatMap(cc=>subjectsFor(cc).map(x=>x.n).filter(n=>secsOf(cc).some(l=>xOk(cc+l,n)))))];h+=xChips('Classes','xcl',cAll.map(x=>[x,'Class '+x]),selC.map(String),0)+xChips('Sections','xsl',xLetters(CL).map(l=>[l,l]),XS(U.xsl),1)+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')}
   else if(k==='xpa'){h+=one('Exam','pax',EXAMS.filter(x=>exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).map(x=>[x.id,x.name]),PA.id);const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l))),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpl'){h+=one('Exam','pax',EXAMS.filter(x=>exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).map(x=>[x.id,x.name]),PA.id)+xChips('Sections','xsl',['A','B','C'].map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xst'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],T=c?[...new Set(secsOf(c).flatMap(l=>subjectsFor(c).map(x=>teacherOf(c+l,x.n)).filter(Boolean)))].sort():[];const CMS=c?CMDEF.filter(p=>p.s==='ALL'||(Array.isArray(p.s)&&p.s.some(x=>+x.slice(0,-1)===c))).map(p=>p.n):[];h+=cOne()+letCh()+one('Teacher / CM','xtch',[['','All teachers and CMs']].concat(CMS.map(n=>['cm:'+n,n+' · CM']),T.map(t=>[t,t])),T.includes(U.xtch)||CMS.some(n=>'cm:'+n===U.xtch)?U.xtch:'')+one('Item','xit',[['all','All'],['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.xit||'all')+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'all')+one('Students','xall',[['0','Only with work due'],['1','All students']],U.xall==='1'?'1':'0')+one('Resolve','xres',[['0','Off'],['1','On']],U.xres==='1'?'1':'0')}
@@ -1794,10 +1847,10 @@ document.addEventListener('click',ev=>{
     case'fmaxq':readForm();U.form.max=D.v;render();break;
     case'fminq':{readForm();const mx=parseFloat(U.form.max);if(!(mx>0)){toast('Choose the maximum marks first');break}U.form.min=fmtN(mx*parseFloat(D.v));render();break}
     case'rtype':U.rep=D.v;U.rtxt='';render();break;
-    case'rprint':{const R=buildRep(D.rk||U.rep||'def'),wide=R.tables.some(t=>t.cols.length>9);let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}st.textContent='@page{size:A4 '+(wide?'landscape':'portrait')+';margin:10mm}';window.print();break}
+    case'rprint':{const R0=buildRep(D.rk||U.rep||'def');if(R0.pw){pwOut(R0,'pdf');break}const R=R0,wide=R.tables.some(t=>t.cols.length>9);let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}st.textContent='@page{size:A4 '+(wide?'landscape':'portrait')+';margin:10mm}';window.print();break}
     case'incA':U.incA=!U.incA;render();break;
     case'rimgd':{U.ckday=D.d;let R;try{R=buildRep(D.rk||'ck')}finally{U.ckday=''}try{shareImg(R,'Checking_'+D.d+'.png')}catch(x){toast('Could not make the image')}break}
-    case'rimg':{const R=buildRep(D.rk||U.rep||'def');try{shareImg(R,(R.title||'report').replace(/[^A-Za-z0-9]+/g,'_').slice(0,40)+'.png')}catch(x){toast('Could not make the image')}break}
+    case'rimg':{const R=buildRep(D.rk||U.rep||'def');if(R.pw){pwOut(R,'img');break}try{shareImg(R,(R.title||'report').replace(/[^A-Za-z0-9]+/g,'_').slice(0,40)+'.png')}catch(x){toast('Could not make the image')}break}
     case'rtsv':case'rwa':{const R=buildRep(D.rk||U.rep||'def');const t=a==='rtsv'?repTSV(R):repWA(R);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(a==='rtsv'?'Copied · paste in Excel / Sheets':'Copied · paste in WhatsApp'),()=>{U.rtxt=t;render()});break}
     case'sclose':U.ro=null;renderSheet();break;
     case'dclose':U.ro=null;U.form=null;U.edit=false;U.stu=null;renderSheet();break;
