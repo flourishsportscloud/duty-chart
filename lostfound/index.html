@@ -658,7 +658,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
   }
 
   /* ---------- statuses ---------- */
-  function ckey(c) { return c.status === "closed" ? (c.closeReason === "returned" ? "closed_returned" : "closed_not_found") : c.status; }
+  function ckey(c) { return c.status === "closed" ? (c.closeReason === "returned" ? "closed_returned" : c.closeReason === "provided" ? "closed_provided" : "closed_not_found") : c.status; }
   function flagged(f) { return f.status === "in_stock" && daysAgo(f.foundDate) >= REVIEW_DAYS; }
   function pill(cls, t) { return '<span class="pill ' + cls + '">' + esc(t) + "</span>"; }
   function cPill(c) {
@@ -666,6 +666,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     if (k === "open") return pill("p-amber", "Open");
     if (k === "matched") return pill("p-blue", "Matched");
     if (k === "closed_returned") return pill("p-green", "Closed: returned");
+    if (k === "closed_provided") return pill("p-green", "Closed: item provided");
     return pill("p-grey", "Closed: not found");
   }
   function fPills(f) {
@@ -679,9 +680,9 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     if (f.demo) h += pill("p-line", "Demo");
     return h;
   }
-  var C_STAT = [["open", "Open (pending)"], ["matched", "Matched"], ["closed_returned", "Closed: returned"], ["closed_not_found", "Closed: not found"]];
+  var C_STAT = [["open", "Open (pending)"], ["matched", "Matched"], ["closed_returned", "Closed: returned"], ["closed_provided", "Closed: item provided"], ["closed_not_found", "Closed: not found"]];
   var F_STAT = [["in_stock", "In stock"], ["ready", "Ready to hand over"], ["returned", "Returned"], ["disposed", "Disposed"], ["review", "30+ days: review"]];
-  var H_STAT = [["open", "Open complaint"], ["matched", "Matched complaint"], ["closed_returned", "Closed: returned"], ["closed_not_found", "Closed: not found"], ["in_stock", "In stock"], ["ready", "Ready to hand over"], ["returned", "Returned item"], ["disposed", "Disposed"]];
+  var H_STAT = [["open", "Open complaint"], ["matched", "Matched complaint"], ["closed_returned", "Closed: returned"], ["closed_provided", "Closed: item provided"], ["closed_not_found", "Closed: not found"], ["in_stock", "In stock"], ["ready", "Ready to hand over"], ["returned", "Returned item"], ["disposed", "Disposed"]];
 
   /* ---------- matching ---------- */
   function toks(s) { var o = {}; String(s || "").toLowerCase().split(/[^a-z0-9]+/).forEach(function (w) { if (w.length > 2 && !STOP[w]) o[w] = 1; }); return o; }
@@ -1426,11 +1427,16 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
       ["Category", c.category], ["Reported by", [c.reporterName, c.reporterClass].filter(Boolean).join(", ") + " (" + label(RTYPES, c.reporterType) + ")"], ["Contact", c.contact],
       ["How it came in", label(CHANNELS, c.channel)], ["Reported on", fmtDT(c.at)], ["Logged by", c.loggedBy],
       ["Latest remark", c.lastRemark], ["Last seen", (c.lastSeenPlace || "Not noted") + ", " + fmtDay(c.lastSeenDate, c.lastSeenTime)], ["Description", c.desc],
-      ["Closed", c.status === "closed" ? fmtDT(c.closedAt) + " by " + (c.closedBy || "") : ""], ["Closing note", c.closeNote]
+      ["Closed", c.status === "closed" ? fmtDT(c.closedAt) + " by " + (c.closedBy || "") : ""], ["Closing note", c.closeNote],
+      ["Item given to", c.closeReason === "provided" ? [c.collectedBy, c.collectedClass].filter(Boolean).join(", ") : ""]
     ]) + "</div>";
+    if (c.status === "closed" && c.closeReason === "provided") {
+      var cp = safeImg(c.closeProof);
+      h += '<div class="card"><h2>Item provided</h2>' + (cp ? '<img src="' + cp + '" alt="Photo of the item given" data-zoom style="max-width:100%;border-radius:10px">' : (c.closeProof ? '<p class="rsub">Photo is loading.</p>' : '<p class="rsub">No photo is shown on this page.</p>')) + "</div>";
+    }
     if (c.status === "open") {
       var ms = M.byC[c.id] || [];
-      h += '<div class="card"><h2>Match suggestions</h2>' + (ms.length ? ms.map(function (x) { return matchCard(x, true); }).join("") : '<p class="rsub">No item in stock matches yet. New found items are compared automatically.</p>') + "</div>";
+      h += '<div class="card"><h2>Match suggestions</h2>' + (ms.length ? ms.map(function (x) { return matchCard(x, true); }).join("") : '<p class="rsub">No item in stock matches yet. New found items are compared automatically. You can also link a found item yourself, or close the case with a photo if the item was given to the owner.</p>') + "</div>";
     }
     if (f && (c.status === "matched" || c.closeReason === "returned")) {
       var ph = safeImg((f.photos || [])[0]);
@@ -1438,8 +1444,8 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     }
     if (S.canWrite) {
       h += '<div class="card"><h2>Actions</h2><div class="stack">';
-      if (c.status === "open") h += '<button type="button" class="btn block" data-act="close-nf" data-id="' + c.id + '">Close as not found</button>';
-      if (c.status === "closed" && c.closeReason === "not_found") h += '<button type="button" class="btn block" data-act="reopen-comp" data-id="' + c.id + '">Reopen complaint</button>';
+      if (c.status === "open") h += '<button type="button" class="btn primary block" data-act="link-item" data-id="' + c.id + '">Link a found item</button><button type="button" class="btn block" data-act="close-prov" data-id="' + c.id + '">Close: item provided (with photo)</button><button type="button" class="btn block" data-act="close-nf" data-id="' + c.id + '">Close as not found</button>';
+      if (c.status === "closed" && (c.closeReason === "not_found" || c.closeReason === "provided")) h += '<button type="button" class="btn block" data-act="reopen-comp" data-id="' + c.id + '">Reopen complaint</button>';
       h += '<button type="button" class="btn block" data-act="edit-comp" data-id="' + c.id + '">Edit details</button></div></div>';
     }
     if (S.canWrite) h += '<button type="button" class="btn block" data-act="remark" data-id="' + c.id + '">Add remark</button>';
@@ -1657,6 +1663,48 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
       });
     });
   }
+  function linkForm(c) {
+    if (needName()) return;
+    var stock = S.found.filter(function (f) { return f.status === "in_stock" && !f.restricted; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    var html = '<div class="stack"><p><b>' + esc(c.title) + '</b><br><span class="rsub">' + esc([c.reporterName, c.reporterClass].filter(Boolean).join(", ")) + '</span></p>' +
+      '<input type="search" id="lk-q" placeholder="Search found items (e.g. bottle, bag)" maxlength="40" aria-label="Search found items"><div id="lk-list" class="stack"></div></div>';
+    openSheet("Link a found item", html, function () {
+      function draw() {
+        var q = norm($("#lk-q").value), n = 0, out = "";
+        stock.forEach(function (f) {
+          if (q && norm(f.title + " " + f.desc + " " + f.category + " " + f.location + " " + f.nameOnItem).indexOf(q) < 0) return;
+          if (n >= 25) return; n++;
+          var ph = safeImg((f.photos || [])[0]);
+          out += '<div class="match"><div class="mhead' + (ph ? "" : " nothumb") + '">' + (ph ? '<img src="' + ph + '" alt="" data-zoom>' : "") + "<div><b>" + esc(f.title) + '</b><div class="rsub">' + esc("Found " + fmtDay(f.foundDate, f.foundTime) + " · " + (f.location || "") + " · " + daysAgo(f.foundDate) + " days in stock") + "</div></div></div>" +
+            '<button type="button" class="btn primary" data-act="pick-link" data-c="' + c.id + '" data-f="' + f.id + '">Link to this complaint</button></div>';
+        });
+        $("#lk-list").innerHTML = out || '<p class="rsub">' + (stock.length ? "No item matches that search." : "No item is in stock right now.") + "</p>";
+      }
+      $("#lk-q").addEventListener("input", draw); draw();
+    });
+  }
+  function provideForm(c) {
+    if (needName()) return;
+    var html = '<form id="pf" class="stack" novalidate><p><b>' + esc(c.title) + '</b></p><div class="notice">Use this when the owner has the item and there is no matching item in stock (for example it was handed over directly or found by the owner).</div>' +
+      '<div class="two">' + fld("pf-name", "Item given to (name)", '<input type="text" id="pf-name" maxlength="60">') + fld("pf-cls", "Class", '<input type="text" id="pf-cls" maxlength="20" placeholder="e.g. 5A">') + "</div>" +
+      '<div class="field"><label>Photo of the item with the child (required)</label><div class="pw" id="pf-pw"></div></div>' +
+      fld("pf-note", "How was it provided? (required)", '<textarea id="pf-note" maxlength="200" placeholder="e.g. Found in class by the class teacher and given to the child"></textarea>') +
+      '<p class="err" id="pf-err" role="alert"></p><button type="submit" class="btn primary block" id="pf-save">Close: item provided</button></form>';
+    openSheet("Close: item provided", html, function () {
+      $("#pf-name").value = c.reporterName || ""; $("#pf-cls").value = c.reporterClass || "";
+      var pw = photoWidget($("#pf-pw"), "pfp", [], 1, true, 640, 0.65);
+      $("#pf").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var proof = pw.get()[0] || "", note = val("pf-note");
+        var err = !val("pf-name") ? "Add who the item was given to." : !proof ? "Add the photo." : note.length < 3 ? "Add a short note on how it was provided." : "";
+        if (err) { $("#pf-err").textContent = err; return; }
+        var b = $("#pf-save"); b.disabled = true;
+        var ok = await patchRec("complaint", c, { status: "closed", closeReason: "provided", closedAt: Date.now(), closedBy: S.name, closeNote: note, closeProof: proof, collectedBy: val("pf-name"), collectedClass: val("pf-cls") }, "Closed: item provided", "Given to " + val("pf-name") + (val("pf-cls") ? ", " + val("pf-cls") : "") + ". " + note + " (photo saved)");
+        if (ok) { closeSheet(); toast("Complaint closed. Item provided."); }
+        b.disabled = false;
+      });
+    });
+  }
   function closeNfForm(c) {
     if (needName()) return;
     openSheet("Close as not found", '<form id="nff" class="stack" novalidate>' + fld("nf-note", "What was done to look for it? (required)", '<textarea id="nf-note" maxlength="200" placeholder="e.g. Checked all floors and the bus. Not found."></textarea>') + '<p class="err" id="nf-err" role="alert"></p><button type="submit" class="btn primary block" id="nf-save">Close complaint</button></form>', function () {
@@ -1847,12 +1895,15 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     else if (a === "edit-found") foundForm(byId(S.found, id));
     else if (a === "edit-comp") compForm(byId(S.comps, id));
     else if (a === "confirm-match") confirmMatch(b.getAttribute("data-c"), b.getAttribute("data-f"));
+    else if (a === "pick-link") { closeSheet(); confirmMatch(b.getAttribute("data-c"), b.getAttribute("data-f")); }
     else if (a === "undo-match") undoMatch(b.getAttribute("data-c"), b.getAttribute("data-f"));
     else if (a === "handover") { var hf = byId(S.found, id); if (hf) handoverForm(hf); }
     else if (a === "dispose") { var df = byId(S.found, id); if (df) disposeForm(df); }
     else if (a === "remark") { var rr = byId(S.found, id) || byId(S.comps, id); if (rr) remarkForm(rr); }
     else if (a === "close-nf") { var cc = byId(S.comps, id); if (cc) closeNfForm(cc); }
-    else if (a === "reopen-comp") { var rc = byId(S.comps, id); if (rc) patchRec("complaint", rc, { status: "open", closeReason: "", closedAt: 0, closedBy: "", closeNote: "" }, "Reopened", ""); }
+    else if (a === "close-prov") { var cpv = byId(S.comps, id); if (cpv) provideForm(cpv); }
+    else if (a === "link-item") { var cli = byId(S.comps, id); if (cli) linkForm(cli); }
+    else if (a === "reopen-comp") { var rc = byId(S.comps, id); if (rc) patchRec("complaint", rc, { status: "open", closeReason: "", closedAt: 0, closedBy: "", closeNote: "", closeProof: "", collectedBy: "", collectedClass: "" }, "Reopened", ""); }
     else if (a === "restrict") { var rf = byId(S.found, id); if (rf && !needName()) patchRec("found", rf, { restricted: true }, "Marked restricted", "Handover by senior staff only"); }
     else if (a === "unrestrict") { var uf = byId(S.found, id); if (uf && S.isMgr && !needName()) patchRec("found", uf, { restricted: false }, "Restricted mark removed", ""); }
     else if (a === "tick") tick(id);
