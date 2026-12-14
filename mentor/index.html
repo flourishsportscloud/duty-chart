@@ -398,7 +398,7 @@ const isLeft=(sec,s)=>(((CFG.left||{})[sec])||[]).includes(+s);
 const rolls=sec=>{const a=[],n=nOf(sec);for(let s=1;s<=n;s++)if(!isLeft(sec,s))a.push(s);return a};
 const cntOf=sec=>rolls(sec).length;
 const nxtR=(sec,s,d)=>{let q=s+d;const n=nOf(sec);while(q>=1&&q<=n&&isLeft(sec,q))q+=d;return q};
-function tally(e){const t={C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0};for(const s of rolls(e.sec)){const c=e.m[s];if(c)t[c]=(t[c]||0)+1;else t.P++}return t}
+function tally(e){const t={C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0,X:0};for(const s of rolls(e.sec)){const c=e.m[s];if(c)t[c]=(t[c]||0)+1;else t.P++;if(c!=='I'&&isDue(e,c))t.X++}return t}
 function sinceOf(e,s){let t=e.ts;(e.lg||[]).forEach(l=>{if(l[0]==s&&l[1]!=='C'&&l[1]!=='X')t=l[2]});return t}
 function timeline(e,s){return (e.lg||[]).filter(l=>l[0]==s).map(l=>'<b>'+(CODES[l[1]]?CODES[l[1]].t:'Cleared')+'</b> '+fDT(l[2])+(l[3]?' · '+esc(l[3])+(l[5]?' ('+esc(l[5])+')':''):'')+(l[4]?' ('+esc(l[4])+')':'')).join(' → ')}
 function setMark(e,s,code){
@@ -669,8 +669,8 @@ function dashHead(){
   h+='<div class="scroll" style="margin-bottom:10px">'+[['chk','Checking'],['pen','Pending status'],['fup','Defaulters'],['prf','Performance']].map(o=>'<button class="chip" data-act="dsub" data-v="'+o[0]+'" aria-pressed="'+(U.dsub===o[0])+'">'+o[1]+'</button>').join('')+'</div>';
   return h;
 }
-const addT=(a,b)=>{['C','I','N','A','P','W','R','D','E'].forEach(k=>a[k]=(a[k]||0)+(b[k]||0));return a};
-const zero=()=>({C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0});
+const addT=(a,b)=>{['C','I','N','A','P','W','R','D','E','X'].forEach(k=>a[k]=(a[k]||0)+(b[k]||0));return a};
+const zero=()=>({C:0,I:0,N:0,A:0,P:0,W:0,R:0,D:0,E:0,X:0});
 const pcell=t=>{const m=t.C+t.I+t.N;return m?Math.round(t.C/(t.C+t.I+t.N)*100)+'%':'—'};
 function trow(label,t,extra){return '<tr><td>'+label+'</td><td class="n">'+(extra==null?'':extra)+'</td><td class="n" style="color:var(--ok)"><b>'+t.C+'</b></td><td class="n" style="color:var(--ic)"><b>'+t.I+'</b></td><td class="n" style="color:var(--ns)"><b>'+t.N+'</b></td><td class="n">'+t.A+'</td><td class="n">'+t.P+'</td><td class="n"><b>'+pcell(t)+'</b></td></tr>'}
 const THEAD='<tr><th></th><th class="n">Checks</th><th class="n">✓</th><th class="n">IC</th><th class="n">NS</th><th class="n">A</th><th class="n">Unmkd</th><th class="n">Done</th></tr>';
@@ -688,7 +688,7 @@ function viewDash(){
   return h;
 }
 function attnList(limit){
-  const g={};followItems().filter(x=>x.c!=='A'&&x.days>=2&&inScope(x.e,true)).forEach(x=>{const k=x.e.sec+'#'+x.s;(g[k]=g[k]||{sec:x.e.sec,s:x.s,n:0,d:0,subs:new Set()});g[k].n++;g[k].d=Math.max(g[k].d,x.days);g[k].subs.add(x.e.subj)});
+  const g={};followItems().filter(x=>x.days>=2&&inScope(x.e,true)).forEach(x=>{const k=x.e.sec+'#'+x.s;(g[k]=g[k]||{sec:x.e.sec,s:x.s,n:0,d:0,subs:new Set()});g[k].n++;g[k].d=Math.max(g[k].d,x.days);g[k].subs.add(x.e.subj)});
   const a=Object.values(g).sort((p,q)=>q.n-p.n||q.d-p.d).slice(0,limit||8);
   if(!a.length)return '<div class="muted small">No student has pending work older than two days.</div>';
   return a.map(r=>'<div class="attn" data-act="stu" data-sec="'+r.sec+'" data-s="'+r.s+'"><span class="nmx">'+esc(nameOf(r.sec,r.s))+'<small>'+r.sec+' · '+esc([...r.subs].slice(0,3).join(', '))+(r.subs.size>3?' +'+(r.subs.size-3):'')+'</small></span><span class="badge ns">'+r.n+' pending</span><span class="small muted">'+r.d+' days</span></div>').join('');
@@ -702,7 +702,7 @@ function dashCheck(){
   all.forEach(e=>{if(e.date>=d7)addT(a,tally(e));else if(e.date>=d14)addT(b,tally(e))});
   const ra=rateOf(a),rb=rateOf(b),dl=(ra!=null&&rb!=null)?ra-rb:null,r=rateOf(tot);
   let kp='<div class="kpis">'+kpi('Completion rate',r==null?'—':r.toFixed(0)+'%',dl==null?'of submitted work checked':'<span class="'+(dl>=0?'up':'dn')+'">'+(dl>=0?'▲ ':'▼ ')+Math.abs(dl).toFixed(1)+' pts</span> vs previous 7 days','#1B3156')
-   +kpi('Checked',tot.C,'entries marked ✓','#1E9E6A')+kpi('Incomplete',tot.I,'IC — to be completed','#EFA11D')+kpiA('kns',kpi('Not submitted',tot.N,'NS — tap to see the list','#D93A4B'))+kpiA('knm',kpi('Not marked',tot.P,'still to mark — tap to see','#572686'))+'</div>';
+   +kpi('Checked',tot.C,'entries marked ✓','#1E9E6A')+kpi('Incomplete',tot.I,'IC — to be completed','#EFA11D')+kpiA('kns',kpi('Not submitted',tot.X,'NS, due &amp; absent on books — tap to see','#D93A4B'))+kpiA('knm',kpi('Not marked',tot.P,'still to mark — tap to see','#572686'))+'</div>';
   let h=repBtns('chk')+'<div class="card" style="padding:10px 12px"><h3 style="margin:0 0 3px">Checking status by date</h3><div class="small muted">'+(oneSubj()?'Full record of '+esc(U.dsubs[0])+', newest date first.':'Newest date first, one strip per check. Choose one subject above to see its full record.')+'</div></div>'+dateStrips(es,{act:'gofix',all:oneSubj()})+'<h3 style="margin:18px 2px 6px">Summary and analysis</h3>'+kp;
   const subj=Object.keys(bySubj).sort().map(k=>({l:k,v:rateOf(bySubj[k].t)==null?0:rateOf(bySubj[k].t),c:'#1B3156'}));
   const days=Object.keys(byDay).sort().slice(-14).map(d=>({l:fD(d),v:rateOf(byDay[d].t)}));
@@ -742,7 +742,7 @@ function weekRange(w){const e=new Date();e.setHours(12,0,0,0);e.setDate(e.getDat
 function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return buildX(k);
   const es=docs('e').filter(e=>inScope(e)),ts=docs('t').filter(t=>inScope(t)),sub=repSub();
   if(k==='def'){
-    const list=followItems().filter(x=>x.c!=='A'||U.incA).sort((a,b)=>secSort(a.e.sec,b.e.sec)||a.s-b.s||a.since-b.since);
+    const list=followItems().sort((a,b)=>secSort(a.e.sec,b.e.sec)||a.s-b.s||a.since-b.since);
     const stu=new Set(list.map(x=>x.e.sec+'#'+x.s)).size;
     return{title:'Checking defaulters — not submitted / incomplete',sub:sub+' · '+list.length+' items · '+stu+' students',wa:'def',list,
       tables:[{cols:['Class','No.','Student','Subject','Item','Lesson','Status','Since','Days'],rows:list.map(x=>[x.e.sec,String(x.s),nameOf(x.e.sec,x.s),x.e.subj,x.e.item,lessonLabel(x.e),[CODES[x.c].n,x.c==='N'?R_RED:x.c==='I'?R_AMB:''],fD(isoD(new Date(x.since))),[String(x.days),x.days>=2?R_RED:'']]),none:'No defaulters — every item has been submitted.'}]};
@@ -761,12 +761,12 @@ function buildRep(k){if(k==='tst')k='card';if(/^x[a-z]{2}$/.test(k))return build
   const asc=(U.rord||'asc')==='asc';
 
   const rowNames=(r,sel)=>{const ok=c=>!sel||sel.includes(c);if(r.k==='t'){const g=tnames(r),o=[];if(ok('A')&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('NG')&&g.NG.length)o.push('Not given: '+g.NG.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));if(!sel&&g.low.length)o.unshift('Below min: '+g.low.join(', '));return o.join('\n')||'—'}
-    const g=defOf(r),o=[];if(ok('N')&&g.N.length)o.push('NS: '+g.N.join(', '));if(ok('I')&&g.I.length)o.push('IC: '+g.I.join(', '));if(ok('W')&&g.W.length)o.push('Pasting: '+g.W.join(', '));if(ok('A')&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));return o.join('\n')||'—'};
+    const g=defOf(r),ad=absDue(r),o=[];if(ok('N')&&g.N.length)o.push('NS: '+g.N.join(', '));if(ok('N')&&g.D.length)o.push('Due: '+g.D.join(', '));if(ok('N')&&ad&&g.A.length)o.push('Absent, still due: '+g.A.join(', '));if(ok('I')&&g.I.length)o.push('IC: '+g.I.join(', '));if(ok('W')&&g.W.length)o.push('Pasting: '+g.W.join(', '));if(ok('A')&&!ad&&g.A.length)o.push('Absent: '+g.A.join(', '));if(ok('U')&&g.U.length)o.push('Unmarked: '+g.U.join(', '));return o.join('\n')||'—'};
   const rowOf=(r,sel)=>{if(r.k==='t'){const q=tstat(r),a=testAvgM(r);return[fD(r.date),r.sec,r.subj,'Test NB',lessonLabel(r),['Wrote '+q.k+' · Avg '+(a==null?'—':fmtN(a))+'/'+r.max+' · Below min '+q.low,q.low?R_RED:''],rowNames(r,sel)]}
-    const t=tally(r);return[fD(r.date),r.sec,r.subj,IT_SHORT[r.item]||r.item,lessonLabel(r),['✓ '+t.C+' · IC '+t.I+' · NS '+t.N+' · A '+t.A+' · Unmarked '+t.P,(t.N+t.I)?R_RED:(t.A+t.P+t.W)?R_AMB:''],rowNames(r,sel)]};
+    const t=tally(r);return[fD(r.date),r.sec,r.subj,IT_SHORT[r.item]||r.item,lessonLabel(r),['✓ '+t.C+' · IC '+t.I+' · NS '+t.N+(t.D?' · D '+t.D:'')+' · A '+t.A+' · Unmarked '+t.P,(t.X+t.I)?R_RED:(t.A+t.P+t.W)?R_AMB:''],rowNames(r,sel)]};
   if(k==='ck'){const D=ckDataR(),list=D.L.filter(r=>!U.ckday||r.date===U.ckday).slice().sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
     return{title:U.ckday?'Checking done on '+fDL(U.ckday)+' '+U.ckday.slice(0,4)+' — '+D.what:'Checking done — '+D.what,sub:D.sub+' · '+list.length+(list.length===1?' record':' records')+' · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students (defaulters, absent, unmarked)'],rows:list.map(r=>rowOf(r,null)),none:'No records in this view.'}]}}
-  if(k==='pen'){const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.N:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
+  if(k==='pen'){const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.X:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')&&!absDue(e)?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
     const list=es.filter(e=>cE(e)>0).concat(ts.filter(t=>cT(t)>0)).sort((a,b)=>(asc?1:-1)*(a.date.localeCompare(b.date)||secSort(a.sec,b.sec)||a.subj.localeCompare(b.subj)));
     return{title:'Pending status — '+PST.filter(x=>sel.includes(x[0])).map(x=>x[1].replace(/ \\(.*\\)/,'')).join(' · '),sub:sub+' · '+list.length+' checks still pending · '+(asc?'oldest first':'newest first'),tables:[{cols:['Date','Class','Subject','Item','Lesson','Status','Students still pending'],rows:list.map(r=>{const x=rowOf(r,sel);return x}),none:'Nothing pending in this view.'}]}}
   if(k==='cmp'){const secs=secsInScope(),subs=perfSubs(secs),cs=subs.includes(U.csub)?U.csub:subs[0],tables=[],byC={},foot=[];
@@ -1299,12 +1299,12 @@ function dashFollow(){
   const all=followItems(),kindOf=it=>/Test/.test(it)?'T':/Book/.test(it)?'B':/Notebook/.test(it)?'N':/Assignment/.test(it)?'A':'O';
   let list=U.overdue?all.filter(x=>x.days>=2):all;
   const subsIn=[...new Set(all.map(x=>x.e.subj))].sort();
-  if(U.fitem)list=list.filter(x=>kindOf(x.e.item)===U.fitem);if(U.fcode)list=list.filter(x=>x.c===U.fcode);if(U.fsub&&subsIn.includes(U.fsub))list=list.filter(x=>x.e.subj===U.fsub);
+  if(U.fitem)list=list.filter(x=>kindOf(x.e.item)===U.fitem);if(U.fcode)list=list.filter(x=>U.fcode==='N'?x.c!=='I':x.c===U.fcode);if(U.fsub&&subsIn.includes(U.fsub))list=list.filter(x=>x.e.subj===U.fsub);
   const g={};list.forEach(x=>{const k=x.e.sec+'#'+x.s;(g[k]=g[k]||[]).push(x)});
   const keys=Object.keys(g).sort((a,b)=>parseInt(a)-parseInt(b)||a.localeCompare(b)||(+a.split('#')[1])-(+b.split('#')[1]));
-  const nsN=all.filter(x=>x.c==='N').length,icN=all.filter(x=>x.c==='I').length,odN=all.filter(x=>x.days>=2).length;
+  const nsN=all.filter(x=>x.c!=='I').length,icN=all.filter(x=>x.c==='I').length,odN=all.filter(x=>x.days>=2).length;
   let h=khb+'<div class="kpis">'+kpi('Open items',all.length,'to follow up','#1B3156')+kpi('Students',new Set(all.map(x=>x.e.sec+'#'+x.s)).size,'with pending work','#572686')+kpi('Not submitted',nsN,'NS','#D93A4B')+kpi('Incomplete',icN,'IC','#EFA11D')+kpi('Overdue',odN,'pending 2+ days','#D93A4B')+'</div><div class="row" style="margin-bottom:10px"><button class="chip sm" data-act="overdue" aria-pressed="'+!!U.overdue+'">Overdue only (2+ days)</button><button class="btn wa sm" data-act="copyfup">Copy WhatsApp list</button><span class="small muted">'+list.length+' open items · '+keys.length+' students</span></div>';
-  h+='<div class="card" style="padding:10px"><div class="frow"><span class="lab">Item</span><div class="fchips">'+[['','All'],['B','Book'],['N','Notebook'],['A','Assignment']].map(o=>'<button class="chip sm" data-act="fflt" data-v="'+o[0]+'" aria-pressed="'+((U.fitem||'')===o[0])+'">'+o[1]+'</button>').join('')+'</div></div><div class="frow"><span class="lab">Status</span><div class="fchips">'+[['','All'],['N','Not submitted'],['I','Incomplete'],['W','Pasting (P)'],['D','Due (D)'],['A','Absent (Books / Maths content)']].map(o=>'<button class="chip sm" data-act="fcode" data-v="'+o[0]+'" aria-pressed="'+((U.fcode||'')===o[0])+'">'+o[1]+'</button>').join('')+'</div></div><div class="frow"><span class="lab">Subject</span><div class="fchips"><button class="chip sm" data-act="fsub" data-v="" aria-pressed="'+!U.fsub+'">All</button>'+subsIn.map(x=>'<button class="chip sm" data-act="fsub" data-v="'+esc(x)+'" aria-pressed="'+(U.fsub===x)+'">'+esc(x)+'</button>').join('')+'</div></div></div>';
+  h+='<div class="card" style="padding:10px"><div class="frow"><span class="lab">Item</span><div class="fchips">'+[['','All'],['B','Book'],['N','Notebook'],['A','Assignment']].map(o=>'<button class="chip sm" data-act="fflt" data-v="'+o[0]+'" aria-pressed="'+((U.fitem||'')===o[0])+'">'+o[1]+'</button>').join('')+'</div></div><div class="frow"><span class="lab">Status</span><div class="fchips">'+[['','All'],['N','Not submitted'],['I','Incomplete'],['D','Due (D)'],['A','Absent (Books / Maths content)']].map(o=>'<button class="chip sm" data-act="fcode" data-v="'+o[0]+'" aria-pressed="'+((U.fcode||'')===o[0])+'">'+o[1]+'</button>').join('')+'</div></div><div class="frow"><span class="lab">Subject</span><div class="fchips"><button class="chip sm" data-act="fsub" data-v="" aria-pressed="'+!U.fsub+'">All</button>'+subsIn.map(x=>'<button class="chip sm" data-act="fsub" data-v="'+esc(x)+'" aria-pressed="'+(U.fsub===x)+'">'+esc(x)+'</button>').join('')+'</div></div></div>';
   if(U.wa)h+='<div class="card"><h4>Select all and copy</h4><textarea rows="8" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px" readonly>'+esc(U.wa)+'</textarea></div>';
   if(!keys.length&&!docs('e').some(e=>inScope(e,true)&&recentDone(e).length))h+='<div class="empty">Nothing pending — every IC / NS / Absent has been resolved. 🎉</div>';
   if((U.fview||'date')==='date')h+=defDateStrips(list);else keys.forEach(k=>{const [sec,s]=k.split('#');const items=g[k].sort((a,b)=>a.since-b.since);
@@ -1447,9 +1447,9 @@ function recSection(sec,sn,it,showEmpty){
 /* ---------- STATUS VIEWS: all items · department · class recent (Pending and Performance) ---------- */
 const kpiA=(act,h)=>h.replace('<div class="kpi" style="','<div class="kpi" data-act="'+act+'" style="cursor:pointer;');
 const isPendC=c=>c==='I'||c==='N';
-function pendOf(e){const t=tally(e);return{N:t.N,I:t.I,W:t.W,A:t.A,P:t.P,n:t.N+t.I+t.A+t.P}}
+function pendOf(e){const t=tally(e);return{N:t.N,I:t.I,W:t.W,A:t.A,P:t.P,D:t.D,n:t.N+t.I+t.D+t.A+t.P}}
 function defNames(e,lim){lim=lim||5;const o=[];for(const s of rolls(e.sec)){const c=e.m[s];if(isDue(e,c))o.push(nameOf(e.sec,s)+' ('+CODES[c].t+')')}return o.slice(0,lim).join(', ')+(o.length>lim?' +'+(o.length-lim):'')}
-function pendChip(e){const p=pendOf(e);return p.n?'<span class="badge ns">'+[p.N?'NS '+p.N:'',p.I?'IC '+p.I:'',p.W?'P '+p.W:'',p.A?'A '+p.A:'',p.P?'Unmkd '+p.P:''].filter(Boolean).join(' · ')+'</span>':'<span class="badge ok">✓ clear</span>'}
+function pendChip(e){const p=pendOf(e);return p.n?'<span class="badge ns">'+[p.N?'NS '+p.N:'',p.D?'D '+p.D:'',p.I?'IC '+p.I:'',p.W?'P '+p.W:'',p.A?'A '+p.A:'',p.P?'Unmkd '+p.P:''].filter(Boolean).join(' · ')+'</span>':'<span class="badge ok">✓ clear</span>'}
 function tstat(t){const r={k:0,A:0,NG:0,P:0,low:0};for(const s of rolls(t.sec)){const v=t.m[s];if(v==null||v==='')r.P++;else if(v==='A')r.A++;else if(v==='NG')r.NG++;else{r.k++;if(isLow(t,s))r.low++}}return r}
 function testChip(t){const r=tstat(t);return '<span class="small">wrote '+r.k+' · not given '+r.NG+' · absent '+r.A+' · <b class="'+(r.low?'red':'')+'">below min '+r.low+'</b>'+(r.P?' · unmarked '+r.P:'')+'</span>'}
 function entRow(e){const p=pendOf(e);return '<button class="entry" data-act="gofix" data-k="e" data-p="'+esc(e.p)+'" style="padding:9px 12px"><div class="eh"><b>'+e.sec+' · '+esc(e.subj)+' · '+esc(e.item)+' · '+esc(lessonLabel(e))+'</b>'+pendChip(e)+'</div><div class="small muted">'+fD(e.date)+' · checked by '+esc(e.by||teacherOf(e.sec,e.subj)||'—')+(p.n-p.P?' · '+esc(defNames(e)):'')+'</div></button>'}
@@ -1478,7 +1478,7 @@ function recentBar(){
   const bad=L.filter(r=>r.k==='t'?tstat(r).low>0:dueN(r)>0).length;
   return f+'<div class="card" style="padding:10px 12px"><b>'+L.length+' records</b> · '+secs.length+' section'+(secs.length===1?'':'s')+' ('+secs.join(', ')+') · <span style="color:var(--bad);font-weight:700">'+bad+' with defaulters</span><div class="small muted">Newest date first. Red edge = defaulters, green = all clear. Tap a strip to open it.</div></div>'+repBtns('ck')+dateStrips(L,{act:'gofix',img:'ck'});
 }
-const PST=[['N','Not submitted'],['I','Incomplete'],['W','Pasting'],['A','Absent'],['U','Unmarked / blank'],['NG','Not given (tests)']];
+const PST=[['N','Not submitted / due'],['I','Incomplete'],['W','Pasting'],['A','Absent'],['U','Unmarked / blank'],['NG','Not given (tests)']];
 const pendSel=()=>(U.dpst&&U.dpst.length)?U.dpst:PST.map(x=>x[0]).filter(x=>x!=='W');
 function modeBar(kind){const o=[['date',kind==='prf'?'Date-wise results':'Date-wise pending'],['mix',kind==='prf'?'All recent':'All items'],['dept','Department'],['sec','Class · recent']];if(kind==='pen')o.push(['gap','Behind sister sections']);
   let h=chipRow('View',o,'dmode',U.dmode||'date');
@@ -1541,7 +1541,7 @@ function statusView(kind){
   /* pending (checking) */
   if(!E.length&&!T.length)return h+'<div class="empty">No checking records in this view yet.</div>';
   if(mode==='date'){
-    const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.N:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
+    const sel=pendSel(),cE=e=>{const t=tally(e);return (sel.includes('N')?t.X:0)+(sel.includes('I')?t.I:0)+(sel.includes('W')?t.W:0)+(sel.includes('A')&&!absDue(e)?t.A:0)+(sel.includes('U')?t.P:0)},cT=t=>{const r=tstat(t);return (sel.includes('A')?r.A:0)+(sel.includes('NG')?r.NG:0)+(sel.includes('U')?r.P:0)};
     const L=E.filter(e=>cE(e)>0||recentDone(e).length).concat(T.filter(t=>cT(t)>0));
     return h+'<div class="card" style="padding:10px 12px"><h3 style="margin:0 0 3px">Pending status by date</h3><div class="small muted">Checks that still have someone not submitted, incomplete, pasting, absent or unmarked, and tests with absent, not-given or blank marks. Newest date first. Something marked Done stays here for 24 hours with Undo.'+(oneSubj()?' Showing every date of '+esc(U.dsubs[0])+'.':' Choose one subject above for its full record.')+'</div><div class="row noprint" style="margin-top:8px">'+'</div></div>'+repBtns('pen')+(L.length?dateStrips(L,{act:'gofix',all:oneSubj()}):'<div class="empty">✓ Nothing pending in this view.</div>');
   }
