@@ -6,7 +6,7 @@
    - action and SMS times are stamped by the server, so nobody can back-date them
 */
 const ROLES=["cm","cmh","tp","tpp","ts","teacher","coach","manager","coord","pm","pl","admin"];
-function roleHasClass_(role,cls){return role==="tpp"?false:(role==="tp"||role==="pm")?cls<=5:role==="ts"?cls>=6:true}
+function roleHasClass_(role,cls){return role==="tpp"?cls>=12:(role==="tp"||role==="pm")?cls<=5:role==="ts"?(cls>=6&&cls<=11):true}   // classes 12–15 = PG, Nursery, LKG, UKG
 const CATS=["rem","def","nb","eng","sig","beh","tv","study","play"];
 const TOKEN_DAYS=120;
 const WINDOW_DAYS=35;       // state() sends this many days back from the date being viewed
@@ -151,7 +151,7 @@ const API={
     const me=needMarker(ctx,token);
     if(!isoDate(date)||date>ctx.today)fail("Pick a valid date, not in the future.");
     if(date<addDays(ctx.today,-BACKDATE_DAYS))fail("Marks can be changed only for the last "+BACKDATE_DAYS+" days.");
-    cls=Number(cls);if(!(cls>=1&&cls<=11))fail("Unknown class.");
+    cls=Number(cls);if(!(cls>=1&&cls<=15))fail("Unknown class.");
     if(!roleHasClass_(me.role,cls))fail("Class "+cls+" is not in your classes.");
     const id=date+"_"+cls,row=findRow_("Marks",id);
     let m={};if(row){try{m=JSON.parse(row.json)}catch(e){}}
@@ -178,7 +178,7 @@ const API={
     const me=needPL(ctx,token);
     if(!isoDate(date)||date>ctx.today)fail("Pick a valid date.");
     if(date<addDays(ctx.today,-BACKDATE_DAYS))fail("Actions can be logged only for the last "+BACKDATE_DAYS+" days.");
-    cls=Number(cls);if(!(cls>=1&&cls<=11))fail("Unknown class.");
+    cls=Number(cls);if(!(cls>=1&&cls<=15))fail("Unknown class.");
     sec=str(sec,2);if(!/^[A-Z]$/.test(sec))fail("Unknown section.");
     roll=Number(roll);if(!(roll>=1&&roll<=99))fail("Unknown student.");
     text=str(text,300);if(!text)fail("Type the action taken.");
@@ -198,7 +198,7 @@ const API={
     const me=needPL(ctx,token);
     if(!isoDate(date)||date>ctx.today)fail("Pick a valid date.");
     if(date<addDays(ctx.today,-BACKDATE_DAYS))fail("Only the last "+BACKDATE_DAYS+" days can be updated.");
-    cls=Number(cls);if(!(cls>=1&&cls<=11))fail("Unknown class.");
+    cls=Number(cls);if(!(cls>=1&&cls<=15))fail("Unknown class.");
     sec=str(sec,2);if(!/^[A-Z]$/.test(sec))fail("Unknown section.");
     roll=Number(roll);if(!(roll>=1&&roll<=99))fail("Unknown student.");
     op=op&&typeof op==="object"?op:{};
@@ -245,7 +245,7 @@ const API={
     if(!roster||typeof roster!=="object")fail("No class lists received.");
     let n=0;
     Object.keys(roster).forEach(c=>{
-      const cls=Number(c);if(!(cls>=1&&cls<=11))fail("Unknown class: "+c);
+      const cls=Number(c);if(!(cls>=1&&cls<=15))fail("Unknown class: "+c);
       const secs={};
       Object.keys(roster[c]||{}).sort().forEach(sec=>{
         if(!/^[A-Z]$/.test(sec))fail("Class "+c+": section must be a single letter.");
@@ -300,7 +300,7 @@ function runApi(ctx,fn,args){
 // numbers in both sections change; every saved mark, action and SMS record of that class is renumbered to match.
 function moveStudentCore_(cls,fromSec,name,toSec,who){
   cls=Number(cls);fromSec=String(fromSec||"").toUpperCase();toSec=String(toSec||"").toUpperCase();name=String(name||"").trim();
-  if(!(cls>=1&&cls<=11))fail("Unknown class.");
+  if(!(cls>=1&&cls<=15))fail("Unknown class.");
   if(!/^[A-Z]$/.test(fromSec)||!/^[A-Z]$/.test(toSec)||fromSec===toSec)fail("Pick two different sections.");
   const row=findRow_("Roster",String(cls));if(!row)fail("Class "+cls+" list is not loaded.");
   const R=JSON.parse(row.json);const from=R[fromSec]||[],to=R[toSec];

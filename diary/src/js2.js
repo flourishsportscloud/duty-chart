@@ -3,7 +3,7 @@
 function classChips(cur, onPick, dotFn){
   const box = el("div","chips"); box.setAttribute("role","group"); box.setAttribute("aria-label","Class");
   myClasses().forEach(c => {
-    const b = btn("chip" + (c === cur ? " on" : ""), String(c), () => onPick(c), "Class " + c);
+    const b = btn("chip" + (c === cur ? " on" : ""), CS(c), () => onPick(c), CN(c));
     b.setAttribute("aria-pressed", String(c === cur));
     if (dotFn && dotFn(c)) b.appendChild(el("i"));
     box.appendChild(b);
@@ -13,7 +13,7 @@ function classChips(cur, onPick, dotFn){
 function secSeg(c, cur, onPick, labelFn){
   const seg = el("div","seg"); seg.setAttribute("role","tablist");
   sections(c).forEach(s => {
-    const b = btn(s === cur ? "on" : "", c + " " + s, () => onPick(s)); b.setAttribute("role","tab"); b.setAttribute("aria-selected", String(s === cur));
+    const b = btn(s === cur ? "on" : "", CS(c) + " " + s, () => onPick(s)); b.setAttribute("role","tab"); b.setAttribute("aria-selected", String(s === cur));
     const extra = labelFn && labelFn(s); if (extra) b.appendChild(el("em", null, extra));
     seg.appendChild(b);
   });
@@ -50,7 +50,7 @@ function renderCM(){
   // summary
   const k = counts(cls, sec), sb = subOf(cls, sec);
   const sum = el("div","card");
-  const h = el("div","cardh"); const h2 = el("h2", null, "Class " + cls + " " + sec);
+  const h = el("div","cardh"); const h2 = el("h2", null, CN(cls) + " " + sec);
   h2.appendChild(el("small", null, nice(date) + " · " + (sb ? "Submitted " + hm(sb.at) + (sb.u ? " by " + sb.u : "") : "Not submitted yet")));
   h.appendChild(h2); h.appendChild(el("span","pill " + (sb ? "t-ok" : "t-warn"), sb ? "Submitted" : "Open"));
   sum.appendChild(h);
@@ -76,7 +76,7 @@ function renderCM(){
   if (sections(cls).length > 1) {
     const ss = el("div","secs");
     sections(cls).forEach(s2 => { const kk = counts(cls, s2), done = !!subOf(cls, s2);
-      const b = btn("secpill" + (s2 === sec ? " on" : "") + (done ? " done" : ""), cls + s2, () => { sec = s2; render(); });
+      const b = btn("secpill" + (s2 === sec ? " on" : "") + (done ? " done" : ""), (PRE_NAME[cls] ? PRE_NAME[cls] + " " : cls) + s2, () => { sec = s2; render(); });
       b.appendChild(el("span", null, done ? "✓ " + kk.present + "/" + kk.total : kk.present + "/" + kk.total)); ss.appendChild(b); });
     sum.appendChild(ss);
   }
@@ -139,16 +139,16 @@ function renderDock(){
   const show = view === "cm" && !!me && canMark();
   $("dock").hidden = !show; document.body.classList.toggle("dock-on", show); if (!show) return;
   const sb = subOf(cls, sec);
-  $("bSubmit").textContent = sb ? "Submitted ✓" : "Submit " + cls + " " + sec;
+  $("bSubmit").textContent = sb ? "Submitted ✓" : "Submit " + CS(cls) + " " + sec;
 }
 $("bAll").onclick = () => { (ROSTER[cls][sec] || []).forEach((n,i) => { if (!mark(cls,sec,i).a) setMark(cls,sec,i,{a:2}); }); render(); toast("Unmarked children set to present"); };
-$("bSubmit").onclick = () => { const was = !!subOf(cls, sec); submitSec(cls, sec); render(); toast(was ? "Submitted again" : "Class " + cls + " " + sec + " submitted"); };
+$("bSubmit").onclick = () => { const was = !!subOf(cls, sec); submitSec(cls, sec); render(); toast(was ? "Submitted again" : CN(cls) + " " + sec + " submitted"); };
 
 /* ---------- WhatsApp report ---------- */
 function reportFor(c, withNames){
   const lines = [];
   sections(c).forEach(s => {
-    const k = counts(c, s), label = "Class " + ORD[c] + " " + s;
+    const k = counts(c, s), label = (PRE_NAME[c] ? PRE_NAME[c] : "Class " + ORD[c]) + " " + s;
     lines.push("*" + label + " - Present - " + k.present + "/" + k.total + "*" + (secDone(c, s) ? "" : " _(not submitted yet)_"));
     const rem = [];
     (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.r && m.r.trim()) rem.push(firstName(n) + " - " + m.r.trim().replace(/\s+/g," ")); });
@@ -161,7 +161,7 @@ function reportFor(c, withNames){
   lines.push("*Diary defaulters -*");
   sections(c).forEach(s => {
     const k = counts(c, s);
-    let t = "*" + c + ORD[c].replace(/^\d+/, "") + " " + s + " -* " + k.def;
+    let t = "*" + (PRE_NAME[c] || (c + ORD[c].replace(/^\d+/, ""))) + " " + s + " -* " + k.def;
     if (withNames && k.def){ const nm = []; (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.a !== 1 && (m.d === 1 || m.a === 3)) nm.push(n); }); t += " (" + nm.join(", ") + ")"; }
     lines.push(t);
   });

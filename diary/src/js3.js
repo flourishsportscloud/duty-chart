@@ -30,7 +30,7 @@ function itemStatus(it){
 const ST_LABEL = {pend:["Pending","t-warn"], noted:["Noted","t-navy"], act:["Actioned","t-ok"], fup:["Followed up","t-sky"]};
 function dayItems(dt, c0, s0, seg){
   const out = [];
-  for (let c = 1; c <= 11; c++){
+  for (const c of ALLC){
     if (c0 && c !== c0) continue; if (!docs[docId(c, dt)]) continue;
     sections(c).forEach(s => { if (s0 && s0 !== "all" && s !== s0) return; (ROSTER[c][s] || []).forEach((n, i) => { const it = makeItem(dt, c, s, i, seg); if (it) out.push(it); }); });
   }
@@ -86,7 +86,7 @@ function itemCard(it, opts){
   const card = el("article","rc"); card.id = "rc-" + id.replace(/[^a-z0-9]/gi, "");
   const h = el("div","rc-h");
   h.appendChild(el("span","roll", String(it.i + 1)));
-  const n = el("div","rc-n", title(it.nm)); n.appendChild(el("span","cs", it.c + it.s)); h.appendChild(n);
+  const n = el("div","rc-n", title(it.nm)); n.appendChild(el("span","cs", (PRE_NAME[it.c] ? PRE_NAME[it.c] + " " : it.c) + it.s)); h.appendChild(n);
   h.appendChild(el("span","pill " + st[1], st[0]));
   card.appendChild(h);
 
@@ -252,13 +252,13 @@ function smsText(first, cat, n){
 }
 function smsDue(){
   const out = [];
-  for (let c = 1; c <= 11; c++) sections(c).forEach(s => (ROSTER[c][s] || []).forEach((nm,i) => {
+  ALLC.forEach(c => sections(c).forEach(s => (ROSTER[c][s] || []).forEach((nm,i) => {
     STREAK_CATS.forEach(cat => {
       const st = streak(c,s,i,cat); if (st.n < smsAfter(cat)) return;
       const rec = smsRec[c + s + (i+1) + "_" + cat];
       out.push({c, s, i, nm, cat, n:st.n, start:st.start, sent: !!(rec && rec.sentOn >= st.start), rec});
     });
-  }));
+  })));
   return out;
 }
 async function markSms(it, sent, remark){
