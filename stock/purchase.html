@@ -1388,10 +1388,11 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   function groupSum(rows, fn) { var m = {}; rows.forEach(function (e) { var k = fn(e) || 'Not entered', o = m[k] || (m[k] = { amt: 0, n: 0 }); o.amt += e.amount; o.n++; }); return m; }
   function ef() { return S.ef || (S.ef = {}); }
+  function isDirectExp(e) { return !e.vendorId && !e.links && e.src !== 'purchase' && e.cat !== 'Vendor bill' && !e.billId; }
   function expRows() {
     var f = ef();
     return ledgerRows().filter(function (e) {
-      if (e.type === 'pay') return false;
+      if (e.type === 'pay' || !isDirectExp(e)) return false;
       if (!inRng(eDate(e), 'exp')) return false;
       if (f.head === 'daily' && e.vendorId) return false;
       if (f.head === 'vendor' && !e.vendorId) return false;
@@ -1646,7 +1647,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     } catch (err) { toast(errMsg(err)); btn.disabled = false; }
   }
   function expView() {
-    var f = ef(), all = ledgerRows().filter(function (e) { return e.type !== 'pay' && inRng(eDate(e), 'exp'); }), rows = expRows();
+    var f = ef(), all = ledgerRows().filter(function (e) { return e.type !== 'pay' && isDirectExp(e) && inRng(eDate(e), 'exp'); }), rows = expRows();
     var tot = rows.reduce(function (a, e) { return a + e.amount; }, 0), nobill = rows.filter(function (e) { return e.doc === 'none'; }), nbAmt = nobill.reduce(function (a, e) { return a + e.amount; }, 0);
     var cash = rows.filter(function (e) { return e.mode === 'cash'; }).reduce(function (a, e) { return a + e.amount; }, 0);
     var daily = rows.filter(function (e) { return !e.vendorId; }).reduce(function (a, e) { return a + e.amount; }, 0), vb = tot - daily;
@@ -1656,12 +1657,11 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var byDay = {}; rows.forEach(function (e) { byDay[e.date] = (byDay[e.date] || 0) + e.amount; });
     var days = Object.keys(byDay).sort(), dmx = days.reduce(function (a, d) { return Math.max(a, byDay[d]); }, 0);
     var has = f.head || f.cat || f.dept || f.by || f.vendor || f.doc;
-    var out = boardHead('Expenses', 'Daily running costs and vendor bills: what, who, which department, how it was paid, and whether the bill is there.') + rangeBar('exp') + periodTag('exp') +
+    var out = boardHead('Expenses', 'Direct payments outside purchases (recharge, petrol, small cash): what, who, how it was paid, and whether the bill is there. Purchases and vendor bills are in their own sections and together in Accounts.') + rangeBar('exp') + periodTag('exp') +
       '<div class="kpis m">' + kpi(esc(money(round2(tot))), 'Total Expenses') + kpi(esc(money(round2(nbAmt))), 'Without Bill (' + nobill.length + ')', nobill.length ? 'warn' : 'ok') + '</div>' +
       '<div class="rowbar"><button type="button" class="btn primary" data-exp-new>+ Add expense</button><button type="button" class="btn" data-exp-csv="exp">Download as CSV</button>' + sampleBtn() + '</div>' +
-      '<div class="efrow">' + '<select class="efsel" data-ef="head" aria-label="Head"><option value="">All heads</option><option value="daily"' + (f.head === 'daily' ? ' selected' : '') + '>Daily expenses</option><option value="vendor"' + (f.head === 'vendor' ? ' selected' : '') + '>Vendor bills</option></select>' +
-      sel('cat', 'All categories', uniq(function (e) { return e.cat; }), f.cat) + sel('dept', 'All departments', uniq(function (e) { return e.dept; }), f.dept) + sel('by', 'Everyone', uniq(function (e) { return e.by; }), f.by) +
-      '<select class="efsel" data-ef="vendor" aria-label="Vendor"><option value="">All vendors</option>' + S.vend.map(function (v) { return '<option value="' + esc(v.id) + '"' + (f.vendor === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="efrow">' + sel('cat', 'All categories', uniq(function (e) { return e.cat; }), f.cat) + sel('dept', 'All departments', uniq(function (e) { return e.dept; }), f.dept) + sel('by', 'Everyone', uniq(function (e) { return e.by; }), f.by) +
+      '</div>' +
       chipBar('data-efd', f.doc || '', [['', 'All'], ['bill', 'With bill'], ['challan', 'Challan'], ['none', 'No bill'], ['cash', 'Cash'], ['digital', 'UPI / bank / cheque'], ['unpaid', 'Not paid yet']]) +
       (has ? '<p class="hint"><button type="button" class="lnkb" data-ef-clear>Clear filters</button> Tap any bar below to filter by it.</p>' : '<p class="hint">Tap any bar below to filter by it.</p>');
     var mg = groupSum(rows, function (e) { return MODE_NAMES[e.mode] || e.mode; }), dg = groupSum(rows, function (e) { return DOC_NAMES[e.doc]; });
