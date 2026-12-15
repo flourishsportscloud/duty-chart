@@ -1,4 +1,4 @@
-try{const _q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#\/?/,''));if(_q.get('box')==='1')localStorage.setItem('fisTA:wbBox',JSON.stringify('1'))}catch(e){}
+try{const _q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#\/?/,''));if(_q.get('box')==='1')location.hash='view=dlv'}catch(e){}
 const DL=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#\/?/,''));const g=k=>h.get(k)||q.get(k);return {v:g('view'),emb:g('embed')==='1',cl:String(g('class')||'').trim()}})();   // deep link from Class Desk, read before the app rewrites the address
 /* ---------- safety net: friendly message + server log for any unexpected error ---------- */
 let ERRN=0;function onAppError(m){if(ERRN++>20)return;try{console.error(m)}catch(e){}
@@ -339,7 +339,7 @@ function vehStats(v){
 
 /* ---------- views ---------- */
 function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button,.gear').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  ['ss','duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
+  ['ss','duty','late','unif','early','lunch','dlv','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
 render()}
 
 let RB=0,RP=false,lastTouch=0;
@@ -353,6 +353,7 @@ function render(){
   if(S.view==='late')renderLate();
   if(S.view==='early')renderEarly();
   if(S.view==='lunch')renderWell();
+  if(S.view==='dlv')renderDlv();
   if(S.view==='rem')renderRem();
   if(S.view==='day')renderDay();
   if(S.view==='unif')renderUnif();
@@ -947,7 +948,7 @@ function lateMonthlyText(){const mon=new Date(S.date+'T00:00').toLocaleDateStrin
   return '*Late Defaulters – '+mon+'*\n'+lateMonthlyRows().map((r,i)=>(i+1)+'. '+r.k.name+' '+shortCls(r.k.cls)+' - '+vehShort(r.k)+' - '+r.a.length+' time'+(r.a.length>1?'s':'')+' late').join('\n')}
 
 /* STUDENT RECORDS (Dashboard) */
-const REC_SEGS=[['LATE','Late Comers'],['LBUS','Late Buses'],['MISS','Missed Bus'],['EARLY','Early Leavers'],['PARENT','Parent Pick-up'],['DROP','Parent Drop'],['SB','Stay Back'],['DOUBT','Stay Back Doubt'],['MISSSB','Stay Back Defaulters'],['UNIF','Student Uniform'],['DRVU','Driver Uniform'],['CONU','Conductor Uniform'],['ABS','Absentees'],['LUNCH','Lunch Boxes'],['WELL','Wellbeing Checks'],['ERR','Error in Data']];
+const REC_SEGS=[['LATE','Late Comers'],['LBUS','Late Buses'],['MISS','Missed Bus'],['EARLY','Early Leavers'],['PARENT','Parent Pick-up'],['DROP','Parent Drop'],['SB','Stay Back'],['DOUBT','Stay Back Doubt'],['MISSSB','Stay Back Defaulters'],['UNIF','Student Uniform'],['DRVU','Driver Uniform'],['CONU','Conductor Uniform'],['ABS','Absentees'],['LUNCH','Lunch Delivered'],['WELL','Wellbeing Checks'],['ERR','Error in Data']];
 const REC_GROUPS=[['Arrival',['LATE','LBUS','MISS','DROP','ABS']],['Departure',['EARLY','PARENT','SB','DOUBT','MISSSB']],['Uniform',['UNIF','DRVU','CONU']],['Wellbeing',['LUNCH','WELL']],['Other',['ERR']]];
 const VEH_SEGS={LBUS:'Late bus',DRVU:'Driver uniform',CONU:'Conductor uniform'};
 /* report period: any day, any range (calendar), with quick choices */
@@ -1006,7 +1007,7 @@ function dayEvents(date){const ev=[];
     if(st.IN==='A'){const fo=g.in&&g.in.type==='ABS';ev.push({date,id,seg:'ABS',extra:fo?(g.in.noinfo?'Absent without information (marked by Transport)':'Marked absent by Front Office'):k.walk?'':'Absent in '+VBY[k.v].l,rem:fo?g.rem:'',by:fo?g.by:((S.veh[k.v]||{}).by||'')})}
     if(g.in&&g.in.type==='PD'&&!k.walk)ev.push({date,id,seg:'DROP',time:g.in.time,rem:g.rem,by:g.by,extra:'Dropped by parent (marked at the gate / Front Office)'});
     else if(!k.walk&&((S.veh[k.v]||{}).marks||{})[k.n]==='PD')ev.push({date,id,seg:'DROP',extra:'Dropped by parent – auto did not come',by:(S.veh[k.v]||{}).by||'Vehicle in-charge'});
-    if(g.lunch&&g.lunch.recv){const L=g.lunch;ev.push({date,id,seg:'LUNCH',time:L.recv.time,extra:'Received '+L.recv.time+(L.recv.by?' ('+byShort(L.recv.by)+')':'')+(L.del?' · Delivered '+L.del.time+(L.del.by?' ('+byShort(L.del.by)+')':''):' · not delivered')+' · '+(LTYP[lunchTyp(L)]||''),rem:L.rem,by:L.recv.by})}
+    if(g.lunch&&(g.lunch.del||g.lunch.recv)){const L=g.lunch,d=L.del||L.recv;ev.push({date,id,seg:'LUNCH',time:d.time,extra:'Lunch delivered '+d.time+(d.by?' ('+byShort(d.by)+')':''),rem:L.rem,by:d.by})}
     {const sv=((S.ss||{})[seg(k.cls)]||{});const v=(sv.kids||{})[id];if(v)ev.push({date,id,seg:'SS',extra:{P:'Attended',N:'Not attended',A:'Absent'}[v],by:sv.by})}
     if(st.OUT==='EARLY')ev.push({date,id,seg:'EARLY',time:g.out&&g.out.time,rem:g.rem,by:g.by});
     if(st.OUT==='SB')ev.push({date,id,seg:'SB',rem:g.out&&g.out.type==='SB'?g.rem:'',by:g.out&&g.out.type==='SB'?g.by:(S.sbReg[id]?'Regular SB':'PL')});
@@ -1319,6 +1320,40 @@ function lunchBtns(k,view){const L=lunchOf(k.id);const st=L?(L.del?'<span class=
   return '<div class="lbtn">'+(L?'<button class="sbo on l sm" disabled>✓ Recd '+esc(L.recv.time)+'</button>':'<button class="sbo sm" data-lrecv="'+k.id+'">Received</button>')+
     (L&&L.del?'<button class="sbo on s sm" data-ldel="'+k.id+'">✓ Delivered '+esc(L.del.time)+'</button>':'<button class="sbo sm" data-ldel="'+k.id+'">Delivered</button>')+'</div>'}
 function lunchKid(k,view,extra){return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+(lunchList()[k.id]?' · <b style="color:var(--green,#1a7f37)">Approved list</b>':'')+'</span></div>'+lunchBtns(k,view)+(extra||'')+'</div>'}
+/* ===== Delivery: Students (lunch delivered) · Staff (parcel / lunch) – separate records, time saved automatically ===== */
+function dlvTab(){return LS.get('dlvTab','ST')==='SF'?'SF':'ST'}
+const DLV_DOC='dlvstaff';
+function dlvStaff(){const it=(((S.ss||{})[DLV_DOC]||{}).items)||{};return Object.keys(it).map(k=>Object.assign({key:k},it[k])).filter(x=>x&&!x.off&&x.name).sort((a,b)=>(b.at||0)-(a.at||0))}
+function dlvStudents(){return Object.keys(S.gate||{}).filter(id=>KID[id]&&S.gate[id]&&S.gate[id].lunch&&(S.gate[id].lunch.del||S.gate[id].lunch.recv)).map(id=>{const L=S.gate[id].lunch,d=L.del||L.recv;return {id,k:KID[id],time:d.time,by:d.by,at:L.at||0}}).sort((a,b)=>(b.at||0)-(a.at||0)||String(b.time).localeCompare(String(a.time)))}
+function dlvNames(){const used=LS.get('dlvNames',[]);const set=new Set([...used,...STAFF,...FO_NAMES,...LATE_NAMES,...PL_NAMES,...PM_NAMES,...mgrNames()].map(x=>String(x).replace(/\s*\((Front Office|Gate|PL|PM|Manager|Staff)\)$/,'').trim()).filter(Boolean));return [...set].sort()}
+async function dlvStaffAdd(name,type){const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);const cur=(S.ss||{})[DLV_DOC]||{};const items=Object.assign({},cur.items||{});
+  items[id]={name,type,time:nowT(),at:Date.now(),by:$('dlvBy').value};await store.set('att/'+S.date+'/ss/'+DLV_DOC,Object.assign({},cur,{items,ts:Date.now()}));
+  const u=LS.get('dlvNames',[]).filter(x=>x!==name);u.unshift(name);LS.set('dlvNames',u.slice(0,80))}
+async function dlvStaffDel(key){const cur=(S.ss||{})[DLV_DOC]||{};const items=Object.assign({},cur.items||{});if(!items[key])return;items[key]=Object.assign({},items[key],{off:true,offBy:$('dlvBy').value,offAt:nowT()});
+  await store.set('att/'+S.date+'/ss/'+DLV_DOC,Object.assign({},cur,{items,ts:Date.now()}))}
+function renderDlv(){const T=dlvTab();
+  if(document.activeElement!==$('dlvBy'))$('dlvBy').innerHTML=byOpts(LS.get('dlvBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
+  const view=$('dlvBy').value===ALLBY;
+  const SL=dlvStudents(),FL=dlvStaff();
+  $('dlvTabs').innerHTML=[['ST','🎒','Students',SL.length],['SF','👤','Staff',FL.length]].map(x=>'<button class="wbt'+(T===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
+  $('dlvST').classList.toggle('hide',T!=='ST');$('dlvSF').classList.toggle('hide',T!=='SF');
+  if(T==='ST'){
+    const cl=LS.get('dlvCls','');if(document.activeElement!==$('dlvCls'))$('dlvCls').innerHTML='<option value="">All classes</option>'+CLASSES.map(c=>'<option value="'+esc(c)+'"'+(c===cl?' selected':'')+'>'+esc(clsName(c))+'</option>').join('');
+    const q=($('dlvQ').value||'').trim().toLowerCase();
+    const res=view?[]:Object.values(KID).filter(k=>(!cl||k.cls===cl)&&(!q||k.name.toLowerCase().includes(q))).sort((a,b)=>a.name.localeCompare(b.name));
+    $('dlvRes').innerHTML=view?'<p class="muted" style="margin:8px 0 0">Choose your name in <b>Marked by</b> to add deliveries.</p>':(!cl&&q.length<2)?'<p class="muted" style="margin:8px 0 0">Choose the class or type 2 letters of the name.</p>':
+      '<div class="res">'+(res.slice(0,60).map(k=>{const L=(S.gate[k.id]||{}).lunch;const d=L&&(L.del||L.recv);return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+'</span></div>'+(d?'<span class="tag t-P">Delivered '+esc(d.time)+'</span>':'<button class="btn sm" data-dlvk="'+k.id+'">+ Delivered</button>')+'</div>'}).join('')||'<p class="muted" style="padding:10px">No names match.</p>')+'</div>';
+    $('dlvSList').innerHTML=catHead('Lunch delivered – '+fmtDL(S.date),SL.length,'P')+(SL.length?SL.map((r,i)=>'<div class="nrow"><span class="no">'+(SL.length-i)+'</span><div class="nb"><div class="nn">'+esc(r.k.name)+'</div><div class="nd">'+esc(clsName(r.k.cls))+(r.by?' · by '+esc(byShort(r.by)):'')+'</div></div><div class="nr"><span class="dlvtime">'+esc(r.time)+'</span>'+(view?'':'<button class="btn ghost sm" data-dlvkx="'+r.id+'" aria-label="Remove">✕</button>')+'</div></div>').join(''):'<p class="muted empty">No lunch delivered yet today.</p>');
+  }else{
+    $('dlvNamesDl').innerHTML=dlvNames().map(n=>'<option value="'+esc(n)+'">').join('');
+    $('dlvSfAdd').classList.toggle('hide',view);
+    const pc=FL.filter(x=>x.type==='Parcel').length;
+    $('dlvFList').innerHTML=catHead('Staff deliveries – '+fmtDL(S.date),FL.length,'P')+'<div class="sbcount"><span class="tag t-U">📦 Parcel '+pc+'</span><span class="tag t-SB">🍱 Lunch '+(FL.length-pc)+'</span></div>'+
+      (FL.length?FL.map((x,i)=>'<div class="nrow"><span class="no">'+(FL.length-i)+'</span><div class="nb"><div class="nn">'+esc(x.name)+'</div><div class="nd">'+(x.type==='Parcel'?'<span class="tag t-U">📦 Parcel</span>':'<span class="tag t-SB">🍱 Lunch</span>')+(x.by?' · by '+esc(byShort(x.by)):'')+'</div></div><div class="nr"><span class="dlvtime">'+esc(x.time)+'</span>'+(view?'':'<button class="btn ghost sm" data-dlvfx="'+x.key+'" aria-label="Remove">✕</button>')+'</div></div>').join(''):'<p class="muted empty">No staff delivery yet today.</p>');
+  }
+}
+function dlvText(){const T=dlvTab();if(T==='ST'){const L=dlvStudents().reverse();return '*FIS Lunch Delivered (Students) – '+fmtDL(S.date)+'*\n'+L.map((r,i)=>(i+1)+'. *'+r.k.name+'* ('+shortCls(r.k.cls)+') – '+r.time).join('\n')+'\n\n*Total: '+L.length+'*'}
+  const L=dlvStaff().reverse();return '*FIS Staff Deliveries – '+fmtDL(S.date)+'*\n'+L.map((x,i)=>(i+1)+'. *'+x.name+'* – '+x.type+' – '+x.time).join('\n')+'\n\n*Total: '+L.length+'*'}
 /* ===== Student Wellbeing: Lunch · Fruit break · Washroom · Medical · Water intake ===== */
 const WBT=[['LUNCH','Lunch','🍱'],['FRUIT','Fruit break','🍎'],['WASH','Washroom','🚻'],['MED','Medical','💊'],['WATER','Water intake','💧']];
 const WBN=Object.fromEntries(WBT.map(x=>[x[0],x[1]]));
@@ -1359,10 +1394,6 @@ function wbPCRows(T,all){const byN={};Object.values(KID).forEach(k=>{if(cpHas('w
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,60)}
 function renderWell(){const T=wbTab();
   $('wbTabs').innerHTML=WBT.map(x=>{const n=wbList(x[0]).filter(e=>cpHas('well',e.k.cls)).length;return '<button class="wbt'+(x[0]===T?' on':'')+'" data-wbt="'+x[0]+'"><span>'+x[2]+'</span>'+esc(x[1])+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
-  const box=wbBox();$('wbLunch').classList.toggle('hide',!box);$('wbCard').classList.toggle('hide',box);
-  if(box)$('wbTabs').querySelectorAll('.wbt').forEach(b=>b.classList.remove('on'));
-  $('wbBoxBtn').classList.toggle('on',box);$('wbBoxBtn').innerHTML=box?'← Back to wellbeing lists':'🍱 Lunch box delivery – Received / Delivered';
-  if(box){renderLunch();return}
   if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
   const view=$('lunchBy').value===ALLBY;
   const ae=document.activeElement;if(!(ae&&$('wbCp').contains(ae)&&ae.classList.contains('cpq')))$('wbCp').innerHTML=cpHtml('well');
@@ -1399,49 +1430,6 @@ function renderWell(){const T=wbTab();
 }
 function wbText(){const T=wbTab();const L=wbList(T).filter(e=>cpHas('well',e.k.cls));let t='*FIS Student Wellbeing – '+WBN[T]+' – '+fmtDL(S.date)+'*\n';
   L.forEach((e,i)=>{const w=wbDay(S.gate[e.id],T);t+=(i+1)+'. *'+e.k.name+'* ('+shortCls(e.k.cls)+') – '+(e.why||'')+' – '+(w?(w.met===1?'met '+w.time+(w.res?', '+wbResL(T,w.res).toLowerCase():''):'not met')+' ('+byShort(w.by)+')'+(w.rem?' – '+w.rem:''):'*not checked yet*')+'\n'});return t+'\n*Total: '+L.length+'*'}
-function renderLunch(){
-  if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
-  const view=$('lunchBy').value===ALLBY;
-  const ap=lunchApprCur();const AL=lunchList();
-  $('lunchAppr').innerHTML=[['A','Approved','s'],['N','Without approval','l'],['C','New case','l']].map(x=>'<button class="sbo'+(ap===x[0]?' on '+x[2]:'')+'" data-lappr="'+x[0]+'">'+x[1]+'</button>').join('');
-  const cl=LS.get('lunchCls','');
-  if(document.activeElement!==$('lunchCls'))$('lunchCls').innerHTML='<option value="">'+(ap==='A'?'All classes – approved list':'Choose class…')+'</option>'+CLASSES.map(c=>'<option value="'+esc(c)+'"'+(c===cl?' selected':'')+'>'+esc(clsName(c))+'</option>').join('');
-  $('lunchHelp').innerHTML=ap==='A'?'Children on the <b>approved list</b>. Guard taps <b>Received</b> when the lunch box comes; PM / FM taps <b>Delivered</b> when it reaches the child. Choose a class to add or remove names from the list.':
-    ap==='N'?'Lunch box came <b>without approval</b>. Choose the class, then the child, and tap <b>Received</b> / <b>Delivered</b>.':'<b>New case</b> – choose the class and the child, tap <b>Received</b> and <b>Delivered</b>. It goes to the report.';
-  const q=($('lunchQ').value||'').trim().toLowerCase();
-  const byNm=(a,b)=>a.name.localeCompare(b.name);
-  let h='';
-  if(ap==='A'){
-    const inList=Object.values(KID).filter(k=>AL[k.id]&&(!cl||k.cls===cl)&&(!q||k.name.toLowerCase().includes(q))).sort((a,b)=>clsKey(a.cls)[0]-clsKey(b.cls)[0]||a.cls.localeCompare(b.cls)||byNm(a,b));
-    h+='<h3 style="margin:12px 0 6px">Approved list'+(cl?' – '+esc(clsName(cl)):'')+' ('+inList.length+')</h3>'+(inList.length?inList.map(k=>lunchKid(k,view,view?'':'<button class="btn ghost sm" data-lalrm="'+k.id+'" title="Remove from approved list">✕</button>')).join(''):'<p class="muted">'+(cl?'No approved names in this class yet.':'No approved names yet. Choose a class to add names.')+'</p>');
-    if(cl&&!view){const rest=Object.values(KID).filter(k=>k.cls===cl&&!AL[k.id]&&(!q||k.name.toLowerCase().includes(q))).sort(byNm);
-      h+='<details class="ladd"'+(S.lAddOpen?' open':'')+'><summary>+ Add names to the approved list ('+rest.length+')</summary>'+rest.map(k=>'<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(modeLabel(k))+'</span></div><button class="btn sm" data-laladd="'+k.id+'">+ Add</button></div>').join('')+'</details>'}
-  }else{
-    const list=cl?Object.values(KID).filter(k=>k.cls===cl&&(!q||k.name.toLowerCase().includes(q))).sort(byNm):(q.length>=2?Object.values(KID).filter(k=>k.name.toLowerCase().includes(q)).sort(byNm).slice(0,30):[]);
-    h+=list.length?list.map(k=>lunchKid(k,view)).join(''):'<p class="muted" style="margin-top:10px">'+(cl?'No names match.':'Choose the class first (or type at least 2 letters of the name).')+'</p>';
-  }
-  $('lunchRes').innerHTML=h;
-  const ae=document.activeElement;if(!(ae&&$('lunchCp').contains(ae)&&ae.classList.contains('cpq')))$('lunchCp').innerHTML=cpHtml('lunch');
-  const f=LS.get('lunchF','');const all=gateRows('lunch',g=>!!g.lunch);
-  const T=r=>lunchTyp(r.g.lunch);
-  const cnt={WAIT:all.filter(r=>!r.g.lunch.del).length,DEL:all.filter(r=>r.g.lunch.del).length,A:all.filter(r=>T(r)==='A').length,N:all.filter(r=>T(r)==='N').length,C:all.filter(r=>T(r)==='C').length};
-  $('lunchF').innerHTML=[['','All',all.length],['WAIT','To deliver',cnt.WAIT],['DEL','Delivered',cnt.DEL],['A','Approved',cnt.A],['N','Without approval',cnt.N],['C','New case',cnt.C]].map(x=>'<button class="cpc'+(f===x[0]?' on':'')+'" data-lfilt="'+x[0]+'">'+x[1]+' · '+x[2]+'</button>').join('');
-  const rows=all.filter(r=>{const L=r.g.lunch;return !f||(f==='WAIT'&&!L.del)||(f==='DEL'&&L.del)||(f.length===1&&T(r)===f)});
-  // class-wise received & delivered
-  const bc={};all.forEach(r=>{const c=r.k.cls;const x=bc[c]=bc[c]||{R:0,D:0,A:0,N:0,C:0};x.R++;if(r.g.lunch.del)x.D++;x[T(r)]++});
-  const apC={};Object.keys(AL).forEach(id=>{const k=KID[id];if(k&&cpHas('lunch',k.cls))apC[k.cls]=(apC[k.cls]||0)+1});
-  const cls=CLASSES.filter(c=>bc[c]||apC[c]);
-  const tbl=cls.length?'<h3>Class-wise – received &amp; delivered</h3><div class="tw" style="max-height:none"><table class="cnum"><tr><th>No.</th><th>Class</th><th>Appr. list</th><th>Recd</th><th>Deliv.</th><th>To deliver</th><th>Appr.</th><th>Without appr.</th><th>New</th></tr>'+
-    cls.map((c,i)=>{const x=bc[c]||{R:0,D:0,A:0,N:0,C:0};return '<tr><td>'+(i+1)+'</td><td style="text-align:left"><b>'+esc(clsName(c))+'</b></td><td>'+(apC[c]||0)+'</td><td>'+x.R+'</td><td>'+x.D+'</td><td'+(x.R-x.D?' style="color:#c0392b;font-weight:700"':'')+'>'+(x.R-x.D)+'</td><td>'+x.A+'</td><td>'+x.N+'</td><td>'+x.C+'</td></tr>'}).join('')+
-    '<tr style="font-weight:700"><td></td><td style="text-align:left">Total</td><td>'+cls.reduce((a,c)=>a+(apC[c]||0),0)+'</td><td>'+all.length+'</td><td>'+cnt.DEL+'</td><td>'+cnt.WAIT+'</td><td>'+cnt.A+'</td><td>'+cnt.N+'</td><td>'+cnt.C+'</td></tr></table></div>':'';
-  $('lunchToday').innerHTML=catHead('Lunch Boxes – '+fmtDL(S.date),all.length,'SB')+'<div class="sbcount"><span class="tag t-U">Received '+all.length+'</span><span class="tag t-P">Delivered '+cnt.DEL+'</span><span class="tag t-LATE">To deliver '+cnt.WAIT+'</span><span class="tag t-SB">Approved '+cnt.A+'</span><span class="tag t-U">Without approval '+cnt.N+'</span><span class="tag t-LATE">New case '+cnt.C+'</span></div>'+tbl+
-    '<h3>Student list</h3>'+strips(rows,r=>{const L=r.g.lunch,ty=T(r);
-      return nrow(esc(r.k.name),dots(['Received '+esc(L.recv.time)+' · '+esc(byShort(L.recv.by)),L.del?'Delivered '+esc(L.del.time)+' · '+esc(byShort(L.del.by)):'<b>Not delivered yet</b>',esc(modeLabel(r.k))])+(L.rem?'<br>💬 <b>'+esc(L.rem)+'</b>'+(L.remBy?' <i>– '+esc(byShort(L.remBy))+'</i>':''):'')+
-        (view?'':'<div class="sbopts c4l">'+(L.del?'<button class="sbo on s" data-ldel="'+r.k.id+'">Delivered ✓</button>':'<button class="sbo" data-ldel="'+r.k.id+'">Delivered</button>')+
-        '<button class="sbo" data-ltyp="'+r.k.id+'">Type: '+LTYP[ty]+' ⇄</button><button class="sbo" data-lrem="'+r.k.id+'">'+(L.rem?'Edit remark':'+ Remark')+'</button><button class="sbo" data-lundo="'+r.k.id+'">Remove</button></div>'),
-        '<span class="tag t-'+(L.del?'P':'LATE')+'">'+(L.del?'Delivered':'To deliver')+'</span><span class="tag t-'+LTYC[ty]+'">'+LTYP[ty]+'</span>')},
-      {empty:'No lunch boxes'+(f?' in this view':'')+' today.'});
-}
 function lunchText(){const rows=gateRows('lunch',g=>!!g.lunch);let t='*FIS Lunch Boxes – '+fmtDL(S.date)+'*\n';const by={};rows.forEach(r=>(by[r.k.cls]=by[r.k.cls]||[]).push(r));
   CLASSES.filter(c=>by[c]).forEach(c=>{t+='\n*'+clsName(c)+'*\n';by[c].sort((a,b)=>a.k.name.localeCompare(b.k.name)).forEach((r,i)=>{const L=r.g.lunch;t+=(i+1)+'. '+r.k.name+' – received '+L.recv.time+(L.del?', delivered '+L.del.time:', *not delivered yet*')+' ('+LTYP[lunchTyp(L)].toLowerCase()+')'+(L.rem?' – '+L.rem:'')+'\n'})});
   return t+'\nTotal: '+rows.length}
@@ -1643,8 +1631,14 @@ document.addEventListener('click',async e=>{
   if(t.dataset.cpg){const [key,g]=t.dataset.cpg.split('|');const secs=CLASSES.filter(c=>c.split(' - ')[0]===g);const a=new Set(cpGet(key));const all=secs.every(c=>a.has(c));secs.forEach(c=>all?a.delete(c):a.add(c));cpSet(key,[...a]);return}
   if(t.dataset.cps){const [key,c]=t.dataset.cps.split('|');const a=new Set(cpGet(key));a.has(c)?a.delete(c):a.add(c);cpSet(key,[...a]);return}
   if(t.dataset.lappr){LS.set('lunchTyp',t.dataset.lappr);render();return}
+  if(t.dataset.dlvt){LS.set('dlvTab',t.dataset.dlvt);render();return}
+  if(t.dataset.dlvk){if(needBy('dlvBy'))return;const id=t.dataset.dlvk,by=$('dlvBy').value,tm=nowT();await lunchSet(id,L=>Object.assign(L,{recv:(L.recv||{time:tm,by}),del:{time:tm,by},typ:L.typ||'N',at:Date.now()}));toast(KID[id].name+' – lunch delivered '+tm);render();return}
+  if(t.dataset.dlvkx){if(needBy('dlvBy'))return;const id=t.dataset.dlvkx;if(!confirm('Remove '+KID[id].name+' from delivered list?'))return;await lunchSet(id,()=>null);toast('Removed');render();return}
+  if(t.dataset.dlvtype){if(needBy('dlvBy'))return;const n=($('dlvName').value||'').trim().replace(/\s+/g,' ');if(n.length<2){toast('Write the staff name first');$('dlvName').focus();return}
+    await dlvStaffAdd(n,t.dataset.dlvtype);$('dlvName').value='';toast(n+' – '+t.dataset.dlvtype+' added '+nowT());render();return}
+  if(t.dataset.dlvfx){if(needBy('dlvBy'))return;if(!confirm('Remove this delivery entry?'))return;await dlvStaffDel(t.dataset.dlvfx);toast('Removed');render();return}
+  if(t.id==='dlvCopy'){navigator.clipboard.writeText(dlvText()).then(()=>toast('Copied – paste in WhatsApp'),()=>toast('Copy failed'));return}
   if(t.dataset.wbt){LS.set('wbTab',t.dataset.wbt);LS.set('wbBox','');S.wbOpen=null;render();return}
-  if(t.id==='wbBoxBtn'){LS.set('wbBox',wbBox()?'':'1');S.wbOpen=null;render();return}
   if(t.dataset.wbres){if(needBy('lunchBy'))return;const [id,c]=t.dataset.wbres.split('|');const T=wbTab();await wbSet(id,T,w=>{if(w.res===c)delete w.res;else w.res=c;return w});render();return}
   if(t.dataset.wbadd){if(needBy('lunchBy'))return;S.wbAdd=S.wbAdd||{};S.wbPCOpen=false;render();return}
   if(t.dataset.wbaddx){S.wbAdd=null;render();return}
@@ -1753,11 +1747,12 @@ document.addEventListener('change',async e=>{
   if(t.dataset.alloc){const map=Object.assign({},S.alloc);const v=VBY[t.dataset.alloc];if(t.value===defaultStaff(v))delete map[v.k];else map[v.k]=t.value;await store.set('config/alloc',{map,ts:Date.now()});toast(v.l+' → '+t.value)}
 });
 $('unifQ').addEventListener('input',()=>{clearTimeout(window._uq);window._uq=setTimeout(renderUnif,200)});
-$('lunchQ').addEventListener('input',()=>{clearTimeout(window._lq);window._lq=setTimeout(renderLunch,200)});
+$('dlvQ').addEventListener('input',()=>{clearTimeout(window._dq);window._dq=setTimeout(renderDlv,200)});
+$('dlvCls').addEventListener('change',e=>{LS.set('dlvCls',e.target.value);renderDlv()});
+$('dlvBy').addEventListener('change',e=>{LS.set('dlvBy',e.target.value);renderDlv()});
 $('wbQ').addEventListener('input',()=>{clearTimeout(window._wq);window._wq=setTimeout(renderWell,200)});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='wbAddQ'&&S.wbAdd){S.wbAdd.q=t.value;S.wbAdd.why=($('wbAddWhy').value||'');clearTimeout(window._waq);window._waq=setTimeout(()=>{renderWell();const x=$('wbAddQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='wbAddCls'&&S.wbAdd){S.wbAdd.cls=t.value;S.wbAdd.q='';S.wbAdd.why=($('wbAddWhy').value||'');renderWell()}else if(t.id==='wbPCAll'){S.wbPCAll=t.checked;renderWell()}});
-$('lunchCls').addEventListener('change',e=>{LS.set('lunchCls',e.target.value);$('lunchQ').value='';renderLunch()});
 $('earlyQ').addEventListener('input',()=>{clearTimeout(window._eq);window._eq=setTimeout(renderEarly,200)});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.cpq){S.cpQ=S.cpQ||{};S.cpQ[t.dataset.cpq]=t.value;const b=t.parentElement.querySelector('[data-cpbox]');if(b)b.innerHTML=cpSecs(t.dataset.cpq)}});
 document.addEventListener('toggle',e=>{const t=e.target;if(t.dataset&&t.dataset.cpd){S.cpOpen=S.cpOpen||{};S.cpOpen[t.dataset.cpd]=t.open}},true);
