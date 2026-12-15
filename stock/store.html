@@ -1452,12 +1452,19 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var s = reqStatus(r); if (!s) return '';
     return '<div class="rstat"><span class="tag ' + (s.buy === 'Fully purchased' ? 'g' : 'y') + '">' + s.buy + '</span><span class="tag ' + (s.pay === 'Fully paid' ? 'g' : s.pay === 'Partly paid' ? 'y' : 'r') + '">' + s.pay + '</span></div>';
   }
+  function itemBillPid(r, it) {
+    if (!it) return '';
+    if (it.billImg || r.billImg) return it.billImg || r.billImg;
+    if (it.billId) { var b = S.exp.filter(function (x) { return x.id === it.billId; })[0]; if (b && b.photo) return b.photo; }
+    return '';
+  }
   function itemBillTags(r, it, i) {
     if (!it || it.state !== 'purchased') return '';
     var h = '';
     if (it.pay === 'vendor') h += '<span class="tag b">Vendor: ' + esc(it.vendorName || '-') + '</span> ' + (it.billNo ? esc((it.docType === 'challan' ? 'Challan ' : 'Bill ') + it.billNo) + ' ' : '') + (it.received ? '<span class="tag g">Received</span> ' : '<span class="tag y">Not received</span> ') + (it.billId ? (it.verified ? '<span class="tag g">Verified</span> ' : '<span class="tag y">Not verified</span> ') : '');
     else h += '<span class="tag b">Cash</span> ';
     h += itemPay(r, i, it) === 'paid' ? '<span class="tag g">Paid</span>' : '<span class="tag r">Payment due</span>';
+    var bp = itemBillPid(r, it); if (bp) h += ' ' + billBtn(bp, it.item);
     return '<div class="lc-sub itb">' + h + '</div>';
   }
   function billTags(e) {
@@ -1491,10 +1498,23 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   var isFinR = function () { return ['admin', 'manager', 'accounts'].indexOf(role()) >= 0; };
   function billBtn(pid, title) { return pid ? '<button type="button" class="btn bv" data-bill="' + esc(pid) + '" data-bill-t="' + esc(title || '') + '">View</button>' : '<span class="muted">-</span>'; }
+  function billPhotoBtn(billId, no) { var b = S.exp.filter(function (x) { return x.id === billId; })[0]; return b && b.photo ? ' <button type="button" class="lnkb" data-bill="' + esc(b.photo) + '" data-bill-t="Bill ' + esc(no || b.docNo || '') + '">View bill</button>' : ''; }
   function billView(pid, title) {
-    var w = dlg('<h2>Bill photo</h2>' + (title ? '<p class="hint">' + esc(title) + '</p>' : '') + '<div class="bvwrap"><img class="bv-img" data-pid="' + esc(pid) + '" alt="Bill" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div><p class="hint">Tap the photo to open it full size. A PDF opens in a new tab.</p><div class="row"><button type="button" class="btn primary" id="bv-x">Close</button></div>');
-    $('#bv-x').onclick = function () { w.hidden = true; };
+    var w = dlg('<h2>Bill</h2>' + (title ? '<p class="hint">' + esc(title) + '</p>' : '') + '<div class="bvwrap" id="bv-box"><img class="bv-img" data-pid="' + esc(pid) + '" alt="Bill" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div><div class="row" id="bv-act"></div><p class="hint" id="bv-h">Tap the photo to open it full size.</p><div class="row"><button type="button" class="btn primary" id="bv-x">Close</button></div>');
+    var tm = 0, tries = 0;
+    $('#bv-x').onclick = function () { clearInterval(tm); w.hidden = true; };
     loadPhotos();
+    tm = setInterval(function () {
+      var v = PH[pid]; tries++;
+      if (w.hidden || tries > 160) { clearInterval(tm); return; }
+      if (!v) return;
+      clearInterval(tm);
+      if (!isPdf(v)) return;
+      var u = pdfUrl(pid), box = $('#bv-box'); if (!box) return;
+      box.innerHTML = '<iframe class="bv-pdf" src="' + u + '" title="PDF bill" style="width:100%;height:55vh;border:1px solid #d6d6d6;border-radius:8px;background:#fff"></iframe>';
+      $('#bv-act').innerHTML = '<a class="btn primary" href="' + u + '" target="_blank" rel="noopener">Open PDF</a><a class="btn" href="' + u + '" download="bill.pdf">Download</a>';
+      $('#bv-h').textContent = 'PDF bill. If the preview is blank on your phone, tap Open PDF.';
+    }, 400);
   }
   function pendingBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid; }); }
   function paidBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && x.paid; }); }
@@ -1649,6 +1669,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function expView() {
     var f = ef(), all = ledgerRows().filter(function (e) { return e.type !== 'pay' && isDirectExp(e) && inRng(eDate(e), 'exp'); }), rows = expRows();
     var tot = rows.reduce(function (a, e) { return a + e.amount; }, 0), nobill = rows.filter(function (e) { return e.doc === 'none'; }), nbAmt = nobill.reduce(function (a, e) { return a + e.amount; }, 0);
+    var dAll = ledgerRows().filter(function (e) { return e.type !== 'pay' && isDirectExp(e); }), tillAmt = dAll.reduce(function (a, e) { return a + e.amount; }, 0), todayAmt = dAll.filter(function (e) { return e.date === todayStr(); }).reduce(function (a, e) { return a + e.amount; }, 0);
     var cash = rows.filter(function (e) { return e.mode === 'cash'; }).reduce(function (a, e) { return a + e.amount; }, 0);
     var daily = rows.filter(function (e) { return !e.vendorId; }).reduce(function (a, e) { return a + e.amount; }, 0), vb = tot - daily;
     var owed = S.vend.reduce(function (a, v) { return a + Math.max(0, vStats(v.id).bal); }, 0);
@@ -1658,7 +1679,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var days = Object.keys(byDay).sort(), dmx = days.reduce(function (a, d) { return Math.max(a, byDay[d]); }, 0);
     var has = f.head || f.cat || f.dept || f.by || f.vendor || f.doc;
     var out = boardHead('Expenses', 'Direct payments outside purchases (recharge, petrol, small cash): what, who, how it was paid, and whether the bill is there. Purchases and vendor bills are in their own sections and together in Accounts.') + rangeBar('exp') + periodTag('exp') +
-      '<div class="kpis m">' + kpi(esc(money(round2(tot))), 'Total Expenses') + kpi(esc(money(round2(nbAmt))), 'Without Bill (' + nobill.length + ')', nobill.length ? 'warn' : 'ok') + '</div>' +
+      '<div class="kpis m">' + kpi(esc(money(round2(tot))), 'Total Expenses') + kpi(esc(money(round2(nbAmt))), 'Without Bill (' + nobill.length + ')', nobill.length ? 'warn' : 'ok') + kpi(esc(money(round2(todayAmt))), "Today's Expense") + kpi(esc(money(round2(tillAmt))), 'Expense Till Date') + '</div>' +
       '<div class="rowbar"><button type="button" class="btn primary" data-exp-new>+ Add expense</button><button type="button" class="btn" data-exp-csv="exp">Download as CSV</button>' + sampleBtn() + '</div>' +
       '<div class="efrow">' + sel('cat', 'All categories', uniq(function (e) { return e.cat; }), f.cat) + sel('dept', 'All departments', uniq(function (e) { return e.dept; }), f.dept) + sel('by', 'Everyone', uniq(function (e) { return e.by; }), f.by) +
       '</div>' +
@@ -1754,7 +1775,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       field('How it was paid', '<select id="x-mode">' + Object.keys(MODE_NAMES).map(function (k) { return '<option value="' + k + '"' + (d.mode === k ? ' selected' : '') + '>' + MODE_NAMES[k] + '</option>'; }).join('') + '</select><span class="hint">Choose On credit for a vendor bill that will be paid later.</span>') +
       '<div class="two">' + field('Payment due on', '<input id="x-due" type="date" value="' + esc(d.due || '') + '">') + field('Goods received by', '<input id="x-recby" type="text" list="dl-staff" value="' + esc(d.recvBy || '') + '" placeholder="Leave empty if not received">') + '</div>' +
       field('Note', '<input id="x-note" type="text" value="' + esc(d.note || '') + '">') +
-      field('Bill or challan photo', (e && e.photo ? '<img class="xph" data-pid="' + esc(e.photo) + '" alt="Bill photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' : '') + '<input id="x-ph" type="file" accept="image/*" capture="environment">') +
+      field('Bill or challan photo', (e && e.photo ? '<img class="xph" data-pid="' + esc(e.photo) + '" alt="Bill photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' : '') + '<input id="x-ph" type="file" accept="image/*,application/pdf"><p class="hint">Photo or PDF (PDF up to about 440 KB).</p>') +
       '<p class="err" id="x-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="x-save">' + (e ? 'Save changes' : 'Save expense') + '</button><button type="button" class="btn" id="x-x">Close</button>' + (e ? '<button type="button" class="btn danger" id="x-del">Delete</button>' : '') + '</div>' + (e ? '<p class="hint">Added by ' + esc(e.loggedBy || '') + (e.editedBy ? ' · last edited by ' + esc(e.editedBy) : '') + '</p>' : ''));
     loadPhotos();
     $('#x-item').addEventListener('input', function () { var c = $('#x-cat'); if (!c.dataset.touched && !e) { var g = guessCat(this.value); if (g) c.value = g; } });
@@ -1770,7 +1791,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       try {
         var o = { id: id || '', type: 'bill', date: g('x-date'), item: g('x-item').trim(), cat: g('x-cat').trim(), amount: amt, dept: g('x-dept').trim(), by: g('x-by').trim(), appr: g('x-appr').trim(), vendorId: g('x-ven'), doc: g('x-doc'), docNo: g('x-docno').trim(), mode: g('x-mode'), due: g('x-due'), recvBy: g('x-recby').trim(), recv: g('x-recby').trim() ? true : (g('x-ven') && g('x-mode') === 'credit' ? false : undefined), note: g('x-note').trim() };
         var f = $('#x-ph').files && $('#x-ph').files[0];
-        if (f) { var blob = await compress(f, 1000, 0.7), url = await blobToDataUrl(blob); if (url.length > 320000) { blob = await compress(f, 720, 0.6); url = await blobToDataUrl(blob); } o.photo = url; }
+        if (f) { o.photo = await fileData(f, 1000, 0.7, 720, 0.6); }
         applyState(await tcall('expSave', [o])); w.hidden = true; toast('Saved');
       } catch (err) { $('#x-e').textContent = errMsg(err); b.disabled = false; }
     };
@@ -1786,7 +1807,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       field('Date paid', '<input id="p-date" type="date" value="' + esc(d.date) + '">') + field('Amount (Rs)', '<input id="p-amt" type="number" inputmode="decimal" min="0" step="any" value="' + esc(d.amount) + '">') +
       field('How it was paid', '<select id="p-mode">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return '<option value="' + k + '"' + (d.mode === k ? ' selected' : '') + '>' + MODE_NAMES[k] + '</option>'; }).join('') + '</select>') +
       field('Reference (UTR, cheque no, voucher no)', '<input id="p-ref" type="text" value="' + esc(d.ref || '') + '">') + field('Paid by', '<input id="p-by" type="text" list="dl-staff" value="' + esc(d.by || '') + '">') + field('Note', '<input id="p-note" type="text" value="' + esc(d.note || '') + '" placeholder="For example: November settlement">') +
-      field('Receipt photo', (e && e.photo ? '<img class="xph" data-pid="' + esc(e.photo) + '" alt="Receipt" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' : '') + '<input id="p-ph" type="file" accept="image/*" capture="environment">') +
+      field('Receipt photo', (e && e.photo ? '<img class="xph" data-pid="' + esc(e.photo) + '" alt="Receipt" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">' : '') + '<input id="p-ph" type="file" accept="image/*,application/pdf"><p class="hint">Photo or PDF (PDF up to about 440 KB).</p>') +
       '<p class="err" id="p-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="p-save">Save payment</button><button type="button" class="btn" id="p-x">Close</button>' + (e ? '<button type="button" class="btn danger" id="p-del">Delete</button>' : '') + '</div>');
     loadPhotos();
     $('#p-x').onclick = function () { w.hidden = true; };
@@ -1796,7 +1817,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       try {
         var o = { id: id || '', type: 'pay', vendorId: v.id, date: $('#p-date').value, amount: amt, mode: $('#p-mode').value, ref: $('#p-ref').value.trim(), by: $('#p-by').value.trim(), note: $('#p-note').value.trim(), item: 'Payment', payFor: billId || (e && e.payFor) || '' };
         var f = $('#p-ph').files && $('#p-ph').files[0];
-        if (f) { var blob = await compress(f, 1000, 0.7); o.photo = await blobToDataUrl(blob); }
+        if (f) { o.photo = await fileData(f, 1000, 0.7, 720, 0.6); }
         applyState(await tcall('expSave', [o])); w.hidden = true; toast('Payment saved');
       } catch (err) { $('#p-e').textContent = errMsg(err); this.disabled = false; }
     };
@@ -2303,7 +2324,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       if (it.shop) detail += (detail ? ' · ' : '') + 'from ' + esc(it.shop);
       if (it.state === 'purchased') detail += ' · bill: ' + (it.bill === 'yes' ? 'yes' : (it.bill === 'no' ? 'no' : 'not recorded'));
       if (it.state === 'purchased') detail += it.pay === 'vendor' ? '<br>Vendor purchase: <b>' + esc(it.vendorName || 'vendor') + '</b>' + (it.billNo ? ' · ' + (it.docType === 'challan' ? 'challan ' : 'bill ') + esc(it.billNo) : '') + (it.dueDate ? ' · pay by ' + esc(fmtD(it.dueDate)) : '') + '<br>' + (it.received ? '<span class="tag g">Goods received</span> by ' + esc(it.receivedBy || '-') + (it.receivedAt ? ' · ' + esc(fmtDTs(it.receivedAt)) : '') : '<span class="tag y">Goods not received yet</span>') : '<br>' + (it.paid === false ? '<span class="tag r">Payment pending with Accounts</span>' : '<span class="tag g">Paid &ndash; ' + esc(MODE_NAMES[it.payMode || 'cash'] || 'Cash') + '</span> on ' + esc(fmtD(it.paidOn || it.buyDate || (it.at ? ymd(new Date(it.at)) : '')))) + ' · purchase date ' + esc(fmtD(it.buyDate || (it.at ? ymd(new Date(it.at)) : ''))) + (it.paidBy ? ' · paid by ' + esc(it.paidBy) : '');
-      if (it.state === 'purchased' && it.pay === 'vendor') detail += '<br>' + (it.billId ? (it.verified ? '<span class="tag g">Verified</span>' : '<span class="tag y">Not verified</span>') + ' ' : '') + (itemPay(r, i, it) === 'paid' ? '<span class="tag g">Paid</span>' : '<span class="tag r">Payment due</span>') + (it.billId && isFinR() ? ' <button type="button" class="lnkb" data-vbill-open="' + esc(it.billId) + '">Open bill</button>' : '');
+      if (it.state === 'purchased' && it.pay === 'vendor') detail += '<br>' + (it.billId ? (it.verified ? '<span class="tag g">Verified</span>' : '<span class="tag y">Not verified</span>') + ' ' : '') + (itemPay(r, i, it) === 'paid' ? '<span class="tag g">Paid</span>' : '<span class="tag r">Payment due</span>') + (it.billId && isFinR() ? ' <button type="button" class="lnkb" data-vbill-open="' + esc(it.billId) + '">Open bill</button>' : '') + (it.billId ? billPhotoBtn(it.billId, it.billNo) : '');
       var when = it.at ? esc(fmtDT(it.at)) + (it.by ? ' by ' + esc(it.by) : '') + ' · ' + esc(elapsedText(r.createdAt, it.at)) + ' after the order' : '';
       var remark = it.remark ? '<div class="ic-remark"><b>Remark:</b> ' + esc(it.remark) + (it.remarkAt ? ' <span class="muted">(' + esc(it.remarkBy || '') + ', ' + esc(fmtDTs(it.remarkAt)) + ')</span>' : '') + '</div>' : '';
       var img = (it.img ? '<img class="ic-img" data-pid="' + esc(it.img) + '" data-blob alt="Photo of ' + esc(it.item) + '">' : '') + (it.billImg ? '<img class="ic-img" data-pid="' + esc(it.billImg) + '" data-blob alt="Bill of ' + esc(it.item) + '">' : '');
@@ -2692,7 +2713,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       return '<tr data-id="' + esc(r.id) + '"><td>' + dt2(r.createdAt) + '</td><td class="wrap"><b>' + esc(r.staff || '-') + '</b></td><td class="wrap">' + esc(r.department || '-') + '</td>' +
         '<td class="wrap"><b>' + esc(it.item) + '</b></td><td>' + esc(qtyOf(it)) + '</td><td>' + arrivedTxt(x) + '</td>' +
         '<td>' + (x.bought && it.lineTotal != null ? '<b>' + esc(money(it.lineTotal)) + '</b><br><span class="muted">' + (it.price != null ? esc(money(it.price)) + ' each' : '') + '</span>' : '<span class="muted">' + (it.est != null ? 'est. ' + esc(money(it.est)) + ' each' : '-') + '</span>') + '</td>' +
-        '<td class="wrap">' + (x.bought ? esc(it.shop || r.shop || '-') + '<br>' + billTxt(b) : no) + '</td>' +
+        '<td class="wrap">' + (x.bought ? esc(it.shop || r.shop || '-') + '<br>' + billTxt(b) + (itemBillPid(r, it) ? '<br>' + billBtn(itemBillPid(r, it), it.item) : '') : no) + '</td>' +
         '<td class="wrap">' + (x.bought ? '<b>' + esc(it.by || r.buyer || '-') + '</b><br><span class="muted">' + (it.at ? esc(fmtDTs(it.at)) : '') + '</span>' : no) + '</td>' +
         '<td>' + x.st.html + reqStatusHtml(r) + '</td><td class="wrap rs">' + (x.st.cat === 'pending' && isOpen(r) ? waitChip(waitDays(r)) + (hasDl(r) ? ' <span class="due ' + due.cls + '">' + esc(due.text) + '</span>' : '') : '') + (why ? '<div class="why' + (x.st.cat === 'done' ? ' okw' : '') + '">' + esc(why) + '</div>' : '') + '</td></tr>';
     }).join('');
@@ -3361,6 +3382,16 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function blobToDataUrl(blob) {
     return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { rej(new Error('read')); }; r.readAsDataURL(blob); });
   }
+  async function fileData(f, a, q, b, q2) {
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+      var pu = await blobToDataUrl(f);
+      if (pu.length > 600000) throw new Error('This PDF is too large (about 440 KB is the limit). Take a photo of the bill instead, or use a smaller PDF.');
+      return pu;
+    }
+    var blob = await compress(f, a, q), url = await blobToDataUrl(blob);
+    if (url.length > 320000) { blob = await compress(f, b, q2); url = await blobToDataUrl(blob); }
+    return url;
+  }
   async function uploadPhoto(form, id) {
     var inp = form.querySelector('#' + id);
     var f = inp && inp.files && inp.files[0];
@@ -3955,10 +3986,15 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   var PDF_ICON = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" rx="14" fill="#fbe4e1"/><text x="60" y="72" font-family="Arial" font-size="34" font-weight="700" text-anchor="middle" fill="#b3261e">PDF</text></svg>');
   function isPdf(v) { return typeof v === 'string' && v.indexOf('data:application/pdf') === 0; }
   function phSrc(id) { return isPdf(PH[id]) ? PDF_ICON : PH[id]; }
+  var PDFU = {};
+  function pdfUrl(pid) {
+    if (PDFU[pid]) return PDFU[pid];
+    var v = PH[pid], b = atob(v.split(',')[1]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return (PDFU[pid] = URL.createObjectURL(new Blob([u], { type: 'application/pdf' })));
+  }
   function openPdf(pid) {
     var v = PH[pid]; if (!isPdf(v)) return;
-    var b = atob(v.split(',')[1]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
-    window.open(URL.createObjectURL(new Blob([u], { type: 'application/pdf' })), '_blank');
+    window.open(pdfUrl(pid), '_blank');
   }
   function loadPhotos() {
     var imgs = document.querySelectorAll('img[data-pid]');
