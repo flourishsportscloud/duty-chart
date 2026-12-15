@@ -918,7 +918,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
   function fRowH(f) { var t = fStatus(f); return '<div class="rr"><b>' + esc(f.title || "Item") + "</b><span>" + esc(f.location || "-") + " · " + esc(f.loggedBy || f.foundBy || "-") + '</span><i class="' + stBadge(t) + '">' + esc(t) + "</i></div>"; }
   function listCard(title, arr, mk, open) {
     return '<details class="rcard"' + (open ? " open" : "") + "><summary><b>" + esc(title) + "</b><span>" + arr.length + "</span></summary>" +
-      (arr.length ? arr.slice(0, 30).map(mk).join("") + (arr.length > 30 ? '<div class="rsub" style="padding:8px 14px">and ' + (arr.length - 30) + " more</div>" : "") : '<div class="rsub" style="padding:10px 14px">None</div>') + "</details>";
+      (arr.length ? arr.slice(0, 500).map(mk).join("") + (arr.length > 500 ? '<div class="rsub" style="padding:8px 14px">and ' + (arr.length - 500) + " more</div>" : "") : '<div class="rsub" style="padding:10px 14px">None</div>') + "</details>";
   }
   function nkey(n) { return String(n || "").trim().toLowerCase(); }
   function floorHead(i, d) {
@@ -973,7 +973,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
   }
   function perfHtml() {
     return '<div class="rsub">This is the Lost and Found Report picture. Tap Copy image, then paste it in your WhatsApp group.</div>' +
-      '<div class="row2"><button type="button" class="btn gold" data-act="copyimg">Copy image</button><button type="button" class="btn" data-act="shareimg">Share</button></div>' +
+      '<div class="row2"><button type="button" class="btn gold" data-act="copyimg">Copy image</button><button type="button" class="btn" data-act="shareimg">Share</button></div><button type="button" class="btn block" data-act="pdfrep">Download PDF (every item and every person)</button>' +
       '<img id="repimg" class="repimg" alt="Lost and Found Report" hidden><div id="repwait" class="rsub">Preparing the report picture...</div>' +
       '<div class="rhead k-found"><h2>Performance by person</h2></div><div class="find"><input type="search" data-rfind="1" placeholder="Find a person or floor" aria-label="Find a person or floor" value="' + esc(RFIND) + '"></div>' +
       '<div class="rsub">Tap a person for his or her performance.</div><div id="rlist" class="stack">' + rlistHtml() + "</div>";
@@ -1014,8 +1014,9 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     var el = ev.target && ev.target.closest ? ev.target.closest("[data-rfind]") : null;
     if (!el) return; RFIND = el.value || ""; var b = $("#rlist"); if (b) b.innerHTML = rlistHtml();
   });
-  function summaryImage(cb) {
-    var fd = floorData(), pp = peopleData(), P = perSets(DPER), t = today(), W = 720, pad = 28, IW = W - 2 * pad, capL = 10, capP = 20;
+  var LASTREP = null;
+  function summaryImage(cb, full) {
+    var fd = floorData(), pp = peopleData(), P = perSets(DPER), t = today(), W = 720, pad = 28, IW = W - 2 * pad, capL = full ? 9999 : 10, capP = full ? 9999 : 20, breaks = [];
     var d6 = new Date(); d6.setDate(d6.getDate() - 6); var from6 = dstr(d6);
     var byAt = function (a, b) { return (b.at || 0) - (a.at || 0); };
     var cToday = S.comps.filter(function (c) { return c.reportedDate === t; }).sort(byAt);
@@ -1028,9 +1029,9 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     var cRow = function (c) { return [c.reporterName || "Not noted", c.reporterClass || "-", c.title || "", c.status === "closed" ? "Resolved" : c.status === "matched" ? "Matched" : "-"]; };
     var fRow = function (f) { return [f.title || "", f.location || "-", f.loggedBy || f.foundBy || "-", f.status === "returned" ? "Returned" : f.status === "disposed" ? "Disposed" : "Not returned"]; };
     function lim(a, n, mk) { return { rows: a.slice(0, n).map(mk), more: Math.max(0, a.length - n), n: a.length }; }
-    var L1 = lim(cToday, capL, cRow), L2 = lim(c6, capL, cRow), L3 = lim(fToday, capL, fRow), L4 = lim(f6, capL, fRow);
+    var L1 = lim(cToday, 9999, cRow), L2 = lim(c6, capL, cRow), L3 = lim(fToday, 9999, fRow), L4 = lim(f6, capL, fRow);
     var nilF = function (r) { return !(r[1] + r[2] + r[3]) ? "nil" : r[3] === 0 ? "noret" : ""; };
-    var CW = [180, 92, 236, 156], FW = [165, 136, 165, 198], TW = [214, 96, 66, 88, 78, 122], AL4 = ["l", "l", "l", "l"], AL6 = ["l", "c", "c", "c", "c", "c"];
+    var CW = [180, 92, 236, 156], FW = [226, 128, 158, 152], TW = [214, 96, 66, 88, 78, 122], AL4 = ["l", "l", "l", "l"], AL6 = ["l", "c", "c", "c", "c", "c"];
     var blocks = [
       { title: "Complaints received today (" + L1.n + ")", heads: ["Student", "Class", "Item", "Status"], w: CW, al: AL4, rows: L1.rows, more: L1.more, rh: 52, empty: "No complaint received today" },
       { title: "Complaints in the last 6 days (" + L2.n + ")", heads: ["Student", "Class", "Item", "Status"], w: CW, al: AL4, rows: L2.rows, more: L2.more, rh: 52, empty: "No complaint in the last 6 days" },
@@ -1058,6 +1059,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
       c.textAlign = "left"; y += 148; c.fillStyle = "#5a6478"; c.font = "17px sans-serif"; c.fillText(fit("Found and Returned cover: " + perLabel(), IW), pad, y); y += 14;
       if (alertOn) { c.fillStyle = "#fbe0dc"; c.fillRect(pad, y + 4, IW, 66); c.fillStyle = "#8c2116"; c.font = "bold 21px sans-serif"; c.fillText(fit(P.stock.length + " items in stock. None returned in this period.", IW - 28), pad + 14, y + 46); y += 86; }
       blocks.forEach(function (b) {
+        breaks.push(y - 12);
         c.fillStyle = "#0b1b3d"; c.font = "bold 26px sans-serif"; c.textAlign = "left"; c.fillText(b.title, pad, y + 38);
         if (b.sub) { c.fillStyle = "#5a6478"; c.font = "17px sans-serif"; c.fillText(fit(perLabel(), IW), pad, y + 62); } y += b.sub ? 70 : 46;
         var xs = [pad]; b.w.forEach(function (w) { xs.push(xs[xs.length - 1] + w); });
@@ -1065,7 +1067,8 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
         c.fillStyle = "#0b1b3d"; c.fillRect(pad, y, IW, 44); c.fillStyle = "#fff"; c.font = "bold 16px sans-serif";
         b.heads.forEach(function (hd, i) { c.textAlign = b.al[i] === "c" ? "center" : "left"; c.fillText(hd, tx2(i), y + 29); }); y += 44;
         if (!b.rows.length) { c.fillStyle = "#fff"; c.fillRect(pad, y, IW, b.rh); c.strokeStyle = "#dcd6c8"; c.strokeRect(pad, y, IW, b.rh); c.fillStyle = "#5a6478"; c.textAlign = "left"; c.font = "italic 20px sans-serif"; c.fillText(fit(b.empty || "None", IW - 20), pad + 10, y + b.rh / 2 + 7); y += b.rh; }
-        b.rows.forEach(function (r) {
+        b.rows.forEach(function (r, ri) {
+          if (ri > 0) breaks.push(y);
           var f = r.t ? "total" : b.flag ? b.flag(r) : ""; c.fillStyle = f === "nil" ? "#fbe0dc" : f === "total" ? "#e4e9f5" : "#fff"; c.fillRect(pad, y, IW, b.rh); c.strokeStyle = "#dcd6c8"; c.strokeRect(pad, y, IW, b.rh);
           r.forEach(function (v, i) {
             var amber = f === "noret" && i === 3; if (amber) { c.fillStyle = "#fdf0d2"; c.fillRect(xs[i], y + 1, b.w[i], b.rh - 2); }
@@ -1074,11 +1077,12 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
             c.fillText(b.al[i] === "c" ? v : fit(v, b.w[i] - 16), tx2(i), y + b.rh / 2 + 7);
           }); y += b.rh;
         });
-        c.textAlign = "left"; if (b.more) { c.fillStyle = "#5a6478"; c.font = "18px sans-serif"; c.fillText("and " + b.more + " more", pad, y + 28); y += 40; } y += 26;
+        c.textAlign = "left"; if (b.more) { c.fillStyle = "#5a6478"; c.font = "18px sans-serif"; c.fillText(fit("and " + b.more + " more. Tap Download PDF for the full list.", IW), pad, y + 28); y += 40; } y += 26;
       });
       c.fillStyle = "#5a6478"; c.font = "16px sans-serif"; c.textAlign = "left"; c.fillText("Red: nothing logged. Amber: nothing returned. FIS Lost and Found Desk.", pad, H - 26);
       cv.toBlob(function (b) {
         if (!b) { toast("Could not make the image."); return; }
+        LASTREP = { cv: cv, breaks: breaks };
         if (cb) { cb(b); return; }
         var file = null; try { file = new File([b], "lost-found-report.png", { type: "image/png" }); } catch (e) {}
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Lost and Found Report" }).catch(function () {}); return; }
@@ -1088,6 +1092,46 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     }
     var im = new Image(), done = false; function go1(ok) { if (done) return; done = true; paint(ok ? im : null); }
     im.onload = function () { go1(true); }; im.onerror = function () { go1(false); }; setTimeout(function () { go1(false); }, 1500); im.src = "fis-logo.jpeg";
+  }
+  function buildPdf(cv, breaks) {
+    var W = cv.width, H = cv.height, PW = 595, PH = 842, ph = Math.floor(W * PH / PW) - 16, pages = [], y0 = 0;
+    while (y0 < H) {
+      var lim = y0 + ph, y1 = 0;
+      if (lim >= H) y1 = H; else { breaks.forEach(function (bk) { if (bk > y0 + 60 && bk <= lim && bk > y1) y1 = bk; }); if (!y1) y1 = lim; }
+      pages.push([y0, y1]); y0 = y1;
+    }
+    var enc = new TextEncoder(), chunks = [], off = 0, xref = [];
+    function put(x) { var u = typeof x === "string" ? enc.encode(x) : x; chunks.push(u); off += u.length; }
+    function obj(n, body, stream) { xref[n] = off; put(n + " 0 obj\n" + body + (stream ? "\nstream\n" : "\n")); if (stream) { put(stream); put("\nendstream\n"); } put("endobj\n"); }
+    put("%PDF-1.4\n");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    var kids = pages.map(function (_, i) { return (3 + 3 * i) + " 0 R"; }).join(" ");
+    obj(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + pages.length + " >>");
+    pages.forEach(function (pg, i) {
+      var h = pg[1] - pg[0], sc = document.createElement("canvas"); sc.width = W; sc.height = h;
+      var sx = sc.getContext("2d"); sx.fillStyle = "#fbf8f1"; sx.fillRect(0, 0, W, h); sx.drawImage(cv, 0, pg[0], W, h, 0, 0, W, h);
+      var b64 = sc.toDataURL("image/jpeg", 0.92).split(",")[1], bin = atob(b64), jp = new Uint8Array(bin.length);
+      for (var k = 0; k < bin.length; k++) jp[k] = bin.charCodeAt(k);
+      var imgH = h * PW / W, content = "q " + PW + " 0 0 " + imgH.toFixed(2) + " 0 " + (PH - imgH).toFixed(2) + " cm /Im0 Do Q";
+      obj(3 + 3 * i, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "] /Resources << /XObject << /Im0 " + (5 + 3 * i) + " 0 R >> >> /Contents " + (4 + 3 * i) + " 0 R >>");
+      obj(4 + 3 * i, "<< /Length " + content.length + " >>", content);
+      obj(5 + 3 * i, "<< /Type /XObject /Subtype /Image /Width " + W + " /Height " + h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jp.length + " >>", jp);
+    });
+    var n = 3 + 3 * pages.length, xo = off, x = "xref\n0 " + n + "\n0000000000 65535 f \n";
+    for (var j = 1; j < n; j++) x += ("0000000000" + xref[j]).slice(-10) + " 00000 n \n";
+    put(x + "trailer\n<< /Size " + n + " /Root 1 0 R >>\nstartxref\n" + xo + "\n%%EOF");
+    return { blob: new Blob(chunks, { type: "application/pdf" }), pages: pages.length };
+  }
+  function reportPdf() {
+    toast("Preparing the PDF...");
+    summaryImage(function () {
+      var R = LASTREP; if (!R) { toast("Could not make the PDF."); return; }
+      var out; try { out = buildPdf(R.cv, R.breaks); } catch (e) { toast("Could not make the PDF."); return; }
+      var name = "lost-found-report-" + today() + ".pdf", file = null; try { file = new File([out.blob], name, { type: "application/pdf" }); } catch (e) {}
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: "Lost and Found Report" }).catch(function () {}); return; }
+      var u = URL.createObjectURL(out.blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      toast("PDF saved (" + out.pages + (out.pages === 1 ? " page" : " pages") + "). Send it in WhatsApp.");
+    }, true);
   }
   function renderList() {
     var box = $("#flist");
@@ -1910,6 +1954,7 @@ table.ppl td small { display: block; color: inherit; opacity: .75; font-weight: 
     else if (a === "show-proof") showProof(id);
     else if (a === "export") exportCsv();
     else if (a === "shareimg") summaryImage();
+    else if (a === "pdfrep") reportPdf();
     else if (a === "copyimg") copyImage();
     else if (a === "demo-delete") demoDeleteSheet();
     else if (a === "name") nameSheet();
