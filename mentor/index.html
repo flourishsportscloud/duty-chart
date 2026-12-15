@@ -324,6 +324,7 @@ async function loadStore(){if(!(await idbOpen()))return;
   REV=(rs&&rs.length)||blob?(Number(r)||0):0;
   if(o&&typeof o==='object')OUT=o;            // the queue on this phone wins over any older copy kept in localStorage
   try{localStorage.removeItem(K('docs'))}catch(_){}
+  fixBadPaths();
   if(CHGALL){await idbTx(kv=>kv.delete('docs'));persistNow()}else saveOut();_dv++}
 addEventListener('pagehide',()=>{Object.keys(paT).forEach(p=>{clearTimeout(paT[p]);if(DB[p])putDoc(DB[p])});persistNow()});
 addEventListener('beforeunload',e=>{if(API_URL&&Object.keys(OUT).length){persistNow();e.preventDefault();e.returnValue='Some changes are not saved yet.';return e.returnValue}});
@@ -332,9 +333,12 @@ function delDoc(p){delete DB[p];if(API_URL){OUT[p]={del:1,p};saveOut()}persist(p
 let ft=null;function flushSoon(){clearTimeout(ft);ft=setTimeout(flush,600)}
 let flushing=false,retryN=0;
 async function flush(){
-  if(!API_URL||flushing||!TOKEN)return;flushing=true;
-  try{let again=false;for(const p of Object.keys(OUT)){const d=OUT[p],snap=JSON.stringify(d);if(d.del)await call('del',[p,{}]);else{const b=Object.assign({},d);delete b.p;await call('set',[p,b])}
+  if(!API_URL||flushing||!TOKEN)return;if(Object.keys(OUT).some(k=>/\/dcr-/.test(k)))fixBadPaths();flushing=true;
+  try{let again=false,bad='';for(const p of Object.keys(OUT)){const d=OUT[p],snap=JSON.stringify(d);
+      try{if(!d.del&&!PATH_OK.test(p))throw new Error('Bad record.');if(d.del)await call('del',[p,{}]);else{const b=Object.assign({},d);delete b.p;await call('set',[p,b])}}
+      catch(x){if(x.net||/busy|log in/i.test(x.message||''))throw x;bad=x.message||'Bad record.';console.warn('Not saved',p,bad);continue}   // a refused record is kept and reported; the rest still go
       if(OUT[p]===d&&JSON.stringify(d)===snap)delete OUT[p];else again=true;saveOut()}
+    if(bad){lastErr='A change could not be saved ('+bad+') — tell the Director';setSync(statusText());flushing=false;return}
     lastErr='';lastSync=Date.now();setSync(statusText());if(again)flushSoon()}
   catch(e){lastErr=e.net?'':e.message;setSync(statusText());if(!e.net||navigator.onLine!==false)setTimeout(flushSoon,Math.min(60000,5000*(1<<Math.min(retryN++,4))))}
   flushing=false;if(!Object.keys(OUT).length)retryN=0;
@@ -518,13 +522,21 @@ function dcrTok(){try{return localStorage.getItem('dcr_tok')||''}catch(e){return
 async function dcrCall(fn,args){const r=await fetch(DCR_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,code:dcrTok(),args:args||[]})});const j=await r.json();if(!j||j.ok===false){const e=new Error((j&&j.error)||'Request failed');e.auth=!!(j&&j.auth);throw e}return j.data}
 async function dcrLoad(force){if(DX.busy||!dcrTok())return;if(!force&&Date.now()-DX.at<120000)return;DX.busy=1;try{if(!DX.dir)DX.dir=await dcrCall('directory');const r=await dcrCall('sync',[0,isoD(new Date(Date.now()-21*864e5))]);const R={};Object.keys((r&&r.rows)||{}).forEach(k=>{if(k.indexOf('dcr_rounds/')===0&&r.rows[k])R[k.slice(11)]=r.rows[k]});DX.rounds=R;DX.ok=1;DX.err=''}catch(e){DX.err=e.auth?'auth':String(e.message||e);if(e.auth){try{localStorage.removeItem('dcr_tok')}catch(x){}}}DX.busy=0;DX.at=Date.now();if(U.tab==='check'&&!U.open&&!U.form)render()}
 const dnk=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+/* The school server accepts record ids of 4–12 small letters/digits only. DCR items get a short fixed id made from the DCR round and item. */
+function dcrId(k){let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<k.length;i++){const c=k.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b^c,2246822519)>>>0}return 'd'+(a.toString(36)+b.toString(36)).padEnd(11,'0').slice(0,11)}
+const PATH_OK=/^(config\/(setup|lessons)|(e|t)\/\d{4}-\d\d-\d\d\/(?:[1-9]|1[01])[ABC]\/[a-z0-9]{4,12})$/;
+/* Records made before this fix carried the long DCR id and were refused by the server ("Bad record."), holding every later change on the phone. Rename them once. */
+function fixBadPaths(){let n=0;const mv=(o,k,nk)=>{const d=o[k];delete o[k];if(d&&typeof d==='object'&&!o[nk]){if(d.p)d.p=nk;o[nk]=d}};
+  new Set([...Object.keys(DB),...Object.keys(OUT)]).forEach(k=>{const m=/^(e\/\d{4}-\d\d-\d\d\/\w+\/)dcr-(.+)$/.exec(k);if(!m)return;const nk=m[1]+dcrId(m[2]);
+    if(DB[k]){mv(DB,k,nk);CHG.add(k);CHG.add(nk)}if(OUT[k])mv(OUT,k,nk);if(U.open&&U.open.p===k)U.open.p=nk;n++});
+  if(n){saveOut();persist(null)}return n}
 function dcrSubj(c,n){const k=dnk(n),M={english:'English I',englishreader:'English I',englishi:'English I',english1:'English I',englishgrammar:'English II',english2:'English II',englishii:'English II',hindi:'Hindi I',hindi1:'Hindi I',hindii:'Hindi I',hindigrammar:'Hindi II',hindi2:'Hindi II',hindiii:'Hindi II',hindivyakaran:'Hindi II',science:c<=2?'EVS':'Science',evsscience:c<=2?'EVS':'Science',evs:c<=2?'EVS':'Science',socialscience:'S.St.',sst:'S.St.',sstii:'S.St.',maths:'Maths',mathscontent:'Maths',mathshw:'Maths',mathshomework:'Maths',gk:'GK',computer:'Computer',sanskrit:'Sanskrit',foreignlanguage:'Foreign Language',fl:'Foreign Language',art:'Art',drawing:'Art',bst:'Business Studies',businessstudies:'Business Studies',accountancy:'Accountancy',economics:'Economics',microeconomics:'Economics',statistics:'Statistics',ip:'IP',informaticspractices:'IP'};let s=M[k];if(!s)return null;if(c>=11&&s==='English I')s='English';const ok=subjectsFor(c).find(x=>x.n===s)||(s==='Hindi I'&&subjectsFor(c).find(x=>x.n==='Hindi'));return ok?ok.n:null}
 function dcrItem(t,n){if(t==='B')return 'Book';if(t==='A')return 'Assignment';const k=dnk(n);return /content/.test(k)?'Content Notebook':/hw|homework/.test(k)?'Homework Notebook':/practice/.test(k)?'Practice Notebook':'Notebook'}
 function dcrRows(sec,subj){if(!DX.ok)return[];const c=+sec.slice(0,-1),key='C'+c+'-'+sec.slice(-1),stu=((DX.dir&&DX.dir.stu)||{})[key]||[],from=isoD(new Date(Date.now()-14*864e5)),me=ROSTER[sec]||[],out=[];
   const rollOf=(dr,nm)=>{const i=me.findIndex(x=>dnk(x)===dnk(nm));return i>-1?i+1:(+dr||0)};
   Object.values(DX.rounds).forEach(r=>{if(!r||r.key!==key||r.kind==='leave'||!r.cs)return;(r.items||[]).forEach(it=>{const g=it.cd||r.collect;if(!g||g<from||!r.cs[g])return;const sj=dcrSubj(c,it.n);if(!sj||(subj&&canon(sj)!==canon(subj)))return;
     const m={};let nR=0,nN=0,nI=0,nA=0;stu.forEach(([dr,nm])=>{const x=(r.m&&r.m[key+'-'+dr]&&r.m[key+'-'+dr][it.id])||{};if(x.d==='N')return;const cc=x.c||'R';let code=null;if(cc==='R'){code='R';nR++}else if(cc==='M'){if(x.cr==='Absent'){code='A';nA++}else{code='N';nN++}}else if(cc==='IC'){code='I';nI++}const ro=rollOf(dr,nm);if(code&&ro)m[ro]=code});
-    if(!nR&&!nN&&!nI)return;const item=dcrItem(it.t,it.n),p='e/'+g+'/'+sec+'/dcr-'+r.id+'-'+it.id;
+    if(!nR&&!nN&&!nI)return;const item=dcrItem(it.t,it.n),p='e/'+g+'/'+sec+'/'+dcrId(r.id+'-'+it.id);
     const done=!!DB[p]||docs('e').some(e=>e.sec===sec&&canon(e.subj)===canon(sj)&&e.item===item&&e.date>=g&&e.src!=='dcr');
     out.push({p,date:g,sec,subj:sj,item,name:it.n,m,nR,nN,nI,nA,done,rec:!!DB[p]})})});
   return out.sort((a,b)=>a.date<b.date?1:-1)}
