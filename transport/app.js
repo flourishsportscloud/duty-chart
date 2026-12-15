@@ -1392,12 +1392,12 @@ function stChips(no,view){const st=ldStatus(no);if(view||!canSt())return st?' ·
 function ldOverview(){const A=ldStats('SCH'),B=ldStats('SB');const cnt={A:0,U:0,NA:0,'':0};lregRows().forEach(r=>cnt[ldStatus(r[0])]++);
   const box=(t,x)=>'<div class="ldov"><b>'+t+'</b><div class="ldnums"><span><em>'+x.recv+'</em>Recd</span><span><em>'+x.del+'</em>Deliv.</span><span class="'+(x.pend?'red':'')+'"><em>'+x.pend+'</em>Pending</span></div></div>';
   const pend=A.items.concat(B.items).filter(x=>!x.del);
-  return '<div class="ldovs">'+box('🍱 School Lunch',A)+box('🌙 Stayback Lunch',B)+'</div>'+
+  return '<div class="ldovs">'+box('🍱 School Lunch',A)+box('🕓 Stayback Lunch',B)+'</div>'+
     '<div class="sbcount"><span class="tag t-P">Approved '+cnt.A+'</span><span class="tag t-A">Unapproved '+cnt.U+'</span><span class="tag t-U">NA '+cnt.NA+'</span>'+(cnt['']?'<span class="tag t-U">Not set '+cnt['']+'</span>':'')+'<em>School Lunch list: '+lregRows().length+' lines</em></div>'+
     (pend.length?'<details class="ldpend"'+(pend.length<=6?' open':'')+'><summary><b>⚠ Received at the gate – awaiting delivery ('+pend.length+')</b></summary>'+pend.map(x=>'<div>'+esc(ldName(x.key))+' <span class="muted">· '+esc(ldClsOf(x.key))+' · '+(x.l==='SB'?'Stayback · ':'')+'received '+esc(x.recv.time)+'</span></div>').join('')+'</details>':'')}
 function renderDlv(){const T=LS.get('dlvTab','SCH');const tab=['SCH','SB','SF'].includes(T)?T:'SCH';
   const A=ldStats('SCH'),B=ldStats('SB'),FL=dlvStaff();
-  $('dlvTabs').innerHTML=[['SCH','🍱','School Lunch',A.pend?A.pend+'⏳':A.recv],['SB','🌙','Stayback Lunch',B.pend?B.pend+'⏳':B.recv],['SF','👤','Staff',FL.length]].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
+  $('dlvTabs').innerHTML=[['SCH','🍱','School Lunch',A.pend?A.pend+'⏳':A.recv],['SB','🕓','Stayback Lunch',B.pend?B.pend+'⏳':B.recv],['SF','👤','Staff',FL.length]].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
   const role=meRole();$('dlvWho').innerHTML='Signed in as <b>'+esc(String(window.FIS_ME||'—'))+'</b> · '+esc(ROLE_L[role]||'')+(role==='guard'?' – you mark <b>Received</b>':role==='fm'?' – you mark <b>Delivered</b>':role==='admin'?' – you can mark Received, Delivered and the Approved / Unapproved / NA status':'');
   $('dlvOv').innerHTML=ldOverview();
   ['SCH','SB','SF'].forEach(x=>$('dlv'+x).classList.toggle('hide',x!==tab));$('dlvByRow').classList.toggle('hide',tab!=='SF');
