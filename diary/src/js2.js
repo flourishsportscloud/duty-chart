@@ -309,6 +309,28 @@ function rpCanvas(c, only){
   return cv;
 }
 function rpBlob(cv){ return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("no image")), "image/png")); }
+/* whole picture as a one-page PDF (no library): a long page keeps the text sharp when all sections are together */
+async function rpPdf(cv, name){
+  try {
+    const jb = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("no image")), "image/jpeg", 0.92));
+    const jpg = new Uint8Array(await jb.arrayBuffer()), W = cv.width, H = cv.height, pw = +(W * 0.5).toFixed(2), ph = +(H * 0.5).toFixed(2);
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const add = d => { const u = typeof d === "string" ? enc.encode(d) : d; parts.push(u); len += u.length; };
+    const obj = (n, body) => { offs[n] = len; add(n + " 0 obj\n"); body(); add("\nendobj\n"); };
+    const cs = "q " + pw + " 0 0 " + ph + " 0 0 cm /Im0 Do Q";
+    add("%PDF-1.4\n");
+    obj(1, () => add("<< /Type /Catalog /Pages 2 0 R >>"));
+    obj(2, () => add("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+    obj(3, () => add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pw + " " + ph + "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"));
+    obj(4, () => { add("<< /Type /XObject /Subtype /Image /Width " + W + " /Height " + H + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n"); add(jpg); add("\nendstream"); });
+    obj(5, () => add("<< /Length " + cs.length + " >>\nstream\n" + cs + "\nendstream"));
+    const xr = len; let t = "xref\n0 6\n0000000000 65535 f \n"; for (let n = 1; n <= 5; n++) t += String(offs[n]).padStart(10, "0") + " 00000 n \n";
+    add(t + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xr + "\n%%EOF");
+    const b = new Blob(parts, {type:"application/pdf"}), fl = new File([b], name + ".pdf", {type:"application/pdf"});
+    if (navigator.canShare && navigator.canShare({files:[fl]})) { try { await navigator.share({files:[fl], title: name}); return; } catch(e){ if (e && e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name + ".pdf"; document.body.appendChild(a); a.click(); a.remove(); toast("PDF saved – send it in WhatsApp");
+  } catch(e){ toast("Could not make the PDF."); }
+}
 async function rpCopy(cv, name){
   const bp = rpBlob(cv);
   try { if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) throw 0; await navigator.clipboard.write([new ClipboardItem({"image/png": bp})]); toast("Picture copied – paste it in WhatsApp"); return; } catch(e){}
@@ -331,7 +353,7 @@ function renderRep(){
   if (pcFor !== key) { box.appendChild(el("div", "small", "Getting remark status from Parent Connect…")); pcFor = key; pcOk = null; pcLoad([rpCls]).then(() => { if (view === "rep" && rpCls + "" === key.split("|")[1] && date === key.split("|")[0]) renderRep(); }); return; }
   rpLogoImg();
   const cv = rpCanvas(rpCls, rpSec), name = "FIS-Diary-Report-" + CS(rpCls) + rpSec + "-" + date;
-  const bar = el("div", "row rp-bar"); bar.appendChild(btn("btn", "Copy picture for WhatsApp", () => rpCopy(cv, name))); bar.appendChild(btn("btn ghost", "Refresh", () => { pcFor = ""; renderRep(); })); box.appendChild(bar);
+  const bar = el("div", "row rp-bar"); bar.appendChild(btn("btn", "Copy picture for WhatsApp", () => rpCopy(cv, name))); if (!rpSec && sl.length > 1) bar.appendChild(btn("btn ghost", "Share as PDF", () => rpPdf(cv, name))); bar.appendChild(btn("btn ghost", "Refresh", () => { pcFor = ""; renderRep(); })); box.appendChild(bar);
   const w = el("div", "rp-pic"); w.appendChild(cv); box.appendChild(w);
 }
 $("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; };
