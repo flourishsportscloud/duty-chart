@@ -171,7 +171,7 @@ td.n,th.n{text-align:right}
 .ds span{width:30px;height:34px;border-radius:8px;border:1px solid #dfe5f1;background:#f6f8fc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#8a94a8;position:relative}
 .ds span small{font-size:10px;line-height:1}
 .ds span.ok{background:#e4f6ec;border-color:#9bd8b5;color:#14804a;font-weight:700}
-.ds span.miss{background:#fdecee;border-color:#f3b4ba}
+.ds span.miss{background:#fdecee;border-color:#f3b4ba}.ds span.sun{background:#eceff4;border-style:dashed;color:#a3acbd}.ds span.sun small{font-size:9px}
 .ds span.now{border:2px solid var(--mag)}
 .ds em{position:absolute;top:-5px;right:-4px;background:var(--navy);color:#fff;border-radius:8px;font-size:9px;padding:0 4px;font-style:normal}
 tr.cr.on td{background:#eef3fb}
@@ -1163,8 +1163,13 @@ const priP=p=>p?'<span class="st '+(p==='High'?'bad':p==='Medium'?'warn':'info')
 const dots=n=>n?'<span class="dots">'+Array.from({length:Math.min(n,8)},()=>'<i></i>').join('')+'</span>':'';
 const srcP=m=>'<span class="st src s-'+esc(m)+'">'+esc(srcName(m))+'</span>';
 
-/* ---------- follow-up days ---------- */
+/* ---------- follow-up days: Sundays are holidays, so follow-ups are scheduled and counted on working days only ---------- */
 const dayOf=ms=>isoOf(new Date(ms));
+const isSun=d=>dOf(d).getDay()===0;
+const wkNext=d=>{let i=0;while(isSun(d)&&i++<7)d=addDays(d,1);return d};
+const wkAdd=(s,n)=>{let d=wkNext(s),k=1,i=0;while(k<n&&i++<400){d=addDays(d,1);if(!isSun(d))k++}return d};
+const wkCount=(a,b)=>{let n=0,i=0;for(let d=a;d<=b&&i++<400;d=addDays(d,1))if(!isSun(d))n++;return n};
+function fuNorm(){Object.keys(FU).forEach(id=>{const v=FU[id];if(v&&v.due&&isSun(v.due))v.due=wkNext(v.due)})}
 const checkedOn=(id,d)=>(FU[id].checks||[]).some(c=>dayOf(c.at)===d);
 const fuStart=id=>dayOf(FU[id].at);
 function fuPill(id){
@@ -1177,13 +1182,13 @@ function strip(id){
   const v=FU[id],s=fuStart(id),e=v.due>s?v.due:s,n=Math.min(diffDays(s,e)+1,45),t=todayISO(),by={};
   (v.checks||[]).forEach(c=>{const d=dayOf(c.at);by[d]=(by[d]||0)+1});
   let h='<div class="ds">';
-  for(let i=0;i<n;i++){const d=addDays(s,i),k=by[d]||0;h+='<span class="'+(k?'ok':d<t?'miss':d===t?'now':'')+'" title="'+fmtD(d)+(k?' · checked '+k+'×':d<t?' · missed':'')+'"><small>'+dOf(d).getDate()+'</small>'+(k?'✓'+(k>1?'<em>'+k+'</em>':''):'')+'</span>'}
+  for(let i=0;i<n;i++){const d=addDays(s,i),k=by[d]||0,su=isSun(d);h+='<span class="'+(k?'ok':su?'sun':d<t?'miss':d===t?'now':'')+'" title="'+fmtD(d)+(su?' · Sunday, school closed':k?' · checked '+k+'×':d<t?' · missed':'')+'"><small>'+dOf(d).getDate()+'</small>'+(k?'✓'+(k>1?'<em>'+k+'</em>':''):su?'<small>Sun</small>':'')+'</span>'}
   return h+'</div>';
 }
 function fuSummary(id){
-  const v=FU[id],s=fuStart(id),t=todayISO(),tot=diffDays(s,v.due)+1,no=Math.max(1,Math.min(diffDays(s,t)+1,tot)),n=(v.checks||[]).length;
-  let missed=0;for(let i=0;i<Math.min(diffDays(s,t),tot);i++)if(!checkedOn(id,addDays(s,i)))missed++;
-  return'<b style="color:var(--navy)">Day '+no+' of '+tot+'</b> · Checked '+n+' time'+(n===1?'':'s')+(missed?' · <span style="color:var(--red);font-weight:700">Missed '+missed+' day'+(missed>1?'s':'')+'</span>':'')+(v.st==='open'&&v.due>=t?(checkedOn(id,t)?' · <span style="color:var(--green);font-weight:700">Checked today</span>':' · <span style="color:var(--mag);font-weight:700">Not checked today</span>'):'');
+  const v=FU[id],s=fuStart(id),t=todayISO(),tot=Math.max(1,wkCount(s,v.due)),no=Math.max(1,Math.min(wkCount(s,t),tot)),n=(v.checks||[]).length;
+  let missed=0;for(let d=s,i=0;d<t&&d<=v.due&&i<400;d=addDays(d,1),i++)if(!isSun(d)&&!checkedOn(id,d))missed++;
+  return'<b style="color:var(--navy)">Working day '+no+' of '+tot+'</b> · Checked '+n+' time'+(n===1?'':'s')+(missed?' · <span style="color:var(--red);font-weight:700">Missed '+missed+' day'+(missed>1?'s':'')+'</span>':'')+(v.st==='open'&&v.due>=t?(isSun(t)?' · <span class="mut">Sunday: no check needed</span>':checkedOn(id,t)?' · <span style="color:var(--green);font-weight:700">Checked today</span>':' · <span style="color:var(--mag);font-weight:700">Not checked today</span>'):'');
 }
 
 /* ---------- remarks (chat under every feedback) ---------- */
@@ -1317,7 +1322,7 @@ function caseCard(key,L){
 }
 function vHome(){
   const L=fb(),t=todayISO();
-  const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)),pend=mine.filter(id=>FU[id].due>=t&&!checkedOn(id,t)),ended=mine.filter(id=>FU[id].due<t);
+  const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)),pend=mine.filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t)),ended=mine.filter(id=>FU[id].due<t);
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
@@ -1441,7 +1446,7 @@ function vFollow(){
   if(fuSeg===''&&ME.role==='teacher')fuSeg=myKey();
   const bySeg=s=>vis.filter(id=>(s==='all'||!s||owner(id)===s)&&(!fuCls||(D.byId[id]&&D.byId[id].c===fuCls)));
   const openIn=s=>bySeg(s).filter(id=>FU[id].st==='open');
-  const pendIn=s=>openIn(s).filter(id=>FU[id].due>=t&&!checkedOn(id,t));
+  const pendIn=s=>openIn(s).filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t));
   const timesIn=s=>bySeg(s).reduce((a,id)=>a+(FU[id].checks||[]).length,0);
   const owners=OWNERS.filter(o=>vis.some(id=>owner(id)===o));
   const segc=(k,lbl)=>'<div class="segc '+((fuSeg||'all')===k?'on':'')+'" data-a="seg" data-v="'+esc(k)+'"><b>'+esc(lbl)+'</b><div class="r"><span>Open</span><span>'+openIn(k).length+'</span></div><div class="r"><span>Check today</span><span>'+pendIn(k).length+'</span></div><div class="r"><span>Times checked</span><span>'+timesIn(k)+'</span></div></div>';
@@ -1449,7 +1454,7 @@ function vFollow(){
   if(ME.role!=='teacher')h+='<div class="seg">'+segc('all','Everyone')+owners.map(o=>segc(o,o)).join('')+'</div>';
   else h+='<div class="sect">Follow-ups for '+esc(ME.name)+'</div>';
   const seg=fuSeg||'all',items=bySeg(seg);
-  const open=items.filter(id=>FU[id].st==='open'),chk=open.filter(id=>FU[id].due>=t&&!checkedOn(id,t)),ended=open.filter(id=>FU[id].due<t),done=items.filter(id=>FU[id].st==='closed');
+  const open=items.filter(id=>FU[id].st==='open'),chk=open.filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t)),ended=open.filter(id=>FU[id].due<t),done=items.filter(id=>FU[id].st==='closed');
   const sugAll=fb().filter(r=>r.why.length&&!FU[r.id]&&(seg==='all'||ownerOf(r)===seg));
   const tabs=[['chk','Check today',chk.length],['open','All open',open.length],['over','Ended',ended.length],['done','Done',done.length],['sug','Needs follow-up',sugAll.length]];
   const cls=[...new Set(vis.map(id=>D.byId[id]&&D.byId[id].c).filter(Boolean))].sort((x,y)=>crank(x)-crank(y));
@@ -1579,12 +1584,12 @@ const sel=(n,arr,cur)=>'<select name="'+n+'">'+arr.map(o=>{const a=Array.isArray
 const dr=id=>document.querySelector('.drawer')?id:null;
 function startFU(id){
   const r=D.byId[id],auto=ownerOf(r);
-  formModal('Follow up: '+r.n,lab('Who follows up',sel('owner',OWNERS,auto))+lab('Keep checking for',sel('days',[['1','1 day'],['3','3 days'],['5','5 days'],['7','7 days'],['10','10 days'],['14','14 days'],['30','30 days']],'7'))+lab('Or pick an end date (optional)','<input type="date" name="due">')+lab('What should be checked?','<textarea name="note" rows="3" placeholder="e.g. Weak in Maths. Check notebook every day">'+esc(r.weak?'Learning concern: monitor progress':'')+'</textarea>')+'<div class="mut" style="font-size:12.5px;margin-top:8px">You will check once or more every day. Each check is counted.</div>','Start follow-up',v=>{const due=v.due&&v.due>=todayISO()?v.due:addDays(todayISO(),+v.days-1);FU[id]={st:'open',by:ME.name,role:ME.role,owner:v.owner,at:Date.now(),due,note:v.note.trim(),checks:[]};saveFU(id);toast('Follow-up started until '+fmtS(due)+'. Sent to '+v.owner)},dr(id));
+  formModal('Follow up: '+r.n,lab('Who follows up',sel('owner',OWNERS,auto))+lab('Keep checking for',sel('days',[['1','1 working day'],['3','3 working days'],['5','5 working days'],['7','7 working days'],['10','10 working days'],['14','14 working days'],['30','30 working days']],'7'))+lab('Or pick an end date (optional)','<input type="date" name="due">')+lab('What should be checked?','<textarea name="note" rows="3" placeholder="e.g. Weak in Maths. Check notebook every day">'+esc(r.weak?'Learning concern: monitor progress':'')+'</textarea>')+'<div class="mut" style="font-size:12.5px;margin-top:8px">You will check once or more every working day. Sundays are skipped and never counted as missed. Each check is counted.</div>','Start follow-up',v=>{const due=v.due&&v.due>=todayISO()?wkNext(v.due):wkAdd(todayISO(),+v.days);FU[id]={st:'open',by:ME.name,role:ME.role,owner:v.owner,at:Date.now(),due,note:v.note.trim(),checks:[]};saveFU(id);toast('Follow-up started until '+fmtS(due)+'. Sent to '+v.owner)},dr(id));
 }
 function checkFU(id){formModal('Check today',lab('What did you see? (optional)','<textarea name="note" rows="3" placeholder="e.g. Notebook complete, improving"></textarea>')+'<div class="mut" style="margin-top:10px;font-size:12.5px">Saved with time: '+fmtT(Date.now())+' by '+esc(ME.name)+'</div>','Save check',v=>{const x=FU[id];x.checks=(x.checks||[]).concat([{at:Date.now(),by:ME.name,note:v.note.trim()}]);saveFU(id);toast('Checked '+x.checks.length+' time'+(x.checks.length===1?'':'s')+' so far')},dr(id))}
-function dueFU(id){const b=FU[id].due>todayISO()?FU[id].due:todayISO();formModal('Keep checking longer',lab('Keep checking until','<input type="date" name="due" value="'+addDays(b,7)+'">')+'<div class="row" style="margin-top:8px">'+[3,7,14].map(n=>'<span class="mut" style="font-size:12.5px">Tip: today + '+n+' days = '+fmtS(addDays(todayISO(),n))+'</span>').join('')+'</div>','Save',v=>{if(!v.due)return false;FU[id].due=v.due;saveFU(id)},dr(id))}
+function dueFU(id){const b=FU[id].due>todayISO()?FU[id].due:todayISO();formModal('Keep checking longer',lab('Keep checking until','<input type="date" name="due" value="'+wkAdd(addDays(b,1),6)+'">')+'<div class="row" style="margin-top:8px">'+[3,7,14].map(n=>'<span class="mut" style="font-size:12.5px">Tip: '+n+' working days from today = '+fmtS(wkAdd(todayISO(),n))+'</span>').join('')+'</div><div class="mut" style="font-size:12.5px;margin-top:6px">A Sunday is moved to Monday.</div>','Save',v=>{if(!v.due)return false;FU[id].due=wkNext(v.due);saveFU(id);if(isSun(v.due))toast('Sunday moved to '+fmtS(FU[id].due))},dr(id))}
 function closeFU(id){formModal('Mark done',lab('Closing note (optional)','<textarea name="note" rows="3" placeholder="e.g. Child has improved, parent informed"></textarea>'),'Mark done',v=>{FU[id].st='closed';FU[id].closed={at:Date.now(),by:ME.name,note:v.note.trim()};saveFU(id);toast('Follow-up done')},dr(id))}
-function reopenFU(id){FU[id].st='open';delete FU[id].closed;if(FU[id].due<todayISO())FU[id].due=addDays(todayISO(),6);saveFU(id);toast('Reopened');render(true);if(document.querySelector('.drawer'))openDrawer(id)}
+function reopenFU(id){FU[id].st='open';delete FU[id].closed;if(FU[id].due<todayISO())FU[id].due=wkAdd(todayISO(),6);saveFU(id);toast('Reopened');render(true);if(document.querySelector('.drawer'))openDrawer(id)}
 function remAdd(id){
   const ta=[...document.querySelectorAll('[id="rt-'+id+'"]')].find(x=>x.value.trim())||document.getElementById('rt-'+id),tx=ta&&ta.value.trim();if(!tx){toast('Write a remark first');return}
   REM[id]=REM[id]||{items:[]};REM[id].items.push({id:uid(),at:Date.now(),by:ME.name,role:roleLbl(),text:tx});saveREM(id);render(true);refreshThreads(id);toast(id.slice(0,5)==='call-'?'Remark added. Call moved to Calls made':'Remark added');
@@ -1727,6 +1732,7 @@ function vCare(){
   return h+'</div>'}
 function render(keep){if(HOLD)return;try{render0(keep)}finally{try{syncHistory();paintSync()}catch(e){}}}
 function render0(keep){
+  try{fuNorm()}catch(e){}
   const y=window.scrollY;
   if(!ME&&ME_WAIT){$('#app').innerHTML='<div class="empty">Opening Parent Connect…</div>';return}
   if(window.GH&&ME&&!ME.va&&!ME.scope&&!ME.alloc)applyAlloc();
@@ -2172,7 +2178,7 @@ boot();
    ====================================================================== */
 (function(){
 'use strict';
-const DS={cg:'cls',seg:'rep',rc:'',rs:[],rf:'',rt:'',day:'',dk:'',fq:'act',fd:'',cp:'7',cf:'',ct:'',wf:'open',wc:'',wt:'wl',wcl:[],wse:[],ccl:[],cse:[],dcl:[],dse:[],xcl:[],xse:[],xp:'7',xf:'',xt:'',fus:'run',cqs:'all',rqc:'',was:'open',fp:'30',ff:'',ft:'',fcl:[],fse:[],acl:[],ase:[],
+const DS={cg:'cls',seg:'rep',rc:'',rs:[],rf:'',rt:'',day:'',dk:'',fq:'act',fd:'',cp:'7',cf:'',ct:'',wf:'open',wc:'',wt:'wl',wcl:[],wse:[],ccl:[],cse:[],dcl:[],dse:[],xcl:[],xse:[],fcc:'',fcs:'',fdp:'0',fdf:'',fdt:'',xp:'7',xf:'',xt:'',fus:'run',cqs:'all',rqc:'',was:'open',fp:'30',ff:'',ft:'',fcl:[],fse:[],acl:[],ase:[],
   ap:'30',af:'',at:'',tg:'d',drill:'',dtab:'a24',tcl:'',tse:'',tw:'t'};
 const ST={};                                   /* own records: id -> doc */
 let stSub=false,MEMO=new Map();
@@ -2186,8 +2192,8 @@ const WLs=()=>recs('wl');
 const myWL=()=>WLs().filter(w=>w.st!=='closed'&&String(w.staff||'').trim().toLowerCase()===meKey());
 window.dashOK=()=>!!ME&&(isMgr()||isCoord()||myWL().length>0);
 const segs=()=>{
-  if(isMgr())return[['rep','Class reports'],['day','Daily dashboard'],['fud','Follow-up desk'],['wl','Watchlist'],['an','Analytics'],['fur','Follow-ups report'],['cqr','Call requests'],['rqr','Requests report']];
-  if(isCoord())return[['rep','Class reports'],['fud','Follow-up desk'],['wl','Watchlist'],['an','Analytics'],['fur','Follow-ups report'],['cqr','Call requests'],['rqr','Requests report']];
+  if(isMgr())return[['rep','Class reports'],['day','Daily dashboard'],['fud','Follow-up desk'],['wl','Watchlist'],['an','Analytics'],['fur','Follow-ups report'],['cqr','Call requests'],['rqr','Requests report'],['fbc','Feedback Card']];
+  if(isCoord())return[['rep','Class reports'],['fud','Follow-up desk'],['wl','Watchlist'],['an','Analytics'],['fur','Follow-ups report'],['cqr','Call requests'],['rqr','Requests report'],['fbc','Feedback Card']];
   return[['wl','Watchlist']];
 };
 
@@ -2539,7 +2545,7 @@ function fuData(){
 function fuNext(r,I){const F=I.f,T=todayISO();
   if(!F)return'<span class="dz-red">Not started</span><div class="dz-s">Start a follow-up and choose who checks</div>';
   const lc=(F.checks||[]).slice(-1)[0],today=lc&&isoOf(new Date(lc.at))===T;
-  return(I.fuOver?'<span class="dz-red">'+(F.due<T?'Period ended '+fmtS(F.due):'Missed checks')+'</span>':today?'<span style="color:var(--ok);font-weight:600">Checked today</span>':'Check today')+'<div class="dz-s">'+H(F.owner)+' · till '+fmtS(F.due)+(lc?' · last '+fmtT(lc.at):'')+'</div>';
+  return(I.fuOver?'<span class="dz-red">'+(F.due<T?'Period ended '+fmtS(F.due):'Missed checks')+'</span>':today?'<span style="color:var(--ok);font-weight:600">Checked today</span>':isSun(T)?'<span class="dz-s">Sunday: school closed</span>':'Check today')+'<div class="dz-s">'+H(F.owner)+' · till '+fmtS(F.due)+(lc?' · last '+fmtT(lc.at):'')+'</div>';
 }
 function fuTable(L,tab,pdf){
   const live=!pdf&&canWL();
@@ -2949,7 +2955,7 @@ function doPdf(k){
 }
 /* ---------- view + events ---------- */
 /* ---------- Home tiles, WhatsApp images, roles ---------- */
-const SEGN={rep:['Class reports','Every query with teacher, PL and admin times'],day:['Daily dashboard','Today\'s messages and important cases'],fud:['Follow-up desk','Cases that need action'],wl:['Watchlist','Children who need watching and care'],an:['Analytics','Counts, tallies and recurring cases'],fur:['Follow-ups report','Class-wise: running, marked today or not'],cqr:['Call requests','Requested, called, remarks with times'],rqr:['Requests report','Category, status, actions and final remark']};
+const SEGN={rep:['Class reports','Every query with teacher, PL and admin times'],day:['Daily dashboard','Today\'s messages and important cases'],fud:['Follow-up desk','Cases that need action'],wl:['Watchlist','Children who need watching and care'],an:['Analytics','Counts, tallies and recurring cases'],fur:['Follow-ups report','Class-wise: running, marked today or not'],cqr:['Call requests','Requested, called, remarks with times'],rqr:['Requests report','Category, status, actions and final remark'],fbc:['Feedback Card','Class feedback with acknowledgement and remarks, as an image']};
 let TILE_C=null,TILE_K='',TILE_AT=0,TILE_RUN=false;
 const tileKey=()=>[D.f.length,D.c.length,Object.keys(ACK).length,Object.keys(FU).length,Object.keys(REM).length,Object.keys(ST).length,todayISO()].join('|');
 function tileCounts(){
@@ -2969,7 +2975,7 @@ window.dashTiles=function(){
   if((!TILE_C||TILE_K!==k||Date.now()-TILE_AT>120000)&&!TILE_RUN){TILE_RUN=true;setTimeout(()=>{try{MEMO=new Map();TILE_C=tileCounts();TILE_K=tileKey();TILE_AT=Date.now()}catch(e){}TILE_RUN=false;const el=document.getElementById('dz-home');if(el&&view==='ov')el.outerHTML=dashTiles()},400)}
   const n=TILE_C||{};
   const lbl={rep:'queries, last 7 days',day:'important today',fud:'need follow-up',wl:'children',an:'pending acknowledgement',fur:'running',cqr:'calls waiting',rqr:'requests, last 7 days'};
-  return'<div id="dz-home"><div class="sect">Reports</div><div class="dz-home">'+S.map(s=>'<button class="dz-ht" data-a="dash" data-v="'+s[0]+'">'+ico({rep:'cl',day:'ov',fud:'fu',wl:'cc',an:'db',fur:'fu',cqr:'ca',rqr:'rq'}[s[0]]||'db')+'<b>'+H(SEGN[s[0]]?SEGN[s[0]][0]:s[1])+'</b><small>'+(n[s[0]]!=null?n[s[0]]+' '+lbl[s[0]]:H(SEGN[s[0]]?SEGN[s[0]][1]:''))+'</small></button>').join('')+'</div></div>';
+  return'<div id="dz-home"><div class="sect">Reports</div><div class="dz-home">'+S.map(s=>'<button class="dz-ht" data-a="dash" data-v="'+s[0]+'">'+ico({rep:'cl',day:'ov',fud:'fu',wl:'cc',an:'db',fur:'fu',cqr:'ca',rqr:'rq',fbc:'fb'}[s[0]]||'db')+'<b>'+H(SEGN[s[0]]?SEGN[s[0]][0]:s[1])+'</b><small>'+(n[s[0]]!=null?n[s[0]]+' '+lbl[s[0]]:H(SEGN[s[0]]?SEGN[s[0]][1]:''))+'</small></button>').join('')+'</div></div>';
 };
 window.dashGo=function(seg){DS.seg=seg;view='db';render();window.scrollTo(0,0)};
 /* who: teacher, PL or admin (Harsh, Vaishali, Preeti Daga count as admin) */
@@ -3056,7 +3062,7 @@ function furTable(L,pdf){
   return'<table class="dz-t'+(pdf?' pdf':'')+'"><thead><tr><th>Student</th><th>Case</th><th>Follow-up</th><th>Marked today?</th><th>All checks</th><th>Status</th></tr></thead><tbody>'+L.map(x=>{const r=x.r,F=x.F;
     return'<tr class="'+(x.over?'dz-miss':'')+'"><td>'+(pdf?'<b>'+H(r.n)+'</b><div class="dz-s">'+H(r.c)+'</div>':stuLink(r))+'</td><td><div class="dz-q">'+H(clip(r.t,200))+'</div><div class="dz-s">'+fmtS(r.d)+' · '+H(r.m||'')+'</div></td>'
     +'<td>'+H(F.owner||'')+'<div class="dz-s">Started '+fmtT(F.at)+' by '+H(F.by||'')+'</div><div class="dz-s">Till '+fmtS(F.due)+(F.note?' · '+H(F.note):'')+'</div></td>'
-    +'<td class="nw">'+(!x.run?'—':x.today?'<span style="color:var(--ok);font-weight:700">Yes</span><div class="dz-s">'+fmtT(x.today.at)+' · '+H(x.today.by)+'</div>':'<span class="dz-red">Not marked</span>')+'</td>'
+    +'<td class="nw">'+(!x.run?'—':isSun(todayISO())&&!x.today?'<span class="dz-s">Sunday: school closed</span>':x.today?'<span style="color:var(--ok);font-weight:700">Yes</span><div class="dz-s">'+fmtT(x.today.at)+' · '+H(x.today.by)+'</div>':'<span class="dz-red">Not marked</span>')+'</td>'
     +'<td>'+tl(x.ch.map(c=>[fmtT(c.at),H(c.by)+(c.note?': '+H(clip(c.note,100)):'')]))+'<div class="dz-s">'+x.ch.length+' check'+(x.ch.length===1?'':'s')+'</div></td>'
     +'<td>'+(x.k==='closed'?pill('Closed','ok')+'<div class="dz-s">'+(F.closed?fmtT(F.closed.at)+' · '+H(F.closed.by)+(F.closed.note?': '+H(F.closed.note):''):'')+'</div>':x.over?pill(F.due<todayISO()?'Period over':'Checks missed','bad'):pill('Running','amb'))+'</td></tr>'}).join('')+'</tbody></table>';
 }
@@ -3068,7 +3074,7 @@ function vFur(){
   +'<p class="dz-note">Every follow-up started in Parent Connect for the selected classes, with who checks, whether they marked a check today and every check so far.</p>'
   +(L.length?'<div class="dz-sc">'+furTable(L)+'</div>':'<div class="dz-empty">No follow-ups for this selection.</div>')+'</div>';
   const run=A.filter(x=>x.run);
-  h+='<div class="sect dz-nums">Numbers</div><div class="dz-ks">'+kpi(run.length,'Running','amb')+kpi(run.filter(x=>x.today).length,'Marked today','ok')+kpi(run.filter(x=>!x.today).length,'Not marked today','bad')+kpi(A.filter(x=>x.over).length,'Overdue','bad')+kpi(A.filter(x=>!x.run).length,'Closed','ok')+'</div>';
+  h+='<div class="sect dz-nums">Numbers</div><div class="dz-ks">'+kpi(run.length,'Running','amb')+kpi(run.filter(x=>x.today).length,'Marked today','ok')+kpi(isSun(todayISO())?0:run.filter(x=>!x.today).length,'Not marked today','bad',isSun(todayISO())?'Sunday: school closed':'')+kpi(A.filter(x=>x.over).length,'Overdue','bad')+kpi(A.filter(x=>!x.run).length,'Closed','ok')+'</div>';
   h+=tallyT('Follow-ups by class',xSub(),secsOf(A.map(x=>x.r)).map(s=>[s,s]),[{l:'Running',f:s=>run.filter(x=>x.r.c===s).length,k:'amb'},{l:'Marked today',f:s=>run.filter(x=>x.r.c===s&&x.today).length,k:'ok'},{l:'Not marked today',f:s=>run.filter(x=>x.r.c===s&&!x.today).length,k:'bad'},{l:'Overdue',f:s=>A.filter(x=>x.r.c===s&&x.over).length,k:'bad'},{l:'Closed',f:s=>A.filter(x=>x.r.c===s&&!x.run).length,k:'ok'}],{first:'Class'});
   return h;
 }
@@ -3137,11 +3143,100 @@ function waData2(k){
     return{title:'Requests'+(DS.rqc?' · '+DS.rqc:''),sub:xSub(),sum:[[L.length,'requests'],[L.filter(x=>x.st==='Done').length,'done'],[L.filter(x=>x.st==='Not acknowledged').length,'not acknowledged']],groups:[['Requests',L.map(x=>({n:x.r.n,c:x.r.c,t:x.r.t,tags:[[x.cat,'sky'],[x.st,x.st==='Done'?'ok':x.st==='Not acknowledged'?'bad':'amb']],lines:['Received '+H(exactTime(x.r)?fmtT(recvMs(x.r)):fmtS(x.r.d)),x.I.fa?'Acknowledged '+H(fmtT(x.I.fa.at))+' · '+H(x.I.fa.by):'',x.fin?'Final: '+H(clip(x.fin.text,100))+' · '+H(x.fin.by):'']}))]]}}
   return null;
 }
+/* ---------- Feedback Card: class and section feedback for a day or period, with a WhatsApp report image ---------- */
+const CTN={Complain:'Complaint','Call Arrange':'Call arranged'};
+const ctName=c=>CTN[c]||c||'Informative Update';
+const CTCOL={Complaint:'bad',Concern:'amb',Request:'sky',Query:'pur','Assistance Required':'sky','Lost and Found':'mut','Informative Update':'mut'};
+function fbcRange(){const T=todayISO(),d=dOf(T);
+  if(DS.fdp==='1'){const y=addDays(T,-1);return[y,y]}
+  if(DS.fdp==='w'){const k=(d.getDay()+6)%7;return[addDays(T,-k),T]}
+  if(DS.fdp==='m')return[T.slice(0,8)+'01',T];
+  if(DS.fdp==='c'){const f=DS.fdf||T,t=DS.fdt||f;return f<=t?[f,t]:[t,f]}
+  return[T,T]}
+const fbcDateLbl=()=>{const[f,t]=fbcRange();return f===t?WD[dOf(f).getDay()]+', '+fmtS(f)+' '+f.slice(0,4):fmtS(f)+' to '+fmtS(t)+' '+t.slice(0,4)};
+function fbcRems(r){const L=remItems(r.id).slice().sort((a,b)=>(a.when||a.at)-(b.when||b.at)).map(x=>({at:x.when||x.at,by:x.by,role:x.role||'',text:x.text||''}));
+  if(r.s&&String(r.s).trim())L.unshift({at:0,by:'Feedback sheet',role:'',text:String(r.s).trim()});return L}
+function fbcData(){
+  const[f,t]=fbcRange(),seen=new Set(),out=[];if(!DS.fcc)return out;
+  D.f.filter(r=>inS(r)&&r.d>=f&&r.d<=t&&cbase(r.c)===DS.fcc&&(!DS.fcs||r.c===DS.fcs)).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:crank(a.c)-crank(b.c)||String(a.n).localeCompare(String(b.n))||recvMs(a)-recvMs(b)).forEach(r=>{
+    const k=String(r.n||'').trim().toLowerCase()+'|'+r.c+'|'+r.d+'|'+String(r.t||'').trim().toLowerCase();if(seen.has(k))return;seen.add(k);
+    const acks=akItems(r.id),rems=fbcRems(r);out.push({r,type:ctName(r.ct),acks,rems,ack:acks.length>0,rem:rems.length>0})});
+  return out;
+}
+function fbcCard(x,img){const r=x.r;
+  return'<div class="fbc-c"><div class="fbc-h"><b>'+H(r.n||'Unnamed')+'</b>'+(img||!DS.fcs?'<span class="fbc-cl">'+H(r.c)+'</span>':'')+'<span class="fbc-ty '+(CTCOL[x.type]||'mut')+'">'+H(x.type)+'</span><span class="fbc-dt">'+(exactTime(r)?fmtT(recvMs(r)):fmtS(r.d))+(r.m?' · '+H(r.m):'')+'</span></div>'
+  +'<div class="fbc-lb">Parent query</div><div class="fbc-q">'+H(r.t||'')+'</div>'
+  +'<div class="fbc-lb">Remark</div>'+(x.rem?x.rems.map(z=>'<div class="fbc-rm">'+H(z.text)+'<span> — '+H(z.by)+(z.at?', '+fmtT(z.at):'')+'</span></div>').join(''):'<div class="fbc-rm fbc-none">No remark added</div>')
+  +'<div class="fbc-st"><span class="fbc-i '+(x.ack?'ok':'bad')+'"><i></i>'+(x.ack?'Acknowledged':'Not acknowledged')+'</span>'+(x.ack?'<span class="fbc-by">'+x.acks.map(a=>H(a.by)).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'</span>':'')+'<span class="fbc-i '+(x.rem?'ok':'bad')+'"><i></i>'+(x.rem?'Remark added':'No remark added')+'</span></div></div>';
+}
+const fbcTally=L=>[['Total feedback entries',L.length,''],['Acknowledged',L.filter(x=>x.ack).length,'ok'],['Not acknowledged',L.filter(x=>!x.ack).length,'bad'],['Remark added',L.filter(x=>x.rem).length,'ok'],['No remark added',L.filter(x=>!x.rem).length,'bad']];
+function vFbc(){
+  const T=todayISO(),base=D.f.filter(r=>inS(r)),cls=[...new Set(base.map(r=>cbase(r.c)))].sort((a,b)=>crank(a+'A')-crank(b+'A'));
+  if(DS.fcc&&!cls.includes(DS.fcc))DS.fcc='';
+  const secs=DS.fcc?[...new Set(base.filter(r=>cbase(r.c)===DS.fcc).map(r=>r.c))].sort((a,b)=>crank(a)-crank(b)):[];if(DS.fcs&&!secs.includes(DS.fcs))DS.fcs='';
+  const[f,t]=fbcRange();
+  let h='<div class="card dz-f"><div class="dz-fr"><label>Class</label>'+chips('fcc',cls.map(b=>[b,clsName(b)]),DS.fcc)+'</div>'
+  +(secs.length?'<div class="dz-fr"><label>Section</label>'+chips('fcs',(secs.length>1?[['','All sections']]:[]).concat(secs.map(s=>[s,s])),DS.fcs)+'</div>':'')
+  +'<div class="dz-fr"><label>Date</label>'+chips('fdp',[['0','Today'],['1','Yesterday'],['w','This week'],['m','This month'],['c','Custom dates']],DS.fdp||'0')+'</div>'
+  +(DS.fdp==='c'?'<div class="dz-fr"><label>From</label><div class="dz-dates"><input type="date" data-dc="fdf" value="'+f+'" max="'+T+'"><span>to</span><input type="date" data-dc="fdt" value="'+t+'" max="'+T+'"></div></div>':'')+'</div>';
+  if(!DS.fcc)return h+'<div class="dz-empty">Choose a class to see its Feedback Card.</div>';
+  const L=fbcData();
+  h+='<div class="fbc-top"><div><div class="fbc-cs">'+H(DS.fcs||clsName(DS.fcc)+(secs.length>1?' · all sections':''))+'</div><div class="dz-s">'+H(fbcDateLbl())+' · '+L.length+' feedback</div></div><div class="dz-btns"><button class="btn navy" data-d="fbcimg" data-v="copy"'+(L.length?'':' disabled')+'>Copy image</button><button class="btn" data-d="fbcimg" data-v="dl"'+(L.length?'':' disabled')+'>Download image</button></div></div>';
+  h+=L.length?L.map(x=>fbcCard(x)).join(''):'<div class="dz-empty">No feedback for '+H(DS.fcs||clsName(DS.fcc))+' on these dates.</div>';
+  h+='<div class="sect dz-nums">Summary</div><div class="dz-ks">'+fbcTally(L).map(s=>kpi(s[1],s[0],s[2])).join('')+'</div>';
+  return h;
+}
+/* report image: FEEDBACK CARD, split into numbered pages so nothing is cut or shrunk */
+function fbcShell(L,page,pages,withTally){
+  const[f,t]=fbcRange();
+  return'<div class="fbi-hd"><img src="../fis/fis-logo-192.png" alt="" onerror="this.remove()"><div><div class="fbi-sc">FLOURISH INTERNATIONAL SCHOOL, BIKANER</div><div class="fbi-ti">FEEDBACK CARD</div></div></div>'
+  +'<div class="fbi-meta"><div><span>Class</span><b>'+H(DS.fcs||clsName(DS.fcc)+' (all sections)')+'</b></div><div><span>'+(f===t?'Date':'Dates')+'</span><b>'+H(fbcDateLbl())+'</b></div>'+(pages>1?'<div><span>Page</span><b>'+page+' of '+pages+'</b></div>':'')+'</div>'
+  +L.map(x=>fbcCard(x,1)).join('')
+  +(withTally?'<div class="fbi-tl"><div class="fbi-tlh">Summary</div>'+fbcTally(fbcData()).map(s=>'<div class="fbi-tr '+s[2]+'"><span>'+s[0]+'</span><b>'+s[1]+'</b></div>').join('')+'</div>':'')
+  +'<div class="fbi-ft">Parent Connect · '+H(fmtT(Date.now()))+' · Staff use only'+(pages>1?' · Page '+page+' of '+pages:'')+'</div>';
+}
+async function fbcPages(){
+  const L=fbcData(),box=document.createElement('div');box.className='fbi';document.body.appendChild(box);
+  box.innerHTML=fbcShell(L,1,1,true);
+  const cards=[...box.querySelectorAll('.fbc-c')].map(c=>c.offsetHeight+14),head=box.querySelector('.fbi-meta').offsetTop+box.querySelector('.fbi-meta').offsetHeight+20,tail=box.querySelector('.fbi-tl').offsetHeight+80;
+  box.remove();
+  const MAXH=1900,pages=[];let cur=[],hgt=head;
+  L.forEach((x,i)=>{if(cur.length&&hgt+cards[i]>MAXH){pages.push(cur);cur=[];hgt=head}cur.push(x);hgt+=cards[i]});
+  if(cur.length&&hgt+tail>MAXH+300){pages.push(cur);cur=[]}pages.push(cur);
+  return pages;
+}
+async function fbcImg(mode){
+  const L=fbcData();if(!L.length)return;toast('Preparing image…');
+  try{await loadH2C()}catch(e){toast('Could not load the image tool. Check the internet');return}
+  const P=await fbcPages(),files=[],base=fileD('Feedback Card '+(DS.fcs||clsName(DS.fcc))+' '+fbcRange().join(' to '));
+  for(let i=0;i<P.length;i++){const w=document.createElement('div');w.className='fbi';w.innerHTML=fbcShell(P[i],i+1,P.length,i===P.length-1);document.body.appendChild(w);
+    const cv=await html2canvas(w,{scale:1.6,backgroundColor:'#ffffff',useCORS:true,windowWidth:760});w.remove();
+    const b=await new Promise(ok=>cv.toBlob(ok,'image/png'));files.push({b,name:base+(P.length>1?'_page'+(i+1):'')+'.png'})}
+  if(mode==='dl'){files.forEach((f,i)=>setTimeout(()=>fbcDl(f),i*700));toast(files.length>1?files.length+' pages downloaded. Send them in order':'Image downloaded');return}
+  if(files.length>1){fbcPick(files,mode);return}
+  const f=files[0];
+  try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':f.b})]);toast('Image copied. Paste it in the WhatsApp group');return}}catch(e){}
+  fbcPick(files,mode);
+}
+function fbcDl(f){const a=document.createElement('a');a.href=URL.createObjectURL(f.b);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+function fbcPick(files,mode){
+  const urls=files.map(f=>URL.createObjectURL(f.b));
+  const o=overlay('<div class="mod dz-mod"><div class="dz-hd"><h3>Feedback Card image'+(files.length>1?' · '+files.length+' pages':'')+'</h3><button class="btn sm" data-fx="x">Close</button></div>'
+  +(mode==='copy'?'<p class="dz-note">'+(files.length>1?'The report is in '+files.length+' pages so nothing is cut off. Copy or download each page and send them in order.':'Copy did not work on this phone. Download the image or share it.')+'</p>':'')
+  +files.map((f,i)=>'<div class="fbi-pv"><img src="'+urls[i]+'" alt="Page '+(i+1)+'"><div class="dz-btns"><button class="btn navy sm" data-fx="c" data-i="'+i+'">Copy'+(files.length>1?' page '+(i+1):'')+'</button><button class="btn sm" data-fx="d" data-i="'+i+'">Download'+(files.length>1?' page '+(i+1):'')+'</button></div></div>').join('')
+  +'<div class="dz-btns" style="margin-top:10px">'+(files.length>1?'<button class="btn" data-fx="all">Download all pages</button>':'')+(navigator.canShare?'<button class="btn pri" data-fx="sh">Share to WhatsApp</button>':'')+'</div></div>',true);
+  const close=()=>{o.remove();urls.forEach(u=>URL.revokeObjectURL(u))};
+  o.querySelector('[data-fx=x]').onclick=close;
+  o.querySelectorAll('[data-fx=c]').forEach(b=>b.onclick=async()=>{const f=files[+b.dataset.i];try{await navigator.clipboard.write([new ClipboardItem({'image/png':f.b})]);toast('Page copied. Paste it in WhatsApp')}catch(e){toast('This phone does not allow copying images. Use Download or Share')}});
+  o.querySelectorAll('[data-fx=d]').forEach(b=>b.onclick=()=>fbcDl(files[+b.dataset.i]));
+  const al=o.querySelector('[data-fx=all]');if(al)al.onclick=()=>files.forEach((f,i)=>setTimeout(()=>fbcDl(f),i*600));
+  const sh=o.querySelector('[data-fx=sh]');if(sh)sh.onclick=async()=>{try{const fl=files.map(f=>new File([f.b],f.name,{type:'image/png'}));if(navigator.canShare({files:fl}))await navigator.share({files:fl,title:'Feedback Card'});else toast('Sharing is not available here. Use Download')}catch(e){}};
+}
 window.vDash=function(){
   MEMO=new Map();NATM.clear();WA_C=null;
   const S=segs();if(!S.some(s=>s[0]===DS.seg))DS.seg=S[0][0];
   let h='<div class="dz"><div class="dz-top"><button class="btn sm" data-d="home">‹ Home</button><b>'+H(SEGN[DS.seg]?SEGN[DS.seg][0]:'Dashboard')+'</b></div><div class="dz-tabs">'+S.map(s=>'<button class="'+(DS.seg===s[0]?'on':'')+'" data-d="seg" data-v="'+s[0]+'">'+H(s[1])+'</button>').join('')+'</div>';
-  try{h+=DS.seg==='rep'?vRep():DS.seg==='day'?vDay():DS.seg==='fud'?vFud():DS.seg==='wl'?vWl():DS.seg==='fur'?vFur():DS.seg==='cqr'?vCqr():DS.seg==='rqr'?vRqr():vAn()}catch(e){h+='<div class="card dz-empty">This section could not be shown: '+H(e.message)+'</div>';try{srvLog('dash '+e.message)}catch(_){}}
+  try{h+=DS.seg==='rep'?vRep():DS.seg==='day'?vDay():DS.seg==='fud'?vFud():DS.seg==='wl'?vWl():DS.seg==='fur'?vFur():DS.seg==='cqr'?vCqr():DS.seg==='rqr'?vRqr():DS.seg==='fbc'?vFbc():vAn()}catch(e){h+='<div class="card dz-empty">This section could not be shown: '+H(e.message)+'</div>';try{srvLog('dash '+e.message)}catch(_){}}
   return h+'</div>';
 };
 function dismiss(id){const r=D.byId[id];if(!r)return;formModal('Follow-up not needed: '+r.n,lab('Why is no follow-up needed? (optional)','<textarea name="t" rows="2" placeholder="e.g. Parent informed, matter settled on call"></textarea>'),'Mark not needed',v=>{stSave('dzd-'+id,{k:'dzd',id:'dzd-'+id,case:id,st:'dismissed',by:ME.name,at:Date.now(),note:v.t.trim()});toast('Marked not needed')})}
@@ -3152,6 +3247,7 @@ document.addEventListener('click',e=>{
   if(a==='seg'){DS.seg=v;render(true);window.scrollTo(0,0)}
   else if(a==='home'){view='ov';render();window.scrollTo(0,0)}
   else if(a==='waimg')waImg(v);
+  else if(a==='fbcimg')fbcImg(v);
   else if(a==='set'){const k=b.dataset.k;
     if(k==='rc'){DS.rc=v;DS.rs=[]}
     else if(k==='rq'){const T=todayISO();DS.rt=T;DS.rf=v==='m'?T.slice(0,8)+'01':addDays(T,-(+v)+1)}
@@ -3160,6 +3256,7 @@ document.addEventListener('click',e=>{
     else if(k==='wcl'){DS.wcl=v;DS.wse=''}
     else if(k==='tcl'){DS.tcl=v;DS.tse=''}
     else if(k==='fcl'){DS.fcl=v;DS.fse=''}
+    else if(k==='fcc'){DS.fcc=v;DS.fcs=''}
     else if(k==='acl'){DS.acl=v;DS.ase='';DS.drill=''}
     else if(k==='ase'){DS.ase=v;DS.drill=''}
     else if(k==='ap'){DS.ap=v;DS.drill=''}
@@ -3191,7 +3288,7 @@ stBoot();
 .dz-tt th{white-space:nowrap}.dz-tt td{vertical-align:middle}.dz-tt td:first-child,.dz-tt th:first-child{position:sticky;left:0;z-index:1;background:#fff}.dz-tt th:first-child{background:#F3F5FA}.dz-tt tbody tr:nth-child(even) td:first-child{background:#FAFBFD}.dz-tt td{text-align:center;font-variant-numeric:tabular-nums;font-weight:600}.dz-tt td:first-child,.dz-tt th:first-child{text-align:left;white-space:nowrap}.dz-tt th{text-align:center}
 .dz-tt .dz-tot td{background:#1B3156!important;color:#fff;font-weight:800}.dz-z{color:#c3cad8;font-weight:500}
 .dz-h-bad{background:#FCE9EB!important;color:#B42335}.dz-h-amb{background:#FDF1DC!important;color:#8a5a05}.dz-h-ok{background:#E3F5EC!important;color:#157a51}.dz-h-sky{background:#E4F4FC!important;color:#17709e}.dz-h-pur{background:#EFE8F6!important;color:#572686}
-.dz-tt tr.dz-cl:hover td{outline:1px solid #c9d2e3}.dz-sc>.dz-t:not(.dz-tt){min-width:760px}.dz-home{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}.dz-ht{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:#fff;border:1px solid #E2E7F0;border-left:4px solid var(--navy);border-radius:14px;padding:12px 12px 11px;cursor:pointer;font:inherit;color:var(--navy);box-shadow:0 1px 3px rgba(20,35,63,.05)}.dz-ht svg{width:22px;height:22px;fill:none;stroke:var(--mag);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.dz-ht b{font-size:14.5px}.dz-ht small{font-size:11.5px;color:#667391}.dz-top{display:flex;align-items:center;gap:10px;margin:0 0 10px}.dz-top b{font-size:16px;color:var(--navy)}.dz-nums{margin-top:18px}.wa-b{white-space:nowrap}.dz-sc>.dz-rt{min-width:1500px}.dz-rt th.dz-gh{text-align:center;border-bottom:1px solid rgba(255,255,255,.35)}.dz-rt td.dz-g-pl{background:#f6f9fd}.dz-rt td.dz-g-admin{background:#fbf7fd}.wa-shot{position:fixed;left:-10000px;top:0;width:420px;padding:14px;background:#F4F6FA;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#18223A;box-sizing:border-box}.wa-hd{display:flex;gap:10px;align-items:center;background:#1B3156;color:#fff;border-radius:12px;padding:10px 12px}.wa-hd img{width:38px;height:38px;border-radius:8px;background:#fff}.wa-sc{font-size:10px;opacity:.85}.wa-ti{font-size:16px;font-weight:800;line-height:1.2}.wa-su{font-size:11.5px;opacity:.9}.wa-sum{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.wa-sum span{background:#fff;border:1px solid #E2E7F0;border-radius:20px;padding:3px 9px;font-size:11.5px}.wa-sum b{color:#E91D69}.wa-g{font-size:12px;font-weight:800;color:#1B3156;margin:10px 2px 6px;text-transform:uppercase;letter-spacing:.3px}.wa-c{background:#fff;border:1px solid #E2E7F0;border-radius:12px;padding:9px 11px;margin-bottom:7px;font-size:12px;line-height:1.35}.wa-h{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:4px}.wa-h b{font-size:13.5px}.wa-cl{background:#EEF1F7;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}.wa-p{border-radius:10px;padding:1px 7px;font-size:10.5px;font-weight:700;background:#EEF1F7;color:#3b4763}.wa-p.bad{background:#FDE7EE;color:#B4124F}.wa-p.amb{background:#FDF1DC;color:#8A5A00}.wa-p.ok{background:#E3F5EA;color:#1C7A43}.wa-p.sky{background:#E2F1FA;color:#0E5F8A}.wa-p.pur{background:#EFE7F7;color:#572686}.wa-t{color:#18223A;margin-bottom:3px}.wa-l{color:#55617c;font-size:11.3px}.wa-red{color:#C21858;font-weight:700}.wa-more{text-align:center;font-size:12px;color:#55617c;margin:6px 0}.wa-ft{text-align:center;font-size:10px;color:#7a869c;margin-top:8px}.dz-tt td.dz-cc{cursor:pointer;text-decoration:underline;text-decoration-color:rgba(0,0,0,.18);text-underline-offset:3px}.dz-tt td.dz-cc:hover{outline:2px solid #1B3156;outline-offset:-2px}.dz-sub{margin-bottom:10px}
+.dz-tt tr.dz-cl:hover td{outline:1px solid #c9d2e3}.dz-sc>.dz-t:not(.dz-tt){min-width:760px}.fbc-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#1B3156;color:#fff;border-radius:14px;padding:12px 14px;margin:6px 0 12px}.fbc-top .dz-s{color:#cfd7e6}.fbc-cs{font-size:22px;font-weight:800;letter-spacing:.3px}.fbc-top .btn{white-space:nowrap}.fbc-top .btn:not(.navy){background:#fff;color:#1B3156}.fbc-top .btn.navy{background:#E91D69;border-color:#E91D69;color:#fff}.fbc-c{background:#fff;border:1px solid #E2E7F0;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(20,35,63,.04)}.fbc-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}.fbc-h b{font-size:15.5px;color:#1B3156}.fbc-cl{background:#EEF1F7;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:700;color:#3b4763}.fbc-dt{margin-left:auto;font-size:11.5px;color:#7a869c}.fbc-ty{border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;background:#EEF1F7;color:#475569}.fbc-ty.bad{background:#FDE7EE;color:#B4124F}.fbc-ty.amb{background:#FDF1DC;color:#8A5A00}.fbc-ty.sky{background:#E2F1FA;color:#0E5F8A}.fbc-ty.pur{background:#EFE7F7;color:#572686}.fbc-lb{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a94a8;margin:6px 0 2px}.fbc-q{font-size:14px;line-height:1.5;color:#18223A;white-space:pre-wrap}.fbc-rm{font-size:13.5px;line-height:1.45;color:#18223A;background:#F7F8FB;border-radius:8px;padding:6px 9px;margin-top:4px;white-space:pre-wrap}.fbc-rm span{color:#7a869c;font-size:12px}.fbc-none{color:#9aa3b5;font-style:italic;background:#fafbfc}.fbc-st{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:9px;padding-top:8px;border-top:1px dashed #E2E7F0}.fbc-i{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700}.fbc-i i{width:9px;height:9px;border-radius:50%;display:inline-block}.fbc-i.ok{color:#1C7A43}.fbc-i.ok i{background:#22A35A}.fbc-i.bad{color:#B4124F}.fbc-i.bad i{background:#E0335E}.fbc-by{font-size:11.5px;color:#7a869c}.fbi{position:fixed;left:-10000px;top:0;width:760px;background:#fff;padding:28px 30px 22px;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#18223A}.fbi .fbc-c{border:1px solid #DDE3EE;box-shadow:none;padding:14px 16px;margin-bottom:14px;border-radius:12px}.fbi .fbc-h b{font-size:19px}.fbi .fbc-q{font-size:17px}.fbi .fbc-rm{font-size:16px}.fbi .fbc-rm span{font-size:14px}.fbi .fbc-ty{font-size:13px}.fbi .fbc-cl{font-size:13px}.fbi .fbc-dt{font-size:13px}.fbi .fbc-lb{font-size:12px}.fbi .fbc-i{font-size:14px}.fbi .fbc-i i{width:11px;height:11px}.fbi .fbc-by{font-size:13px}.fbi-hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #1B3156;padding-bottom:14px}.fbi-hd img{width:58px;height:58px}.fbi-sc{font-size:13px;font-weight:700;letter-spacing:.12em;color:#E91D69}.fbi-ti{font-size:30px;font-weight:900;letter-spacing:.08em;color:#1B3156;line-height:1.1}.fbi-meta{display:flex;gap:10px;margin:14px 0 18px}.fbi-meta div{flex:1;background:#F4F6FA;border-radius:10px;padding:8px 12px}.fbi-meta span{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7a869c}.fbi-meta b{font-size:19px;color:#1B3156}.fbi-tl{border:2px solid #1B3156;border-radius:12px;padding:12px 16px;margin-top:6px}.fbi-tlh{font-size:14px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#1B3156;margin-bottom:6px}.fbi-tr{display:flex;justify-content:space-between;font-size:17px;padding:5px 0;border-bottom:1px solid #EEF1F7}.fbi-tr:last-child{border-bottom:0}.fbi-tr b{font-size:19px}.fbi-tr.ok b{color:#1C7A43}.fbi-tr.bad b{color:#B4124F}.fbi-ft{text-align:center;font-size:12px;color:#8a94a8;margin-top:14px}.fbi-pv{margin:10px 0;border:1px solid #E2E7F0;border-radius:10px;padding:8px}.fbi-pv img{width:100%;display:block;border-radius:6px;margin-bottom:6px}.dz-home{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}.dz-ht{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:#fff;border:1px solid #E2E7F0;border-left:4px solid var(--navy);border-radius:14px;padding:12px 12px 11px;cursor:pointer;font:inherit;color:var(--navy);box-shadow:0 1px 3px rgba(20,35,63,.05)}.dz-ht svg{width:22px;height:22px;fill:none;stroke:var(--mag);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.dz-ht b{font-size:14.5px}.dz-ht small{font-size:11.5px;color:#667391}.dz-top{display:flex;align-items:center;gap:10px;margin:0 0 10px}.dz-top b{font-size:16px;color:var(--navy)}.dz-nums{margin-top:18px}.wa-b{white-space:nowrap}.dz-sc>.dz-rt{min-width:1500px}.dz-rt th.dz-gh{text-align:center;border-bottom:1px solid rgba(255,255,255,.35)}.dz-rt td.dz-g-pl{background:#f6f9fd}.dz-rt td.dz-g-admin{background:#fbf7fd}.wa-shot{position:fixed;left:-10000px;top:0;width:420px;padding:14px;background:#F4F6FA;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#18223A;box-sizing:border-box}.wa-hd{display:flex;gap:10px;align-items:center;background:#1B3156;color:#fff;border-radius:12px;padding:10px 12px}.wa-hd img{width:38px;height:38px;border-radius:8px;background:#fff}.wa-sc{font-size:10px;opacity:.85}.wa-ti{font-size:16px;font-weight:800;line-height:1.2}.wa-su{font-size:11.5px;opacity:.9}.wa-sum{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.wa-sum span{background:#fff;border:1px solid #E2E7F0;border-radius:20px;padding:3px 9px;font-size:11.5px}.wa-sum b{color:#E91D69}.wa-g{font-size:12px;font-weight:800;color:#1B3156;margin:10px 2px 6px;text-transform:uppercase;letter-spacing:.3px}.wa-c{background:#fff;border:1px solid #E2E7F0;border-radius:12px;padding:9px 11px;margin-bottom:7px;font-size:12px;line-height:1.35}.wa-h{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:4px}.wa-h b{font-size:13.5px}.wa-cl{background:#EEF1F7;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}.wa-p{border-radius:10px;padding:1px 7px;font-size:10.5px;font-weight:700;background:#EEF1F7;color:#3b4763}.wa-p.bad{background:#FDE7EE;color:#B4124F}.wa-p.amb{background:#FDF1DC;color:#8A5A00}.wa-p.ok{background:#E3F5EA;color:#1C7A43}.wa-p.sky{background:#E2F1FA;color:#0E5F8A}.wa-p.pur{background:#EFE7F7;color:#572686}.wa-t{color:#18223A;margin-bottom:3px}.wa-l{color:#55617c;font-size:11.3px}.wa-red{color:#C21858;font-weight:700}.wa-more{text-align:center;font-size:12px;color:#55617c;margin:6px 0}.wa-ft{text-align:center;font-size:10px;color:#7a869c;margin-top:8px}.dz-tt td.dz-cc{cursor:pointer;text-decoration:underline;text-decoration-color:rgba(0,0,0,.18);text-underline-offset:3px}.dz-tt td.dz-cc:hover{outline:2px solid #1B3156;outline-offset:-2px}.dz-sub{margin-bottom:10px}
 .dz-shot{position:fixed;left:-10000px;top:0;width:760px;background:#fff;padding:18px;font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#18223A}.dz-shot .dz-t th{background:#1B3156!important;color:#fff!important}.dz-shot td,.dz-shot th{position:static!important}.dz-shot .dz-t td{vertical-align:middle}.dz-shot table{width:100%;border-collapse:collapse;font-size:13px}.dz-shot th{background:#1B3156;color:#fff;padding:8px;font-size:11px;text-transform:uppercase}.dz-shot td{padding:8px;border-bottom:1px solid #E2E7F0;text-align:center}.dz-shot td:first-child,.dz-shot th:first-child{text-align:left}
 .dz-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;scrollbar-width:none}
 .dz-tabs button{flex:none;border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:10px;padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer}
