@@ -66,7 +66,7 @@ function publicState(ctx,me,since){
     cfg:{depts:config_("depts")},
     inv:readAll_("Inventory").map(r=>Object.assign(parse_(r.json),{id:r.id})),
     exp:isFin(me)?readAll_("Expenses").map(r=>Object.assign(parse_(r.json),{id:r.id})).slice(-6000):[],
-    vend:isFin(me)?readAll_("Vendors").map(r=>Object.assign(parse_(r.json),{id:r.id})):[]
+    vend:(isFin(me)||me.role==="purchase")?readAll_("Vendors").map(r=>Object.assign(parse_(r.json),{id:r.id})):[]
   });
 }
 
@@ -333,6 +333,9 @@ const API={
       doc:type==="pay"?"none":doc,docNo:str(e.docNo,40),mode:type==="pay"&&mode==="credit"?"cash":mode,ref:str(e.ref,60),note:str(e.note,200),
       paid:type==="pay"?true:(mode!=="credit")
     });
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(e.due||"")))d.due=e.due;else if(e.due==="")delete d.due;
+    if(e.recv===true||e.recv===false)d.recv=e.recv;
+    if(e.recvBy!==undefined)d.recvBy=str(e.recvBy,60);
     if(isNew){d.loggedBy=me.name;d.loggedAt=new Date(ctx.now).toISOString()}else{d.editedBy=me.name;d.editedAt=new Date(ctx.now).toISOString()}
     if(e.photo!==undefined)d.photo=storePhoto_(ctx,e.photo)||"";
     upsert_("Expenses",{id,json:JSON.stringify(d),updated:new Date(ctx.now).toISOString()});
@@ -345,7 +348,7 @@ const API={
     bump_();return publicState(ctx,me);
   },
   vendSave(ctx,token,v){
-    const me=needUser(ctx,token);needFin(me,"change vendors");
+    const me=needUser(ctx,token);if(!(me.role==="purchase"&&v&&typeof v==="object"&&!v.id))needFin(me,"change vendors");
     if(!v||typeof v!=="object")fail("Nothing to save.");
     const name=str(v.name,80);if(!name)fail("Type the vendor's name.");
     let id=str(v.id,40);const isNew=!id;if(isNew)id="v"+ctx.H.salt().slice(0,12);
