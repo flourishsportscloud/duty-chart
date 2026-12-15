@@ -241,12 +241,13 @@ function smsText(first, cat, n){
   const t = {
     sig:"your ward " + f + "'s diary has not been signed by you for the past " + p + ". You are requested to ensure that you sign your ward's diary every day.",
     nb:"your ward " + f + " has not brought the diary to school for the past " + p + ". You are requested to ensure that your ward brings the diary to school every day.",
-    def:"your ward " + f + "'s diary has not been signed by you for the past " + p + ". You are requested to ensure that you sign your ward's diary every day.",
+    def:"you have not shared your feedback in your ward " + f + "'s diary for the past " + p + ". You are requested to write your feedback in the diary every day.",
     eng:"your ward " + f + " has not been speaking in English at school for the past " + p + ". You are requested to encourage your ward to speak in English at home as well.",
     beh:"your ward " + f + "'s behaviour at school has not been appropriate for the past " + p + ". You are requested to talk to your ward about it.",
-    tv:"your ward " + f + " has not followed the TV hour routine at home for the past " + p + ". You are requested to ensure that your ward follows the TV hour routine every day.",
-    study:"your ward " + f + " has not followed the study hour routine at home for the past " + p + ". You are requested to ensure that your ward follows the study hour routine every day.",
-    play:"your ward " + f + " has not followed the play hour routine at home for the past " + p + ". You are requested to ensure that your ward follows the play hour routine every day."
+    tv:"your ward " + f + " has been watching TV for more than 1 hour a day for the past " + p + ". You are requested to keep TV time to 1 hour or less.",
+    study:"your ward " + f + " has been studying for less than 2 hours a day at home for the past " + p + ". You are requested to ensure at least 2 hours of study every day.",
+    play:"your ward " + f + " has been playing for less than 1 hour a day for the past " + p + ". You are requested to ensure 1 to 2 hours of play every day.",
+    playm:"your ward " + f + " has been playing for more than 2 hours a day for the past " + p + ". You are requested to keep play time between 1 and 2 hours a day."
   };
   return "Dear Parent,\nGreetings!\nThis is to inform you that " + t[cat] + "\nRegards";
 }

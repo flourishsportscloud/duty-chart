@@ -108,8 +108,8 @@ function renderAuth(){
 }
 
 /* ================= views & routing ================= */
-const VIEWS = {cm:"vCM", rem:"vRem", def:"vDef", dash:"vDash", set:"vSet"};
-function allowedView(v){ if (CD && (v === "dash" || v === "set")) return false; return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
+const VIEWS = {cm:"vCM", rem:"vRem", def:"vDef", rep:"vRep", dash:"vDash", set:"vSet"};
+function allowedView(v){ if (CD && (v === "dash" || v === "set" || v === "rep")) return false; return v === "cm" ? canMark() : v === "set" ? canAdmin() : !!me; }
 function typingIn(box){ const a = document.activeElement; return a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "search" && a.type !== "date" && a.type !== "time")) && box.contains(a); }
 function render(force){
   const authed = !!me;
@@ -128,7 +128,7 @@ function render(force){
   const box = $(VIEWS[view]);
   if (!(force !== true && view !== "cm" && typingIn(box))) {
     const y = window.scrollY;
-    if (view === "cm") renderCM(); else if (view === "rem") renderRem(); else if (view === "def") renderDef(); else if (view === "dash") renderDash(); else renderSet();
+    if (view === "cm") renderCM(); else if (view === "rem") renderRem(); else if (view === "def") renderDef(); else if (view === "rep") renderRep(); else if (view === "dash") renderDash(); else renderSet();
     if (view !== "cm" || force !== "nav") window.scrollTo(0, y);
   }
   renderDock(); badges();
@@ -147,7 +147,7 @@ $("date").value = date; $("date").max = todayStr();
 $("date").onchange = e => { if (!e.target.value) return; date = e.target.value; render(true); refresh(); };
 function route(){
   const h = location.hash.replace("#","");
-  const map = {cm:"cm", marking:"cm", rem:"rem", remarks:"rem", pl:"rem", "class":"rem", def:"def", defaulters:"def", fo:"def", central:"rem", sms:"def", dash:"dash", dashboard:"dash", set:"set", staff:"set", settings:"set"};
+  const map = {cm:"cm", marking:"cm", rem:"rem", remarks:"rem", pl:"rem", "class":"rem", def:"def", defaulters:"def", fo:"def", central:"rem", sms:"def", rep:"rep", report:"rep", dash:"dash", dashboard:"dash", set:"set", staff:"set", settings:"set"};
   const m = /^class[-=](\d{1,2})$/.exec(h); if (m) { const c = Math.min(11, Math.max(1, +m[1])); rsc.cls = new Set([c]); if (CD) { cls = c; view = "cm"; history.replaceState(null, "", "#cm"); } else view = "rem"; }
   else view = map[h] || "cm";
   if (h === "sms") dseg = "sms";

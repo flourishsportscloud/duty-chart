@@ -190,8 +190,9 @@ function kidMatches(q){
 }
 const CELL = {
   a: v => v === 2 ? ["P","ok"] : v === 1 ? ["A","bad"] : v === 3 ? ["NB","warn"] : ["–",""],
-  d: v => v === 2 ? ["OK","ok"] : v === 1 ? ["Not done","warn"] : ["–",""],
-  g: v => v === 1 ? ["✓","ok"] : v === 2 ? ["✗","bad"] : ["–",""]
+  d: v => v === 2 ? ["Shared","ok"] : v === 1 ? ["Not shared","warn"] : ["–",""],
+  g: v => v === 1 ? ["✓","ok"] : v === 2 ? ["✗","bad"] : ["–",""],
+  p: v => v === 1 ? ["✓","ok"] : v === 2 ? ["< 1 hr","bad"] : v === 3 ? ["> 2 hr","bad"] : ["–",""]
 };
 function kidProfile(k){
   const card = el("div","card"); const nm = (ROSTER[k.c][k.s] || [])[k.i] || "";
@@ -223,9 +224,9 @@ function kidProfile(k){
   if (!days.length) pad.appendChild(el("div","small muted", "No marked days in this period."));
   else {
     const tw = el("div","tw"); tw.style.border = "1px solid var(--line)"; tw.style.borderRadius = "12px"; const tb = el("table");
-    const hr = el("tr"); ["Date","Attend","Diary","Sign","English","Behav","TV","Study","Play"].forEach(x => hr.appendChild(el("th", null, x))); tb.appendChild(hr);
+    const hr = el("tr"); ["Date","Attend","Feedback","Parent sign","English","Behav","TV > 1 hr","Study < 2 hr","Play"].forEach(x => hr.appendChild(el("th", null, x))); tb.appendChild(hr);
     days.forEach(dt => { const m = mark(k.c, k.s, k.i, dt); const tr = el("tr"); tr.appendChild(el("td","nw", nice(dt).replace(/^\w+, /, "")));
-      [CELL.a(m.a), CELL.d(m.d), CELL.g(m.s), CELL.g(m.e), CELL.g(m.b), CELL.g(m.v), CELL.g(m.y), CELL.g(m.p)].forEach(([v, tone], j) => { const td = el("td","nw"); const off = j > 0 && m.a === 1; const sp = el("span", tone && !off ? "tag t-" + tone : "muted", off ? "–" : v); td.appendChild(sp); tr.appendChild(td); });
+      [CELL.a(m.a), CELL.d(m.d), CELL.g(m.s), CELL.g(m.e), CELL.g(m.b), CELL.g(m.v), CELL.g(m.y), CELL.p(m.p)].forEach(([v, tone], j) => { const td = el("td","nw"); const off = j > 0 && m.a === 1; const sp = el("span", tone && !off ? "tag t-" + tone : "muted", off ? "–" : v); td.appendChild(sp); tr.appendChild(td); });
       tb.appendChild(tr); });
     tw.appendChild(tb); pad.appendChild(tw);
   }

@@ -117,13 +117,15 @@ function kidRow(n, i){
     const good = f === "d" ? 2 : 1, bad = 3 - good, v = m[f];
     return mbtn(label, v === good ? yes : v === bad ? no : "–", v === good ? "ok" : v === bad ? noTone : "", () => { setMark(cls,sec,i,{[f]: v === good ? bad : v === bad ? 0 : good}); render(); }, abs);
   };
-  mk.appendChild(tri("Diary","d","OK","Not done","warn"));
-  mk.appendChild(tri("Sign","s","Yes","No","bad"));
+  mk.appendChild(tri("Feedback","d","Shared","Not shared","warn"));
+  mk.appendChild(tri("Parent sign","s","Done","Due","bad"));
   mk.appendChild(tri("English","e","Yes","No","bad"));
   mk.appendChild(tri("Behav","b","Good","Bad","bad"));
-  mk.appendChild(tri("TV hr","v","Yes","No","bad"));
-  mk.appendChild(tri("Study hr","y","Yes","No","bad"));
-  mk.appendChild(tri("Play hr","p","Yes","No","bad"));
+  mk.appendChild(tri("TV","v","≤ 1 hr","> 1 hr","bad"));
+  mk.appendChild(tri("Study","y","2 hr +","< 2 hr","bad"));
+  { /* play: OK 1–2 hr · less than 1 hr · more than 2 hr */
+    const v = m.p, nx = {0:1, 1:2, 2:3, 3:0}[v || 0];
+    mk.appendChild(mbtn("Play", v === 1 ? "1–2 hr" : v === 2 ? "< 1 hr" : v === 3 ? "> 2 hr" : "–", v === 1 ? "ok" : v ? "bad" : "", () => { setMark(cls,sec,i,{p: nx}); render(); }, abs)); }
   row.appendChild(mk);
   const k = cls + sec + i;
   if (hasR || openRem.has(k)) {
@@ -162,7 +164,7 @@ function reportFor(c, withNames){
   sections(c).forEach(s => {
     const k = counts(c, s);
     let t = "*" + (PRE_NAME[c] || (c + ORD[c].replace(/^\d+/, ""))) + " " + s + " -* " + k.def;
-    if (withNames && k.def){ const nm = []; (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.a !== 1 && (m.d === 1 || m.a === 3)) nm.push(n); }); t += " (" + nm.join(", ") + ")"; }
+    if (withNames && k.def){ const nm = []; (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.a !== 1 && (m.a === 3 || m.s === 2 || m.d === 1)) nm.push(n); }); t += " (" + nm.join(", ") + ")"; }
     lines.push(t);
   });
   return lines.join("\n");
@@ -172,6 +174,203 @@ function buildReport(){
   const wn = $("sNames").checked, head = "*Diary Remarks*- " + dmy(date) + "\n\n";
   let body; if (scope === "class") body = reportFor(cls, wn); else { const p = []; myClasses().forEach(c => p.push(reportFor(c, wn))); body = p.join("\n\n"); }
   $("sText").value = head + body;
+}
+
+/* ---------- Report segment: class Diary Report picture for WhatsApp (FIS design, issued by the Dean of Academics) ---------- */
+/* remark status comes from Parent Connect (its acknowledgements by teacher, PL and administration), not from this app */
+const PC_API = new URLSearchParams(location.search).get("pcApi") || "https://script.google.com/macros/s/AKfycbz7s2dv7a3mtqyvLodOfr-X6aiALC3QsdEqhkDxqgl826kFHKjsKYGvCxFGjlNhqqcMfw/exec";
+const PC_ROLES = [["teacher","Teacher"],["pl","PL"],["admin","Admin"]];
+let pcAck = {}, pcOk = null, pcFor = "";  /* id -> {acks, remarks}; pcOk: true / false (not reached) / null (not asked yet) */
+const pcId = (c, s, i) => "DK" + date + "_" + c + s + "_" + (i + 1);
+async function pcCall(fn, args, tok){
+  const r = await fetch(PC_API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({fn, args: args || [], code: tok || ""})});
+  const j = await r.json(); if (!j.ok) { const e = new Error(j.error || "Parent Connect error"); e.auth = !!j.auth; throw e; } return j.data;
+}
+async function pcToken(fresh){
+  let t = ""; try { t = JSON.parse(localStorage.getItem("pc_tok") || '""') || ""; } catch(e){}
+  if (t && !fresh) return t;
+  const r = await pcCall("dlogin", [token]);   /* Parent Connect accepts this Diary login, so nobody types a password again */
+  try { localStorage.setItem("pc_tok", JSON.stringify(r.token)); if (!localStorage.getItem("pc_who")) localStorage.setItem("pc_who", JSON.stringify({name:r.name, role:r.role})); } catch(e){}
+  return r.token;
+}
+async function pcLoad(cl){
+  const ids = []; cl.forEach(c => sections(c).forEach(s => (ROSTER[c][s] || []).forEach((n, i) => { const m = mark(c, s, i); if (m.r && m.r.trim()) ids.push(pcId(c, s, i)); })));
+  if (!ids.length) { pcOk = true; return; }
+  try {
+    let t = await pcToken(false), got;
+    try { got = await pcCall("acksFor", [ids], t); } catch(e){ if (!e.auth) throw e; t = await pcToken(true); got = await pcCall("acksFor", [ids], t); }
+    pcAck = got || {}; pcOk = true;
+  } catch(e){ pcOk = false; }
+}
+const RP_TAG = {abs:["Absent","#B42318","#FDE7E7"], nb:["#9A6400","#FFF1D6"], def:["#9A6400","#FFF1D6"], sig:["#B42318","#FDE7E7"], eng:["#6B3FA0","#F1E9FB"], beh:["#B42318","#FDE7E7"], tv:["#175CD3","#E6F1FB"], study:["#175CD3","#E6F1FB"], play:["#175CD3","#E6F1FB"], playm:["#175CD3","#E6F1FB"]};
+let rpLogo = null;
+function rpLogoImg(){ if (rpLogo) return rpLogo; rpLogo = new Image(); rpLogo.onload = () => { if (view === "rep") renderRep(); }; rpLogo.src = "../fis/fis-logo-512.png"; return rpLogo; }
+const RP_SHORT = {sig:"Signature due", def:"Feedback not shared", nb:"Diary not brought", eng:"English – No", beh:"Behaviour bad", tv:"TV > 1 hr", study:"Study < 2 hr", play:"Play < 1 hr", playm:"Play > 2 hr"};
+function rpData(c, only){
+  const pick = only && only.length ? only : null;
+  return sections(c).filter(s => (ROSTER[c][s] || []).length && (!pick || pick.includes(s))).map(s => {
+    const names = ROSTER[c][s], k = counts(c, s), studs = [], abs = [], rems = [];
+    names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0], iss = [];
+      DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); iss.push({k:x.k, l:RP_SHORT[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
+      if (iss.length) studs.push({n:fn, iss, sms: iss.some(q => q.sms)});
+      if (m.a === 1) abs.push(fn);
+      if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
+        rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });
+    studs.sort((a, b) => (b.sms - a.sms) || a.n.localeCompare(b.n));
+    return {s, k, sub: !!subOf(c, s), studs, abs, rems, sms: studs.reduce((t, z) => t + z.iss.filter(q => q.sms).length, 0)};
+  });
+}
+/* compact premium layout: slim header, one stats strip, each section as a tight card – fits three sections in one phone picture */
+function rpCanvas(c, only){
+  const W = 1080, P = 28, F = '"Noto Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', SER = 'Georgia,"Times New Roman",serif';
+  const NAVY = "#14234B", GOLD = "#C9A227", INK = "#1B2433", MUTE = "#5B6472";
+  const secs = rpData(c, only), cv = document.createElement("canvas"), x = cv.getContext("2d");
+  const f = (w, z, fam) => w + " " + z + "px " + (fam || F);
+  const tw = (t, ft) => { x.font = ft; return x.measureText(t).width; };
+  const wrap = (t, w, ft, first) => { x.font = ft; const out = []; let line = "", lim = first || w; String(t).split(" ").forEach(wd => { const tt = line ? line + " " + wd : wd; if (x.measureText(tt).width > lim && line) { out.push(line); line = wd; lim = w; } else line = tt; }); if (line) out.push(line); return out; };
+  const rr = (X, Y, w, h, r, fill, stroke) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = 1.5; x.stroke(); } };
+  const dateTxt = new Date(date + "T00:00:00").toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+  const allS = sections(c).filter(s => (ROSTER[c][s] || []).length), shown = secs.map(d => d.s);
+  const draw = paint => {
+    const T = (t, X, Y, ft, col, al, sp) => { if (!paint) return; x.font = ft; x.fillStyle = col; x.textAlign = al || "left"; if (sp && "letterSpacing" in x) x.letterSpacing = sp + "px"; x.fillText(t, X, Y); if (sp && "letterSpacing" in x) x.letterSpacing = "0px"; x.textAlign = "left"; };
+    const R = (...a) => { if (paint) rr(...a); };
+    /* header – 150 px */
+    const HH = 150;
+    if (paint) { const g = x.createLinearGradient(0, 0, W, HH); g.addColorStop(0, "#0E1838"); g.addColorStop(1, "#22346B"); x.fillStyle = g; x.fillRect(0, 0, W, HH);
+      x.strokeStyle = "rgba(201,162,39,.13)"; x.lineWidth = 40; x.beginPath(); x.arc(W - 120, -20, 150, 0, 7); x.stroke();
+      const gl = x.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "#A8841C"); gl.addColorStop(.5, "#EBD58A"); gl.addColorStop(1, "#A8841C"); x.fillStyle = gl; x.fillRect(0, HH - 5, W, 5);
+      rr(P, 22, 102, 102, 20, "#fff"); const lg = rpLogoImg(); try { if (lg.complete && lg.naturalWidth) x.drawImage(lg, P + 6, 28, 90, 90); } catch(e){}
+      x.fillStyle = "rgba(235,213,138,.55)"; x.fillRect(P + 124, 34, 2, 80); }
+    T("FLOURISH INTERNATIONAL SCHOOL", P + 146, 52, f("700", 17), "#EBD58A", "left", 3);
+    T("Diary Report", P + 144, 100, f("700", 44, SER), "#fff");
+    T(dateTxt, P + 146, 128, f("500", 19), "#C3CBE0");
+    const cl = CN(c).replace(/^Class\s*/, "");
+    T("CLASS", W - P, 52, f("700", 16), "#EBD58A", "right", 3);
+    T(cl, W - P, 104, f("700", 52, SER), "#fff", "right");
+    T(shown.length === allS.length ? (shown.length > 1 ? "All sections" : "Section " + shown[0]) : "Section" + (shown.length > 1 ? "s " : " ") + shown.join(" + "), W - P, 130, f("600", 19), "#C3CBE0", "right");
+    let y = HH + 16;
+    /* stats strip – 78 px */
+    const tot = secs.reduce((a, d) => { a.p += d.k.present; a.t += d.k.total; a.ab += d.k.absent; a.df += d.studs.length; a.sm += d.sms; a.rm += d.rems.length; return a; }, {p:0, t:0, ab:0, df:0, sm:0, rm:0});
+    const tl = [[tot.p + "/" + tot.t, "PRESENT", "#0F7A43"], [String(tot.ab), "ABSENT", "#B42318"], [String(tot.df), "DEFAULTERS", "#9A6400"], [String(tot.sm), "SMS TO SEND", "#C2410C"], [String(tot.rm), "REMARKS", "#3B2F8F"]];
+    R(P, y, W - 2 * P, 78, 16, "#fff", "#E4DCC8");
+    const cw = (W - 2 * P) / 5;
+    tl.forEach((q, i) => { const X = P + i * cw; if (i && paint) { x.fillStyle = "#EDE6D6"; x.fillRect(X, y + 14, 1.5, 50); }
+      T(q[0], X + cw / 2, y + 40, f("800", 30), q[2], "center"); T(q[1], X + cw / 2, y + 64, f("700", 15), MUTE, "center", 1.5); });
+    y += 78 + 16;
+    /* sections */
+    const L = P + 20, IN = W - 2 * P - 40;
+    secs.forEach(d => {
+      const top = y, marked = d.k.present + d.k.absent;
+      const st = !marked ? (d.sub ? ["Attendance not marked", "#FCA5A5"] : ["Not marked yet", "#FCA5A5"]) : d.k.unmarked ? ["Marked " + marked + "/" + d.k.total, "#FCD34D"] : d.sub ? ["Submitted ✓", "#86EFAC"] : ["Not submitted", "#FCD34D"];
+      const body = () => {
+        let yy = top;
+        /* section bar – 56 px */
+        if (paint) { x.save(); x.beginPath(); x.moveTo(P + 16, yy); x.arcTo(W - P, yy, W - P, yy + 56, 16); x.lineTo(W - P, yy + 56); x.lineTo(P, yy + 56); x.arcTo(P, yy, P + 16, yy, 16); x.closePath(); x.fillStyle = NAVY; x.fill(); x.restore(); }
+        const badge = cl + d.s, bw = tw(badge, f("800", 26)) + 28; R(L - 6, yy + 10, bw, 36, 10, GOLD); T(badge, L + 8, yy + 37, f("800", 26), NAVY);
+        let mx = L - 6 + bw + 18;
+        const seg = (t, col) => { T(t, mx, yy + 36, f("600", 21), col); mx += tw(t, f("600", 21)) + 8; };
+        if (marked) { seg("Present " + d.k.present + "/" + d.k.total, "#E6EAF5"); seg("·", GOLD); seg("Absent " + d.k.absent, "#E6EAF5"); seg("·", GOLD); seg("Defaulters " + d.studs.length, "#E6EAF5"); if (d.sms) { seg("·", GOLD); seg("SMS " + d.sms, "#FDBA74"); } }
+        else seg(d.k.total + " students", "#E6EAF5");
+        T(st[0], W - P - 18, yy + 36, f("700", 20), st[1], "right");
+        yy += 56 + 14;
+        if (!marked) { T("Attendance and diary not marked yet.", L, yy + 24, f("italic 400", 22), MUTE); yy += 38; }
+        else {
+          /* defaulters grouped by issue: one line per issue, names flow after it – (n) = days in a row, ✉ = SMS due */
+          if (d.studs.length) {
+            T("DEFAULTERS", L, yy + 18, f("800", 15), "#8A6A12", "left", 2); T("(n) = days in a row   ✉ = SMS to send", L + IN, yy + 18, f("500", 16), MUTE, "right"); yy += 30;
+            const LW = 262, NX = L + LW, NWID = IN - LW - 10;
+            DCATS.forEach(cat => {
+              const who = []; d.studs.forEach(z => z.iss.forEach(q => { if (q.k === cat.k) who.push({n:z.n, d:q.d, sms:q.sms}); }));
+              if (!who.length) return;
+              who.sort((p, q) => (q.sms - p.sms) || p.n.localeCompare(q.n));
+              /* lay out names as tokens, wrapping inside the names column */
+              const toks = who.map(w => [w.n + " (" + w.d + ")" + (w.sms ? " ✉" : ""), w.sms]);
+              const rows = []; let row = [], rw = 0;
+              toks.forEach(t => { const w = tw(t[0], f(t[1] ? "800" : "600", 22)) + 26; if (rw + w > NWID && row.length) { rows.push(row); row = []; rw = 0; } row.push(t); rw += w; });
+              if (row.length) rows.push(row);
+              const h = 10 + rows.length * 31, col = (RP_TAG[cat.k] || ["#475569", "#EEF0F3"]);
+              R(L, yy, IN, h, 10, "#F8F5EE");
+              if (paint) { x.fillStyle = col[0]; x.fillRect(L, yy + 6, 4, h - 12); }
+              T((RP_SHORT[cat.k] || cat.l), L + 14, yy + 29, f("700", 21), col[0]);
+              rows.forEach((r, ri) => { let lx = NX; r.forEach(([t, sm], ti) => {
+                if (sm) { const w = tw(t, f("800", 22)) + 14; R(lx - 7, yy + 7 + ri * 31, w, 30, 8, "#FFE2C8"); }
+                T(t, lx, yy + 29 + ri * 31, f(sm ? "800" : "600", 22), sm ? "#B23A0A" : INK);
+                lx += tw(t, f(sm ? "800" : "600", 22)) + 26; }); });
+              yy += h + 6;
+            });
+          } else { T("No diary defaulters – all diaries in order.", L, yy + 22, f("italic 400", 21), MUTE); yy += 34; }
+          if (d.abs.length) { const lab = "Absent (" + d.abs.length + "):  ", lw = tw(lab, f("700", 21));
+            const ls = wrap(d.abs.join(", "), IN, f("500", 21), IN - lw); T(lab, L, yy + 24, f("700", 21), "#B42318");
+            ls.forEach((t, i) => { T(t, i ? L : L + lw, yy + 24 + i * 29, f("500", 21), INK); }); yy += 12 + ls.length * 29; }
+        }
+        /* parent remarks */
+        yy += 8;
+        if (paint) { x.fillStyle = "#EFE6CC"; x.fillRect(L, yy, IN, 2); }
+        yy += 12;
+        if (!d.rems.length) { T("PARENT REMARKS", L, yy + 18, f("800", 15), "#3B2F8F", "left", 2); T("None today", L + 190, yy + 19, f("italic 400", 19), MUTE); yy += 32; }
+        else {
+          T("PARENT REMARKS (" + d.rems.length + ")", L, yy + 18, f("800", 15), "#3B2F8F", "left", 2); yy += 30;
+          d.rems.forEach((r, i) => {
+            const nm = r.n + " – ", nw2 = tw(nm, f("700", 22));
+            const ls = wrap("“" + r.t + "”", IN, f("italic 400", 22), IN - nw2);
+            T(nm, L, yy + 24, f("700", 22), INK);
+            ls.forEach((t, j) => T(t, j ? L : L + nw2, yy + 24 + j * 30, f("italic 400", 22), "#374151"));
+            /* status: ✓ done by whom · ○ still waiting – on the same line when there is room */
+            const sts = pcOk === false ? [["Parent Connect not reached", "#64748B"]] : r.ak.map(([l, by]) => [(by ? "✓ " + l + " " + by : "○ " + l), by ? "#0F7A43" : "#A16207"]).concat(r.act ? [[r.act === "done" ? "✓ Action done" : "◔ Action in progress", r.act === "done" ? "#0F7A43" : "#175CD3"]] : []);
+            const sw = sts.reduce((t, q) => t + tw(q[0], f("700", 18)) + 18, 0);
+            const lastW = tw(ls[ls.length - 1], f("italic 400", 22)) + (ls.length === 1 ? nw2 : 0);
+            let ax, ay;
+            if (lastW + 30 + sw <= IN) { ax = L + IN - sw + 18; ay = yy + 24 + (ls.length - 1) * 30; yy += ls.length * 30 - 30; }
+            else { ax = L; ay = yy + 24 + ls.length * 30 - 2; yy += ls.length * 30 - 4; }
+            sts.forEach(([t, c2]) => { T(t, ax, ay, f("700", 18), c2); ax += tw(t, f("700", 18)) + 18; });
+            yy += 40;
+          });
+        }
+        return yy + 12;
+      };
+      const hEnd = (() => { const p0 = paint; paint = false; const e = body(); paint = p0; return e; })(), h = hEnd - top;
+      R(P, top, W - 2 * P, h, 16, "#fff", "#E4DCC8");
+      if (paint) body();
+      y = top + h + 14;
+    });
+    /* footer – one slim block */
+    y += 4;
+    if (paint) { const g = x.createLinearGradient(W * .2, 0, W * .8, 0); g.addColorStop(0, "rgba(201,162,39,0)"); g.addColorStop(.5, GOLD); g.addColorStop(1, "rgba(201,162,39,0)"); x.fillStyle = g; x.fillRect(W * .2, y, W * .6, 2); }
+    T("Issued by the Dean of Academics", W / 2, y + 34, f("700", 23, SER), NAVY, "center");
+    T("Flourish International School, Bikaner", W / 2, y + 60, f("500", 17), MUTE, "center", 1);
+    return y + 80;
+  };
+  const H0 = draw(false); cv.width = W; cv.height = H0; x.fillStyle = "#F5F2EA"; x.fillRect(0, 0, W, H0); draw(true);
+  return cv;
+}
+function rpBlob(cv){ return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error("no image")), "image/png")); }
+async function rpCopy(cv, name){
+  const bp = rpBlob(cv);
+  try { if (!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)) throw 0; await navigator.clipboard.write([new ClipboardItem({"image/png": bp})]); toast("Picture copied – paste it in WhatsApp"); return; } catch(e){}
+  try { const b = await bp, fl = new File([b], name + ".png", {type:"image/png"});
+    if (navigator.canShare && navigator.canShare({files:[fl]})) { await navigator.share({files:[fl]}); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = name + ".png"; document.body.appendChild(a); a.click(); a.remove(); toast("Picture saved – send it in WhatsApp");
+  } catch(e){ if (!e || e.name !== "AbortError") toast("Could not copy the picture."); }
+}
+let rpCls = 0, rpSel = [];   /* rpSel [] = all sections, else the chosen ones e.g. ["A","C"] */
+function renderRep(){
+  const box = $("vRep"); box.textContent = "";
+  const cl = myClasses().filter(c => sections(c).some(s => (ROSTER[c][s] || []).length));
+  if (!cl.length) { box.appendChild(el("div", "empty", "No classes to report.")); return; }
+  if (!cl.includes(rpCls)) rpCls = cl.includes(cls) ? cls : cl[0];
+  box.appendChild(el("h2", "rp-h", "Diary Report – " + new Date(date + "T00:00:00").toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short", year:"numeric"})));
+  const chips = el("div", "rp-cls"); cl.forEach(c => { const b = btn("chip" + (c === rpCls ? " on" : ""), CN(c), () => { rpCls = c; renderRep(); }); chips.appendChild(b); }); box.appendChild(chips);
+  const sl = sections(rpCls).filter(s => (ROSTER[rpCls][s] || []).length); rpSel = rpSel.filter(s => sl.includes(s)); if (rpSel.length === sl.length) rpSel = [];
+  if (sl.length > 1) { const sc = el("div", "rp-cls rp-sec"); sc.appendChild(btn("chip" + (rpSel.length ? "" : " on"), "All sections", () => { rpSel = []; renderRep(); }));
+    /* tap sections to join any of them in one picture: A + B, A + C, B + C … */
+    sl.forEach(s => sc.appendChild(btn("chip" + (rpSel.includes(s) ? " on" : ""), (rpSel.includes(s) ? "✓ " : "") + "Section " + s, () => { rpSel = rpSel.includes(s) ? rpSel.filter(q => q !== s) : sl.filter(q => q === s || rpSel.includes(q)); renderRep(); })));
+    box.appendChild(sc); box.appendChild(el("div", "small rp-tip", "Tap sections to put them together in one picture.")); }
+  const key = date + "|" + rpCls;
+  if (pcFor !== key) { box.appendChild(el("div", "small", "Getting remark status from Parent Connect…")); pcFor = key; pcOk = null; pcLoad([rpCls]).then(() => { if (view === "rep" && rpCls + "" === key.split("|")[1] && date === key.split("|")[0]) renderRep(); }); return; }
+  rpLogoImg();
+  const cv = rpCanvas(rpCls, rpSel), name = "FIS-Diary-Report-" + CS(rpCls) + rpSel.join("") + "-" + date;
+  const bar = el("div", "row rp-bar"); bar.appendChild(btn("btn", "Copy picture for WhatsApp", () => rpCopy(cv, name))); bar.appendChild(btn("btn ghost", "Refresh", () => { pcFor = ""; renderRep(); })); box.appendChild(bar);
+  const w = el("div", "rp-pic"); w.appendChild(cv); box.appendChild(w);
 }
 $("bReport").onclick = () => { buildReport(); $("sheet").hidden = false; };
 $("sClose").onclick = () => { $("sheet").hidden = true; };

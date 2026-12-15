@@ -40,7 +40,7 @@ function cleanMark(x,me){
   if(!x||typeof x!=="object")return null;
   const o={};
   // a: 2 present / 1 absent · d: 2 OK / 1 defaulter · e,s,b,v,y,p: 1 good / 2 bad
-  ["a","d","e","s","b","v","y","p"].forEach(f=>{const v=Number(x[f]);if(v===1||v===2||(f==="a"&&v===3))o[f]=v});   // a: 3 = diary not brought
+  ["a","d","e","s","b","v","y","p"].forEach(f=>{const v=Number(x[f]);if(v===1||v===2||(v===3&&(f==="a"||f==="p")))o[f]=v});   // a: 3 = diary not brought · p: 2 = play under 1 hr, 3 = play over 2 hr
   if(typeof x.r==="string"&&x.r.trim())o.r=x.r.trim().slice(0,500);
   if(!Object.keys(o).length)return null;
   if(x.t&&typeof x.t==="object"){
@@ -136,6 +136,8 @@ const API={
     return {pending:true,state:publicState(ctx,null)};
   },
 
+  /* who holds this token (used by Parent Connect so staff need not type the password again) */
+  whoami(ctx,token){const u=needUser(ctx,token);return {name:u.name,role:u.role}},
   login(ctx,name,pw){
     const u=ctx.DB.Users.find(x=>x.name.toLowerCase()===str(name,40).toLowerCase());
     if(u&&u.status==="left")fail("This login is closed. Please contact the office.");
@@ -423,7 +425,7 @@ function doPost(e){
   const lock=LockService.getScriptLock();
   try{
     const req=JSON.parse(e.postData.contents||"{}");
-    const readOnly=req.fn==="state"||req.fn==="scaps"||req.fn==="sroster"||req.fn==="spull";
+    const readOnly=req.fn==="state"||req.fn==="whoami"||req.fn==="scaps"||req.fn==="sroster"||req.fn==="spull";
     if(!readOnly)lock.waitLock(20000);
     const DB=loadDB_(),dirty={},logs=[];
     const now=Date.now();

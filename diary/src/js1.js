@@ -157,13 +157,15 @@ function setMark(c, s, i, patch){
 const CATS = [
   {k:"abs",  l:"Absent",              tone:"bad",  test:m => m.a === 1},
   {k:"nb",   l:"Diary not brought",   tone:"warn", test:m => m.a === 3, f:"a"},
-  {k:"def",  l:"Diary not completed", tone:"warn", test:m => m.a !== 1 && m.d === 1, f:"d"},
-  {k:"sig",  l:"Diary not signed",    tone:"bad",  test:m => m.a !== 1 && m.s === 2, f:"s"},
-  {k:"eng",  l:"Spoken English",      tone:"plum", test:m => m.a !== 1 && m.e === 2, f:"e"},
+  {k:"sig",  l:"Parent signature due", tone:"bad", test:m => m.a !== 1 && m.s === 2, f:"s"},
+  {k:"def",  l:"Feedback not shared", tone:"warn", test:m => m.a !== 1 && m.d === 1, f:"d"},   /* field d (was "diary not completed") */
+  {k:"eng",  l:"Spoken English – No", tone:"plum", test:m => m.a !== 1 && m.e === 2, f:"e"},
   {k:"beh",  l:"Behaviour",           tone:"bad",  test:m => m.a !== 1 && m.b === 2, f:"b"},
-  {k:"tv",   l:"TV hour",             tone:"sky",  test:m => m.a !== 1 && m.v === 2, f:"v"},
-  {k:"study",l:"Study hour",          tone:"sky",  test:m => m.a !== 1 && m.y === 2, f:"y"},
-  {k:"play", l:"Play hour",           tone:"sky",  test:m => m.a !== 1 && m.p === 2, f:"p"}
+  /* home routine: TV not more than 1 hr · study at least 2 hr · play between 1 and 2 hr */
+  {k:"tv",   l:"TV more than 1 hr",   tone:"sky",  test:m => m.a !== 1 && m.v === 2, f:"v"},
+  {k:"study",l:"Study less than 2 hr",tone:"sky",  test:m => m.a !== 1 && m.y === 2, f:"y"},
+  {k:"play", l:"Play less than 1 hr", tone:"sky",  test:m => m.a !== 1 && m.p === 2, f:"p"},
+  {k:"playm",l:"Play more than 2 hr", tone:"sky",  test:m => m.a !== 1 && m.p === 3, f:"p"}
 ];
 const DCATS = CATS.filter(x => x.k !== "abs");
 const CAT = {}; CATS.forEach(x => CAT[x.k] = x);
@@ -176,7 +178,7 @@ function counts(c, s, dt){
     if (m.r && m.r.trim()) k.rem++;
     if (m.a === 1) { k.absent++; return; }
     if (m.a === 2 || m.a === 3) k.present++; else k.unmarked++;
-    if (m.d === 1 || m.a === 3) k.def++;
+    if (m.a === 3 || m.s === 2 || m.d === 1) k.def++;   /* diary defaulter: not brought, signature due, feedback not shared */
     if (DCATS.some(x => x.test(m))) k.kids++;
   });
   return k;
