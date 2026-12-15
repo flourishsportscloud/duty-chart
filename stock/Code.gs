@@ -18,7 +18,8 @@ const TZ="Asia/Kolkata";
 const CHUNK=40000;          // a sheet cell holds at most 50,000 characters
 const MAX_PHOTO=330000;     // characters of one photo (data URL)
 const MAX_DOC=45000;        // characters of one request record
-const DATA_URL=/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/;
+const DATA_URL=/^data:(image\/(jpeg|png)|application\/pdf);base64,[A-Za-z0-9+\/=]+$/;
+const MAX_PDF=600000;     // characters of one PDF (data URL), about 440 KB of file
 const PHOTO_ID=/^p_[a-z0-9]{6,40}$/;
 const PHOTO_KEYS=["refImg","billImg","handImg","arrImg","refundImg"];
 
@@ -75,7 +76,7 @@ function config_(key){const r=findRow_("Config",key);return r?parse_(r.json):nul
 function storePhoto_(ctx,v){
   if(typeof v!=="string"||!v)return "";
   if(PHOTO_ID.test(v))return v;
-  if(!DATA_URL.test(v)||v.length>MAX_PHOTO)fail("That photo is not valid or is too large. Take it again.");
+  if(!DATA_URL.test(v)||v.length>(/^data:application\/pdf/.test(v)?MAX_PDF:MAX_PHOTO))fail("That photo or PDF is not valid or is too large. Take the photo again, or use a smaller PDF.");
   const id="p_"+ctx.H.salt().slice(0,16);
   const rows=[];
   for(let i=0,n=0;i<v.length;i+=CHUNK,n++)rows.push([id,n,v.slice(i,i+CHUNK)]);
@@ -324,7 +325,7 @@ const API={
     if(type==="pay"&&!vendorId)fail("A payment needs a vendor.");
     const MODES=["cash","upi","bank","cheque","credit"],DOCS=["bill","challan","none"];
     const mode=MODES.includes(e.mode)?e.mode:"cash",doc=DOCS.includes(e.doc)?e.doc:"none";
-    let id=str(e.id,40);const isNew=!id;if(isNew)id="e"+ctx.H.salt().slice(0,12);
+    let id=str(e.id,40);let isNew=!id;if(isNew)id="e"+ctx.H.salt().slice(0,12);else if(/^vb[a-z0-9]{6,24}$/.test(id)&&!findRow_("Expenses",id))isNew=true;
     if(!/^[A-Za-z0-9_-]{2,40}$/.test(id))fail("Unknown entry.");
     const row=findRow_("Expenses",id),cur=row?parse_(row.json):{};
     if(!isNew&&!row)fail("Entry not found.");
@@ -336,6 +337,13 @@ const API={
     if(/^\d{4}-\d{2}-\d{2}$/.test(String(e.due||"")))d.due=e.due;else if(e.due==="")delete d.due;
     if(e.recv===true||e.recv===false)d.recv=e.recv;
     if(e.recvBy!==undefined)d.recvBy=str(e.recvBy,60);
+    if(e.recvAt!==undefined)d.recvAt=str(e.recvAt,30);
+    ["mrp","disc"].forEach(k=>{if(e[k]!==undefined&&e[k]!==""){const m=Math.round(Number(e[k])*100)/100;if(m>=0&&m<=10000000)d[k]=m}else if(e[k]==="")delete d[k]});
+    if(e.links!==undefined)d.links=str(e.links,1800);
+    if(e.ver===true||e.ver===false)d.ver=e.ver;
+    if(e.verBy!==undefined)d.verBy=str(e.verBy,60);
+    if(e.verAt!==undefined)d.verAt=str(e.verAt,30);
+    if(e.payFor!==undefined)d.payFor=str(e.payFor,40);
     if(isNew){d.loggedBy=me.name;d.loggedAt=new Date(ctx.now).toISOString()}else{d.editedBy=me.name;d.editedAt=new Date(ctx.now).toISOString()}
     if(e.photo!==undefined)d.photo=storePhoto_(ctx,e.photo)||"";
     upsert_("Expenses",{id,json:JSON.stringify(d),updated:new Date(ctx.now).toISOString()});
