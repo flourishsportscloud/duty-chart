@@ -1516,7 +1516,7 @@ function buildPart(D,part,done){
   var ctx=cv.getContext('2d');ctx.scale(2,2);
   ctx.fillStyle='#FBF8F0';ctx.fillRect(0,0,520,H);
   drawSummary(D,cv,part);
-  var out={url:cv.toDataURL('image/png'),blob:null};
+  var out={url:cv.toDataURL('image/png'),jpg:cv.toDataURL('image/jpeg',0.92),w:cv.width,h:cv.height,blob:null};
   if(cv.toBlob)cv.toBlob(function(b){out.blob=b;done(out);},'image/png');else done(out);
 }
 function buildSummary(D,done){
@@ -1552,12 +1552,50 @@ function sumSaveOne(n){
   setTimeout(function(){document.body.removeChild(a);},500);
 }
 function sumSave(){sumSaveOne(0);setTimeout(function(){sumSaveOne(1);},400);}
+// one PDF, one page per picture, built in the phone (no internet library)
+function pdfBlob(parts){
+  var chunks=[],off=0,offs=[];
+  var enc=function(x){var a=new Uint8Array(x.length);for(var i=0;i<x.length;i++)a[i]=x.charCodeAt(i)&255;return a;};
+  var add=function(x){var b=typeof x==='string'?enc(x):x;chunks.push(b);off+=b.length;};
+  var n=parts.length,kids=[],i;
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  for(i=0;i<n;i++)kids.push((3+i*3)+' 0 R');
+  offs[1]=off;add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  offs[2]=off;add('2 0 obj\n<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>\nendobj\n');
+  for(i=0;i<n;i++){
+    var p=parts[i],W=595.28,H=Math.round(W*p.h/p.w*100)/100,pid=3+i*3,cid=pid+1,iid=pid+2;
+    var raw=atob(p.jpg.split(',')[1]),img=enc(raw),cs='q '+W+' 0 0 '+H+' 0 0 cm /Im0 Do Q';
+    offs[pid]=off;add(pid+' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /Im0 '+iid+' 0 R >> >> /Contents '+cid+' 0 R >>\nendobj\n');
+    offs[cid]=off;add(cid+' 0 obj\n<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream\nendobj\n');
+    offs[iid]=off;add(iid+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+p.w+' /Height '+p.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+img.length+' >>\nstream\n');add(img);add('\nendstream\nendobj\n');
+  }
+  var total=3+n*3,xref=off,x='xref\n0 '+total+'\n0000000000 65535 f \n';
+  for(i=1;i<total;i++)x+=('0000000000'+offs[i]).slice(-10)+' 00000 n \n';
+  add(x+'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(chunks,{type:'application/pdf'});
+}
+function sumPdfName(){var d=S.sumDay||TODAY();return 'FIS DMR '+fmtShort(d)+' '+d.slice(0,4)+'.pdf';}
+function sumPdf(){var p=S.sum&&S.sum.parts;if(!p||!p[0]||!p[1]||!p[0].jpg){toast('The report is still being made. Try again in a second.');return null;}return pdfBlob(p);}
+function sumSharePdf(){
+  var b=sumPdf();if(!b)return;
+  try{
+    var f=new File([b],sumPdfName(),{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'FIS DMR'}).catch(function(){});return;}
+  }catch(e){}
+  sumSavePdf();toast('Sharing is not supported here, so the PDF was saved. Send it from Files.');
+}
+function sumSavePdf(){
+  var b=sumPdf();if(!b)return;
+  var a=document.createElement('a');a.download=sumPdfName();
+  a.href=URL.createObjectURL(b);document.body.appendChild(a);a.click();
+  setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(a.href);},1500);
+}
 function sumPick(d){S.sumDay=d===TODAY()?'':d;render();}
 function summaryPanel(all){
   var day=S.sumDay||TODAY(),yest=addDays(TODAY(),-1);
   var src=day===TODAY()?all:asOf(all,day);
   var D=summaryData(src,day),key=JSON.stringify(D),out=[],ok=S.sum&&S.sum.key===key;
-  out.push(secHead('Day summary',h('span',{class:'gcount'},'2 pictures for the WhatsApp group')));
+  out.push(secHead('Day summary',h('span',{class:'gcount'},'one PDF or 2 pictures for WhatsApp')));
   if(!ok&&S.sumKey!==key){
     S.sumKey=key;
     setTimeout(function(){buildSummary(D,function(o){o.key=key;S.sum=o;[0,1].forEach(function(n){var el=$('sumimg'+n);if(el)el.src=o.parts[n].url;});});},60);
@@ -1569,8 +1607,9 @@ function summaryPanel(all){
   out.push(h('div',{class:'sumbox'},
     h('div',{class:'sumday'},h('div',{class:'chips'},pr('Today',TODAY()),pr('Yesterday',yest)),h('label',null,'Date',dt)),
     h('div',{class:'sumact'},
-      h('button',{type:'button',class:'btn primary',onclick:sumShare},'Share both'),
-      h('button',{type:'button',class:'btn',onclick:sumSave},'Save both'))));
+      h('button',{type:'button',class:'btn primary',onclick:sumSharePdf},'Send PDF (FIS DMR)'),
+      h('button',{type:'button',class:'btn',onclick:sumSavePdf},'Save PDF'),
+      h('button',{type:'button',class:'btn',onclick:sumShare},'Share pictures'))));
   parts.forEach(function(p,n){
     out.push(h('div',{class:'sumbox'},
       h('div',{class:'sumhead'},h('div',null,h('b',null,p[0]),h('span',{class:'sumsub'},p[1])),
