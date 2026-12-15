@@ -173,6 +173,7 @@
   if (origWrite) {
     nav.clipboard.write = function (items) {
       try {
+        if (w.__fisWhole) return origWrite(items);
         if (items && items.length === 1 && items[0].types && items[0].types.some(function (t) { return /^image\//.test(t); })) {
           var t = items[0].types.filter(function (x) { return /^image\//.test(x); })[0];
           return Promise.resolve(items[0].getType(t)).then(function (blob) {
