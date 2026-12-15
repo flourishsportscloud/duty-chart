@@ -209,13 +209,13 @@ let rpLogo = null;
 function rpLogoImg(){ if (rpLogo) return rpLogo; rpLogo = new Image(); rpLogo.onload = () => { if (view === "rep") renderRep(); }; rpLogo.src = "../fis/fis-logo-512.png"; return rpLogo; }
 function rpData(c, only){
   return sections(c).filter(s => (ROSTER[c][s] || []).length && (!only || s === only)).map(s => {
-    const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [];
-    names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0];
+    const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [], abs = [];
+    names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0]; if (m.a === 1) abs.push(fn);
       DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
       if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
         rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });
     items.sort((a, b) => (b.sms - a.sms) || ((a.k === "abs") - (b.k === "abs")) || a.n.localeCompare(b.n));
-    return {s, k, sub: !!subOf(c, s), items, rems};
+    return {s, k, sub: !!subOf(c, s), items, rems, abs};
   });
 }
 function rpCanvas(c, only){
@@ -280,6 +280,10 @@ function rpCanvas(c, only){
             yy2 += h + 2;
           });
           if (!d.items.length) { T("No diary defaulters – all diaries in order.", L, yy2 + 28, f("italic 400", 25), "#6B7280"); yy2 += 44; }
+          /* absent children: one compact line (wraps if many) */
+          if (d.abs.length) { const lf = f("700", 26), nf = f("600", 26), lab = "Absent (" + d.abs.length + "):  ", lw = tw(lab, lf);
+            const ls = wrap(d.abs.join(", "), inner - lw, nf); if (paint) R(L - 12, yy2 + 4, inner + 24, 14 + ls.length * 36, 18, "#FDF1F1");
+            T(lab, L, yy2 + 36, lf, "#B42318"); ls.forEach((t, k2) => T(t, L + lw, yy2 + 36 + k2 * 36, nf, "#1B2433")); yy2 += 24 + ls.length * 36; }
         } else { T(d.k.total + " students · attendance and diary not marked yet.", L, yy2 + 30, f("italic 400", 25), "#6B7280"); yy2 += 52; }
         head("P A R E N T   R E M A R K S");
         if (!d.rems.length) { T("No parent remarks today.", L, yy2 + 28, f("italic 400", 25), "#6B7280"); yy2 += 40; }
