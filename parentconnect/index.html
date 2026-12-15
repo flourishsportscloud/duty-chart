@@ -171,7 +171,7 @@ td.n,th.n{text-align:right}
 .ds span{width:30px;height:34px;border-radius:8px;border:1px solid #dfe5f1;background:#f6f8fc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#8a94a8;position:relative}
 .ds span small{font-size:10px;line-height:1}
 .ds span.ok{background:#e4f6ec;border-color:#9bd8b5;color:#14804a;font-weight:700}
-.ds span.miss{background:#fdecee;border-color:#f3b4ba}.ds span.sun{background:#eceff4;border-style:dashed;color:#a3acbd}.ds span.sun small{font-size:9px}
+.ds span.miss{background:#fdecee;border-color:#f3b4ba}.btn.absb{border-color:#f1cf7a;color:#8a5a00;background:#fffaf0}.ds span.abs{background:#fff6e0;border-color:#f1cf7a;color:#8a5a00}.ds span.abs b{font-size:12px}.ds span.sun{background:#eceff4;border-style:dashed;color:#a3acbd}.ds span.sun small{font-size:9px}
 .ds span.now{border:2px solid var(--mag)}
 .ds em{position:absolute;top:-5px;right:-4px;background:var(--navy);color:#fff;border-radius:8px;font-size:9px;padding:0 4px;font-style:normal}
 tr.cr.on td{background:#eef3fb}
@@ -1172,6 +1172,9 @@ const wkCount=(a,b)=>{let n=0,i=0;for(let d=a;d<=b&&i++<400;d=addDays(d,1))if(!i
 function fuNorm(){Object.keys(FU).forEach(id=>{const v=FU[id];if(v&&v.due&&isSun(v.due))v.due=wkNext(v.due)})}
 const checkedOn=(id,d)=>(FU[id].checks||[]).some(c=>dayOf(c.at)===d);
 const fuStart=id=>dayOf(FU[id].at);
+/* child absent on a day: that day is not checked and not counted as missed */
+const absOn=(id,d)=>(FU[id].abs||[]).some(a=>a.d===d);
+const doneOn=(id,d)=>checkedOn(id,d)||absOn(id,d);
 function fuPill(id){
   const v=FU[id];if(!v)return'';const t=todayISO();
   if(v.st==='closed')return'<span class="st ok">Done</span>';
@@ -1182,13 +1185,14 @@ function strip(id){
   const v=FU[id],s=fuStart(id),e=v.due>s?v.due:s,n=Math.min(diffDays(s,e)+1,45),t=todayISO(),by={};
   (v.checks||[]).forEach(c=>{const d=dayOf(c.at);by[d]=(by[d]||0)+1});
   let h='<div class="ds">';
-  for(let i=0;i<n;i++){const d=addDays(s,i),k=by[d]||0,su=isSun(d);h+='<span class="'+(k?'ok':su?'sun':d<t?'miss':d===t?'now':'')+'" title="'+fmtD(d)+(su?' · Sunday, school closed':k?' · checked '+k+'×':d<t?' · missed':'')+'"><small>'+dOf(d).getDate()+'</small>'+(k?'✓'+(k>1?'<em>'+k+'</em>':''):su?'<small>Sun</small>':'')+'</span>'}
+  for(let i=0;i<n;i++){const d=addDays(s,i),k=by[d]||0,su=isSun(d),ab=!k&&absOn(id,d);h+='<span class="'+(k?'ok':su?'sun':ab?'abs':d<t?'miss':d===t?'now':'')+'" title="'+fmtD(d)+(su?' · Sunday, school closed':k?' · checked '+k+'×':ab?' · child absent':d<t?' · missed':'')+'"><small>'+dOf(d).getDate()+'</small>'+(k?'✓'+(k>1?'<em>'+k+'</em>':''):su?'<small>Sun</small>':ab?'<b>A</b>':'')+'</span>'}
   return h+'</div>';
 }
 function fuSummary(id){
   const v=FU[id],s=fuStart(id),t=todayISO(),tot=Math.max(1,wkCount(s,v.due)),no=Math.max(1,Math.min(wkCount(s,t),tot)),n=(v.checks||[]).length;
-  let missed=0;for(let d=s,i=0;d<t&&d<=v.due&&i<400;d=addDays(d,1),i++)if(!isSun(d)&&!checkedOn(id,d))missed++;
-  return'<b style="color:var(--navy)">Working day '+no+' of '+tot+'</b> · Checked '+n+' time'+(n===1?'':'s')+(missed?' · <span style="color:var(--red);font-weight:700">Missed '+missed+' day'+(missed>1?'s':'')+'</span>':'')+(v.st==='open'&&v.due>=t?(isSun(t)?' · <span class="mut">Sunday: no check needed</span>':checkedOn(id,t)?' · <span style="color:var(--green);font-weight:700">Checked today</span>':' · <span style="color:var(--mag);font-weight:700">Not checked today</span>'):'');
+  let missed=0;for(let d=s,i=0;d<t&&d<=v.due&&i<400;d=addDays(d,1),i++)if(!isSun(d)&&!doneOn(id,d))missed++;
+  const na=(v.abs||[]).length;
+  return'<b style="color:var(--navy)">Working day '+no+' of '+tot+'</b> · Checked '+n+' time'+(n===1?'':'s')+(na?' · Absent '+na+' day'+(na>1?'s':''):'')+(missed?' · <span style="color:var(--red);font-weight:700">Missed '+missed+' day'+(missed>1?'s':'')+'</span>':'')+(v.st==='open'&&v.due>=t?(isSun(t)?' · <span class="mut">Sunday: no check needed</span>':absOn(id,t)&&!checkedOn(id,t)?' · <span style="color:#8a5a00;font-weight:700">Absent today</span>':checkedOn(id,t)?' · <span style="color:var(--green);font-weight:700">Checked today</span>':' · <span style="color:var(--mag);font-weight:700">Not checked today</span>'):'');
 }
 
 /* ---------- remarks (chat under every feedback) ---------- */
@@ -1246,7 +1250,7 @@ function fuCard(id){
   +'<div class="tx" data-a="open" data-id="'+id+'">'+esc(v.note?v.note+' — '+r.t:r.t)+'</div>'+strip(id)
   +'<div class="ft" style="margin-top:8px"><span style="font-size:12.5px">'+fuSummary(id)+'</span><span class="sp"></span>';
   if(v.st==='open'){
-    h+=v.due>=t?'<button class="btn pri sm" data-a="chk" data-id="'+id+'">'+(ct?'Check again':'Check today')+'</button>':'<button class="btn pri sm" data-a="due" data-id="'+id+'">Extend days</button>';
+    h+=v.due>=t?'<button class="btn pri sm" data-a="chk" data-id="'+id+'">'+(ct?'Check again':'Check today')+'</button>'+(ct||isSun(t)?'':absOn(id,t)?'<button class="btn sm" data-a="unabs" data-id="'+id+'">Absent ✓ (undo)</button>':'<button class="btn sm absb" data-a="abs" data-id="'+id+'">Absent</button>'):'<button class="btn pri sm" data-a="due" data-id="'+id+'">Extend days</button>';
     h+='<button class="btn sm" data-a="rto" data-id="'+id+'">Remarks'+(remItems(id).length?' ('+remItems(id).length+')':'')+'</button><button class="btn navy sm" data-a="cls" data-id="'+id+'">Mark done</button>';
   }else h+='<button class="btn sm" data-a="reo" data-id="'+id+'">Reopen</button>';
   h+='</div>';if(RO[id])h+=thread(id);
@@ -1322,7 +1326,7 @@ function caseCard(key,L){
 }
 function vHome(){
   const L=fb(),t=todayISO();
-  const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)),pend=mine.filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t)),ended=mine.filter(id=>FU[id].due<t);
+  const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)),pend=mine.filter(id=>!isSun(t)&&FU[id].due>=t&&!doneOn(id,t)),ended=mine.filter(id=>FU[id].due<t);
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
@@ -1446,7 +1450,7 @@ function vFollow(){
   if(fuSeg===''&&ME.role==='teacher')fuSeg=myKey();
   const bySeg=s=>vis.filter(id=>(s==='all'||!s||owner(id)===s)&&(!fuCls||(D.byId[id]&&D.byId[id].c===fuCls)));
   const openIn=s=>bySeg(s).filter(id=>FU[id].st==='open');
-  const pendIn=s=>openIn(s).filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t));
+  const pendIn=s=>openIn(s).filter(id=>!isSun(t)&&FU[id].due>=t&&!doneOn(id,t));
   const timesIn=s=>bySeg(s).reduce((a,id)=>a+(FU[id].checks||[]).length,0);
   const owners=OWNERS.filter(o=>vis.some(id=>owner(id)===o));
   const segc=(k,lbl)=>'<div class="segc '+((fuSeg||'all')===k?'on':'')+'" data-a="seg" data-v="'+esc(k)+'"><b>'+esc(lbl)+'</b><div class="r"><span>Open</span><span>'+openIn(k).length+'</span></div><div class="r"><span>Check today</span><span>'+pendIn(k).length+'</span></div><div class="r"><span>Times checked</span><span>'+timesIn(k)+'</span></div></div>';
@@ -1454,7 +1458,7 @@ function vFollow(){
   if(ME.role!=='teacher')h+='<div class="seg">'+segc('all','Everyone')+owners.map(o=>segc(o,o)).join('')+'</div>';
   else h+='<div class="sect">Follow-ups for '+esc(ME.name)+'</div>';
   const seg=fuSeg||'all',items=bySeg(seg);
-  const open=items.filter(id=>FU[id].st==='open'),chk=open.filter(id=>!isSun(t)&&FU[id].due>=t&&!checkedOn(id,t)),ended=open.filter(id=>FU[id].due<t),done=items.filter(id=>FU[id].st==='closed');
+  const open=items.filter(id=>FU[id].st==='open'),chk=open.filter(id=>!isSun(t)&&FU[id].due>=t&&!doneOn(id,t)),ended=open.filter(id=>FU[id].due<t),done=items.filter(id=>FU[id].st==='closed');
   const sugAll=fb().filter(r=>r.why.length&&!FU[r.id]&&(seg==='all'||ownerOf(r)===seg));
   const tabs=[['chk','Check today',chk.length],['open','All open',open.length],['over','Ended',ended.length],['done','Done',done.length],['sug','Needs follow-up',sugAll.length]];
   const cls=[...new Set(vis.map(id=>D.byId[id]&&D.byId[id].c).filter(Boolean))].sort((x,y)=>crank(x)-crank(y));
@@ -1587,6 +1591,8 @@ function startFU(id){
   formModal('Follow up: '+r.n,lab('Who follows up',sel('owner',OWNERS,auto))+lab('Keep checking for',sel('days',[['1','1 working day'],['3','3 working days'],['5','5 working days'],['7','7 working days'],['10','10 working days'],['14','14 working days'],['30','30 working days']],'7'))+lab('Or pick an end date (optional)','<input type="date" name="due">')+lab('What should be checked?','<textarea name="note" rows="3" placeholder="e.g. Weak in Maths. Check notebook every day">'+esc(r.weak?'Learning concern: monitor progress':'')+'</textarea>')+'<div class="mut" style="font-size:12.5px;margin-top:8px">You will check once or more every working day. Sundays are skipped and never counted as missed. Each check is counted.</div>','Start follow-up',v=>{const due=v.due&&v.due>=todayISO()?wkNext(v.due):wkAdd(todayISO(),+v.days);FU[id]={st:'open',by:ME.name,role:ME.role,owner:v.owner,at:Date.now(),due,note:v.note.trim(),checks:[]};saveFU(id);toast('Follow-up started until '+fmtS(due)+'. Sent to '+v.owner)},dr(id));
 }
 function checkFU(id){formModal('Check today',lab('What did you see? (optional)','<textarea name="note" rows="3" placeholder="e.g. Notebook complete, improving"></textarea>')+'<div class="mut" style="margin-top:10px;font-size:12.5px">Saved with time: '+fmtT(Date.now())+' by '+esc(ME.name)+'</div>','Save check',v=>{const x=FU[id];x.checks=(x.checks||[]).concat([{at:Date.now(),by:ME.name,note:v.note.trim()}]);saveFU(id);toast('Checked '+x.checks.length+' time'+(x.checks.length===1?'':'s')+' so far')},dr(id))}
+function absFU(id){const x=FU[id],t=todayISO();if(absOn(id,t))return;x.abs=(x.abs||[]).concat([{d:t,at:Date.now(),by:ME.name}]);saveFU(id);toast('Marked absent today. Not counted as missed');render(true)}
+function unabsFU(id){const x=FU[id],t=todayISO();x.abs=(x.abs||[]).filter(a=>a.d!==t);saveFU(id);toast('Absent removed');render(true)}
 function dueFU(id){const b=FU[id].due>todayISO()?FU[id].due:todayISO();formModal('Keep checking longer',lab('Keep checking until','<input type="date" name="due" value="'+wkAdd(addDays(b,1),6)+'">')+'<div class="row" style="margin-top:8px">'+[3,7,14].map(n=>'<span class="mut" style="font-size:12.5px">Tip: '+n+' working days from today = '+fmtS(wkAdd(todayISO(),n))+'</span>').join('')+'</div><div class="mut" style="font-size:12.5px;margin-top:6px">A Sunday is moved to Monday.</div>','Save',v=>{if(!v.due)return false;FU[id].due=wkNext(v.due);saveFU(id);if(isSun(v.due))toast('Sunday moved to '+fmtS(FU[id].due))},dr(id))}
 function closeFU(id){formModal('Mark done',lab('Closing note (optional)','<textarea name="note" rows="3" placeholder="e.g. Child has improved, parent informed"></textarea>'),'Mark done',v=>{FU[id].st='closed';FU[id].closed={at:Date.now(),by:ME.name,note:v.note.trim()};saveFU(id);toast('Follow-up done')},dr(id))}
 function reopenFU(id){FU[id].st='open';delete FU[id].closed;if(FU[id].due<todayISO())FU[id].due=wkAdd(todayISO(),6);saveFU(id);toast('Reopened');render(true);if(document.querySelector('.drawer'))openDrawer(id)}
@@ -1798,7 +1804,7 @@ document.addEventListener('click',e=>{
     case'xedit':if(canHR())xModal((ADD[id]||{}).k||'hr',id);break;case'xfu':if(canHR())xFu(id);break;
     case'open':openDrawer(id);break;
     case'xo':document.querySelectorAll('.ov').forEach(x=>x.remove());break;
-    case'fup':startFU(id);break;case'chk':checkFU(id);break;case'due':dueFU(id);break;case'cls':closeFU(id);break;case'reo':reopenFU(id);break;
+    case'fup':startFU(id);break;case'chk':checkFU(id);break;case'abs':absFU(id);break;case'unabs':unabsFU(id);break;case'due':dueFU(id);break;case'cls':closeFU(id);break;case'reo':reopenFU(id);break;
     case'calldone':callDoneModal(id);break;case'callre':callUndo(id);break;
     case'rto':{const ta=document.getElementById('rt-'+id);if(ta){ta.scrollIntoView({block:'center'});ta.focus()}break}
     case'ovw':ovwModal(id);break;
@@ -2336,6 +2342,7 @@ function info(r){
   rem.forEach(x=>acts.push({at:x.when||x.at,by:x.by,role:x.role||'',text:x.text,k:'Remark'}));
   if(f){acts.push({at:f.at,by:f.by,text:'Follow-up started ('+f.owner+') till '+fmtS(f.due)+(f.note?': '+f.note:''),k:'Follow-up'});
     (f.checks||[]).forEach(c=>acts.push({at:c.at,by:c.by,text:'Checked'+(c.note?': '+c.note:''),k:'Check'}));
+    (f.abs||[]).forEach(a=>acts.push({at:a.at,by:a.by,text:'Child absent on '+fmtS(a.d)+' (not checked)',k:'Absent'}));
     if(f.closed)acts.push({at:f.closed.at,by:f.closed.by,text:'Closed'+(f.closed.note?': '+f.closed.note:''),k:'Closed'})}
   const es=ST['es-'+r.id];if(es){acts.push({at:es.at,by:es.by,text:'Escalated'+(es.to?' to '+es.to:'')+(es.note?': '+es.note:''),k:'Escalated'});if(es.st==='closed'&&es.end)acts.push({at:es.end.at,by:es.end.by,text:'Escalation closed'+(es.end.note?': '+es.end.note:''),k:'Escalation closed'})}
   const A=acts.filter(x=>x.at).sort((a,b)=>a.at-b.at);
@@ -2355,7 +2362,7 @@ function info(r){
   else{sk='ack';why=N.span==='oneday'?'Routine / one-day update':'Acknowledged'}
   if(sk==='ack'&&fa&&!r.open)resAt=fa.at;
   const st=STL[sk].slice(),pending=OPEN_ST.includes(sk);
-  let fuOver=false;if(f&&f.st!=='closed'){const lc=(f.checks||[]).slice(-1)[0],lcd=lc?isoOf(new Date(lc.at)):isoOf(new Date(f.at));fuOver=f.due<T||wdays(lcd,T)>=2}
+  let fuOver=false;if(f&&f.st!=='closed'){const lc=(f.checks||[]).concat((f.abs||[]).map(a=>({at:a.at}))).sort((a,b)=>a.at-b.at).slice(-1)[0],lcd=lc?isoOf(new Date(lc.at)):isoOf(new Date(f.at));fuOver=f.due<T||wdays(lcd,T)>=2}
   const actAfter=fa?A.find(x=>x.at>=fa.at):null;
   m={acks,fa,delay:fa?Math.max(0,fa.at-recvMs(r)):null,rem,acts:A,f,sk,st,why,nat:N,pending,resAt,fuOver,kind:[N.cat,KCOL[N.cat]||'mut'],actAfter,last:A.length?A[A.length-1]:(fa?{at:fa.at,by:fa.by,text:'Acknowledged',k:'Ack'}:null)};
   MEMO.set(r.id,m);return m;
@@ -3054,7 +3061,7 @@ function furData(){
   const[f,t]=xRange(),T=todayISO(),out=[];
   Object.keys(FU).forEach(id=>{const F=FU[id],r=D.byId[id];if(!F||!r||!inS(r)||!inSel(r.c,'xcl','xse'))return;
     const st=isoOf(new Date(F.at||recvMs(r))),en=F.closed?isoOf(new Date(F.closed.at)):T;if(st>t||en<f)return;
-    const ch=(F.checks||[]).slice().sort((a,b)=>a.at-b.at),lc=ch[ch.length-1],today=ch.find(c=>isoOf(new Date(c.at))===T);
+    const ch=(F.checks||[]).slice().sort((a,b)=>a.at-b.at),ab=(F.abs||[]).slice(),lc=ch.concat(ab).sort((a,b)=>a.at-b.at).slice(-1)[0],today=ch.find(c=>isoOf(new Date(c.at))===T)||ab.find(a=>a.d===T&&Object.assign(a,{absent:1}));
     const run=F.st!=='closed',over=run&&(F.due<T||wdays(lc?isoOf(new Date(lc.at)):st,T)>=2);
     out.push({r,F,ch,today,run,over,k:run?(over?'over':'run'):'closed'})});
   return out.sort((a,b)=>crank(a.r.c)-crank(b.r.c)||(a.r.n<b.r.n?-1:1));
@@ -3063,8 +3070,8 @@ function furTable(L,pdf){
   return'<table class="dz-t'+(pdf?' pdf':'')+'"><thead><tr><th>Student</th><th>Case</th><th>Follow-up</th><th>Marked today?</th><th>All checks</th><th>Status</th></tr></thead><tbody>'+L.map(x=>{const r=x.r,F=x.F;
     return'<tr class="'+(x.over?'dz-miss':'')+'"><td>'+(pdf?'<b>'+H(r.n)+'</b><div class="dz-s">'+H(r.c)+'</div>':stuLink(r))+'</td><td><div class="dz-q">'+H(clip(r.t,200))+'</div><div class="dz-s">'+fmtS(r.d)+' · '+H(r.m||'')+'</div></td>'
     +'<td>'+H(F.owner||'')+'<div class="dz-s">Started '+fmtT(F.at)+' by '+H(F.by||'')+'</div><div class="dz-s">Till '+fmtS(F.due)+(F.note?' · '+H(F.note):'')+'</div></td>'
-    +'<td class="nw">'+(!x.run?'—':isSun(todayISO())&&!x.today?'<span class="dz-s">Sunday: school closed</span>':x.today?'<span style="color:var(--ok);font-weight:700">Yes</span><div class="dz-s">'+fmtT(x.today.at)+' · '+H(x.today.by)+'</div>':'<span class="dz-red">Not marked</span>')+'</td>'
-    +'<td>'+tl(x.ch.map(c=>[fmtT(c.at),H(c.by)+(c.note?': '+H(clip(c.note,100)):'')]))+'<div class="dz-s">'+x.ch.length+' check'+(x.ch.length===1?'':'s')+'</div></td>'
+    +'<td class="nw">'+(!x.run?'—':isSun(todayISO())&&!x.today?'<span class="dz-s">Sunday: school closed</span>':x.today&&x.today.absent?'<span style="color:#8a5a00;font-weight:700">Child absent</span><div class="dz-s">marked by '+H(x.today.by)+'</div>':x.today?'<span style="color:var(--ok);font-weight:700">Yes</span><div class="dz-s">'+fmtT(x.today.at)+' · '+H(x.today.by)+'</div>':'<span class="dz-red">Not marked</span>')+'</td>'
+    +'<td>'+tl(x.ch.map(c=>[c.at,fmtT(c.at),H(c.by)+(c.note?': '+H(clip(c.note,100)):'')]).concat((x.F.abs||[]).map(a=>[a.at,fmtS(a.d),'Child absent · '+H(a.by)])).sort((a,b)=>a[0]-b[0]).map(z=>[z[1],z[2]]))+'<div class="dz-s">'+x.ch.length+' check'+(x.ch.length===1?'':'s')+((x.F.abs||[]).length?' · absent '+(x.F.abs||[]).length+' day'+((x.F.abs||[]).length>1?'s':''):'')+'</div></td>'
     +'<td>'+(x.k==='closed'?pill('Closed','ok')+'<div class="dz-s">'+(F.closed?fmtT(F.closed.at)+' · '+H(F.closed.by)+(F.closed.note?': '+H(F.closed.note):''):'')+'</div>':x.over?pill(F.due<todayISO()?'Period over':'Checks missed','bad'):pill('Running','amb'))+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function vFur(){
