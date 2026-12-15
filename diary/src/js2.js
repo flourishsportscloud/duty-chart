@@ -212,7 +212,6 @@ function rpData(c, only){
     const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [];
     names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0];
       DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
-      if (m.a === 1) items.push({n:fn, k:"abs", l:"Absent", d:0, sms:false});
       if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
         rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });
     items.sort((a, b) => (b.sms - a.sms) || ((a.k === "abs") - (b.k === "abs")) || a.n.localeCompare(b.n));
@@ -232,22 +231,22 @@ function rpCanvas(c, only){
     const R = (...a) => { if (paint) rr(...a); };
     const chip = (t, X, Y, ft, col, bg, h) => { const w = tw(t, ft) + 28; R(X, Y, w, h || 40, (h || 40) / 2, bg); T(t, X + 14, Y + (h || 40) * .68, ft, col); return w; };
     /* header */
-    if (paint) { const g = x.createLinearGradient(0, 0, W, 300); g.addColorStop(0, "#0F1B3D"); g.addColorStop(.65, "#1C2F63"); g.addColorStop(1, "#24306E"); x.fillStyle = g; x.fillRect(0, 0, W, 300);
-      x.strokeStyle = "rgba(201,162,39,.16)"; x.lineWidth = 60; x.beginPath(); x.arc(W - 30, 70, 200, 0, 7); x.stroke();
-      rr(44, 44, 208, 208, 40, "#fff"); const lg = rpLogoImg(); try { if (lg.complete && lg.naturalWidth) x.drawImage(lg, 56, 56, 184, 184); } catch(e){}
-      const gl = x.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "#C9A227"); gl.addColorStop(.5, "#E8D48B"); gl.addColorStop(1, "#C9A227"); x.fillStyle = gl; x.fillRect(0, 292, W, 8); }
-    T("FLOURISH INTERNATIONAL SCHOOL", 288, 92, f("700", 23), "#E8D48B");
-    T("Diary Report", 286, 176, f("700", 86, SER), "#fff");
+    if (paint) { const g = x.createLinearGradient(0, 0, W, 214); g.addColorStop(0, "#0F1B3D"); g.addColorStop(.65, "#1C2F63"); g.addColorStop(1, "#24306E"); x.fillStyle = g; x.fillRect(0, 0, W, 214);
+      x.strokeStyle = "rgba(201,162,39,.16)"; x.lineWidth = 50; x.beginPath(); x.arc(W - 30, 40, 160, 0, 7); x.stroke();
+      rr(40, 27, 160, 160, 32, "#fff"); const lg = rpLogoImg(); try { if (lg.complete && lg.naturalWidth) x.drawImage(lg, 48, 35, 144, 144); } catch(e){}
+      const gl = x.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "#C9A227"); gl.addColorStop(.5, "#E8D48B"); gl.addColorStop(1, "#C9A227"); x.fillStyle = gl; x.fillRect(0, 207, W, 7); }
+    T("FLOURISH INTERNATIONAL SCHOOL", 232, 58, f("700", 23), "#E8D48B");
+    T("Diary Report", 230, 136, f("700", 86, SER), "#fff");
     const clT = "Class " + CN(c).replace(/^Class\s*/, "") + (only || "");
-    T(clT, 288, 236, f("700", 34), "#fff");
-    const cw2 = tw(clT, f("700", 34)); T("·", 288 + cw2 + 14, 236, f("700", 34), "#C9A227"); T(dateTxt, 288 + cw2 + 40, 236, f("500", 30), "#D7DCEA");
-    let y = 324;
+    T(clT, 232, 184, f("700", 34), "#fff");
+    const cw2 = tw(clT, f("700", 34)); T("·", 232 + cw2 + 14, 184, f("700", 34), "#C9A227"); T(dateTxt, 232 + cw2 + 40, 184, f("500", 30), "#D7DCEA");
+    let y = 230;
     /* totals */
-    const tot = secs.reduce((a, d) => { a.p += d.k.present; a.t += d.k.total; a.ab += d.k.absent; a.df += new Set(d.items.filter(z => z.k !== "abs").map(z => z.n)).size; a.sm += d.items.filter(z => z.sms).length; a.rm += d.rems.length; return a; }, {p:0, t:0, ab:0, df:0, sm:0, rm:0});
+    const tot = secs.reduce((a, d) => { a.p += d.k.present; a.t += d.k.total; a.ab += d.k.absent; a.df += new Set(d.items.map(z => z.n)).size; a.sm += d.items.filter(z => z.sms).length; a.rm += d.rems.length; return a; }, {p:0, t:0, ab:0, df:0, sm:0, rm:0});
     const tl = [[tot.p + "/" + tot.t, "PRESENT", "#0F7A43"], [String(tot.ab), "ABSENT", "#B42318"], [String(tot.df), "DEFAULTERS", "#9A6400"], [String(tot.sm), "SMS TO SEND", "#C2410C"], [String(tot.rm), "REMARKS", "#3B2F8F"]];
     const tW = (W - 2 * P - 4 * 12) / 5;
-    tl.forEach((q, i) => { const X = P + i * (tW + 12); R(X, y, tW, 120, 24, "#fff", "#E7E1D3"); T(q[0], X + tW / 2, y + 60, f("800", q[0].length > 6 ? 32 : 38), q[2], "center"); T(q[1], X + tW / 2, y + 98, f("700", 19), "#6B7280", "center"); });
-    y += 120 + 20;
+    tl.forEach((q, i) => { const X = P + i * (tW + 12); R(X, y, tW, 100, 22, "#fff", "#E7E1D3"); T(q[0], X + tW / 2, y + 50, f("800", q[0].length > 6 ? 32 : 38), q[2], "center"); T(q[1], X + tW / 2, y + 84, f("700", 19), "#6B7280", "center"); });
+    y += 100 + 16;
     /* sections */
     secs.forEach(d => {
       const L = P + 36, inner = W - 2 * P - 64, top = y; let yy = top + 24;
@@ -255,48 +254,54 @@ function rpCanvas(c, only){
       const st = !marked ? (d.sub ? ["Submitted · attendance not marked", "#B42318", "#FDE7E7"] : ["Not marked yet", "#B42318", "#FDE7E7"]) : d.k.unmarked ? ["Marked " + marked + "/" + d.k.total, "#9A6400", "#FFF1D6"] : d.sub ? ["Submitted ✓", "#0F7A43", "#E3F4EA"] : ["Marked · not submitted", "#9A6400", "#FFF1D6"];
       /* measure-and-draw body; card drawn behind on paint pass using the height from pass 1 */
       const body = () => {
-        let yy2 = top + 24;
+        let yy2 = top + 18;
         const pill = CS(c) + " " + d.s, pw = tw(pill, f("800", 30)) + 40; R(L, yy2, pw, 52, 14, "#1C2F63"); T(pill, L + 20, yy2 + 37, f("800", 30), "#fff");
-        const sw = tw(st[0], f("700", 23)) + 32; R(L + inner - sw, yy2 + 6, sw, 42, 21, st[2]); T(st[0], L + inner - sw + 16, yy2 + 35, f("700", 23), st[1]);
-        yy2 += 70;
+        const sw = tw(st[0], f("700", 23)) + 32; R(L + inner - sw, yy2 + 5, sw, 42, 21, st[2]); T(st[0], L + inner - sw + 16, yy2 + 34, f("700", 23), st[1]);
         if (marked) {
-          const dd = new Set(d.items.filter(z => z.k !== "abs").map(z => z.n)).size, sm = d.items.filter(z => z.sms).length;
-          let mx = L; [["Present " + d.k.present + "/" + d.k.total, "#4B5563", "#F4F2EE"], ["Absent " + d.k.absent, "#4B5563", "#F4F2EE"], ["Defaulters " + dd, "#4B5563", "#F4F2EE"], ["📩 SMS " + sm, "#C2410C", "#FFEDD5"]].forEach(q => { mx += chip(q[0], mx, yy2, f("600", 24), q[1], q[2]) + 12; });
-          yy2 += 62;
+          /* count chips sit on the same row as the section pill when they fit, else on the next row */
+          const dd = new Set(d.items.map(z => z.n)).size, sm = d.items.filter(z => z.sms).length;
+          const cs2 = [["Present " + d.k.present + "/" + d.k.total, "#4B5563", "#F4F2EE"], ["Absent " + d.k.absent, "#4B5563", "#F4F2EE"], ["Defaulters " + dd, "#4B5563", "#F4F2EE"], ["📩 SMS " + sm, "#C2410C", "#FFEDD5"]];
+          const need = cs2.reduce((t, q) => t + tw(q[0], f("600", 24)) + 28 + 10, 0);
+          let mx = L + pw + 12, cy = yy2 + 6;
+          if (mx + need > L + inner - sw - 8) { mx = L; cy = yy2 + 62; yy2 += 56; }
+          cs2.forEach(q => { mx += chip(q[0], mx, cy, f("600", 24), q[1], q[2]) + 10; });
         }
-        const head = t => { T(t, L, yy2 + 26, f("800", 22), "#1C2F63"); if (paint) { x.fillStyle = "#EFE6C8"; x.fillRect(L, yy2 + 38, inner, 4); } yy2 += 52; };
+        yy2 += 66;
+        const head = t => { T(t, L, yy2 + 24, f("800", 22), "#1C2F63"); if (paint) { x.fillStyle = "#EFE6C8"; x.fillRect(L, yy2 + 34, inner, 4); } yy2 += 44; };
         if (marked) {
           head("D E F A U L T E R S");
-          if (!d.items.some(z => z.k !== "abs")) { }
-          d.items.forEach((z, i) => {
-            const h = 60, tg = RP_TAG[z.k] || ["#475569", "#E2E8F0"], col = z.k === "abs" ? [RP_TAG.abs[1], RP_TAG.abs[2]] : [tg[0], tg[1]];
+                    d.items.forEach((z, i) => {
+            const h = 50, tg = RP_TAG[z.k] || ["#475569", "#E2E8F0"], col = z.k === "abs" ? [RP_TAG.abs[1], RP_TAG.abs[2]] : [tg[0], tg[1]];
             if (z.sms) R(L - 12, yy2, inner + 24, h, 20, "#FFF4E6"); else if (i && paint) { x.fillStyle = "#ECE6D8"; for (let q = L; q < L + inner; q += 12) x.fillRect(q, yy2, 6, 2); }
-            T((i + 1) + ".", L, yy2 + 40, f("700", 27), "#9AA0AC");
-            T(z.n, L + 50, yy2 + 40, f("700", 28), z.sms ? "#C2410C" : "#1B2433");
-            chip(z.l, L + 240, yy2 + 10, f("700", 23), col[0], col[1]);
-            if (z.k !== "abs") T((z.sms ? "📩 SMS · " : "") + "(" + z.d + (z.d > 1 ? " days)" : " day)"), L + inner, yy2 + 40, f(z.sms ? "800" : "600", 24), z.sms ? "#C2410C" : "#6B7280", "right");
-            yy2 += h + 4;
+            T((i + 1) + ".", L, yy2 + 35, f("700", 27), "#9AA0AC");
+            T(z.n, L + 50, yy2 + 35, f("700", 28), z.sms ? "#C2410C" : "#1B2433");
+            chip(z.l, L + 240, yy2 + 5, f("700", 23), col[0], col[1]);
+            T((z.sms ? "📩 SMS · " : "") + "(" + z.d + (z.d > 1 ? " days)" : " day)"), L + inner, yy2 + 35, f(z.sms ? "800" : "600", 24), z.sms ? "#C2410C" : "#6B7280", "right");
+            yy2 += h + 2;
           });
-          if (!d.items.some(z => z.k !== "abs")) { T("No diary defaulters – all diaries in order.", L, yy2 + 30, f("italic 400", 25), "#6B7280"); yy2 += 48; }
+          if (!d.items.length) { T("No diary defaulters – all diaries in order.", L, yy2 + 28, f("italic 400", 25), "#6B7280"); yy2 += 44; }
         } else { T(d.k.total + " students · attendance and diary not marked yet.", L, yy2 + 30, f("italic 400", 25), "#6B7280"); yy2 += 52; }
         head("P A R E N T   R E M A R K S");
-        if (!d.rems.length) { T("No parent remarks today.", L, yy2 + 30, f("italic 400", 25), "#6B7280"); yy2 += 48; }
+        if (!d.rems.length) { T("No parent remarks today.", L, yy2 + 28, f("italic 400", 25), "#6B7280"); yy2 += 40; }
         d.rems.forEach((r, i) => {
-          T((i + 1) + ".", L, yy2 + 34, f("700", 27), "#9AA0AC"); T(r.n, L + 50, yy2 + 34, f("700", 28), "#1B2433"); yy2 += 46;
-          wrap("“" + r.t + "”", inner - 56, f("italic 400", 26)).forEach(ln => { T(ln, L + 56, yy2 + 30, f("italic 400", 26), "#374151"); yy2 += 38; });
-          yy2 += 6; let ax = L + 56;
+          T((i + 1) + ".", L, yy2 + 32, f("700", 27), "#9AA0AC"); const nm = r.n + "  ", nw = tw(nm, f("700", 28)); T(nm, L + 50, yy2 + 32, f("700", 28), "#1B2433");
+          /* first line of the remark continues after the name; later lines start under the name */
+          const qf = f("italic 400", 26), words = ("“" + r.t + "”").split(" "); let line = "", lim = inner - 50 - nw, lx = L + 50 + nw; const lines = [];
+          words.forEach(wd => { const tt = line ? line + " " + wd : wd; x.font = qf; if (x.measureText(tt).width > lim && line) { lines.push([line, lx]); line = wd; lim = inner - 50; lx = L + 50; } else line = tt; }); if (line) lines.push([line, lx]);
+          lines.forEach(([ln, X]) => { T(ln, X, yy2 + 32, qf, "#374151"); yy2 += 36; });
+          yy2 += 6; let ax = L + 50;
           if (pcOk === false) chip("Status: Parent Connect not reached", ax, yy2, f("700", 22), "#475569", "#E2E8F0");
           else { r.ak.forEach(([l, by]) => { ax += chip(l + (by ? " ✓ " + by : " · waiting"), ax, yy2, f("700", 22), by ? "#0F7A43" : "#9A6400", by ? "#E3F4EA" : "#FFF1D6") + 10; });
             if (r.act) chip(r.act === "done" ? "Action done ✓" : "Action in progress", ax, yy2, f("700", 22), r.act === "done" ? "#0F7A43" : "#175CD3", r.act === "done" ? "#E3F4EA" : "#E6F1FB"); }
-          yy2 += 58;
+          yy2 += 52;
         });
-        return yy2 + 12;
+        return yy2 + 6;
       };
       const was = paint; const hEnd = (() => { const p0 = paint; paint = false; const e = body(); paint = p0; return e; })();
       const h = hEnd - top;
       R(P, top, W - 2 * P, h, 28, "#fff", "#E7E1D3");
       if (was) { x.save(); x.beginPath(); x.moveTo(P + 28, top); x.arcTo(P, top, P, top + 28, 28); x.lineTo(P, top + h - 28); x.arcTo(P, top + h, P + 28, top + h, 28); x.lineTo(P + 10, top + h); x.lineTo(P + 10, top); x.closePath(); x.fillStyle = "#1C2F63"; x.fill(); x.restore(); body(); }
-      y = top + h + 20;
+      y = top + h + 14;
     });
     /* footer */
     y += 16;
