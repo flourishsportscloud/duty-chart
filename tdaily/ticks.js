@@ -3,8 +3,9 @@
    Loaded by ../fis/shell.js on the Transport Operations page. Ticks are kept in that day's report (eod.chk). */
 (function(){
 if(typeof renderDash!=="function"||typeof dayFacts!=="function")return;
-var SHT={noin:"No check-in",abs:"Absent",late:"Staff late arrivals",uni:"Without uniform",male:"Male conductor",bus:"Bus late comers",comp:"Complaints",req:"Transport requests",barr:"Bus late arrival",veh:"Vehicles needing attention",day:"Daily tasks done",sup:"Supervisor tasks done"};
-var VIEW={day:1,sup:1};
+var SHT={noin:"No check-in",abs:"Absent",late:"Staff late arrivals",uni:"Without uniform",male:"Male conductor",bus:"Bus late comers",comp:"Complaints",req:"Transport requests",barr:"Bus late arrival",veh:"Vehicles needing attention",day:"Daily tasks done",sup:"Supervisor tasks done",vno:"Vans not started",vrun:"Vans on route now",vdone:"Vans morning over",vlate:"Van late start"};
+var VIEW={day:1,sup:1,vrun:1,vdone:1};
+var BORDER=4; /* minutes before the late time counted as border-line (yellow) */
 var LBL={"no check-in":"noin","absent":"abs","late arrivals":"late","without uniform":"uni","male conductor":"male","bus late comers":"bus","staff late arrivals":"late","complaints":"comp","transport requests":"req","bus late arrival":"barr"};
 var shOpen="";
 function E(s){return esc(s==null?"":s)}
@@ -18,7 +19,10 @@ function shRows(k){var F=dayFacts(date),cov=coverMap(),N=function(id){return per
   if(k==="comp"||k==="req"){var X=typeof crDay==="function"?crDay(date):null;if(!X)return[];
     return (k==="comp"?X.c:X.r).map(function(e){var o=X.ov(e.id)||{},rq=o.rq||{},vh=X.veh(e).join(", ");
       return{k:String(e.id),n:e.name+" · "+e.cls,s:(vh?vh+" — ":"")+String(e.text||"").slice(0,140),v:k==="req"?(rq.dec||(rq.ack?"Acknowledged":"New")):(vh?"":"vehicle ?"),c:k==="req"?(rq.dec==="Denied"?"red":rq.dec==="Approved"?"grn":"amb"):"red",ph:""}})}
-  if(k==="barr")return barrRows().map(function(r){return{k:r.vk,n:r.l,s:"Arrived "+h12(r.arr)+" · should reach by "+h12(r.cut)+(r.by?" · marked by "+r.by:""),v:"+"+r.min+" min",c:"red",ph:""}});
+  if(k==="barr")return barrRows().map(function(r){return{k:r.vk,n:r.l,s:"Arrived "+h12(r.arr)+" · should reach by "+h12(r.cut)+(r.by?" · marked by "+r.by:""),v:r.bl?"Border-line":"+"+r.min+" min",c:r.bl?"yel":"red",ph:"",bl:r.bl}});
+  if(k==="vno"||k==="vrun"||k==="vdone"||k==="vlate"){if(typeof vanList!=="function")return[];return vanList().map(function(v){var x=vanOf(v.id),st=vanStatus(v,x),lt=vanLate(v,x);
+      var ok=k==="vno"?st[0]==="red":k==="vrun"?st[0]==="blu":k==="vdone"?!!x.me:!!lt;if(!ok)return null;
+      return{k:v.id,n:v.label+" · "+(v.driver||""),s:k==="vlate"?"Started "+h12(x.ms)+" · due "+h12(v.start||"07:30"):st[1],v:k==="vlate"?"+"+lt+" min":k==="vdone"?h12(x.me):k==="vno"?"not started":(x.ms?"since "+h12(x.ms):""),c:k==="vno"||k==="vlate"?"red":k==="vdone"?"grn":"blu",ph:v.phone||""}}).filter(Boolean)}
   if(k==="veh")return (typeof issNeed==="function"?issNeed():[]).map(function(n){return{k:n.vid,n:issVL(n.vid),s:n.iss.map(function(x){return typL(x.type)+": "+(x.desc||"")+" · "+daysOpen(x)+"d"}).concat(n.auto.map(function(a){return a.t})).slice(0,3).join(" · "),v:n.off?"Off road":(n.iss.length?n.iss.length+" open":"flag"),c:n.off?"red":"amb",ph:""}});
   if(k==="day"){var D=[];W.forEach(function(w){w.g.forEach(function(g){g[1].forEach(function(t){if(state.s[t[0]]==="done"){var tm2=(state.tt||{})[t[0]]||"";D.push({k:t[0],n:t[1],s:w.t+" · "+w.n+((state.n||{})[t[0]]?" · "+state.n[t[0]]:""),v:tm2?h12(tm2):"✓",c:"grn",ph:"",o:tm2?hmM(tm2):9999})}})})});return D.sort(function(a,b){return a.o-b.o})}
   if(k==="sup"){var S2=[];SUPS.forEach(function(x){var d=supDay(x[0]);d.list.forEach(function(sl){sl.items.forEach(function(it){if(d.st[it.id]!=="done")return;var t1=d.ts[it.id]||d.at[it.id]||"",t2=d.te[it.id]||"";
@@ -31,8 +35,8 @@ function barrLoad(force){if(BA.loading)return;if(!force&&BA.d===date&&Date.now()
   BA.loading=true;var d=date;lcCall("days",[[d]]).then(function(v){var D=lcDocs(v),V={};Object.keys(D).forEach(function(p){var m=/^att\/(\d{4}-\d\d-\d\d)\/veh\/(.+)$/.exec(p);if(m&&m[1]===d&&D[p])V[m[2]]=D[p]});
     BA.veh=V;BA.cfg=D["config/settings"]||BA.cfg||{};BA.d=d;BA.at=Date.now();BA.err=""}).catch(function(e){BA.err=e.login?"Log in again":"Could not load";BA.d=d;BA.at=Date.now()-90000}).then(function(){BA.loading=false;try{render()}catch(e){}})}
 function barrRows(){if(BA.d!==date)return[];var cf=BA.cfg||{},cut=cf.lateAfter||"08:00",ppc=cf.lateAfterPP||"09:00",L={};(LC.ros||[]).forEach(function(v){L[v.k]=v.l});
-  var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<=cm)return;
-    R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,min:a-cm,by:x.by||""})});return R.sort(function(a,b){return b.min-a.min})}
+  var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<cm-BORDER)return;
+    R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,min:a-cm,bl:a<=cm,by:x.by||""})});return R.sort(function(a,b){return (a.bl?1:0)-(b.bl?1:0)||b.min-a.min})}
 function allChk(){var e=state.eod||{};return e.chk&&typeof e.chk==="object"?e.chk:{}}
 function shChk(k,rk){var c=(allChk()[k]||{})[rk];return c&&c.at?c:null}
 function shSet(k,rks,on){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").trim()||"Staff",v=on?{by:by,at:Date.now()}:null,p={};
@@ -40,13 +44,13 @@ function shSet(k,rks,on){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").t
   rks.forEach(function(rk){state.eod.chk[k][rk]=v;p[rk]=v});var q={};q[k]=p;queue({eod:{chk:q}});render()}
 function tm(t){return new Date(t).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}
 function shHTML(){var k=shOpen,R=shRows(k),open=R.filter(function(r){return !shChk(k,r.k)}),done=R.filter(function(r){return shChk(k,r.k)});
-  var row=function(r){var c=shChk(k,r.k);return '<div class="shr '+(c?"ok":"")+'"><div class="shw"><b>'+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+'</div>'+
+  var row=function(r){var c=shChk(k,r.k);return '<div class="shr '+(c?"ok":"")+(r.bl?" bl":"")+'"><div class="shw"><b>'+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+'</div>'+
     '<div class="shv">'+(r.v?'<span class="v '+r.c+'">'+E(r.v)+'</span>':'')+(r.ph&&!c?'<a class="btn sm" href="tel:'+E(r.ph)+'">📞</a>':'')+
     (VIEW[k]?'':'<button class="btn sm '+(c?"":"shgo")+'" data-shc="'+E(r.k)+'|'+(c?0:1)+'">'+(c?"Undo":"✓ Checked")+'</button>')+'</div></div>'};
   return '<div id="shBg" class="shbg" role="dialog" aria-modal="true" aria-label="'+E(SHT[k])+'"><div class="shbox">'+
     '<div class="shh"><div><b>'+E(SHT[k])+'</b><small>'+dS(date)+' · '+(VIEW[k]?R.length+" done"+(k==="day"?" of "+ALL.length:""):open.length+' to check · '+done.length+' checked')+'</small></div><button class="btn sm" data-shx="1" aria-label="Close">✕</button></div>'+
     '<div class="shl">'+(R.length?open.map(function(r,i){return (r.g&&(i===0||open[i-1].g!==r.g)?'<div class="shd">'+E(r.g)+' · '+open.filter(function(z){return z.g===r.g}).length+'</div>':'')+row(r)}).join("")+(done.length?'<div class="shd">Checked</div>'+done.map(row).join(""):""):'<div class="empty2">✓ Nobody on this list</div>')+'</div>'+
-    '<div class="shf">'+(open.length>1&&!VIEW[k]?'<button class="btn shgo" data-sha="1">✓ Mark all '+open.length+' checked</button>':'')+(k==="bus"?'<button class="btn" data-go="late" data-shx="1">Open Late comers</button>':'')+(k==="comp"||k==="req"?'<a class="btn" href="../complaints/" style="text-align:center;text-decoration:none">Open Helpdesk</a>':'')+(k==="veh"?'<button class="btn" data-go="issues" data-shx="1">Open Vehicle issues</button>':'')+(k==="day"?'<button class="btn" data-go="tasks" data-shx="1">Open Daily checklist</button>':'')+(k==="sup"?'<button class="btn" data-go="sup" data-shx="1">Open Supervisor duties</button>':'')+(k==="barr"?'<a class="btn" href="../transport/" style="text-align:center;text-decoration:none">Open Arrivals &amp; Departures</a>':'')+'<button class="btn" data-shx="1">Close</button></div></div></div>'}
+    '<div class="shf">'+(open.length>1&&!VIEW[k]?'<button class="btn shgo" data-sha="1">✓ Mark all '+open.length+' checked</button>':'')+(k==="bus"?'<button class="btn" data-go="late" data-shx="1">Open Late comers</button>':'')+(k==="comp"||k==="req"?'<a class="btn" href="../complaints/" style="text-align:center;text-decoration:none">Open Helpdesk</a>':'')+(k==="veh"?'<button class="btn" data-go="issues" data-shx="1">Open Vehicle issues</button>':'')+(/^v(no|run|done|late)$/.test(k)?'<button class="btn" data-go="vans" data-shx="1">Open Vans</button>':'')+(k==="day"?'<button class="btn" data-go="tasks" data-shx="1">Open Daily checklist</button>':'')+(k==="sup"?'<button class="btn" data-go="sup" data-shx="1">Open Supervisor duties</button>':'')+(k==="barr"?'<a class="btn" href="../transport/" style="text-align:center;text-decoration:none">Open Arrivals &amp; Departures</a>':'')+'<button class="btn" data-shx="1">Close</button></div></div></div>'}
 function shRender(){var el=document.getElementById("shRoot");if(!shOpen){if(el)el.innerHTML="";return}
   if(!el){el=document.createElement("div");el.id="shRoot";document.body.appendChild(el)}
   var sc=el.querySelector(".shl"),top=sc?sc.scrollTop:0;el.innerHTML=shHTML();var n=el.querySelector(".shl");if(n)n.scrollTop=top}
@@ -58,8 +62,8 @@ function tag(){var b=document.getElementById("dashBody");if(!b)return;
     if(sm)sm.insertAdjacentHTML("beforeend",'<em class="tck">'+(ck===R.length?"✓ all checked":ck+" of "+R.length+" checked")+'</em>')});
   var lt=b.querySelector('.kp > button[data-go="__s:late"] > span');if(lt)lt.textContent="Staff late arrivals";var lh=document.querySelector("#dLate .sh b");if(lh)lh.textContent="Staff late arrivals";
   if(!b.querySelector('.kp > button[data-go="__s:barr"]')){barrLoad();var bl=b.querySelector('.kp > button[data-go="__s:bus"]'),kp=b.querySelector(".kp");if(!kp)return;
-    var R2=barrRows(),ready=BA.d===date&&!BA.err,ck2=R2.filter(function(r){return shChk("barr",r.vk)}).length,cls=!ready?"grn":R2.length&&ck2<R2.length?"red":"grn";
-    var sub=!ready?(BA.err||"loading from Arrivals & Departures…"):R2.length?R2.slice(0,3).map(function(r){return E(r.l)+" +"+r.min+"m"}).join(", ")+(R2.length?'<em class="tck">'+(ck2===R2.length?"✓ all checked":ck2+" of "+R2.length+" checked")+'</em>':""):"all buses on time · from Arrivals &amp; Departures";
+    var R2=barrRows(),ready=BA.d===date&&!BA.err,ck2=R2.filter(function(r){return shChk("barr",r.vk)}).length,nl=R2.filter(function(r){return !r.bl}).length,nb=R2.length-nl,cls=!ready?"grn":R2.length&&ck2<R2.length?(nl?"red":"gold"):"grn";
+    var sub=!ready?(BA.err||"loading from Arrivals & Departures…"):R2.length?'<span class="bt">'+nl+' late</span>'+(nb?' · <span class="by">'+nb+' border-line</span>':'')+'<br>'+R2.slice(0,3).map(function(r){return E(r.l)+(r.bl?" "+h12(r.arr):" +"+r.min+"m")}).join(", ")+(R2.length?'<em class="tck">'+(ck2===R2.length?"✓ all checked":ck2+" of "+R2.length+" checked")+'</em>':""):"all buses on time · from Arrivals &amp; Departures";
     var h='<button class="'+cls+'" data-go="__s:barr"><span>Bus late arrival</span><b>'+(ready?R2.length:"…")+'</b><small>'+sub+'</small></button>';
     if(bl)bl.insertAdjacentHTML("afterend",h);else kp.insertAdjacentHTML("beforeend",h)}
   [].forEach.call(b.querySelectorAll(".kp > button"),function(t){var sp=t.querySelector("span");if(sp&&sp.textContent.trim().toLowerCase()==="parent information")t.parentNode.removeChild(t)});
@@ -67,6 +71,9 @@ function tag(){var b=document.getElementById("dashBody");if(!b)return;
     try{var V=shRows("veh"),vc=V.filter(function(r){return shChk("veh",r.k)}).length;h2+='<button class="'+(V.length&&vc<V.length?"red":"grn")+'" data-go="__s:veh"><span>Vehicles needing attention</span><b>'+V.length+'</b><small>'+(V.length?V.slice(0,3).map(function(r){return E(r.n)}).join(", ")+'<em class="tck">'+(vc===V.length?"✓ all checked":vc+" of "+V.length+" checked")+'</em>':"no vehicle problem")+'</small></button>'}catch(e){}
     try{var Dd=shRows("day"),tot=ALL.length,miss=ALL.filter(function(t){return state.s[t.id]==="miss"}).length;h2+='<button class="'+(miss?"gold":"grn")+'" data-go="__s:day"><span>Daily tasks done</span><b>'+Dd.length+'/'+tot+'</b><small>'+(miss?miss+" not done · ":"")+'tap for the list</small></button>'}catch(e){}
     try{var Sd=shRows("sup"),per=SUPS.map(function(x){return x[1]+" "+Sd.filter(function(r){return r.k.indexOf(x[0]+"|")===0}).length}).join(" · ");h2+='<button class="grn" data-go="__s:sup"><span>Supervisor tasks done</span><b>'+Sd.length+'</b><small>'+E(per)+' · in time order</small></button>'}catch(e){}
+    try{if(typeof vanList==="function"&&!isSun(date)){var vt=[["vno","Vans not started"],["vrun","Vans on route now"],["vdone","Vans morning over"],["vlate","Van late start"]],tot2=vanList().length;
+      vt.forEach(function(q){var R3=shRows(q[0]),c3=R3.filter(function(r){return shChk(q[0],r.k)}).length,bad=(q[0]==="vno"||q[0]==="vlate")&&R3.length&&c3<R3.length;
+        h2+='<button class="'+(bad?"red":"grn")+'" data-go="__s:'+q[0]+'"><span>'+q[1]+'</span><b>'+(q[0]==="vdone"?R3.length+'/'+tot2:R3.length)+'</b><small>'+(R3.length?R3.slice(0,3).map(function(r){return E(r.n.split(" · ")[0])}).join(", "):(q[0]==="vrun"?"no van on route":q[0]==="vdone"?"none yet":"none"))+(R3.length&&!VIEW[q[0]]?'<em class="tck">'+(c3===R3.length?"✓ all checked":c3+" of "+R3.length+" checked")+'</em>':'')+'</small></button>'})}}catch(e){}
     kp2.insertAdjacentHTML("beforeend",h2)}}
 if(typeof closeOverlay==="function"){var oco=closeOverlay;closeOverlay=function(){if(shOpen){shClose();return true}return oco.apply(this,arguments)}}
 var orig=renderDash;
@@ -85,6 +92,7 @@ var st=document.createElement("style");st.textContent=
 '.shr.ok{opacity:.6;background:transparent}.shw{min-width:0}.shw b{display:block;font-size:15px}.shw small{display:block;font-size:12px;color:var(--muted)}.shw .shc{color:var(--done)}'+
 '.shv{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.shv .v{font-weight:700;font-size:13px}.shv .v.red{color:var(--miss)}.shv .v.amb{color:#B45309}.shv .v.blu{color:#1F5FD6}.shv .v.grn{color:var(--done)}'+
 '.shgo{background:var(--done)!important;color:#fff!important;border-color:var(--done)!important}.shd{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 2px 2px}'+
+'.shr.bl{border-left:5px solid #E3B341;background:#FFF8E1}.shv .v.yel{color:#9A6B00}.kp small .bt{color:var(--miss);font-weight:700}.kp small .by{color:#9A6B00;font-weight:700}'+
 '.kp small .tck{display:block;font-style:normal;font-weight:700;color:var(--done);margin-top:3px}';
 document.head.appendChild(st);
 try{render()}catch(e){}
