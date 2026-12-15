@@ -721,6 +721,7 @@ function renderDash(){
   const list=VEH.filter(v=>(!f||v.t===f)&&(!sf||staffOf(v.k)===sf));
   if(['latem','unifm','berr'].includes($('dashV').value)||!$('dashV').value&&$('dashV').selectedIndex<0)$('dashV').value='rec';
   const dv=$('dashV').value;{const o=$('dashV').selectedOptions[0];$('dashTitle').textContent=o?o.textContent.replace(/^\d+\.\s*/,''):''}$('copyRep').classList.toggle('hide',!!dv);$('dashExtra').classList.toggle('hide',!dv);$('dashT').parentElement.classList.remove('hide');$('dashNote').classList.remove('hide');$('dashF').classList.remove('hide');$('dashS').classList.remove('hide');
+  if(dv==='smart'){renderSmartDash();return}
   if(dv==='rec'){renderDashRecords();return}
   if(dv==='latem'){renderLateMonthly();return}
   if(dv==='unifm'){renderUnifMonthly();return}
@@ -1044,6 +1045,105 @@ function errHtml(rows,per,range){const ph=x=>rows.filter(r=>r.ph===x).length;
   if(!rows.length)return h+'<p class="muted empty">No errors reported in this period.</p>';
   let last='';return h+rows.map((r,i)=>{let s='';if(per!=='day'&&r.d!==last){last=r.d;s='<div class="cstrip"><span>'+esc(fmtDL(r.d))+'</span><small>'+rows.filter(x=>x.d===r.d).length+'</small></div>'}
     return s+'<div class="nrow"><span class="no">'+(i+1)+'</span>'+nrow(esc(r.type),(r.k?'<b>'+esc(r.k.name)+'</b> · '+esc(clsName(r.k.cls))+' · '+esc(modeLabel(r.k))+'<br>':'')+(r.rem?'Case: <b>'+esc(r.rem)+'</b><br>':'')+dots([esc(r.src),'Reported by '+esc(byShort(r.by||'—'))]),'<span class="tag t-'+(r.ph==='Arrival'?'LATE':'EARLY')+'">'+esc(r.ph)+'</span><span class="tag t-U">'+esc(r.time||'')+'</span>')+'</div>'}).join('')}
+/* ===== Smart Dashboard (15 Dec 2026): alerts, KPIs with trend, daily trend, heat map with drill-down, calls & actions, who did what, remarks =====
+   Uses the same events as the School Report (dayEvents) for the chosen dates + the same number of school days before (for ↑ / ↓). */
+const DS_SEGS=[['LATE','Late comers','#C2410C'],['BLATE','Bus late comers','#B45309'],['ABS','Absent','#B91C1C'],['MISS','Missed bus','#9F1239'],['EARLY','Early leavers','#1D4ED8'],
+  ['PARENT','Parent pick-up','#0F766E'],['DROP','Parent drop','#0E7490'],['SB','Stay back','#6D28D9'],['DOUBT','Stay back doubt','#A16207'],['MISSSB','Stay back defaulters','#7C3AED'],
+  ['UNIF','Uniform','#BE185D'],['LUNCH','Lunch','#15803D'],['WELL','Wellbeing checks','#047857']];
+const DSN=Object.fromEntries(DS_SEGS.map(x=>[x[0],x[1]])),DSC=Object.fromEntries(DS_SEGS.map(x=>[x[0],x[2]]));
+const DS_PERS=[['seg','Segment'],['cls','Class'],['sec','Section'],['area','Area / vehicle'],['staff','Staff']];
+function dsPrevDates(dates){const out=[];const x=new Date(dates[0]+'T00:00');let g=0;while(out.length<dates.length&&g++<200){x.setDate(x.getDate()-1);if(x.getDay()!==0)out.unshift(ymd(x))}return out}
+function dsEvents(dates){const ev=[];dates.forEach(d=>{if(d===S.date){ev.push(...dayEvents(S.date));return}const dd=RG.data[d];if(!dd)return;
+  if(!(Object.keys(dd.veh||{}).length||Object.keys(dd.gate||{}).length||Object.keys(dd.sb||{}).length||Object.keys(dd.ss||{}).length))return;withDate(Object.assign({out:{},derr:{},ss:{}},dd),()=>{ev.push(...dayEvents(d))})});
+  ev.forEach(e=>{if(e.seg==='LATE'){const g=gdoc(e.date,e.id);if(g&&g.in&&g.in.src==='Transport')e.seg='BLATE'}});
+  return ev.filter(e=>KID[e.id]&&DSN[e.seg]&&cpHas('dsh',KID[e.id].cls))}
+function dsGrp(e,P){const k=KID[e.id];if(P==='cls')return clsName(k.cls).replace(/ – [A-Z]$/,'').replace(/ - [A-Z]$/,'')||k.cls.split(' - ')[0];if(P==='sec')return shortCls(k.cls);if(P==='area')return k.walk?modeLabel(k):VBY[k.v].l;if(P==='staff')return nmOnly(e.by)||'—';return e.seg}
+function dsGrpOrder(P,keys){if(P==='sec')return keys.sort((a,b)=>{const ia=CLASSES.findIndex(c=>shortCls(c)===a),ib=CLASSES.findIndex(c=>shortCls(c)===b);return ia-ib});
+  if(P==='cls')return keys.sort((a,b)=>CLASSES.findIndex(c=>clsName(c).startsWith(a))-CLASSES.findIndex(c=>clsName(c).startsWith(b)));
+  if(P==='area')return keys.sort((a,b)=>{const ia=VEH.findIndex(v=>v.l===a),ib=VEH.findIndex(v=>v.l===b);return (ia<0?999:ia)-(ib<0?999:ib)||a.localeCompare(b)});return keys}
+function dsFu(e){return fuOf(gdoc(e.date,e.id),e.seg==='BLATE'?'LATE':e.seg)}
+function dsMins(x){return Math.round((Date.now()-(x.at||Date.now()))/60000)}
+function dsSpark(vals,col){const m=Math.max(1,...vals);const w=72,h=22,st=vals.length>1?w/(vals.length-1):w;
+  return '<svg class="dsspark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+vals.map((v,i)=>(i*st).toFixed(1)+','+(h-2-(v/m)*(h-4)).toFixed(1)).join(' ')+'"/></svg>'}
+function dsPeriod(){const dates=recDates();const pre=S.recPre||'';const P=[['today','Today'],['yday','Yesterday'],['7d','Last 7 days'],['30d','Last 30 days'],['month','This month'],['lmonth','Last month']];
+  return '<div class="recper"><div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+P.map(p=>'<button class="sbo sm'+(pre===p[0]?' on l':'')+'" data-recpre="'+p[0]+'">'+p[1]+'</button>').join('')+'</div>'+
+    '<div class="row" style="margin-top:8px;gap:8px;align-items:flex-end"><div><label class="f">From</label><input type="date" id="recFrom" value="'+dates[0]+'"></div><div><label class="f">To</label><input type="date" id="recTo" value="'+dates[dates.length-1]+'"></div><span class="muted" style="padding-bottom:9px">'+esc(recRangeLbl(dates))+'</span></div></div>'}
+function renderSmartDash(){
+  $('dashT').parentElement.classList.add('hide');$('dashNote').classList.add('hide');$('dashF').classList.add('hide');$('dashS').classList.add('hide');$('kpis').innerHTML='';$('copyRep').classList.add('hide');$('dashExtra').classList.remove('hide');
+  const ae=document.activeElement;if(ae&&ae.classList&&ae.classList.contains('cpq')&&$('dashExtra').contains(ae))return;
+  const dates=recDates(),prev=dsPrevDates(dates),need=prev.concat(dates).filter(d=>d!==S.date);
+  if(need.length){loadRange(need);if(RG.loading||!need.every(d=>RG.data[d])){$('dashExtra').innerHTML=dsPeriod()+'<div class="dsload"><div class="dsspin"></div>Reading '+need.length+' school days…</div>';return}}
+  const P=DS_PERS.some(x=>x[0]===S.dsP)?S.dsP:'seg';
+  const ev=dsEvents(dates),pv=dsEvents(prev);const today=dates.includes(S.date)&&S.date===todayStr();
+  const cnt=s=>ev.filter(e=>e.seg===s).length,pcnt=s=>pv.filter(e=>e.seg===s).length;
+  const lb=lateBusRows(dates),plb=lateBusRows(prev),sur=staffURows(dates);
+  const kidsN=Object.values(KID).filter(k=>cpHas('dsh',k.cls)).length;const daysWith=dates.filter(d=>(d===S.date?Object.keys(S.veh).length||Object.keys(S.gate).length:RG.data[d]&&(Object.keys(RG.data[d].veh||{}).length||Object.keys(RG.data[d].gate||{}).length))).length;
+  const att=daysWith?Math.max(0,100-cnt('ABS')*100/(kidsN*daysWith)):null;
+  // ---------- alerts ----------
+  const al=[];const add=(lvl,icon,title,body,go)=>al.push({lvl,icon,title,body,go});
+  if(dates.includes(S.date)){const pend=ldItems().filter(x=>!x.del);if(pend.length){const old=pend.filter(x=>dsMins(x)>=20);
+      add(old.length?'r':'a','🍱',pend.length+' lunch'+(pend.length>1?'es':'')+' received, not handed over',pend.slice(0,6).map(x=>esc(ldName(x.key))+' <i>'+(dsMins(x)>=1?dsMins(x)+' min':'now')+'</i>').join(' · ')+(pend.length>6?' …':''),'dlv')}
+    const wbAllL=WBT.flatMap(t=>wbList(t[0]).map(e=>({t:t[0],e})));const notC=wbAllL.filter(x=>!wbDay(S.gate[x.e.id],x.t));if(notC.length&&new Date().getHours()>=11)add(notC.length>5?'r':'a','💧',notC.length+' wellbeing child'+(notC.length>1?'ren':'')+' not checked yet today',notC.slice(0,6).map(x=>esc(x.e.k.name)+' <i>'+WBN[x.t]+'</i>').join(' · '),'lunch');
+    const dd=dayDoubts().filter(r=>r.open);if(dd.length)add('a','❓',dd.length+' stay back doubt'+(dd.length>1?'s':'')+' still open',dd.slice(0,6).map(r=>esc(KID[r.id].name)).join(' · '),'day');
+    if(today&&new Date().getHours()*60+new Date().getMinutes()>=hmMin(S.lateAfter)+30){const nm=VEH.filter(v=>!PP_VEH.test(v.k)&&!Object.keys(((S.veh[v.k]||{}).marks)||{}).length);if(nm.length)add(nm.length>5?'r':'a','🚌',nm.length+' vehicle'+(nm.length>1?'s':'')+' – transport attendance not marked',nm.slice(0,12).map(v=>esc(v.l)+' <i>'+esc(staffOf(v.k))+'</i>').join(' · '),'duty')}}
+  const byK={};ev.filter(e=>FUSEG[e.seg==='BLATE'?'LATE':e.seg]&&e.seg!=='SB'&&e.seg!=='LUNCH').forEach(e=>{const k=e.id+'|'+e.seg;(byK[k]=byK[k]||[]).push(e)});
+  const rep=Object.values(byK).filter(a=>a.length>=3&&!a.some(dsFu)).sort((a,b)=>b.length-a.length);
+  if(rep.length)add('r','🔁',rep.length+' repeat case'+(rep.length>1?'s':'')+' (3+ times) with no call or action',rep.slice(0,8).map(a=>esc(KID[a[0].id].name)+' <i>'+a.length+'× '+DSN[a[0].seg].toLowerCase()+'</i>').join(' · '),'rec');
+  const callP=ev.filter(e=>{const f=dsFu(e);return f&&(f.call==='PENDING'||f.call==='NOANS')});if(callP.length)add('a','📞',callP.length+' call'+(callP.length>1?'s':'')+' pending or not answered',callP.slice(0,8).map(e=>esc(KID[e.id].name)+' <i>'+FUCL[dsFu(e).call]+'</i>').join(' · '),'rem');
+  const lbv={};lb.forEach(r=>(lbv[r.v.l]=(lbv[r.v.l]||0)+1));const lbr=Object.keys(lbv).filter(k=>lbv[k]>=3).sort((a,b)=>lbv[b]-lbv[a]);if(lbr.length)add('a','⏰',lbr.length+' bus'+(lbr.length>1?'es':'')+' late 3 or more times',lbr.slice(0,8).map(v=>esc(v)+' <i>'+lbv[v]+'×</i>').join(' · '),'rec');
+  const su={};sur.forEach(r=>{const k=r.v.l+' '+r.role;su[k]=(su[k]||0)+1});const sur2=Object.keys(su).filter(k=>su[k]>=2);if(sur2.length)add('a','👔',sur2.length+' driver / conductor uniform repeats',sur2.slice(0,8).map(k=>esc(k)+' <i>'+su[k]+'×</i>').join(' · '),'rec');
+  // ---------- KPIs ----------
+  const series=s=>dates.map(d=>ev.filter(e=>e.seg===s&&e.date===d).length);
+  const kp=[['ABS','Absent'],['LATE','Late comers'],['BLATE','Bus late comers'],['EARLY','Early leavers'],['PARENT','Parent pick-up'],['UNIF','Uniform defaulters'],['MISS','Missed bus'],['SB','Stay back'],['LUNCH','Lunches'],['WELL','Wellbeing checks']];
+  const tile=(lbl,v,p,col,spark,good)=>{const d=v-p;const up=d>0;const cls=d===0||p===null?'':((up&&!good)||(!up&&good)?'bad':'good');
+    return '<div class="dstile" style="--c:'+col+'"><span>'+lbl+'</span><b>'+v+'</b>'+(p!==null?'<em class="'+cls+'">'+(d===0?'= same':((up?'▲ ':'▼ ')+Math.abs(d)))+' <small>vs before</small></em>':'')+(spark||'')+'</div>'};
+  let kh='<div class="dstiles">'+(att!==null?tile('Attendance',att.toFixed(1)+'%',null,'#1F2D5A',''):'')+kp.map(([s,l])=>tile(l,cnt(s),pcnt(s),DSC[s],dates.length>1?dsSpark(series(s),DSC[s]):'',s==='WELL'||s==='LUNCH')).join('')+
+    tile('Late buses',lb.length,plb.length,'#92400E','')+tile('Staff uniform',sur.length,null,'#9D174D','')+'</div>';
+  // ---------- trend ----------
+  let th='';if(dates.length>1){const segs=['ABS','LATE','BLATE','EARLY','PARENT','UNIF','MISS'];const tot=dates.map(d=>segs.reduce((a,s)=>a+ev.filter(e=>e.seg===s&&e.date===d).length,0));const mx=Math.max(1,...tot);
+    const W=Math.max(340,dates.length*(dates.length>31?22:14)),H=150,bw=Math.max(4,(W-30)/dates.length-(dates.length>20?2:6));
+    th='<div class="dscard"><h3>Day by day</h3><div class="dschart"><svg viewBox="0 0 '+W+' '+(H+24)+'"'+(dates.length>31?' style="min-width:'+W+'px"':'')+'>'+dates.map((d,i)=>{let y=H;const x=24+i*((W-30)/dates.length);
+      return segs.map(s=>{const v=ev.filter(e=>e.seg===s&&e.date===d).length;if(!v)return '';const h=v/mx*(H-10);y-=h;return '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" fill="'+DSC[s]+'" rx="2"><title>'+fmtD(d)+' · '+DSN[s]+': '+v+'</title></rect>'}).join('')+
+        '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H+14)+'" font-size="9" text-anchor="middle" fill="#646B80">'+d.slice(8)+'</text>'+(tot[i]?'<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y-3).toFixed(1)+'" font-size="9" text-anchor="middle" fill="#1B2340" font-weight="700">'+tot[i]+'</text>':'')}).join('')+'</svg></div>'+
+      '<div class="dslegend">'+segs.map(s=>'<span><i style="background:'+DSC[s]+'"></i>'+DSN[s]+'</span>').join('')+'</div></div>'}
+  // ---------- heat map (perspective) ----------
+  const cols=P==='seg'?dates.slice().reverse():DS_SEGS.map(x=>x[0]).filter(s=>ev.some(e=>e.seg===s));
+  const rowsK=P==='seg'?DS_SEGS.map(x=>x[0]).filter(s=>ev.some(e=>e.seg===s)):dsGrpOrder(P,[...new Set(ev.map(e=>dsGrp(e,P)))]);
+  const cell=(r,c)=>ev.filter(e=>P==='seg'?(e.seg===r&&e.date===c):(dsGrp(e,P)===r&&e.seg===c));
+  const cmax={};cols.forEach(c=>{cmax[c]=Math.max(1,...rowsK.map(r=>cell(r,c).length))});
+  const sel=S.dsSel||'';
+  let hm='<div class="dscard"><div class="dshead"><h3>'+(P==='seg'?'Segments by day':'By '+DS_PERS.find(x=>x[0]===P)[1].toLowerCase())+'</h3><div class="dspers">'+DS_PERS.map(x=>'<button class="cpc sm'+(P===x[0]?' on':'')+'" data-dsp="'+x[0]+'">'+x[1]+'</button>').join('')+'</div></div>'+
+    (rowsK.length?'<div class="dshm"><table><tr><th></th>'+cols.map(c=>'<th>'+(P==='seg'?esc(fmtD(c).replace(/^\w+, /,'').replace(/ \w+$/,'')):'<span style="color:'+DSC[c]+'">●</span> '+esc(DSN[c]))+'</th>').join('')+'<th>Total</th></tr>'+
+      rowsK.map(r=>{const tot=ev.filter(e=>P==='seg'?e.seg===r:dsGrp(e,P)===r).length;return '<tr><td class="l">'+(P==='seg'?'<span style="color:'+DSC[r]+'">●</span> '+esc(DSN[r]):esc(r))+'</td>'+cols.map(c=>{const n=cell(r,c).length;const col=P==='seg'?DSC[r]:DSC[c];const a=n?0.12+0.78*n/cmax[c]:0;const key=r+'¦'+c;
+        return '<td>'+(n?'<button class="dsc'+(sel===key?' on':'')+'" data-dsc="'+esc(key)+'" style="background:'+col+(Math.round(a*255).toString(16).padStart(2,'0'))+';color:'+(a>0.55?'#fff':'#1B2340')+'">'+n+'</button>':'<span class="dsz">·</span>')+'</td>'}).join('')+'<td class="tt">'+tot+'</td></tr>'}).join('')+'</table></div>':'<p class="muted empty">Nothing recorded in this period.</p>')+'<p class="muted" style="margin:8px 0 0">Tap a number to see the children, times, remarks and actions.</p>';
+  if(sel){const [r,c]=sel.split('¦');const L=cell(r,c);if(L.length){const by={};L.forEach(e=>(by[e.id]=by[e.id]||[]).push(e));const ids=Object.keys(by).sort((a,b)=>by[b].length-by[a].length);
+      hm+='<div class="dsdrill"><div class="dshead"><b>'+esc(P==='seg'?DSN[r]+' – '+fmtD(c):r+' – '+DSN[c])+' ('+L.length+')</b><button class="lnk" data-dsc="">close</button></div>'+ids.map((id,i)=>{const es=by[id].sort((a,b)=>b.date.localeCompare(a.date));const k=KID[id];const sg=es[0].seg==='BLATE'?'LATE':es[0].seg;
+        return '<div class="nrow rk '+cntCls(es.length)+'"><span class="no">'+(i+1)+'</span>'+nrow(esc(k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(k.cls))+' · '+esc(modeLabel(k))+'</span>',es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'',e.by?'Source: '+esc(nmOnly(e.by)):''])+'</div>'+(FUSEG[sg]&&sg!=='SB'?actLine(dsFu(e)):'')).join(''),'<span class="cnt '+cntCls(es.length)+'">'+es.length+'×</span>'+(FUSEG[sg]&&sg!=='SB'?fuBtn(sg,id,es[0].date):''))+'</div>'}).join('')+'</div>'}}
+  hm+='</div>';
+  // ---------- calls & actions ----------
+  const fsegs=['LATE','BLATE','ABS','MISS','EARLY','PARENT','DROP','UNIF','MISSSB','DOUBT'].filter(s=>ev.some(e=>e.seg===s));
+  const ca=fsegs.map(s=>{const L=ev.filter(e=>e.seg===s);const c={DONE:0,NOANS:0,PENDING:0,NA:0,ACT:0,NONE:0};L.forEach(e=>{const f=dsFu(e);if(!f)c.NONE++;else if(f.call)c[f.call]=(c[f.call]||0)+1;else c.ACT++});return {s,n:L.length,c}});
+  const CAK=[['DONE','Call done','#2E7D5B'],['NOANS','No answer','#C2410C'],['PENDING','Call pending','#E3A94F'],['NA','No call needed','#94A3B8'],['ACT','Remark / action','#1D4ED8'],['NONE','No action yet','#E5E7EB']];
+  const tA=ca.reduce((a,x)=>a+x.n,0),tD=ca.reduce((a,x)=>a+x.n-x.c.NONE,0);
+  let ch='<div class="dscard"><div class="dshead"><h3>Calls and actions</h3><span class="tag t-'+(tA&&tD/tA>=0.7?'P':'A')+'">'+(tA?Math.round(tD*100/tA):0)+'% followed up</span></div>'+(ca.length?ca.map(x=>'<div class="dsbar"><span class="l">'+esc(DSN[x.s])+' <i>'+x.n+'</i></span><div class="b">'+CAK.map(k=>x.c[k[0]]?'<i style="width:'+(x.c[k[0]]*100/x.n)+'%;background:'+k[2]+(k[0]==='NONE'||k[0]==='PENDING'?';color:#1B2340':'')+'" title="'+k[1]+': '+x.c[k[0]]+'">'+(x.c[k[0]]*100/x.n>=12?x.c[k[0]]:'')+'</i>':'').join('')+'</div></div>').join('')+
+    '<div class="dslegend">'+CAK.map(k=>'<span><i style="background:'+k[2]+'"></i>'+k[1]+'</span>').join('')+'</div>':'<p class="muted empty">No cases that need a call in this period.</p>')+'</div>';
+  // ---------- who did what ----------
+  const W={};const w=(n,f,t)=>{n=nmOnly(n);if(!n||n==='—')return;const o=W[n]=W[n]||{n,mark:0,fu:0,wb:0,lr:0,ld:0,last:''};o[f]++;if(t&&t>o.last)o.last=t};
+  ev.forEach(e=>{const tk=e.date+' '+(e.time||'');if(e.seg!=='LUNCH'&&e.seg!=='WELL'&&e.by)w(e.by,'mark',tk);if(e.seg==='WELL'&&e.by)w(e.by,'wb',tk);const f=dsFu(e);if(f&&f.by)w(f.by,'fu',(f.date||e.date)+' '+(f.time||''))});
+  dates.forEach(d=>{const ss=d===S.date?S.ss:((RG.data[d]||{}).ss||{});Object.keys(ss||{}).filter(k=>k.startsWith('ld_')).forEach(k=>{const x=ss[k];if(!x||x.off||!x.recv)return;w(x.recv.by,'lr',d+' '+x.recv.time);if(x.del)w(x.del.by,'ld',d+' '+x.del.time)})});
+  const WL=Object.values(W).map(o=>Object.assign(o,{tot:o.mark+o.fu+o.wb+o.lr+o.ld})).sort((a,b)=>b.tot-a.tot);
+  let wh='<div class="dscard"><h3>Who did what</h3>'+(WL.length?'<div class="tw" style="max-height:none"><table class="cnum"><tr><th>No.</th><th>Staff</th><th>Entries</th><th>Calls / actions</th><th>Wellbeing</th><th>Lunch recd</th><th>Lunch deliv.</th><th>Last</th></tr>'+
+    WL.slice(0,40).map((o,i)=>'<tr><td>'+(i+1)+'</td><td style="text-align:left"><b>'+esc(o.n)+'</b></td><td>'+(o.mark||'')+'</td><td>'+(o.fu||'')+'</td><td>'+(o.wb||'')+'</td><td>'+(o.lr||'')+'</td><td>'+(o.ld||'')+'</td><td class="muted" style="font-size:11.5px">'+esc(o.last?(dates.length>1?fmtD(o.last.slice(0,10)).replace(/^\w+, /,'')+' ':'')+o.last.slice(11):'')+'</td></tr>').join('')+'</table></div>':'<p class="muted empty">No entries in this period.</p>')+'</div>';
+  // ---------- remarks feed ----------
+  const RF=[];ev.forEach(e=>{if(e.rem)RF.push({d:e.date,t:e.time||'',k:KID[e.id],s:e.seg,r:e.rem,by:e.by});const f=dsFu(e);if(f&&(f.rem||f.call))RF.push({d:f.date||e.date,t:f.time||'',k:KID[e.id],s:e.seg,r:(f.call?FUCL[f.call]+(f.rem?' – ':''):'')+(f.rem||'')+(f.parent?' (spoke to '+f.parent+')':''),by:f.by,fu:1})});
+  const seen=new Set();const RF2=RF.filter(x=>{const k=x.k.id+x.s+x.r;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>(b.d+b.t).localeCompare(a.d+a.t)).slice(0,30);
+  let rh='<div class="dscard"><h3>Latest remarks and calls</h3>'+(RF2.length?RF2.map(x=>'<div class="dsfeed"><i style="background:'+DSC[x.s]+'"></i><div><b>'+esc(x.k.name)+'</b> <span class="muted">· '+esc(shortCls(x.k.cls))+' · '+esc(DSN[x.s])+'</span><br>'+(x.fu?'📞 ':'💬 ')+esc(x.r)+'<div class="muted" style="font-size:11.5px">'+esc(fmtD(x.d))+(x.t?' '+esc(x.t):'')+(x.by?' · '+esc(nmOnly(x.by)):'')+'</div></div></div>').join(''):'<p class="muted empty">No remarks in this period.</p>')+'</div>';
+  // ---------- page ----------
+  $('dashExtra').innerHTML=dsPeriod()+'<div style="margin-top:10px">'+cpHtml('dsh')+'</div>'+
+    '<div class="dscard dsalerts"><div class="dshead"><h3>⚡ Needs attention</h3><span class="tag t-'+(al.some(a=>a.lvl==='r')?'A':al.length?'LATE':'P')+'">'+(al.length?al.length+' alert'+(al.length>1?'s':''):'All clear')+'</span></div>'+
+      (al.length?al.sort((a,b)=>(a.lvl==='r'?0:1)-(b.lvl==='r'?0:1)).map(a=>'<div class="dsal '+a.lvl+'"><span class="ic">'+a.icon+'</span><div><b>'+esc(a.title)+'</b><div class="bd">'+a.body+'</div></div>'+(a.go?'<button class="btn ghost sm" data-dsgo="'+a.go+'">Open</button>':'')+'</div>').join(''):'<p class="muted" style="margin:4px 0 0">Nothing needs attention right now. ✓</p>')+'</div>'+
+    kh+'<div class="dsgrid">'+th+ch+'</div>'+hm+'<div class="dsgrid">'+wh+rh+'</div>';
+}
 function renderDashRecords(){
   let sg=S.recSeg||'LATE';if(!REC_SEGS.some(x=>x[0]===sg))sg='LATE';
   const dates=recDates();const per=dates.length===1?'day':'range';
@@ -1634,6 +1734,9 @@ document.addEventListener('click',async e=>{
   if(t.id==='wkRefresh'){S.weekTick=(S.weekTick||0)+1;WK.key='';renderDash();return}
   if(t.dataset.recper){S.recPer=t.dataset.recper;renderDash();return}
   if(t.dataset.recseg){S.recSeg=t.dataset.recseg;renderDash();return}
+  if(t.dataset.dsp){S.dsP=t.dataset.dsp;S.dsSel='';renderDash();return}
+  if(t.dataset.dsc!==undefined){S.dsSel=S.dsSel===t.dataset.dsc?'':t.dataset.dsc;renderDash();return}
+  if(t.dataset.dsgo){const g=t.dataset.dsgo;if(g==='rec'){$('dashV').value='rec';renderDash()}else setView(g);return}
   if(t.id==='recRefresh'){S.recTick=(S.recTick||0)+1;RG.key='';renderDash();return}
   if(t.dataset.derrcp!==undefined||t.dataset.derrwa!==undefined){const v=VEH.find(x=>x.k===S.depVeh);const it=((S.derr[S.depVeh]||{}).items||[])[+(t.dataset.derrcp!==undefined?t.dataset.derrcp:t.dataset.derrwa)];if(!it)return;const m=errMsg(S.date,v,it);if(t.dataset.derrwa!==undefined)await waSend(m);else await copyTxt(m);return}
   if(t.dataset.derrall){const v=VEH.find(x=>x.k===S.depVeh);const its=(S.derr[S.depVeh]||{}).items||[];const m='*Bus Errors – '+v.l+' – '+fmtD(S.date)+'*\nDuty: '+staffOf(v.k)+'\n'+its.map((it,i)=>{const k=it.kid&&KID[it.kid];return (i+1)+'. '+it.type+(k?' – '+k.name+' ('+shortCls(k.cls)+')':'')+(it.rem?' – '+it.rem:'')+(it.by?' [by '+it.by+(it.time?' '+it.time:'')+']':'')}).join('\n');if(t.dataset.derrall==='wa')await waSend(m);else await copyTxt(m);return}
