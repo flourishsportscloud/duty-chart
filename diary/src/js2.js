@@ -307,13 +307,8 @@ function rpCanvas(c, only){
       if (was) { x.save(); x.beginPath(); x.moveTo(P + 28, top); x.arcTo(P, top, P, top + 28, 28); x.lineTo(P, top + h - 28); x.arcTo(P, top + h, P + 28, top + h, 28); x.lineTo(P + 10, top + h); x.lineTo(P + 10, top); x.closePath(); x.fillStyle = "#1C2F63"; x.fill(); x.restore(); body(); }
       y = top + h + 14;
     });
-    /* footer */
-    y += 4;
-    if (paint) { const g = x.createLinearGradient(W * .15, 0, W * .85, 0); g.addColorStop(0, "rgba(201,162,39,0)"); g.addColorStop(.5, "#C9A227"); g.addColorStop(1, "rgba(201,162,39,0)"); x.fillStyle = g; x.fillRect(W * .15, y, W * .7, 4); }
-    /* one slim line to save space on the phone */
-    const f1 = f("700", 26, SER), f2 = f("400", 22), t1 = "Issued by the Dean of Academics", t2 = "  ·  Flourish International School, Bikaner", fw = tw(t1, f1) + tw(t2, f2);
-    T(t1, (W - fw) / 2, y + 40, f1, "#1C2F63"); T(t2, (W - fw) / 2 + tw(t1, f1), y + 40, f2, "#4B5563");
-    return y + 62;
+    /* no footer – the header already names the school */
+    return y + 6;
   };
   const H0 = draw(false); cv.width = W; cv.height = H0; x.fillStyle = "#F4F2EE"; x.fillRect(0, 0, W, H0); draw(true);
   return cv;
