@@ -19,7 +19,7 @@ function shRows(k){var F=dayFacts(date),cov=coverMap(),N=function(id){return per
   if(k==="comp"||k==="req"){var X=typeof crDay==="function"?crDay(date):null;if(!X)return[];
     return (k==="comp"?X.c:X.r).map(function(e){var o=X.ov(e.id)||{},rq=o.rq||{},vh=X.veh(e).join(", ");
       return{k:String(e.id),n:e.name+" · "+e.cls,s:(vh?vh+" — ":"")+String(e.text||"").slice(0,140),v:k==="req"?(rq.dec||(rq.ack?"Acknowledged":"New")):(vh?"":"vehicle ?"),c:k==="req"?(rq.dec==="Denied"?"red":rq.dec==="Approved"?"grn":"amb"):"red",ph:""}})}
-  if(k==="barr")return barrRows().map(function(r){return{k:r.vk,n:r.l,s:"Arrived "+h12(r.arr)+" · should reach by "+h12(r.cut)+(r.by?" · marked by "+r.by:""),v:r.bl?"Border-line":"+"+r.min+" min",c:r.bl?"yel":"red",ph:"",bl:r.bl}});
+  if(k==="barr")return barrRows().map(function(r){return{k:r.vk,n:r.l,s:"Arrived "+h12(r.arr)+" · should reach by "+h12(r.reach)+(r.bl?"":" · late after "+h12(r.cut))+(r.by?" · marked by "+r.by:""),v:r.bl?"Border-line":"+"+r.min+" min",c:r.bl?"yel":"red",ph:"",bl:r.bl}});
   if(k==="vno"||k==="vrun"||k==="vdone"||k==="vlate"){if(typeof vanList!=="function")return[];return vanList().map(function(v){var x=vanOf(v.id),st=vanStatus(v,x),lt=vanLate(v,x);
       var ok=k==="vno"?st[0]==="red":k==="vrun"?st[0]==="blu":k==="vdone"?!!x.me:!!lt;if(!ok)return null;
       return{k:v.id,n:v.label+" · "+(v.driver||""),s:k==="vlate"?"Started "+h12(x.ms)+" · due "+h12(v.start||"07:30"):st[1],v:k==="vlate"?"+"+lt+" min":k==="vdone"?h12(x.me):k==="vno"?"not started":(x.ms?"since "+h12(x.ms):""),c:k==="vno"||k==="vlate"?"red":k==="vdone"?"grn":"blu",ph:v.phone||""}}).filter(Boolean)}
@@ -36,7 +36,7 @@ function barrLoad(force){if(BA.loading)return;if(!force&&BA.d===date&&Date.now()
     BA.veh=V;BA.cfg=D["config/settings"]||BA.cfg||{};BA.d=d;BA.at=Date.now();BA.err=""}).catch(function(e){BA.err=e.login?"Log in again":"Could not load";BA.d=d;BA.at=Date.now()-90000}).then(function(){BA.loading=false;try{render()}catch(e){}})}
 function barrRows(){if(BA.d!==date)return[];var cf=BA.cfg||{},cut=cf.lateAfter||"08:00",ppc=cf.lateAfterPP||"09:00",L={};(LC.ros||[]).forEach(function(v){L[v.k]=v.l});
   var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<=cm-BORDER)return;
-    R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,min:a-cm,bl:a<=cm,by:x.by||""})});return R.sort(function(a,b){return (a.bl?1:0)-(b.bl?1:0)||b.min-a.min})}
+    var rm=cm-5;R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,reach:String(Math.floor(rm/60)).padStart(2,"0")+":"+String(rm%60).padStart(2,"0"),min:a-cm,bl:a<=cm,by:x.by||""})});return R.sort(function(a,b){return (a.bl?1:0)-(b.bl?1:0)||b.min-a.min})}
 function allChk(){var e=state.eod||{};return e.chk&&typeof e.chk==="object"?e.chk:{}}
 function shChk(k,rk){var c=(allChk()[k]||{})[rk];return c&&c.at?c:null}
 function shSet(k,rks,on){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").trim()||"Staff",v=on?{by:by,at:Date.now()}:null,p={};
