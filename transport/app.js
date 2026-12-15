@@ -1393,14 +1393,16 @@ function wbPCRows(T,all){const byN={};Object.values(KID).forEach(k=>{if(cpHas('w
     const txt=String(r[8]||'');if(!all&&!WBKW[T].test(txt))return;out.push({k,id:r[0],date:r[1],txt,cls:r[3]})});
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,60)}
 function renderWell(){const T=wbTab();
-  $('wbTabs').innerHTML=WBT.map(x=>{const n=wbList(x[0]).filter(e=>cpHas('well',e.k.cls)).length;return '<button class="wbt'+(x[0]===T?' on':'')+'" data-wbt="'+x[0]+'"><span>'+x[2]+'</span>'+esc(x[1])+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
+  $('wbTabs').innerHTML=WBT.map(x=>{const n=wbList(x[0]).length;return '<button class="wbt'+(x[0]===T?' on':'')+'" data-wbt="'+x[0]+'"><span>'+x[2]+'</span>'+esc(x[1])+(n?'<b>'+n+'</b>':'')+'</button>'}).join('');
   if(document.activeElement!==$('lunchBy'))$('lunchBy').innerHTML=byOpts(LS.get('lunchBy','__ME'),[['Front Office',FO_NAMES],['Gate',LATE_NAMES],['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Managers',mgrNames()]]);
   const view=$('lunchBy').value===ALLBY;
   const ae=document.activeElement;if(!(ae&&$('wbCp').contains(ae)&&ae.classList.contains('cpq')))$('wbCp').innerHTML=cpHtml('well');
   const q=($('wbQ').value||'').trim().toLowerCase();
   const L=wbList(T).filter(e=>cpHas('well',e.k.cls)&&(!q||e.k.name.toLowerCase().includes(q))).sort((a,b)=>clsKey(a.k.cls)[0]-clsKey(b.k.cls)[0]||a.k.cls.localeCompare(b.k.cls)||a.k.name.localeCompare(b.k.name));
   const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===0}).length;
-  $('wbHead').innerHTML='<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Met today '+met+'</span><span class="tag t-A">Not met '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
+  const allN=wbList(T).length,sel=cpGet('well');const hid=allN-wbList(T).filter(e=>cpHas('well',e.k.cls)).length;
+  const flt=sel.length?'<div class="wbflt">Showing <b>'+esc(sel.map(shortCls).join(', '))+'</b> only'+(hid?' – <b>'+hid+' more '+(hid>1?'children':'child')+'</b> on this list in other classes.':'.')+' <button class="btn sm" data-cpall="well">Show all classes</button></div>':'';
+  $('wbHead').innerHTML=flt+'<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Met today '+met+'</span><span class="tag t-A">Not met '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
   $('wbAct').innerHTML=view?'<p class="muted" style="margin:8px 0 0">Choose your name in <b>Marked by</b> to add children or mark checks.</p>':
     '<div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-wbadd="1">+ Add child</button><button class="btn ghost sm" data-wbpc="1">⬇ From Parent Connect</button></div>';
   let ph='';
