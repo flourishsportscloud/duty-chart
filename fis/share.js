@@ -162,6 +162,7 @@
   if (origShare) {
     nav.share = function (data) {
       var fs = data && data.files;
+      if (data && data.fisWhole) { var d2 = {}; Object.keys(data).forEach(function (k) { if (k !== 'fisWhole') d2[k] = data[k]; }); return origShare(d2); }
       if (!fs || fs.length !== 1 || !isImg(fs[0])) return origShare(data);
       return splitOrNull(fs[0]).then(function (pages) {
         if (!pages || pages.length < 2) return origShare(data);
@@ -185,5 +186,5 @@
       return origWrite(items);
     };
   }
-  w.FISShare = { pagesOf: pagesOf, pdfOf: pdfOf, _v: 1 };
+  w.FISShare = { pagesOf: pagesOf, pdfOf: pdfOf, _v: 2 };
 })(window, document);

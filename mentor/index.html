@@ -954,41 +954,38 @@ function pwData(CL,secsAll,SN,from,to){
     if(rows.length){out.push({g:gl,c,secs,rows,tot,first,many:CH.length>1});first=false}})});
   return out}
 function pwPages(D,meta){
-  const W=1240,H=1754,P=48,HB=118,F='Roboto,Arial,sans-serif',NAVY='#16213D',pages=[];let cv,g,y;
+  /* One picture, no pages: same table (sections side by side), tight spacing. Drawn twice: once to measure, once for real. */
+  const W=1240,P=16,HB=64,F='Roboto,Arial,sans-serif',NAVY='#16213D',COL={ns:'#B3202F',ic:'#9A6B00'},FS=17,LH=21;let cv,g,y,H=0;
   const font=(w,sz)=>g.font=w+' '+sz+'px '+F;
-  const newPage=()=>{cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
-    g.fillStyle=NAVY;g.fillRect(P,P,W-2*P,HB);g.fillStyle='#C9A227';g.fillRect(P,P+HB,W-2*P,6);
-    g.fillStyle='#fff';font('700',34);g.textBaseline='top';g.fillText('FLOURISH INTERNATIONAL SCHOOL',P+22,P+24);
-    g.fillStyle='#D6DCEA';font('400',21);g.fillText(meta.sub,P+22,P+74);g.textAlign='right';g.fillText(meta.till,W-P-22,P+74);g.textAlign='left';
-    y=P+HB+24;pages.push(cv)};
-  const wrap=(segs,x0,maxW,draw,y0,lh)=>{let x=x0,yy=y0;segs.forEach(sg=>{font(sg.b?'700':'400',sg.sz||19);const words=sg.t.split(/(\s+)/);words.forEach(wd=>{if(!wd)return;const w=g.measureText(wd).width;if(x+w>x0+maxW&&x>x0&&wd.trim()){x=x0;yy+=lh}if(x===x0&&!wd.trim())return;if(draw){if(sg.bg){g.fillStyle=sg.bg;g.fillRect(x-2,yy-1,w+4,lh-3)}g.fillStyle=sg.col||'#222';g.fillText(wd,x,yy)}x+=w})});return yy+lh-y0};
-  const COL={ns:'#B3202F',ic:'#9A6B00'};
-  const cellSegs=cell=>{const out=[];cell.lines.forEach(l=>{out.push({nl:1});out.push({t:l.lab,b:1,col:NAVY,bg:'#E6ECF7'},{t:' : ',col:'#444'});l.L.forEach((st,i)=>out.push({t:st.t+(i<l.L.length-1?', ':''),col:COL[st.c]}))});return out};
-  const cellH=(cell,w)=>{if(!cell)return 44;let h=2;let cur=[];const flush=()=>{if(cur.length){h+=wrap(cur,0,w,false,0,25)+2;cur=[]}};cellSegs(cell).forEach(s=>{if(s.nl){flush()}else cur.push(s)});flush();return h+10};
-  const drawCell=(cell,x,y0,w)=>{if(!cell){g.fillStyle='#9AA1AD';font('400',20);g.textAlign='center';g.fillText('–',x+w/2,y0+12);g.textAlign='left';return}
-    let yy=y0+2,cur=[];const flush=()=>{if(cur.length){yy+=wrap(cur,x,w,true,yy,25)+2;cur=[]}};cellSegs(cell).forEach(s=>{if(s.nl)flush();else cur.push(s)});flush()};
-  newPage();
-  D.forEach(blk=>{
-    const n=blk.secs.length,c0=210,cw=(W-2*P-c0)/n,inner=cw-22;
-    const title=(cont)=>{if(blk.first&&!cont){g.fillStyle=NAVY;font('700',34);g.fillText(blk.g+' · pending work',P,y);y+=46;g.fillStyle='#555';font('400',15.5);
-      g.fillText('Each line = lesson / page · date : students · ',P,y);let lx=P+g.measureText('Each line = lesson / page · date : students · ').width;g.fillStyle=COL.ns;g.fillText('red = not submitted',lx,y);lx+=g.measureText('red = not submitted').width;g.fillStyle='#555';g.fillText(' · ',lx,y);lx+=g.measureText(' · ').width;g.fillStyle=COL.ic;g.fillText('amber = incomplete',lx,y);lx+=g.measureText('amber = incomplete').width;g.fillStyle='#555';g.fillText(' · (ab) = absent · CW content · HW homework · newest first',lx,y);y+=30}else if(cont){g.fillStyle=NAVY;font('700',24);g.fillText(blk.g+' · pending work (continued)',P,y);y+=34}else y+=4;
-      g.fillStyle=NAVY;g.fillRect(P,y,W-2*P,54);g.fillStyle='#fff';font('700',24);g.fillText('Subject',P+14,y+15);blk.secs.forEach((s,i)=>g.fillText(s,P+c0+i*cw+12,y+15));y+=54};
-    if(y+(blk.first?260:200)>H-P)newPage();title(false);
-    blk.rows.forEach((r,ri)=>{const rh=Math.max(64,...r.cells.map(cl=>cellH(cl,inner)))+12;
-      if(y+rh>H-P-10){newPage();title(true)}
-      g.fillStyle='#EEF1F7';g.fillRect(P,y,c0,rh);g.fillStyle=ri%2?'#FAFBFD':'#fff';g.fillRect(P+c0,y,W-2*P-c0,rh);
-      g.strokeStyle='#D3DAE9';g.lineWidth=1.5;g.strokeRect(P,y,W-2*P,rh);for(let i=0;i<=n;i++){g.beginPath();g.moveTo(P+c0+i*cw,y);g.lineTo(P+c0+i*cw,y+rh);g.stroke()}
-      g.fillStyle=NAVY;font('700',22);wrap([{t:r.subj,b:1,sz:22,col:NAVY}],P+12,c0-20,true,y+rh/2-13,26);
-      r.cells.forEach((cl,i)=>drawCell(cl,P+c0+i*cw+11,y+10,inner));y+=rh});
-    y+=blk.many?22:40});
-  if(!D.length){g.fillStyle='#555';font('400',26);g.fillText('Nothing pending in this view.',P,y+20)}
-  pages.forEach((p,i)=>{const gg=p.getContext('2d');gg.fillStyle='#8A93A5';gg.font='400 16px '+F;gg.textBaseline='alphabetic';gg.fillText('FIS Mentor Student Record · '+meta.title+' · printed '+fDT(Date.now())+(ME?' by '+ME:''),P,H-22);gg.textAlign='right';gg.fillText('Page '+(i+1)+' of '+pages.length,W-P,H-22);gg.textAlign='left'});
-  return pages}
-function pwOut(R,kind){
-  const pages=pwPages(R.pw.data,R.pw.meta),name=(R.pw.meta.file||R.pw.meta.title||'Pending work').replace(/[^A-Za-z0-9 ,.\-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90);
-  const give=files=>{if(navigator.canShare&&navigator.canShare({files}))return navigator.share({files,title:name}).catch(()=>{});files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});toast(kind==='pdf'?'PDF saved':'Pictures saved · attach them in WhatsApp')};
-  if(kind==='pdf'){if(!window.FISShare){toast('PDF tool is still loading · try again in a moment');return}window.FISShare.pdfOf(pages).then(b=>give([new File([b],name+'.pdf',{type:'application/pdf'})]));return}
-  Promise.all(pages.map((p,i)=>new Promise(res=>p.toBlob(b=>res(new File([b],name+' - page '+(i+1)+'.png',{type:'image/png'})),'image/png')))).then(give)}
+  const wrap=(segs,x0,maxW,draw,y0,lh)=>{let x=x0,yy=y0;segs.forEach(sg=>{font(sg.b?'700':'400',sg.sz||FS);const words=sg.t.split(/(\s+)/);words.forEach(wd=>{if(!wd)return;const w=g.measureText(wd).width;if(x+w>x0+maxW&&x>x0&&wd.trim()){x=x0;yy+=lh}if(x===x0&&!wd.trim())return;if(draw){if(sg.bg){g.fillStyle=sg.bg;g.fillRect(x-2,yy-1,w+4,lh-2)}g.fillStyle=sg.col||'#222';g.fillText(wd,x,yy)}x+=w})});return yy+lh-y0};
+  const cellSegs=cell=>{const out=[];cell.lines.forEach(l=>{out.push({nl:1});out.push({t:l.lab,b:1,col:NAVY,bg:'#E6ECF7'},{t:': ',col:'#444'});l.L.forEach((st,i)=>out.push({t:st.t+(i<l.L.length-1?', ':''),col:COL[st.c]}))});return out};
+  const cellRun=(cell,x,y0,w,draw)=>{let yy=y0,cur=[];const flush=()=>{if(cur.length){yy+=wrap(cur,x,w,draw,yy,LH)+1;cur=[]}};cellSegs(cell).forEach(s=>{if(s.nl)flush();else cur.push(s)});flush();return yy-y0};
+  const run=()=>{
+    g.fillStyle='#fff';g.fillRect(0,0,W,H||10);g.textBaseline='top';
+    g.fillStyle=NAVY;g.fillRect(0,0,W,HB);g.fillStyle='#C9A227';g.fillRect(0,HB,W,4);
+    g.fillStyle='#fff';font('700',24);g.fillText('FLOURISH INTERNATIONAL SCHOOL · '+meta.title.replace(/^Pending work\s*[—-]\s*/,'Pending work · '),P,10);
+    g.fillStyle='#D6DCEA';font('400',16);g.fillText(meta.sub,P,40);g.textAlign='right';g.fillText(meta.till,W-P,40);g.textAlign='left';
+    y=HB+10;
+    g.fillStyle='#555';font('400',14);let lx=P;[['Lesson / page · date: students · ','#555'],['red = not submitted','#B3202F'],[' · ','#555'],['amber = incomplete','#9A6B00'],[' · (ab) absent · CW content · HW homework · newest first','#555']].forEach(([t,c])=>{g.fillStyle=c;g.fillText(t,lx,y);lx+=g.measureText(t).width});y+=22;
+    D.forEach(blk=>{
+      const n=blk.secs.length,c0=128,cw=(W-2*P-c0)/n,inner=cw-14;
+      g.fillStyle=NAVY;g.fillRect(P,y,W-2*P,32);g.fillStyle='#fff';font('700',18);g.fillText(blk.g,P+8,y+7);blk.secs.forEach((s,i)=>g.fillText(s,P+c0+i*cw+8,y+7));y+=32;
+      blk.rows.forEach((r,ri)=>{const rh=Math.max(32,...r.cells.map(cl=>cl?cellRun(cl,0,0,inner,false):24))+10;
+        g.fillStyle='#EEF1F7';g.fillRect(P,y,c0,rh);g.fillStyle=ri%2?'#FAFBFD':'#fff';g.fillRect(P+c0,y,W-2*P-c0,rh);
+        g.strokeStyle='#D3DAE9';g.lineWidth=1;g.strokeRect(P,y,W-2*P,rh);for(let i=0;i<=n;i++){g.beginPath();g.moveTo(P+c0+i*cw,y);g.lineTo(P+c0+i*cw,y+rh);g.stroke()}
+        wrap([{t:r.subj,b:1,sz:16,col:NAVY}],P+6,c0-10,true,y+5,19);
+        r.cells.forEach((cl,i)=>{const x=P+c0+i*cw+7;if(!cl){g.fillStyle='#9AA1AD';font('400',16);g.fillText('–',x+inner/2,y+6)}else cellRun(cl,x,y+5,inner,true)});y+=rh});
+      y+=10});
+    if(!D.length){g.fillStyle='#555';font('400',20);g.fillText('Nothing pending in this view.',P,y+6);y+=36}
+    g.fillStyle='#8A93A5';font('400',13);g.fillText('FIS Mentor Student Record · printed '+fDT(Date.now())+(ME?' by '+ME:''),P,y+2);y+=24};
+  cv=document.createElement('canvas');cv.width=W;cv.height=10;g=cv.getContext('2d');run();H=Math.ceil(y);
+  cv=document.createElement('canvas');cv.width=W;cv.height=H;g=cv.getContext('2d');run();
+  return [cv]}
+function pwOut(R){
+  const cv=pwPages(R.pw.data,R.pw.meta)[0],name=(R.pw.meta.file||R.pw.meta.title||'Pending work').replace(/[^A-Za-z0-9 ,.\-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90);
+  cv.toBlob(b=>{const f=new File([b],name+'.png',{type:'image/png'}),files=[f];
+    if(navigator.canShare&&navigator.canShare({files}))return navigator.share({files,title:name,fisWhole:1}).catch(()=>{});
+    const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast('Picture saved · attach it in WhatsApp (HD)')},'image/png')}
 function shareImg(R,fn){
   const mk=()=>new Promise(res=>repImage(R).toBlob(res,'image/png'));
   const fb=()=>mk().then(b=>{const f=new File([b],fn,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:R.title}).catch(()=>{});else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();a.remove();toast('Image saved · attach it in WhatsApp')}});
@@ -1292,7 +1289,7 @@ function viewRep(){
   let k=U.xv&&XVA.some(v=>v[0]===U.xv)?U.xv:'xtw';
   let h=mBar()+'<div class="rgrid">'+XVA.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
   const R=buildRep(k);
-  h+=repBtns(k);
+  h+=R.pw?'<div class="row noprint" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn wa sm" data-act="rimg" data-rk="'+k+'">Send picture for WhatsApp</button><button class="btn ghost sm" data-act="rwa" data-rk="'+k+'">Copy text</button></div>':repBtns(k);
   if(U.rtxt)h+='<div class="card noprint"><h4>Select all and copy</h4><textarea rows="8" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px" readonly>'+esc(U.rtxt)+'</textarea></div>';
   return h+repHTML(R);
 }
@@ -1869,7 +1866,7 @@ document.addEventListener('click',ev=>{
     case'fmaxq':readForm();U.form.max=D.v;render();break;
     case'fminq':{readForm();const mx=parseFloat(U.form.max);if(!(mx>0)){toast('Choose the maximum marks first');break}U.form.min=fmtN(mx*parseFloat(D.v));render();break}
     case'rtype':U.rep=D.v;U.rtxt='';render();break;
-    case'rprint':{const R0=buildRep(D.rk||U.rep||'def');if(R0.pw){pwOut(R0,'pdf');break}const R=R0,wide=R.tables.some(t=>t.cols.length>9);let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}st.textContent='@page{size:A4 '+(wide?'landscape':'portrait')+';margin:10mm}';window.print();break}
+    case'rprint':{const R0=buildRep(D.rk||U.rep||'def');if(R0.pw){pwOut(R0);break}const R=R0,wide=R.tables.some(t=>t.cols.length>9);let st=document.getElementById('pgs');if(!st){st=document.createElement('style');st.id='pgs';document.head.appendChild(st)}st.textContent='@page{size:A4 '+(wide?'landscape':'portrait')+';margin:10mm}';window.print();break}
     case'incA':U.incA=!U.incA;render();break;
     case'rimgd':{U.ckday=D.d;let R;try{R=buildRep(D.rk||'ck')}finally{U.ckday=''}try{shareImg(R,'Checking_'+D.d+'.png')}catch(x){toast('Could not make the image')}break}
     case'rimg':{const R=buildRep(D.rk||U.rep||'def');if(R.pw){pwOut(R,'img');break}try{shareImg(R,(R.title||'report').replace(/[^A-Za-z0-9]+/g,'_').slice(0,40)+'.png')}catch(x){toast('Could not make the image')}break}
