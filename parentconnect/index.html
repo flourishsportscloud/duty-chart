@@ -3190,7 +3190,7 @@ function vFbc(){
   +(DS.fdp==='c'?'<div class="dz-fr"><label>From</label><div class="dz-dates"><input type="date" data-dc="fdf" value="'+f+'" max="'+T+'"><span>to</span><input type="date" data-dc="fdt" value="'+t+'" max="'+T+'"></div></div>':'')+'</div>';
   if(!DS.fcc)return h+'<div class="dz-empty">Choose a class to see its Feedback Card.</div>';
   const L=fbcData();
-  h+='<div class="fbc-top"><div><div class="fbc-cs">'+H(DS.fcs||clsName(DS.fcc)+(secs.length>1?' · all sections':''))+'</div><div class="dz-s">'+H(fbcDateLbl())+' · '+L.length+' feedback</div></div><div class="dz-btns"><button class="btn navy" data-d="fbcimg" data-v="copy"'+(L.length?'':' disabled')+'>Copy image</button><button class="btn" data-d="fbcimg" data-v="dl"'+(L.length?'':' disabled')+'>Download image</button><button class="btn" data-d="fbcpdf"'+(L.length?'':' disabled')+'>Download PDF</button></div></div>';
+  h+='<div class="fbc-top"><div><div class="fbc-cs">'+H(DS.fcs||clsName(DS.fcc)+(secs.length>1?' · all sections':''))+'</div><div class="dz-s">'+H(fbcDateLbl())+' · '+L.length+' feedback</div></div><div class="dz-btns"><button class="btn navy" data-d="fbcimg" data-v="copy"'+(L.length?'':' disabled')+'>Copy image</button><button class="btn" data-d="fbcimg" data-v="dl"'+(L.length?'':' disabled')+'>Download image</button></div></div>';
   h+=L.length?L.map(x=>fbcCard(x)).join(''):'<div class="dz-empty">No feedback for '+H(DS.fcs||clsName(DS.fcc))+' on these dates.</div>';
   h+='<div class="sect dz-nums">Summary</div><div class="dz-ks">'+fbcTally(L).map(s=>kpi(s[1],s[0],s[2])).join('')+'</div>';
   return h;
@@ -3253,21 +3253,19 @@ function dfShell(L,page,pages,withSum){const[f,t]=fbcRange(),multi=f!==t,sec=DS.
    +(withSum?dfSum(all):'')
    +'<div class="dfi-ft">T = Teacher · PL = Floor manager · AD = Admin · Gap counted from entry time · Staff use only</div>'}
 function dfOrder(L){return L.slice().sort((a,b)=>a.r.d<b.r.d?-1:a.r.d>b.r.d?1:recvMs(a.r)-recvMs(b.r)||String(a.r.n).localeCompare(String(b.r.n)))}
-async function dfParts(){const L=dfOrder(fbcData()),MAX=4300,box=document.createElement('div');box.className='dfi';document.body.appendChild(box);
-  box.innerHTML=dfShell(L,1,1,true);const head=box.querySelector('.dfi-top').offsetHeight+8,tail=(box.querySelector('.dfi-sm')||{offsetHeight:0}).offsetHeight+40;
-  const hs=[...box.querySelectorAll('.dfi-c')].map(c=>c.offsetHeight+7);const total=box.offsetHeight;box.remove();
-  if(total<=MAX+600)return[L];
-  const P=[];let cur=[],h=head;L.forEach((x,i)=>{if(cur.length&&h+hs[i]>MAX){P.push(cur);cur=[];h=head}cur.push(x);h+=hs[i]});P.push(cur);return P}
+function dfSecs(){if(DS.fcs)return[DS.fcs];const[f,t]=fbcRange();return[...new Set(D.f.filter(r=>inS(r)&&r.d>=f&&r.d<=t&&cbase(r.c)===DS.fcc).map(r=>r.c))].sort((a,b)=>crank(a)-crank(b))}
+async function dfOne(sec){const keep=DS.fcs;DS.fcs=sec;try{
+  const L=dfOrder(fbcData()),w=document.createElement('div');w.className='dfi';w.innerHTML=dfShell(L,1,1,true);document.body.appendChild(w);
+  const ht=w.offsetHeight,sc=Math.max(.8,Math.min(3.2,15800/ht,Math.sqrt(15e6/(340*ht))));   /* one picture, kept inside what phones can draw */
+  const cv=await html2canvas(w,{scale:sc,backgroundColor:'#F3F5FA',useCORS:true,windowWidth:340});w.remove();
+  return{b:await new Promise(ok=>cv.toBlob(ok,'image/png')),name:fileD('Daily Feedback '+sec+' '+fbcRange().join(' to '))+'.png'}}finally{DS.fcs=keep}}
 async function fbcImg(mode){
-  const L=fbcData();if(!L.length)return;toast('Preparing image…');
+  const L=fbcData();if(!L.length)return;const secs=dfSecs();
+  if(mode==='copy'&&secs.length>1){toast('Pick one section first. Each section is one image');return}
+  toast('Preparing image…');
   try{await loadH2C()}catch(e){toast('Could not load the image tool. Check the internet');return}
-  const P=await dfParts(),files=[],base=fileD('Daily Feedback '+(DS.fcs||clsName(DS.fcc))+' '+fbcRange().join(' to '));
-  for(let i=0;i<P.length;i++){const w=document.createElement('div');w.className='dfi';w.innerHTML=dfShell(P[i],i+1,P.length,i===P.length-1);document.body.appendChild(w);
-    const ht=w.offsetHeight,sc=Math.max(1.4,Math.min(3.2,15800/ht,Math.sqrt(15e6/(340*ht))));
-    const cv=await html2canvas(w,{scale:sc,backgroundColor:'#F3F5FA',useCORS:true,windowWidth:340});w.remove();
-    const b=await new Promise(ok=>cv.toBlob(ok,'image/png'));files.push({b,name:base+(P.length>1?'_part'+(i+1):'')+'.png'})}
-  if(mode==='dl'){files.forEach((f,i)=>setTimeout(()=>fbcDl(f),i*700));toast(files.length>1?files.length+' parts downloaded (long period). Send them in order':'Image downloaded');return}
-  if(files.length>1){fbcPick(files,mode);return}
+  const files=[];for(const sec of secs)files.push(await dfOne(sec));
+  if(mode==='dl'){files.forEach((f,i)=>setTimeout(()=>fbcDl(f),i*700));toast(files.length>1?files.length+' images downloaded, one per section':'Image downloaded');return}
   const f=files[0];
   try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':f.b})]);toast('Image copied. Paste it in the WhatsApp group');return}}catch(e){}
   fbcPick(files,mode);
