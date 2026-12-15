@@ -231,16 +231,16 @@ function rpCanvas(c, only){
     const R = (...a) => { if (paint) rr(...a); };
     const chip = (t, X, Y, ft, col, bg, h) => { const w = tw(t, ft) + 28; R(X, Y, w, h || 40, (h || 40) / 2, bg); T(t, X + 14, Y + (h || 40) * .68, ft, col); return w; };
     /* header */
-    if (paint) { const g = x.createLinearGradient(0, 0, W, 214); g.addColorStop(0, "#0F1B3D"); g.addColorStop(.65, "#1C2F63"); g.addColorStop(1, "#24306E"); x.fillStyle = g; x.fillRect(0, 0, W, 214);
-      x.strokeStyle = "rgba(201,162,39,.16)"; x.lineWidth = 50; x.beginPath(); x.arc(W - 30, 40, 160, 0, 7); x.stroke();
-      rr(40, 27, 160, 160, 32, "#fff"); const lg = rpLogoImg(); try { if (lg.complete && lg.naturalWidth) x.drawImage(lg, 48, 35, 144, 144); } catch(e){}
-      const gl = x.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "#C9A227"); gl.addColorStop(.5, "#E8D48B"); gl.addColorStop(1, "#C9A227"); x.fillStyle = gl; x.fillRect(0, 207, W, 7); }
-    T("FLOURISH INTERNATIONAL SCHOOL", 232, 58, f("700", 23), "#E8D48B");
-    T("Diary Report", 230, 136, f("700", 86, SER), "#fff");
+    if (paint) { const g = x.createLinearGradient(0, 0, W, 156); g.addColorStop(0, "#0F1B3D"); g.addColorStop(.65, "#1C2F63"); g.addColorStop(1, "#24306E"); x.fillStyle = g; x.fillRect(0, 0, W, 156);
+      x.strokeStyle = "rgba(201,162,39,.16)"; x.lineWidth = 40; x.beginPath(); x.arc(W - 40, 20, 120, 0, 7); x.stroke();
+      rr(32, 20, 110, 110, 22, "#fff"); const lg = rpLogoImg(); try { if (lg.complete && lg.naturalWidth) x.drawImage(lg, 38, 26, 98, 98); } catch(e){}
+      const gl = x.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "#C9A227"); gl.addColorStop(.5, "#E8D48B"); gl.addColorStop(1, "#C9A227"); x.fillStyle = gl; x.fillRect(0, 150, W, 6); }
+    T("FLOURISH INTERNATIONAL SCHOOL", 166, 44, f("700", 19), "#E8D48B");
+    T("Diary Report", 164, 98, f("700", 56, SER), "#fff");
     const clT = "Class " + CN(c).replace(/^Class\s*/, "") + (only || "");
-    T(clT, 232, 184, f("700", 34), "#fff");
-    const cw2 = tw(clT, f("700", 34)); T("·", 232 + cw2 + 14, 184, f("700", 34), "#C9A227"); T(dateTxt, 232 + cw2 + 40, 184, f("500", 30), "#D7DCEA");
-    let y = 230;
+    T(clT, 166, 132, f("700", 26), "#fff");
+    const cw2 = tw(clT, f("700", 26)); T("·", 166 + cw2 + 12, 132, f("700", 26), "#C9A227"); T(dateTxt, 166 + cw2 + 32, 132, f("500", 24), "#D7DCEA");
+    let y = 172;
     /* totals */
     const tot = secs.reduce((a, d) => { a.p += d.k.present; a.t += d.k.total; a.ab += d.k.absent; a.df += new Set(d.items.map(z => z.n)).size; a.sm += d.items.filter(z => z.sms).length; a.rm += d.rems.length; return a; }, {p:0, t:0, ab:0, df:0, sm:0, rm:0});
     const tl = [[tot.p + "/" + tot.t, "PRESENT", "#0F7A43"], [String(tot.ab), "ABSENT", "#B42318"], [String(tot.df), "DEFAULTERS", "#9A6400"], [String(tot.sm), "SMS TO SEND", "#C2410C"], [String(tot.rm), "REMARKS", "#3B2F8F"]];
