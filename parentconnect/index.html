@@ -1496,7 +1496,7 @@ function vCalls(){
 const RQCATS=['Transport change','Co-curricular change','Learning resource','Books and notebooks (stock)','Call to teacher','Uniform','Leave and pickup','Permission','Documents','Other'];
 function reqCat(r){const t=r.t||'';
   if(r.rc)return r.rc;
-  if(r.ct==='Call Arrange'||/\b(call|talk|speak|meet|appointment)\b[^.]{0,40}\b(teacher|ma'?am|mam|sir)\b|\b(teacher|ma'?am|mam)\b[^.]{0,40}\b(call|talk|speak|meet)\b/i.test(t))return'Call to teacher';
+  if(r.ct==='Call Arrange'||r.dp==='Call arranged'||/\b(call|talk|speak|meet|appointment)\b[^.]{0,40}\b(teacher|ma'?am|mam|sir)\b|\b(teacher|ma'?am|mam)\b[^.]{0,40}\b(call|talk|speak|meet)\b/i.test(t))return'Call to teacher';
   if(/\b(ppt|pdf|video|recording|worksheet|study material|notes|resource|link)\b/i.test(t))return'Learning resource';
   if(r.dp==='Books'||/\b(notebook|note book|copy|copies|book|books)\b/i.test(t))return'Books and notebooks (stock)';
   if(r.dp==='Uniform')return'Uniform';
@@ -1506,7 +1506,7 @@ function reqCat(r){const t=r.t||'';
   if(/\b(permission|permit|allow|exempt|excuse)\b/i.test(t))return'Permission';
   if(r.dp==='Documents')return'Documents';
   return'Other'}
-function reqList(){const rg=range(),q=F.q.toLowerCase();return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange')&&inScope(r)&&r.d>=rg[0]&&r.d<=rg[1]&&clSel(r)&&(!q||(r.n+' '+r.t).toLowerCase().includes(q))).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0)}
+function reqList(){const rg=range(),q=F.q.toLowerCase();return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged')&&inScope(r)&&r.d>=rg[0]&&r.d<=rg[1]&&clSel(r)&&(!q||(r.n+' '+r.t).toLowerCase().includes(q))).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0)}
 function vRequests(){
   const tabs=[['req','Requests']].concat(canCalls()?[['chg','Changes (transport, co-curricular)']]:[]);
   if(rqMode==='chg'&&!canCalls())rqMode='req';
@@ -1699,7 +1699,8 @@ function vCare(){
   const inSec=pool.filter(x=>(!CC.cl.length||CC.cl.includes(cbase(x.r.c)))&&(!CC.sec.length||CC.sec.includes(secOf(x.r.c))));
   const on=k=>!CC.con.length||CC.con.includes(k),cnt=k=>inSec.filter(x=>x.k===k).length;
   /* each child's history by concern type */
-  const hist={},seen2=new Set();D.f.forEach(r=>{if(!inScope(r)||!r.n)return;{const k=r.n.trim().toLowerCase()+'|'+r.c+'|'+r.d+'|'+String(r.t||'').trim().toLowerCase().slice(0,120);if(seen2.has(k))return;seen2.add(k)}const k=r.c+'|'+r.n.trim().toLowerCase()+'|'+ccGrp(r);(hist[k]=hist[k]||[]).push(r)});
+  const want=new Set(inSec.map(x=>x.r.c+'|'+x.r.n.trim().toLowerCase()));
+  const hist={},seen2=new Set();D.f.forEach(r=>{if(!r.n||!want.has(r.c+'|'+r.n.trim().toLowerCase())||!inScope(r))return;{const k=r.n.trim().toLowerCase()+'|'+r.c+'|'+r.d+'|'+String(r.t||'').trim().toLowerCase().slice(0,120);if(seen2.has(k))return;seen2.add(k)}const k=r.c+'|'+r.n.trim().toLowerCase()+'|'+ccGrp(r);(hist[k]=hist[k]||[]).push(r)});
   let h='<div class="ccw">'
   +'<div class="lab">Period</div><div class="row2">'+[[0,'Today'],[1,'Yesterday'],[7,'7 days'],[10,'10 days'],[15,'15 days'],[30,'30 days']].map(x=>'<button class="chip '+(CC.per===x[0]?'on':'')+'" data-a="ccper" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'
   +'<div class="lab">Class <a data-a="ccclr">All classes</a></div><div class="row2">'+clsAll.map(c=>'<button class="chip '+(CC.cl.includes(c)?'on':'')+'" data-a="cccl" data-v="'+c+'">'+c+'</button>').join('')+'</div>'
@@ -1929,7 +1930,7 @@ function insPanel(c,n){
 
 /* ===== Class segment: Overview and Action ===== */
 let CLS='',CLM='ov',CST='',CF={st:'',src:'',dp:'',stu:'',q:''};
-const CASE_TYPES=['Complain','Concern','Request','Call Arrange'];
+const CASE_TYPES=['Complain','Concern','Request','Call Arrange','Assistance Required'];
 const isCase=r=>!!(r.why&&r.why.length)||!!FU[r.id]||CASE_TYPES.includes(r.ct);
 const actItems=id=>remItems(id).filter(x=>x.act);
 function actOf(id){if(FU[id]&&FU[id].st==='closed')return'done';const a=actItems(id);return a.length?a[a.length-1].st:'none'}
@@ -2106,14 +2107,18 @@ function pasteModal(){
         good.length?'Add '+good.length:'Close',()=>{if(!good.length)return true;good.forEach((r,i)=>{const id=(Date.now()+i).toString(36)+Math.random().toString(36).slice(2,4);ADD[id]={d:r.d||todayISO(),n:r.n,c:r.c,dp:'General',ct:'Informative Update',m:v.m,t:r.t,p:'Low',sub:'',by:ME.name,role:roleLbl(),at:Date.now()};saveADD(id)});mergeAdded();toast(good.length+' added')}),50)});
 }
 /* ===== Add feedback (all sources, request category, images) ===== */
+/* lists for new feedback: value saved (kept the same as the sheet where it already exists), label shown */
+const ADD_TYPES=[['Informative Update','Informative Update'],['Assistance Required','Assistance Required'],['Query','Query'],['Complain','Complaint'],['Concern','Concern'],['Request','Request'],['Lost and Found','Lost and Found']];
+const ADD_DEPTS=[['Health','Health'],['Uniform & Accessories','Uniform & Accessories'],['Lunch','Lunch'],['Water','Water'],['Washroom','Washroom'],['Fruits','Fruits'],['Books','Books'],['Transport','Transport'],['Competition','Competition'],['Behaviour','Behaviour'],['Exam','Exam'],['Academy','Academy'],['Stayback','Stayback'],['Documents','Documents'],['Fee','Fee'],['Leave','Leave'],['Co Curricular','Co curricular'],['Meeting','Meeting'],['Call arranged','Call arranged'],['Others','Others'],['General','General'],['Lost & Found','Lost and Found'],['Stationery','Stationery']];
+const withCur=(L,v)=>v&&!L.some(x=>x[0]===v)?L.concat([[v,v]]):L;
 function addModal(pre){
   pre=pre||{};const A=pre.edit?(ADD[pre.edit]||{}):{};
   const deps=tally(D.f,r=>r.dp).map(x=>x[0]),cts=[...new Set(tally(D.f,r=>r.ct).map(x=>x[0]).concat(['Request']))];
   const srcs=[['','Select source'],['Studybase','Studybase'],['Call','Call received'],['Diary','Diary remark'],['Desk','Front office desk']].concat(ME.role!=='teacher'?[['Internal','Internal (in-house / in-person)']]:[]);
   formModal(pre.edit?'Edit feedback':pre.ct==='Request'?'New request':'Add feedback',pickFields(A.c||'',A.n||'',true)
   +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||(anyAdd()?'Diary':'')))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
-  +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',cts,A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
-  +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',deps,A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
+  +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',withCur(ADD_TYPES,A.ct||pre.ct),A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
+  +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',withCur(ADD_DEPTS,A.dp),A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
   +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),A.rc||''))
   +lab('Feedback','<textarea name="t" rows="4" placeholder="What did the parent say, or what was written in the diary?">'+esc(A.t||'')+'</textarea>')
   +lab('Attach image (optional, up to 3)','<input type="file" id="addimg" accept="image/*" multiple>')
@@ -2224,7 +2229,7 @@ const NX={
 const ROUT_DP=['Lost & Found','Leave','Transport','Books','Uniform','Fee','Documents','Admission','HR','Event','Competition','Academy','Co Curricular','Meeting','Belongings'];
 /* category of the case */
 function natCat(r){
-  const t=r.t||'',dp=r.dp||'',ct=r.ct||'';
+  const t=r.t||'',ct=r.ct==='Lost and Found'?'Lost and Found':r.ct==='Assistance Required'?'Request':r.ct==='Query'?'Informative Update':(r.ct||''),dp=ct==='Lost and Found'?'Lost & Found':({Lunch:'Meal',Fruits:'Meal',Water:'Meal',Behaviour:'Behavioural','Uniform & Accessories':'Uniform',Stationery:'Books','Call arranged':'Meeting',Stayback:'Transport',Washroom:'Health',Others:'General'}[r.dp]||r.dp||'');
   const inj=NX.inj.test(t),med=NX.med.test(t)||dp==='Health',beh=NX.beh.test(t)||dp==='Behavioural',stf=NX.staff.test(t);
   if((dp==='Lost & Found'||dp==='Belongings'||(NX.lost.test(t)&&NX.item.test(t)))&&!inj&&!(beh&&ct==='Complain'))return'Lost & Found';
   if(inj&&!/\b(not hurt|no injury)\b/i.test(t))return'Injury';
@@ -2520,7 +2525,7 @@ function fuRange(){const T=todayISO();if(DS.fp==='c')return[DS.ff||addDays(T,-29
 function fuData(){
   const[f,t]=fuRange(),T=todayISO(),out={act:[],over:[],chk:[],res:[],wait:[],esc:[]};
   const ok=r=>inS(r)&&inSel(r.c,'fcl','fse');
-  D.f.forEach(r=>{if(!ok(r)||r.d>t)return;const I=info(r),F=I.f,run=F&&F.st!=='closed';
+  D.f.forEach(r=>{if(r.d>t)return;const F0=FU[r.id];if(!F0&&!ST['es-'+r.id]){if(r.d<f)return;const N0=natEff(r);if(!N0.fu&&r.p!=='High')return}if(!ok(r))return;const I=info(r),F=I.f,run=F&&F.st!=='closed';
     if(!(r.d>=f||run||(F&&F.closed&&isoOf(new Date(F.closed.at))>=f)))return;
     if(F)(F.checks||[]).forEach(c=>{const cd=isoOf(new Date(c.at));if(cd>=f&&cd<=t)out.chk.push({r,c})});
     if(I.sk==='res'&&(I.nat.fu||F)){const rd=I.resAt?isoOf(new Date(I.resAt)):r.d;if(rd>=f&&rd<=t)out.res.push({r})}
@@ -2945,9 +2950,10 @@ function doPdf(k){
 /* ---------- view + events ---------- */
 /* ---------- Home tiles, WhatsApp images, roles ---------- */
 const SEGN={rep:['Class reports','Every query with teacher, PL and admin times'],day:['Daily dashboard','Today\'s messages and important cases'],fud:['Follow-up desk','Cases that need action'],wl:['Watchlist','Children who need watching and care'],an:['Analytics','Counts, tallies and recurring cases'],fur:['Follow-ups report','Class-wise: running, marked today or not'],cqr:['Call requests','Requested, called, remarks with times'],rqr:['Requests report','Category, status, actions and final remark']};
-window.dashTiles=function(){
-  MEMO=new Map();NATM.clear();WA_C=null;
-  const S=segs(),T=todayISO();let n={};
+let TILE_C=null,TILE_K='',TILE_AT=0,TILE_RUN=false;
+const tileKey=()=>[D.f.length,D.c.length,Object.keys(ACK).length,Object.keys(FU).length,Object.keys(REM).length,Object.keys(ST).length,todayISO()].join('|');
+function tileCounts(){
+  const T=todayISO();let n={};
   try{n.day=D.f.filter(r=>inS(r)&&r.d===T&&isConcern(r)).length}catch(e){}
   try{const X=fuData();n.fud=X.act.length+X.over.length}catch(e){}
   try{n.wl=watchList().length}catch(e){}
@@ -2955,9 +2961,15 @@ window.dashTiles=function(){
   try{n.rep=D.f.filter(r=>inS(r)&&r.d>=addDays(T,-6)).length}catch(e){}
   try{n.fur=Object.keys(FU).filter(id=>FU[id].st!=='closed'&&D.byId[id]&&inS(D.byId[id])).length}catch(e){}
   try{n.cqr=D.c.filter(c=>c&&c.app&&callScope(c)&&!callDone(c)).length}catch(e){}
-  try{n.rqr=D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange')&&inS(r)&&r.d>=addDays(T,-6)).length}catch(e){}
+  try{n.rqr=D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged')&&inS(r)&&r.d>=addDays(T,-6)).length}catch(e){}
+  return n;
+}
+window.dashTiles=function(){
+  const S=segs(),k=tileKey();
+  if((!TILE_C||TILE_K!==k||Date.now()-TILE_AT>120000)&&!TILE_RUN){TILE_RUN=true;setTimeout(()=>{try{MEMO=new Map();TILE_C=tileCounts();TILE_K=tileKey();TILE_AT=Date.now()}catch(e){}TILE_RUN=false;const el=document.getElementById('dz-home');if(el&&view==='ov')el.outerHTML=dashTiles()},400)}
+  const n=TILE_C||{};
   const lbl={rep:'queries, last 7 days',day:'important today',fud:'need follow-up',wl:'children',an:'pending acknowledgement',fur:'running',cqr:'calls waiting',rqr:'requests, last 7 days'};
-  return'<div class="sect">Reports</div><div class="dz-home">'+S.map(s=>'<button class="dz-ht" data-a="dash" data-v="'+s[0]+'">'+ico({rep:'cl',day:'ov',fud:'fu',wl:'cc',an:'db',fur:'fu',cqr:'ca',rqr:'rq'}[s[0]]||'db')+'<b>'+H(SEGN[s[0]]?SEGN[s[0]][0]:s[1])+'</b><small>'+(n[s[0]]!=null?n[s[0]]+' '+lbl[s[0]]:H(SEGN[s[0]]?SEGN[s[0]][1]:''))+'</small></button>').join('')+'</div>';
+  return'<div id="dz-home"><div class="sect">Reports</div><div class="dz-home">'+S.map(s=>'<button class="dz-ht" data-a="dash" data-v="'+s[0]+'">'+ico({rep:'cl',day:'ov',fud:'fu',wl:'cc',an:'db',fur:'fu',cqr:'ca',rqr:'rq'}[s[0]]||'db')+'<b>'+H(SEGN[s[0]]?SEGN[s[0]][0]:s[1])+'</b><small>'+(n[s[0]]!=null?n[s[0]]+' '+lbl[s[0]]:H(SEGN[s[0]]?SEGN[s[0]][1]:''))+'</small></button>').join('')+'</div></div>';
 };
 window.dashGo=function(seg){DS.seg=seg;view='db';render();window.scrollTo(0,0)};
 /* who: teacher, PL or admin (Harsh, Vaishali, Preeti Daga count as admin) */
@@ -3090,7 +3102,7 @@ function vCqr(){
 /* requests */
 const RST={prog:'In progress',done:'Done'};
 function rqrData(){const[f,t]=xRange();
-  return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange')&&inS(r)&&r.d>=f&&r.d<=t&&inSel(r.c,'xcl','xse')).map(r=>{const I=info(r),rem=I.rem,acts=rem.filter(x=>x.act),rms=rem.filter(x=>!x.act),la=acts[acts.length-1],last=rem[rem.length-1];
+  return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged')&&inS(r)&&r.d>=f&&r.d<=t&&inSel(r.c,'xcl','xse')).map(r=>{const I=info(r),rem=I.rem,acts=rem.filter(x=>x.act),rms=rem.filter(x=>!x.act),la=acts[acts.length-1],last=rem[rem.length-1];
     const st=la&&la.st?RST[la.st]||la.st:I.sk==='res'?'Done':I.fa?'Acknowledged':'Not acknowledged';
     return{r,I,cat:typeof reqCat==='function'?reqCat(r):'Request',acts,rms,st,fin:last||null}}).sort((a,b)=>crank(a.r.c)-crank(b.r.c)||(a.r.d<b.r.d?1:-1));
 }
@@ -3107,7 +3119,7 @@ function rqrTable(L,pdf){
 function vRqr(){
   const A=rqrData(),cats=[...new Set(A.map(x=>x.cat))].sort();if(DS.rqc&&!cats.includes(DS.rqc))DS.rqc='';
   const L=A.filter(x=>!DS.rqc||x.cat===DS.rqc);
-  let h=xFilt(D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange')&&inS(r)),'<div class="dz-fr"><label>Request for</label>'+chips('rqc',[['','All',A.length]].concat(cats.map(c=>[c,c,A.filter(x=>x.cat===c).length])),DS.rqc)+'</div>');
+  let h=xFilt(D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged')&&inS(r)),'<div class="dz-fr"><label>Request for</label>'+chips('rqc',[['','All',A.length]].concat(cats.map(c=>[c,c,A.filter(x=>x.cat===c).length])),DS.rqc)+'</div>');
   h+='<div class="card"><div class="dz-hd"><h3>Requests <small>'+L.length+'</small></h3><div class="dz-btns">'+waBtn('rqr')+'<button class="btn pri" data-d="pdf" data-v="rqr">PDF</button></div></div>'
   +'<p class="dz-note">Every request with its category, when it came, when it was acknowledged, each action and remark with time, the status now and the final remark.</p>'
   +(L.length?'<div class="dz-sc">'+rqrTable(L.slice(0,300))+'</div>':'<div class="dz-empty">No requests for this selection.</div>')+'</div>';
