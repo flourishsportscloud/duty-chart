@@ -1823,3 +1823,16 @@ function dlClasses(cl){const m=String(cl||'').replace(/[\s.\-–]/g,'').match(/^
   if(DL.v&&$('v-'+DL.v)){const keep=LS.get('view','school');setView(DL.v);if(DL.emb)LS.set('view',keep)}
   if(DL.emb)window.addEventListener('hashchange',()=>{const h=new URLSearchParams(location.hash.replace(/^#\/?/,''));const x=dlClasses(h.get('class'));if(x){S.cp=S.cp||{};S.cp.day=x;render()}});
 })();
+
+/* "Copy as text" beside every "Copy … (WhatsApp)" button. The shared shell turns WhatsApp copies into a picture;
+   this one copies plain text (its label has no "WhatsApp", so the shell leaves it alone). */
+(function(){
+  const TXT={recCopy:()=>recText(),vwCopy:()=>vehWiseText(),lateCopy:()=>lateMonthlyText(),berrDetCopy:()=>busErrDetText(),
+    berrCopy:()=>{const f=($('dashF')||{}).value||'';return busErrText(VEH.filter(v=>!f||v.t===f))}};
+  const add=()=>{Object.keys(TXT).forEach(id=>{const b=document.getElementById(id);if(!b||b.nextElementSibling&&b.nextElementSibling.dataset&&b.nextElementSibling.dataset.txtcopy)return;
+    const n=document.createElement('button');n.className=b.className;n.type='button';n.dataset.txtcopy=id;n.textContent='Copy as text';b.insertAdjacentElement('afterend',n)})};
+  let q=0;if(window.MutationObserver)new MutationObserver(()=>{clearTimeout(q);q=setTimeout(add,80)}).observe(document.body,{childList:true,subtree:true});
+  document.addEventListener('click',async e=>{const t=e.target.closest&&e.target.closest('[data-txtcopy]');if(!t)return;e.stopPropagation();
+    let txt='';try{txt=TXT[t.dataset.txtcopy]()}catch(err){toast('Could not make the text');return}
+    try{await navigator.clipboard.writeText(txt);toast('Copied as text – paste it in WhatsApp')}catch(err){showText(txt)}},true);
+})();
