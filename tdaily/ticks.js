@@ -5,7 +5,7 @@
 if(typeof renderDash!=="function"||typeof dayFacts!=="function")return;
 var SHT={noin:"No check-in",abs:"Absent",late:"Staff late arrivals",uni:"Without uniform",male:"Male conductor",bus:"Bus late comers",comp:"Complaints",req:"Transport requests",barr:"Bus late arrival",veh:"Vehicles needing attention",day:"Daily tasks done",sup:"Supervisor tasks done",vno:"Vans not started",vrun:"Vans on route now",vdone:"Vans morning over",vlate:"Van late start"};
 var VIEW={day:1,sup:1,vrun:1,vdone:1};
-var BORDER=4; /* minutes before the late time counted as border-line (yellow) */
+var BORDER=4; /* border-line (yellow) = after 7:56 up to 8:00, i.e. from 7:57 */
 var LBL={"no check-in":"noin","absent":"abs","late arrivals":"late","without uniform":"uni","male conductor":"male","bus late comers":"bus","staff late arrivals":"late","complaints":"comp","transport requests":"req","bus late arrival":"barr"};
 var shOpen="";
 function E(s){return esc(s==null?"":s)}
@@ -35,7 +35,7 @@ function barrLoad(force){if(BA.loading)return;if(!force&&BA.d===date&&Date.now()
   BA.loading=true;var d=date;lcCall("days",[[d]]).then(function(v){var D=lcDocs(v),V={};Object.keys(D).forEach(function(p){var m=/^att\/(\d{4}-\d\d-\d\d)\/veh\/(.+)$/.exec(p);if(m&&m[1]===d&&D[p])V[m[2]]=D[p]});
     BA.veh=V;BA.cfg=D["config/settings"]||BA.cfg||{};BA.d=d;BA.at=Date.now();BA.err=""}).catch(function(e){BA.err=e.login?"Log in again":"Could not load";BA.d=d;BA.at=Date.now()-90000}).then(function(){BA.loading=false;try{render()}catch(e){}})}
 function barrRows(){if(BA.d!==date)return[];var cf=BA.cfg||{},cut=cf.lateAfter||"08:00",ppc=cf.lateAfterPP||"09:00",L={};(LC.ros||[]).forEach(function(v){L[v.k]=v.l});
-  var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<cm-BORDER)return;
+  var R=[];Object.keys(BA.veh).forEach(function(vk){var x=BA.veh[vk]||{},a=hmM(x.arr);if(a===null)return;var c=/^(B[A-H]|VI)$/.test(vk)?ppc:cut,cm=hmM(c);if(cm===null||a<=cm-BORDER)return;
     R.push({vk:vk,l:L[vk]||vk,arr:x.arr,cut:c,min:a-cm,bl:a<=cm,by:x.by||""})});return R.sort(function(a,b){return (a.bl?1:0)-(b.bl?1:0)||b.min-a.min})}
 function allChk(){var e=state.eod||{};return e.chk&&typeof e.chk==="object"?e.chk:{}}
 function shChk(k,rk){var c=(allChk()[k]||{})[rk];return c&&c.at?c:null}
