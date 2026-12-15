@@ -93,6 +93,54 @@ function roster_(){
   });
   return map;
 }
+/* ---------- Change Tracker from the A&D Roster ----------
+   Each time the case list is rebuilt, the Roster tab is compared with the copy kept in tab "RosterSnap" of the Helpdesk
+   data file. A vehicle change, a class change, a child added or a child taken off is written once to tab "RosterChanges"
+   (date seen, name, class, from, to). Nothing is ever written to the Roster or to the Daily FO. */
+const SNAP = () => tab_('RosterSnap', ['key','vehicle','name','class']);
+const RCHG = () => tab_('RosterChanges', ['id','date','name','class','change','from','to','seen']);
+const RSEED = [];   // changes made before this check started are typed straight into the RosterChanges tab (no student names in this repo)
+const RMAX = 150;   // more changes than this at once = the roster was re-imported or half-read: not recorded as changes
+function rosterNow_(){
+  const sh = SpreadsheetApp.openById(ROSTER_ID).getSheetByName('Roster'), m = {}; if(!sh || sh.getLastRow() < 2) return m;
+  sh.getRange(2,1,sh.getLastRow()-1,6).getValues().forEach(r => { const n = s_(r[4]), c = s_(r[5]), v = s_(r[1]); if(!n || !v) return;
+    const k = n.toLowerCase().replace(/[^a-z]/g,'') + '|' + cls_(c);
+    if(m[k]){ if(m[k].v.split(', ').indexOf(v) < 0) m[k].v += ', ' + v; } else m[k] = {v: v, n: n, c: c}; });
+  return m;
+}
+function rosterSync_(){
+  const now = rosterNow_(); if(Object.keys(now).length < 200) return;   // roster not read properly: never treat it as children removed
+  const lock = LockService.getScriptLock(); if(!lock.tryLock(15000)) return;
+  try{
+    const ss = SNAP(), ch = RCHG(), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), stamp = new Date().toISOString();
+    const id = () => 'rs' + Utilities.getUuid().replace(/-/g,'').slice(0,12);
+    const old = {}; if(ss.getLastRow() > 1) ss.getRange(2,1,ss.getLastRow()-1,4).getValues().forEach(r => { if(r[0]) old[r[0]] = {v: s_(r[1]), n: s_(r[2]), c: s_(r[3])}; });
+    const add = [];
+    if(!Object.keys(old).length){ if(ch.getLastRow() < 2) RSEED.forEach(x => add.push([id(), "'" + x[0]].concat(x.slice(1), [stamp]))); }
+    else {
+      const gone = Object.keys(old).filter(k => !now[k]), fresh = Object.keys(now).filter(k => !old[k]), nm = k => k.split('|')[0], used = {};
+      fresh.forEach(k => { const g = gone.filter(x => !used[x] && nm(x) === nm(k)); if(g.length !== 1) return;
+        used[g[0]] = used[k] = 1; const a = old[g[0]], b = now[k], vc = a.v !== b.v;
+        add.push([id(), "'" + today, b.n, b.c, vc ? 'Class + vehicle change' : 'Class change', a.c + (vc ? ' · ' + a.v : ''), b.c + (vc ? ' · ' + b.v : ''), stamp]); });
+      fresh.forEach(k => { if(!used[k]) add.push([id(), "'" + today, now[k].n, now[k].c, 'Added to transport', '-', now[k].v, stamp]); });
+      gone.forEach(k => { if(!used[k]) add.push([id(), "'" + today, old[k].n, old[k].c, 'Removed from transport', old[k].v, '-', stamp]); });
+      Object.keys(now).forEach(k => { if(old[k] && old[k].v !== now[k].v) add.push([id(), "'" + today, now[k].n, now[k].c, 'Vehicle change', old[k].v, now[k].v, stamp]); });
+      if(add.length > RMAX){ log_('system', 'RosterChanges', 'skipped ' + add.length + ' changes at once (roster re-imported?)'); add.length = 0; }
+    }
+    if(add.length) ch.getRange(ch.getLastRow()+1, 1, add.length, 8).setValues(add);
+    const rows = Object.keys(now).map(k => [k, now[k].v, now[k].n, now[k].c]);
+    if(ss.getLastRow() > 1) ss.getRange(2,1,ss.getLastRow()-1,4).clearContent();
+    ss.getRange(2,1,rows.length,4).setValues(rows);
+  }finally{ lock.releaseLock(); }
+}
+function rosterChg_(){
+  const ch = RCHG(); if(ch.getLastRow() < 2) return [];
+  return ch.getRange(2,1,ch.getLastRow()-1,7).getValues().filter(r => r[0]).map(r => {
+    const d = r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd') : s_(r[1]).slice(0,10), from = s_(r[5]), to = s_(r[6]);
+    const vs = [veh_(from), veh_(to)].filter(Boolean);
+    return {id: s_(r[0]), src: 'Roster', via: 'A&D Roster', kind: 'Change', d: d, name: s_(r[2]), cls: cls_(r[3]), cat: s_(r[4]),
+      text: (from || '-') + ' → ' + (to || '-'), from: from, to: to, status: 'Updated in app', fee: '—', vehs: vs, vsrc: 'change'}; });
+}
 function kind_(c){ c = s_(c).toLowerCase();
   if(c.indexOf('complain') === 0 || c === 'concern') return 'Complaint';
   if(c === 'request') return 'Request'; if(c === 'query') return 'Query';
@@ -350,7 +398,9 @@ function entries_(fresh){
   if(!lock.tryLock(fresh ? 25000 : 0)){ const st = cget_(c, 'crs_'); if(st) return JSON.parse(st); lock.waitLock(28000); }
   try{
     if(!fresh){ const j = cget_(c, 'cr_'); if(j) return JSON.parse(j); }   // someone else just rebuilt it
-    const e = read_(), j = JSON.stringify(e);
+    try{ rosterSync_(); }catch(x){ console.warn('Roster change check failed: ' + x.message); }
+    let rc = []; try{ rc = rosterChg_(); }catch(x){}
+    const e = read_().concat(rc), j = JSON.stringify(e);
     cput_(c, 'cr_', j, CACHE_SEC); cput_(c, 'crs_', j, 21600);
     return e;
   }finally{ lock.releaseLock(); }
