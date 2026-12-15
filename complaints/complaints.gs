@@ -21,11 +21,38 @@ const SEED_DRIVERS = {"Bus 1":"Samsudin","Bus 2":"Suresh Nayak","Bus 3":"Mahende
 
 function fail(m){ throw new Error(m); }
 function props_(){ return PropertiesService.getScriptProperties(); }
+/* The Helpdesk data file. Fixed id: on 14 Dec 2026 a failed open made the old code create a new empty file, and every
+   acknowledgement, remark and waiting-list entry seemed to vanish. Never create a file again; if the open fails, stop with an error. */
+const CR_ID = '1Z7o15ruO-Jfya3trLkRfwxdUpANCyPujvqWyYRpJu_g';
+let OWN_ = null;
 function own_(){
-  const p = props_(); let id = p.getProperty('CR_SHEET_ID'), ss = null;
-  if(id) try{ ss = SpreadsheetApp.openById(id); }catch(e){ ss = null; }
-  if(!ss){ ss = SpreadsheetApp.create('Transport Complaints Data'); p.setProperty('CR_SHEET_ID', ss.getId()); }
-  return ss;
+  if(OWN_) return OWN_;
+  let ss = null, err = null;
+  for(let i = 0; i < 3 && !ss; i++){ try{ ss = SpreadsheetApp.openById(CR_ID); }catch(e){ err = e; Utilities.sleep(500 * (i + 1)); } }
+  if(!ss) fail('The Helpdesk data file could not be opened just now. Try again in a minute. (' + (err && err.message) + ')');
+  OWN_ = ss; mergeStray_(ss); return ss;
+}
+/* one time: copy records saved into the stray file (made on 14 Dec) back into the real file, then forget the stray file */
+function mergeStray_(ss){
+  const p = props_(), stray = p.getProperty('CR_SHEET_ID');
+  if(!stray || stray === CR_ID) return;
+  const lock = LockService.getScriptLock(); if(!lock.tryLock(20000)) return;
+  try{
+    if(p.getProperty('CR_SHEET_ID') !== stray) return;
+    let src = null; try{ src = SpreadsheetApp.openById(stray).getSheetByName('Docs'); }catch(e){ return; }
+    const dst = ss.getSheetByName('Docs'); if(!dst) return;
+    const rows = src && src.getLastRow() > 1 ? src.getRange(2, 1, src.getLastRow() - 1, 4).getValues() : [];
+    const last = dst.getLastRow(), keys = last > 1 ? dst.getRange(2, 1, last - 1, 1).getValues().map(r => String(r[0])) : [];
+    const deep = (a, b) => { if(!b || typeof b !== 'object' || Array.isArray(b)) return b; a = (a && typeof a === 'object' && !Array.isArray(a)) ? a : {};
+      Object.keys(b).forEach(k => a[k] = deep(a[k], b[k])); return a; };
+    rows.forEach(r => { const k = String(r[0]); if(!k) return; let nj = null; try{ nj = JSON.parse(r[1]); }catch(e){ return; }
+      const i = keys.indexOf(k);
+      if(i >= 0){ const cell = dst.getRange(i + 2, 2); let oj = {}; try{ oj = JSON.parse(cell.getValue()) || {}; }catch(e){}
+        dst.getRange(i + 2, 2, 1, 3).setValues([[JSON.stringify(deep(oj, nj)), r[2], r[3]]]); }
+      else { dst.appendRow([k, JSON.stringify(nj), r[2], r[3]]); keys.push(k); } });
+    p.setProperty('CR_SHEET_STRAY_MERGED', stray); p.setProperty('CR_SHEET_ID', CR_ID);
+    try{ CacheService.getScriptCache().removeAll(['cr_docs','cr_data','cr_pc']); }catch(e){}
+  } finally { lock.releaseLock(); }
 }
 function tab_(name, head){
   const ss = own_(); let sh = ss.getSheetByName(name);
