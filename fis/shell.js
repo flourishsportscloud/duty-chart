@@ -88,7 +88,8 @@
   function isQuota(e) { return e && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22 || e.code === 1014); }
   function isCache(k) {
     if (/^pc2_(fu|cs|rm|ak|cq|ad|rt)$/.test(k)) return true;                       /* Parent Connect copies of shared records (also kept in IndexedDB) */
-    if (/^cd_c\d+$/.test(k) || k === 'cd_boot') return true;                     /* Class Desk class copies */
+    if (/^cd_c\d+$/.test(k) || k === 'cd_boot') return true;
+    if (k === 'fisTA:gcache') return true;                                        /* Student Entry Exit copy: downloaded again on next open */                     /* Class Desk class copies */
     if (/^fis-cc-(v2|base|ver)$/.test(k)) {                                      /* Co-curricular copy: only when nothing is waiting to send */
       if (/\/cocurricular\//.test(location.pathname)) return false;
       return ls(function () { return localStorage.getItem('fis-cc-dirty') !== '1'; }) === true;

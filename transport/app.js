@@ -97,7 +97,8 @@ const GAS=(()=>{
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   let cache=LS.get('gcache',{}),rev=LS.get('grev',0),outbox=LS.get('goutbox',[]);
-  if(LS.get('gver',0)!==2){cache={};rev=0;LS.set('gver',2)}   // v2: reload everything once after the date-matching fix
+  if(LS.get('gver',0)!==2){cache={};rev=0;LS.set('gver',2)}
+  if(LS.get('gcrev',null)!==rev||!cache||typeof cache!=='object'||!Object.keys(cache).length){cache={};rev=0}   // saved copy and its revision do not match (storage was full): load everything fresh   // v2: reload everything once after the date-matching fix
   // old queue entries ({op,p,v}) keep working: they get an id and are sent whole
   outbox=(Array.isArray(outbox)?outbox:[]).filter(o=>o&&o.p).map(o=>Object.assign({id:uid(),t:Date.now()},o));
   outbox.forEach(o=>{if(o.op==='set')cache[o.p]=clone(o.v);else delete cache[o.p]});
@@ -117,7 +118,7 @@ const GAS=(()=>{
     if(n){saveBox();fireNow();status();pull()}});
   let pT=0;
   function saveCache(){clearTimeout(pT);pT=0;const k=keep(),c={};Object.keys(cache).forEach(p=>{if(k.has(dayOf(p)))c[p]=cache[p]});
-    if(!LS.set('gcache',c))storageWarn();LS.set('grev',rev)}
+    if(LS.set('gcache',c)){LS.set('grev',rev);LS.set('gcrev',rev)}else{try{localStorage.removeItem('fisTA:gcache')}catch(e){}LS.set('grev',0);LS.set('gcrev',-1);storageWarn()}}
   function persistLater(){if(!pT)pT=setTimeout(saveCache,800)}
   addEventListener('pagehide',()=>{saveCache();saveBox()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){saveCache();saveBox()}});
