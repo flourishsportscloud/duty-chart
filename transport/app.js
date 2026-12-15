@@ -1017,7 +1017,7 @@ function dayEvents(date){const ev=[];
     if(!k.walk){const m=((S.veh[k.v]||{}).marks||{})[k.n];if(m==='A'&&st.present)ev.push({date,id,seg:'MISS',time:g.in&&g.in.time,rem:g.rem,by:g.by,extra:outPlan(k,g).t});}
     if(!k.walk&&st.OUT==='GOWALK')ev.push({date,id,seg:'PARENT',time:g.out&&g.out.time,rem:g.rem,by:g.out&&g.out.type==='GOWALK'?g.by:'Special by-walk list'});
   });
-  Object.keys(S.gate||{}).forEach(id=>{const g=S.gate[id],k=KID[id];if(!k||!g||!g.wb)return;Object.keys(g.wb).forEach(T=>{const w=g.wb[T];if(!w)return;ev.push({date,id,seg:'WELL',time:w.time,extra:(WBN[T]||T)+': '+(w.met===1?'met '+w.time+(w.res?' – '+wbResL(T,w.res):''):w.met===0?'NOT met '+w.time:'remark'),rem:w.rem,by:w.by})})});
+  Object.keys(S.gate||{}).forEach(id=>{const g=S.gate[id],k=KID[id];if(!k||!g||!g.wb)return;Object.keys(g.wb).forEach(T=>{const w=g.wb[T];if(!w)return;ev.push({date,id,seg:'WELL',time:w.time,extra:(WBN[T]||T)+': '+(w.met===1?'checked '+w.time+(w.res?' – '+wbResL(T,w.res):''):w.met===2?'ABSENT':w.met===0?'NOT met '+w.time:'remark'),rem:w.rem,by:w.by})})});
   dayDoubts().forEach(r=>{ev.push({date,id:r.id,seg:'DOUBT',time:r.at,open:!!r.open,extra:'Raised '+(r.at||'')+(r.by?' by '+byShort(r.by):'')+(r.open?' · STILL OPEN':' · cleared '+(r.clr||'')+': '+(r.res||'')+(r.clrBy?' ('+byShort(r.clrBy)+')':'')),by:r.by})});
   return ev;}
 function collectEvents(dates){
@@ -1400,10 +1400,10 @@ function renderWell(){const T=wbTab();
   const ae=document.activeElement;if(!(ae&&$('wbCp').contains(ae)&&ae.classList.contains('cpq')))$('wbCp').innerHTML=cpHtml('well');
   const q=($('wbQ').value||'').trim().toLowerCase();
   const L=wbList(T).filter(e=>cpHas('well',e.k.cls)&&(!q||e.k.name.toLowerCase().includes(q))).sort((a,b)=>clsKey(a.k.cls)[0]-clsKey(b.k.cls)[0]||a.k.cls.localeCompare(b.k.cls)||a.k.name.localeCompare(b.k.name));
-  const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===0}).length;
+  const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&(w.met===2||w.met===0)}).length;
   const allN=wbList(T).length,sel=cpGet('well');const hid=allN-wbList(T).filter(e=>cpHas('well',e.k.cls)).length;
   const flt=sel.length?'<div class="wbflt">Showing <b>'+esc(sel.map(shortCls).join(', '))+'</b> only'+(hid?' – <b>'+hid+' more '+(hid>1?'children':'child')+'</b> on this list in other classes.':'.')+' <button class="btn sm" data-cpall="well">Show all classes</button></div>':'';
-  $('wbHead').innerHTML=flt+'<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Met today '+met+'</span><span class="tag t-A">Not met '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
+  $('wbHead').innerHTML=flt+'<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Checked '+met+'</span><span class="tag t-A">Absent '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
   $('wbAct').innerHTML=view?'<p class="muted" style="margin:8px 0 0">Choose your name in <b>Marked by</b> to add children or mark checks.</p>':
     '<div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-wbadd="1">+ Add child</button><button class="btn ghost sm" data-wbpc="1">⬇ From Parent Connect</button></div>';
   let ph='';
@@ -1419,20 +1419,19 @@ function renderWell(){const T=wbTab();
        '<label class="seck" style="margin:8px 0"><input type="checkbox" id="wbPCAll"'+(S.wbPCAll?' checked':'')+'> Show all feedback of the chosen classes (not only '+esc(WBN[T].toLowerCase())+')</label>'+
        (rows.length?rows.map(r=>'<div class="kid"><div class="nm"><div>'+esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(r.k.cls))+(r.date?' · '+esc(fmtD(r.date)):'')+'</span></div><span>'+esc(r.txt.slice(0,220))+'</span></div>'+(on.has(r.k.id)?'<span class="tag t-P">On list</span>':'<button class="btn sm" data-wbpck="'+r.k.id+'|'+esc(r.id)+'|'+esc(r.date||'')+'">+ Add</button>')+'</div>').join(''):'<p class="muted">No matching parent feedback for the chosen classes.</p>'))+'</div>'}
   $('wbPanel').innerHTML=ph;
-  $('wbList').innerHTML=L.length?strips(L,e=>{const w=wbDay(S.gate[e.id],T);const h=wbHist(e.id,T);const nm=h.filter(x=>x.w&&x.w.met===1).length,nx=h.filter(x=>x.w&&x.w.met===0).length;const op=S.wbOpen===e.key;
-      const st=w&&w.met===1?'<span class="tag t-P">Met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>'+(w.res?' <span class="tag '+(wbResC(T,w.res)==='ok'?'t-P':wbResC(T,w.res)==='no'?'t-A':'t-LATE')+'">'+esc(wbResL(T,w.res))+'</span>':''):w&&w.met===0?'<span class="tag t-A">Not met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':'<span class="tag t-U">Not checked yet</span>';
+  $('wbList').innerHTML=L.length?strips(L,e=>{const w=wbDay(S.gate[e.id],T);const h=wbHist(e.id,T);const nm=h.filter(x=>x.w&&x.w.met===1).length,nx=h.filter(x=>x.w&&(x.w.met===2||x.w.met===0)).length;const op=S.wbOpen===e.key;
+      const st=w&&w.met===1?'<span class="tag t-P">✓ Checked '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>'+(w.res?' <span class="tag t-U">'+esc(wbResL(T,w.res))+'</span>':''):w&&w.met===2?'<span class="tag t-A">Absent · '+esc(byShort(w.by))+'</span>':w&&w.met===0?'<span class="tag t-A">Not met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':'<span class="tag t-U">Not checked yet</span>';
       return nrow(esc(e.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(e.k))+'</span>',
         '<b>'+esc(e.why||'—')+'</b><br><span class="wbsrc">'+esc(wbSrc(e))+'</span><div style="margin-top:6px">'+st+(w&&w.rem?' 💬 '+esc(w.rem)+(w.remBy?' <i>– '+esc(byShort(w.remBy))+'</i>':''):'')+'</div>'+
-        '<div class="wbdots">'+h.map(x=>'<span title="'+esc(fmtD(x.d))+'"><i class="'+(x.w&&x.w.met===1?(x.w.res?wbResC(T,x.w.res):'ok'):x.w&&x.w.met===0?'no':'na')+'" title="'+esc(x.w&&x.w.res?wbResL(T,x.w.res):'')+'">'+(x.w&&x.w.met===1?(x.w.res&&wbResC(T,x.w.res)!=='ok'?'!':'✓'):x.w&&x.w.met===0?'✗':'–')+'</i>'+esc(fmtD(x.d).split(',')[0])+'</span>').join('')+'<em>Met '+nm+' · missed '+nx+(WBRES[T]?' · not eaten well '+h.filter(x=>x.w&&x.w.res&&wbResC(T,x.w.res)!=='ok').length:'')+'</em></div>'+
-        (WBRES[T]&&!view&&w&&w.met===1?'<div class="wbres">'+WBRES[T].map(o=>'<button class="sbo sm'+(w.res===o[0]?' on '+(o[2]==='ok'?'g':o[2]==='no'?'r':'d'):'')+'" data-wbres="'+e.id+'|'+o[0]+'">'+esc(o[1])+'</button>').join('')+'</div>':'')+
+        '<div class="wbdots">'+h.map(x=>'<span title="'+esc(fmtD(x.d))+'"><i class="'+(x.w&&x.w.met===1?'ok':x.w&&(x.w.met===2||x.w.met===0)?'no':'na')+'">'+(x.w&&x.w.met===1?'✓':x.w&&x.w.met===2?'A':x.w&&x.w.met===0?'✗':'–')+'</i>'+esc(fmtD(x.d).split(',')[0])+'</span>').join('')+'<em>Checked '+nm+' · absent '+nx+'</em></div>'+
         (op&&!view?'<div class="wbpanel" style="margin-top:8px"><input type="text" id="wbRem" placeholder="Remark – what you saw or did" value="'+esc((w&&w.rem)||'')+'" style="width:100%"><input type="text" id="wbWhy" placeholder="Concern" value="'+esc(e.why||'')+'" style="width:100%;margin-top:6px">'+
           '<div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" data-wbsv="'+e.key+'">Save</button><button class="btn ghost sm" data-wbdel="'+e.key+'" style="color:var(--a)">Remove from list</button></div>'+
           h.filter(x=>x.w&&x.w.rem).reverse().map(x=>'<div class="muted" style="margin-top:6px">'+esc(fmtD(x.d))+' – '+esc(x.w.rem)+' ('+esc(byShort(x.w.by))+')</div>').join('')+'</div>':''),
-        view?'':'<button class="sbo'+(w&&w.met===1?' on g':'')+'" data-wbm="'+e.id+'|1">✓ Met</button><button class="sbo'+(w&&w.met===0?' on r':'')+'" data-wbm="'+e.id+'|0">Not met</button><button class="sbo" data-wbo="'+e.key+'">'+(op?'Close':'✎ Remark / edit')+'</button>')},
+        view?'':'<button class="sbo'+(w&&w.met===1?' on g':'')+'" data-wbm="'+e.id+'|1">✓ Checked</button><button class="sbo'+(w&&w.met===2?' on r':'')+'" data-wbm="'+e.id+'|2">Absent</button><button class="sbo'+(op?' on d':'')+'" data-wbo="'+e.key+'">'+(op?'Close':'✎ Remark')+'</button>')},
     {empty:'No child on the '+WBN[T].toLowerCase()+' list.'}):'<p class="muted empty">No child on the '+esc(WBN[T].toLowerCase())+' list'+(q?' for this search':'')+'. Use <b>+ Add child</b> or take a case from Parent Connect.</p>';
 }
 function wbText(){const T=wbTab();const L=wbList(T).filter(e=>cpHas('well',e.k.cls));let t='*FIS Student Wellbeing – '+WBN[T]+' – '+fmtDL(S.date)+'*\n';
-  L.forEach((e,i)=>{const w=wbDay(S.gate[e.id],T);t+=(i+1)+'. *'+e.k.name+'* ('+shortCls(e.k.cls)+') – '+(e.why||'')+' – '+(w?(w.met===1?'met '+w.time+(w.res?', '+wbResL(T,w.res).toLowerCase():''):'not met')+' ('+byShort(w.by)+')'+(w.rem?' – '+w.rem:''):'*not checked yet*')+'\n'});return t+'\n*Total: '+L.length+'*'}
+  L.forEach((e,i)=>{const w=wbDay(S.gate[e.id],T);t+=(i+1)+'. *'+e.k.name+'* ('+shortCls(e.k.cls)+') – '+(e.why||'')+' – '+(w?(w.met===1?'checked '+w.time:w.met===2?'absent':w.met===0?'not met':'remark')+' ('+byShort(w.by)+')'+(w.rem?' – '+w.rem:''):'*not checked yet*')+'\n'});return t+'\n*Total: '+L.length+'*'}
 function lunchText(){const rows=gateRows('lunch',g=>!!g.lunch);let t='*FIS Lunch Boxes – '+fmtDL(S.date)+'*\n';const by={};rows.forEach(r=>(by[r.k.cls]=by[r.k.cls]||[]).push(r));
   CLASSES.filter(c=>by[c]).forEach(c=>{t+='\n*'+clsName(c)+'*\n';by[c].sort((a,b)=>a.k.name.localeCompare(b.k.name)).forEach((r,i)=>{const L=r.g.lunch;t+=(i+1)+'. '+r.k.name+' – received '+L.recv.time+(L.del?', delivered '+L.del.time:', *not delivered yet*')+' ('+LTYP[lunchTyp(L)].toLowerCase()+')'+(L.rem?' – '+L.rem:'')+'\n'})});
   return t+'\nTotal: '+rows.length}
@@ -1653,11 +1652,11 @@ document.addEventListener('click',async e=>{
   if(t.dataset.wbpck){if(needBy('lunchBy'))return;const T=wbTab();const [id,ref,dt]=t.dataset.wbpck.split('|');const row=WB_PC.rows.find(x=>String(x[0])===ref);
     await wbSave(T+'|'+id,{why:'Parent: '+String(row?row[8]:'').slice(0,160),src:'PC',ref,srcDate:dt,by:$('lunchBy').value,at:fmtD(S.date)+' '+nowT()});toast(KID[id].name+' added from Parent Connect');render();return}
   if(t.dataset.wbm){if(needBy('lunchBy'))return;const [id,m]=t.dataset.wbm.split('|');const T=wbTab(),by=$('lunchBy').value;
-    await wbSet(id,T,w=>{if(w.met===+m){delete w.met;delete w.time;delete w.by;delete w.res;return w.rem?w:null}if(+m===0)delete w.res;return Object.assign(w,{met:+m,time:nowT(),by})});render();return}
+    await wbSet(id,T,w=>{if(w.met===+m){delete w.met;delete w.time;delete w.by;delete w.res;return w.rem?w:null}if(+m!==1)delete w.res;return Object.assign(w,{met:+m,time:nowT(),by})});render();return}
   if(t.dataset.wbo){S.wbOpen=S.wbOpen===t.dataset.wbo?null:t.dataset.wbo;render();return}
   if(t.dataset.wbsv){if(needBy('lunchBy'))return;const key=t.dataset.wbsv,[T,id]=key.split('|'),by=$('lunchBy').value;const rem=($('wbRem').value||'').trim(),why=($('wbWhy').value||'').trim();
     const e=wbAll()[key]||{};if(why&&why!==e.why)await wbSave(key,Object.assign({},e,{why,editBy:by,editAt:nowT()}));
-    await wbSet(id,T,w=>{if(rem)return Object.assign(w,{rem,remBy:by,remAt:nowT()});delete w.rem;return (w.met===1||w.met===0)?w:null});S.wbOpen=null;toast('Saved');render();return}
+    await wbSet(id,T,w=>{if(rem)return Object.assign(w,{rem,remBy:by,remAt:nowT()});delete w.rem;return (w.met===1||w.met===0||w.met===2)?w:null});S.wbOpen=null;toast('Saved');render();return}
   if(t.dataset.wbdel){if(needBy('lunchBy'))return;const key=t.dataset.wbdel;if(!confirm('Remove '+KID[key.split('|')[1]].name+' from the '+WBN[key.split('|')[0]]+' list?'))return;
     await wbSave(key,Object.assign({},wbAll()[key]||{},{off:true,offBy:$('lunchBy').value,offAt:fmtD(S.date)+' '+nowT()}));S.wbOpen=null;toast('Removed from the list');render();return}
   if(t.id==='wbCopy'){navigator.clipboard.writeText(wbText()).then(()=>toast('Copied – paste in WhatsApp'),()=>toast('Copy failed'));return}
