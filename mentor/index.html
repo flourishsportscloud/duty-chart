@@ -1111,8 +1111,10 @@ const paDoc=(sec,subj)=>{const d=DB[paPath(sec,subj)];return d&&d.k==='pa'?d:nul
 function paNew(sec,subj){return{p:paPath(sec,subj),k:'pa',pa:PA.name,sec,date:PA.date,subj,item:PA.name,ls:PA.name,lt:PA.full,max:paMax(+sec.slice(0,-1),subj),by:ME,ts:Date.now(),m:{},lg:[],mt:{}}}
 /* PA-2 access: anyone who works in Primary (1–5) can see and edit every PA-2 mark of 1–5; anyone who works in Secondary (6–11) — subject
    teachers, mentors, PLs, Class Managers — every PA-2 mark of 6–11. Every edit is logged with the editor's name. */
+/* View-only access to exam marks (Exam Marks tab and the exam reports), all classes, no editing. 16 Dec 2026: Vaishali Rathore. */
+const PA_VIEW=['vaishali'],paRO=()=>PA_VIEW.includes(first(ME||''))&&!isSeeAll();
 let _pseg=null;function paSeg(){const k=ME+'|'+_dv;if(_pseg&&_pseg.k===k)return _pseg.s;const s=new Set(),add=sec=>s.add(+String(sec).slice(0,-1)<=5?'P':'S');
-  plSet().forEach(add);mineSet().forEach(x=>add(x.split('|')[0]));cmOf().forEach(p=>(p.s||p.secs||[]).forEach&&(p.s||p.secs||[]).forEach(add));_pseg={k,s};return s}
+  plSet().forEach(add);mineSet().forEach(x=>add(x.split('|')[0]));cmOf().forEach(p=>(p.s||p.secs||[]).forEach&&(p.s||p.secs||[]).forEach(add));if(PA_VIEW.includes(first(ME||''))){s.add('P');s.add('S')}_pseg={k,s};return s}
 function paOk(sec,subj){return isSeeAll()||paSeg().has(+sec.slice(0,-1)<=5?'P':'S')}
 const PA_SKIP=['Foreign Language','Art'];   // no PA test in these
 const PA_JOIN={'English I':'English','English II':'English','Hindi I':'Hindi','Hindi II':'Hindi'};   // one PA exam each
@@ -1153,9 +1155,10 @@ function viewPA(){
   h+='</div></div>';
   const lg=(d&&d.lg||[]).slice().reverse().slice(0,40);
   h+='<div class="card"><h4>Activity — who entered or changed marks</h4>'+(lg.length?'<div class="small">'+lg.map(l=>fDT(l[2])+' · <b>'+esc(l[3]||'')+'</b> · '+(l[0]==='max'?'Maximum marks':l[0]+'. '+esc(nameOf(sec,+l[0])))+': '+(l[4]?esc(l[4])+' → ':'')+'<b>'+paV(l[1]==='X'?null:l[1])+'</b>').join('<br>')+'</div>':'<div class="small muted">No marks entered yet.</div>')+'</div>';
+  if(paRO())h='<div class="card" style="border-left:4px solid #185FA5;padding:10px 14px"><b>View only</b> · you can see all marks but not change them.</div>'+h.replace(/data-act="pam"/g,'disabled data-act="pam"').replace(/data-act="pamax"/g,'disabled data-act="pamax"').replace(/data-act="paa"/g,'disabled data-act="paa"');
   return h}
 let paT={};
-function paMaxApply(el){const sec=el.dataset.sec,sub=el.dataset.sub,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),cur=paMx(d0,sec,sub);const back=()=>{el.value=fmtN2(cur)};if(!raw||!/^\d*\.?\d*$/.test(raw)){back();return}const n=parseFloat(raw);if(isNaN(n)||n<=0||!paQ(n)){toast('Maximum must be a number above 0');back();return}if(n===cur){back();return}let d=d0;const hi=d?Math.max(0,...Object.values(d.m).filter(v=>typeof v==='number')):0;if(n<hi){toast('Not changed: a student already has '+fmtN2(hi)+'. Correct that mark first.');back();return}if(!d){d=paNew(sec,sub);DB[d.p]=d}const was=paMx(d,sec);d.max=n;(d.lg=d.lg||[]).push(['max',n,Date.now(),ME,'was '+fmtN2(was),roleOf()]);d.ts2=Date.now();clearTimeout(paT[d.p]);putDoc(d);toast('Maximum changed to '+fmtN2(n));render()}
+function paMaxApply(el){if(paRO()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),cur=paMx(d0,sec,sub);const back=()=>{el.value=fmtN2(cur)};if(!raw||!/^\d*\.?\d*$/.test(raw)){back();return}const n=parseFloat(raw);if(isNaN(n)||n<=0||!paQ(n)){toast('Maximum must be a number above 0');back();return}if(n===cur){back();return}let d=d0;const hi=d?Math.max(0,...Object.values(d.m).filter(v=>typeof v==='number')):0;if(n<hi){toast('Not changed: a student already has '+fmtN2(hi)+'. Correct that mark first.');back();return}if(!d){d=paNew(sec,sub);DB[d.p]=d}const was=paMx(d,sec);d.max=n;(d.lg=d.lg||[]).push(['max',n,Date.now(),ME,'was '+fmtN2(was),roleOf()]);d.ts2=Date.now();clearTimeout(paT[d.p]);putDoc(d);toast('Maximum changed to '+fmtN2(n));render()}
 
 function paSet(sec,sub,s,v){let d=paDoc(sec,sub);if(!d){d=paNew(sec,sub);DB[d.p]=d}
   const old=d.m[s];if(old===v||(old==null&&v==null))return d;
@@ -1360,8 +1363,9 @@ function viewRep(){
   XSC=xScope();if(XSC.m==='none'&&!paSeg().size)return mBar()+'<div class="card">Reports are shown for teachers, class managers, PLs and the Director. Your name is not linked to any class or subject yet — ask the Director to add you in Setup.</div>';
   if((U.xv==='xpa'||U.xv==='xpl')&&!isSeeAll()){const g=paSeg();if(g.size===1&&!g.has(U.seg))U.seg=[...g][0]}
   const XVA=(EXAMS.some(exOn)||Object.values(DB).some(d=>d&&d.k==='pa'))?[['xpa','Exam marks','Temporary · PA-2 and Pre Board · marks table and section comparison'],['xpl','Exam activity','Temporary · who entered or changed exam marks']].concat(XV):XV;
-  let k=U.xv&&XVA.some(v=>v[0]===U.xv)?U.xv:'xtw';
-  let h=mBar()+'<div class="rgrid">'+XVA.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
+  let XVB=paRO()&&XSC.m==='none'?XVA.filter(v=>v[0]==='xpa'||v[0]==='xpl'):XVA;if(!XVB.length)XVB=XVA;
+  let k=U.xv&&XVB.some(v=>v[0]===U.xv)?U.xv:XVB===XVA?'xtw':XVB[0][0];
+  let h=mBar()+'<div class="rgrid">'+XVB.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
   const R=buildRep(k);
   h+=R.pw?'<div class="row noprint" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn wa sm" data-act="rimg" data-rk="'+k+'">Send picture for WhatsApp</button><button class="btn ghost sm" data-act="rwa" data-rk="'+k+'">Copy text</button></div>':repBtns(k);
   if(U.rtxt)h+='<div class="card noprint"><h4>Select all and copy</h4><textarea rows="8" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px" readonly>'+esc(U.rtxt)+'</textarea></div>';
@@ -2012,7 +2016,7 @@ document.addEventListener('click',ev=>{
     case'pview':U.pview=D.v;render();break;
     case'ckt':{const E=ckEff();let cur=D.g==='ckc'?E.classes.slice():(D.g==='cks'?(E.allSec?[]:E.secLetters.slice()):[]);if(D.g==='cks'&&D.v==='*')cur=['*'];else{cur=cur.filter(x=>x!=='*');const k=cur.indexOf(D.v);if(k<0)cur.push(D.v);else if(cur.length>1)cur.splice(k,1)}U[D.g]=cur;if(D.g==='ckc'&&!(U.cks||[]).includes('*'))U.cks=[];U.dlim=7;render();break}
     case'patog':{if(!isAdmin())break;setEx(D.x);CFG.paOff=CFG.paOff||{};if(paOn())CFG.paOff[PA.name]=1;else delete CFG.paOff[PA.name];saveCfg();render();toast(paOn()?'Entry open':'Entry closed');break}
-    case'paa':{const sec=D.sec,sub=D.sub,s=+D.s,d0=paDoc(sec,sub),was=d0?d0.m[s]:null;const d=paSet(sec,sub,s,was==='A'?null:'A');const i=$('pam'+s);if(i)i.value='';clearTimeout(paT[d.p]);putDoc(d);paRefresh(d,sec,s);break}
+    case'paa':{if(paRO()){toast('View only');break}const sec=D.sec,sub=D.sub,s=+D.s,d0=paDoc(sec,sub),was=d0?d0.m[s]:null;const d=paSet(sec,sub,s,was==='A'?null:'A');const i=$('pam'+s);if(i)i.value='';clearTimeout(paT[d.p]);putDoc(d);paRefresh(d,sec,s);break}
     case'rdel':{const e=DB[D.p];if(!e)break;if(!canResolve(e)){toast('Only the subject teacher, CM, PL or Director can delete a round');break}
       if(!(roundDupes()[roundKey(e)]>1)){toast('Only a repeated round can be deleted here');break}
       if(!sure('rdel'+D.p))break;const keep=JSON.parse(JSON.stringify(e));delDoc(e.p);render();
@@ -2051,7 +2055,7 @@ document.addEventListener('input',ev=>{
     if(raw===''){delete t.m[s]}else{const n=parseFloat(raw);if(isNaN(n)||n<0)return;if(n>t.max){toast('More than the maximum ('+t.max+')');el.value='';delete t.m[s]}else t.m[s]=n}
     const p=pctOf(t,s),low=isLow(t,s);el.classList.toggle('low',low);const si=$('sinfo');if(si){si.textContent=p!=null?p.toFixed(0)+'%'+(low?' · below minimum':''):'';si.classList.toggle('low',low)}
     (t.mt=t.mt||{})[s]=Date.now();rowSwap(t,s);refreshTest(t);clearTimeout(mkTimer);mkTimer=setTimeout(()=>putDoc(t),400)}
-  if(a==='pam'){const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),mx=paMx(d0,sec,sub),old=d0?d0.m[s]:null;
+  if(a==='pam'){if(paRO()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),mx=paMx(d0,sec,sub),old=d0?d0.m[s]:null;
     if(raw===''){if(old==='A')return;const d=paSet(sec,sub,s,null);paRefresh(d,sec,s);return}
     if(!/^\d*\.?\d*$/.test(raw)){toast('Numbers only. Tap A for absent.');el.value=typeof old==='number'?fmtN2(old):'';return}
     if(raw==='.'||raw.endsWith('.'))return;
