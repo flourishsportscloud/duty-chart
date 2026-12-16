@@ -863,7 +863,7 @@ const cbase=c=>{const m=(c||'').match(/^(PG|Nur|LKG|UKG|\d+)/);return m?m[1]:'�
 function crank(c){const b=['PG','Nur','LKG','UKG'];const m=c.match(/^(PG|Nur|LKG|UKG)(?: ?([A-D]))?$/);if(m)return b.indexOf(m[1])*10+(m[2]?m[2].charCodeAt(0)-64:0);const n=c.match(/^(\d+)([A-D])?$/);return n?100+(+n[1])*10+(n[2]?n[2].charCodeAt(0)-64:0):999}
 const brank=b=>b==='—'?9999:crank(b);
 function reasons(r){const a=[];if(r.fu)a.push('Marked for follow-up');if(r.ar)a.push('Action required');if(r.p==='High')a.push('High priority');if(r.ct==='Concern'||r.ct==='Complain')a.push(r.ct);if(r.weak)a.push('Learning concern');if(r.open)a.push('Open status');return a}
-function ownerOf(r){const s=(r.sub||[])[0];if(s&&s!=='Academics')return s==='Co-curricular'?'Co-curricular teacher':s+' teacher';if(r.dp==='Co Curricular'||r.dp==='Competition')return'Co-curricular teacher';return r.g?'Coordinator':'Administration'}
+function ownerOf(r){const s=(r.sub||[])[0];if(s&&s!=='Academics')return s==='Co-curricular'?'Co-curricular teacher':s+' teacher';if(r.dp==='Co Curricular'||r.rc==='Co-curricular change')return'Co-curricular teacher';return r.g?'Coordinator':'Administration'}
 const myKeys=()=>ME.subs&&ME.subs.length?ME.subs.map(s=>s==='Class Teacher'?'Class teacher':s==='Co-curricular'?'Co-curricular teacher':s+' teacher'):[myKey()];
 const myKey=()=>ME.role==='coord'?'Coordinator':ME.role==='admin'?'Administration':ME.role==='teacher'?(ME.subject==='Class Teacher'?'Class teacher':ME.subject==='Co-curricular'?'Co-curricular teacher':ME.subject+' teacher'):'';
 const isDir=()=>(REAL||ME).role==='director';
@@ -1504,15 +1504,20 @@ function vCalls(){
   return h+(sel.length?sel.slice(0,shown).map(callCard).join('')+(sel.length>shown?'<div style="text-align:center;margin:14px 0"><button class="btn" data-a="more">Show more ('+(sel.length-shown)+' left)</button></div>':''):'<div class="empty card">No calls here.</div>');
 }
 const RQCATS=['Transport change','Co-curricular change','Learning resource','Books and notebooks (stock)','Call to teacher','Uniform','Leave and pickup','Permission','Documents','Other'];
-function reqCat(r){const t=r.t||'';
+/* Request category. Marked category (Add feedback / Move to Requests) always wins.
+   Without a marked category: Transport change = Type Request + department Transport.
+   Co-curricular change = Type Request + department Co curricular or Academy AND the text asks to move from one option to another.
+   Assistance Required (day-to-day help) is never a transport or co-curricular change. Competition and Event never count as co-curricular change. */
+const RQ_SHIFT=/\b(chang\w*|shift\w*|switch\w*|swap\w*|replac\w*|instead of|in place of|rather than|transfer\w*|convert\w*)\b|\bfrom\s+[a-z][a-z .&-]{1,30}?\s+to\s+[a-z]|\bnot\s+(go|join|take|continue|attend)\w*\b[^.]{0,40}\bbut\b|\b(go|move|shift)\w*\s+(in\s+|to\s+)?[a-z][a-z ]{2,25}\s+to\s+[a-z]|\bkeep\s+(it|him|her)\s+(to|in)\s+[a-z]/i;
+function reqCat(r){const t=r.t||'',isReq=r.ct==='Request';
   if(r.rc)return r.rc;
   if(r.ct==='Call Arrange'||r.dp==='Call arranged'||/\b(call|talk|speak|meet|appointment)\b[^.]{0,40}\b(teacher|ma'?am|mam|sir)\b|\b(teacher|ma'?am|mam)\b[^.]{0,40}\b(call|talk|speak|meet)\b/i.test(t))return'Call to teacher';
+  if(isReq&&r.dp==='Transport')return'Transport change';
+  if(isReq&&(r.dp==='Co Curricular'||r.dp==='Academy')&&RQ_SHIFT.test(t))return'Co-curricular change';
   if(/\b(ppt|pdf|video|recording|worksheet|study material|notes|resource|link)\b/i.test(t))return'Learning resource';
   if(r.dp==='Books'||/\b(notebook|note book|copy|copies|book|books)\b/i.test(t))return'Books and notebooks (stock)';
-  if(r.dp==='Uniform')return'Uniform';
-  if(r.dp==='Transport')return'Transport change';
-  if(['Co Curricular','Competition','Academy','Event'].includes(r.dp))return'Co-curricular change';
-  if(r.dp==='Leave')return'Leave and pickup';
+  if(r.dp==='Uniform'||r.dp==='Uniform & Accessories')return'Uniform';
+  if(r.dp==='Leave'||r.dp==='Stayback')return'Leave and pickup';
   if(/\b(permission|permit|allow|exempt|excuse)\b/i.test(t))return'Permission';
   if(r.dp==='Documents')return'Documents';
   return'Other'}
@@ -2132,13 +2137,16 @@ function addModal(pre){
   +'<div class="row"><div style="flex:1">'+lab('Source (required)',sel('m',srcs,A.m||pre.m||(anyAdd()?'Diary':'')))+'</div><div style="flex:1">'+lab('Date','<input type="date" name="d" value="'+todayISO()+'">')+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Type',sel('ct',withCur(ADD_TYPES,A.ct||pre.ct),A.ct||pre.ct||'Informative Update'))+'</div><div style="flex:1">'+lab('Priority',sel('p',['Low','Medium','High'],A.p||'Low'))+'</div></div>'
   +'<div class="row"><div style="flex:1">'+lab('Department',sel('dp',withCur(ADD_DEPTS,A.dp),A.dp||'General'))+'</div><div style="flex:1">'+lab('Subject teacher (optional)',sel('sub',[['','None']].concat(SUBJECTS.filter(s=>s!=='Class Teacher').map(s=>[s,s])),A.sub||''))+'</div></div>'
-  +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),A.rc||''))
+  +lab('Request category (only when Type is Request)',sel('rc',[['','Decide automatically']].concat(RQCATS.map(x=>[x,x])),A.rc||''))+'<div class="mut" style="font-size:12px;margin:-4px 0 8px">Co-curricular change = moving from one activity to another (Type Request, Department Co curricular). Transport change = Type Request, Department Transport. Day-to-day help = Type Assistance Required.</div>'
   +lab('Feedback','<textarea name="t" rows="4" placeholder="What did the parent say, or what was written in the diary?">'+esc(A.t||'')+'</textarea>')
   +lab('Attach image (optional, up to 3)','<input type="file" id="addimg" accept="image/*" multiple>')
   +'<div class="mut" style="font-size:12.5px;margin-top:10px">'+(pre.edit?'Edits keep the original posting time and show "edited".':'Saved with date and time by '+esc(ME.name)+'. Many rows at once? Use "Paste from Studybase".')+'</div>',pre.edit?'Save':'Add',v=>{
     if(!v.m){toast('Select the source first');return false}
     if(!v.n.trim()||!v.t.trim()){toast('Student name and feedback are required');return false}
     const files=[...(document.getElementById('addimg').files||[])].slice(0,3),id=pre.edit||uid();
+    if(v.ct!=='Request'&&(v.rc==='Co-curricular change'||v.rc==='Transport change')){toast('A '+v.rc.toLowerCase()+' needs Type Request');return false}
+    if(v.ct==='Request'&&v.rc==='Co-curricular change'&&v.dp!=='Co Curricular'&&v.dp!=='Academy')v.dp='Co Curricular';
+    if(v.ct==='Request'&&v.rc==='Transport change')v.dp='Transport';
     const rec={d:v.d||todayISO(),n:v.n.trim(),c:v.c,dp:v.dp,ct:v.ct,m:v.m,t:v.t.trim(),p:v.p,sub:v.sub,rc:v.ct==='Request'?v.rc:'',by:ME.name,role:roleLbl(),at:Date.now(),imgs:[]};
     if(pre.edit){rec.by=A.by||ME.name;rec.role=A.role||rec.role;rec.at=A.at||rec.at;rec.imgs=(A.imgs||[]).slice();rec.edited=Date.now();rec.editedBy=ME.name}
     toast(files.length?'Uploading image and saving…':'Feedback added');
