@@ -117,6 +117,9 @@ const GROUP_FOR = { mgmt: LEAD, trans: LEAD,
   st: ['Pre Primary Teacher','Primary Teacher','Secondary Teacher','Hindi Teacher','Computer Teacher','Foreign Language Teacher','PL','Primary Manager','Floor Manager','CM','Admin','Operations','Admin & PL'] };
 let STAFF = [], WHO = null;   /* WHO = {n, c} once the person picks their name */
 try { const v = localStorage.getItem('fisAnnName'); if (v) WHO = {n: v, c: ''}; } catch(e){}
+/* guards (designation "Guard") see only these two apps – Director, 16 Dec 2026 */
+const GUARD_APPS = ['Arrivals & Departures', 'Support Staff'];
+const isGuard = () => { if (!WHO || !WHO.n) return false; const s = STAFF.find(x => x.n.toLowerCase() === String(WHO.n).toLowerCase()); return !!(s && /guard/i.test(s.d || '')); };
 const canSee = g => !GROUP_FOR[g] || !!(WHO && WHO.c && GROUP_FOR[g].includes(WHO.c));
 /* blocked from the Staff Hub by the Director (10 Dec 2026). Once a blocked name is picked, this phone stays blocked even if the name is changed. */
 const BLOCKED = ['shaan siddiqui','shaan'];
@@ -149,9 +152,10 @@ function draw(q){
   q = (q || '').trim().toLowerCase();
   const hit = a => !q || [a.name, a.was, a.desc].join(' ').toLowerCase().includes(q);
   const arrow = '<svg class="go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-  const html = GROUPS.map(([g, label, c]) => { if (!canSee(g)) return ''; const list = APPS.filter(a => (a.group || 'more') === g && hit(a)); if (!list.length) return '';
+  const guard = isGuard();
+  const html = GROUPS.map(([g, label, c]) => { if (!canSee(g)) return ''; const list = APPS.filter(a => (a.group || 'more') === g && hit(a) && (!guard || GUARD_APPS.includes(a.name))); if (!list.length) return '';
     if (g === 'top') return `<section class="sec fixed open topg" style="--c:${c}"><div class="tiles">` + list.map(a => `<a class="tile" href="${esc(a.url)}"><span class="ic">${svg(a.icon)}</span><b>${esc(a.name)}</b>${a.name === 'Announcements' && (ANN_NEW = annCount()) ? `<span class="tag new">${ANN_NEW} new</span>` : ''}</a>`).join('') + `</div></section>`;
-    const open = !!q || OPEN[g];
+    const open = !!q || OPEN[g] || guard;
     return `<section class="sec${open ? ' open' : ''}${g === 'wip' ? ' wip' : ''}" style="--c:${c}"><h2><button type="button" class="dd" data-g="${g}" aria-expanded="${open}"><i></i><span>${label}</span><em>${list.length}</em><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></h2><div class="grid">` + list.map(a => `<a class="app" href="${esc(a.url)}">
       <span class="ic">${svg(a.icon)}</span><span class="t"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>
       ${a.status === 'setup' ? '<span class="tag">Setting up</span>' : arrow}</a>`).join('') + `</div></section>`; }).join('');
@@ -191,7 +195,7 @@ async function loadStaff(){
     const m = html.match(/const STAFF_LIST = (\[[\s\S]*?\]\]);/); const g = html.match(/const GONE = (\[[^\]]*\])/);
     const gone = g ? JSON.parse(g[1].replace(/'/g, '"')) : [];
     let fix = {}; try { const f = html.match(/const TEAM_FIX = (\{[\s\S]*?\});/); if (f) fix = JSON.parse(f[1].replace(/'/g, '"')); } catch(e){}
-    STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase()) && fix[r[0]] !== '_left').map(r => ({n: r[0], c: fix[r[0]] || r[2]})) : [];
+    STAFF = m ? JSON.parse(m[1]).filter(r => !gone.includes(r[0].toLowerCase()) && fix[r[0]] !== '_left').map(r => ({n: r[0], c: fix[r[0]] || r[2], d: r[1]})) : [];
     /* added by the Director 11 Dec 2026 (also being added to the Leaves & Duty Cover staff list) */
     [['Naziya','CM'],['Suhel','CM']].forEach(([n, c]) => { if (!STAFF.some(x => x.n.toLowerCase() === n.toLowerCase())) STAFF.push({n, c}); });
     try { localStorage.setItem('fisHubStaff', JSON.stringify(STAFF)); } catch(e){}
