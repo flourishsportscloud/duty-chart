@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en"><head><script src="../fis/shell.js?v=6"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="en"><head><script src="results.js?v=1"></script>
+<script src="../fis/shell.js?v=6"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>FIS Mentor Student Performance Record</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -314,9 +315,9 @@ function saveOut(){if(IDB.ok){idbTx(kv=>kv.put(OUT,'out')).then(ok=>{OUTSAVE=ok?
   else{try{localStorage.setItem(K('out'),JSON.stringify(OUT));OUTSAVE=''}catch(e){OUTSAVE='Phone storage full — keep the app open until it says Synced'}}}
 function persistNow(){clearTimeout(_pt);_pt=null;saveOut();
   if(IDB.ok){const all=CHGALL,ch=[...CHG];CHG=new Set();CHGALL=false;
-    idbTx((kv,rc)=>{if(all){rc.clear();Object.keys(DB).forEach(k=>{if(DB[k])rc.put(DB[k],k)})}else ch.forEach(k=>{if(DB[k])rc.put(DB[k],k);else rc.delete(k)});kv.put(REV,'rev')})
+    idbTx((kv,rc)=>{if(all){rc.clear();Object.keys(DB).forEach(k=>{if(DB[k]&&!DB[k].imp)rc.put(DB[k],k)})}else ch.forEach(k=>{if(DB[k]&&!DB[k].imp)rc.put(DB[k],k);else if(!DB[k])rc.delete(k)});kv.put(REV,'rev')})
       .then(ok=>{DBSAVE=ok?'':'Phone storage full';if(!ok){CHGALL=true;REV=0;lsPut('rev',0)}setSync(statusText())})}
-  else{CHG=new Set();CHGALL=false;let ok=true;try{localStorage.setItem(K('docs'),JSON.stringify(DB))}catch(e){ok=false}DBSAVE=ok?'':'Phone storage full';if(!ok){try{localStorage.removeItem(K('docs'))}catch(_){}lsPut('rev',0)}}}
+  else{CHG=new Set();CHGALL=false;let ok=true;try{localStorage.setItem(K('docs'),JSON.stringify(Object.fromEntries(Object.entries(DB).filter(([k,d])=>!(d&&d.imp)))))}catch(e){ok=false}DBSAVE=ok?'':'Phone storage full';if(!ok){try{localStorage.removeItem(K('docs'))}catch(_){}lsPut('rev',0)}}}
 async function loadStore(){if(!(await idbOpen()))return;
   const blob=await idbGet('docs'),rs=await idbAll(),r=await idbGet('rev'),o=await idbGet('out');
   const add=d=>{if(d&&d.p&&(!DB[d.p]||((d.ts2||0)>(DB[d.p].ts2||0))))DB[d.p]=d};
@@ -1097,7 +1098,28 @@ function lowControls(k){
 const EXAMS=[
   {id:'pa2',name:'PA-2',full:'Periodic Assessment 2',date:'2026-12-10',cls:[1,2,3,4,5,6,7,8,9,11],clsTxt:'Classes 1–9 or 11',q:true,max:c=>c<=8?20:40},
   {id:'pba',name:'Pre Board A',full:'Pre Board A',date:'2026-12-14',cls:[10],clsTxt:'Class 10',q:false,subj:['S.St.','English','Hindi','Maths','Science','IT'],max:(c,n)=>n==='IT'?50:80},
-  {id:'pbb',name:'Pre Board B',full:'Pre Board B',date:'2026-12-14',cls:[10],clsTxt:'Class 10',q:false,subj:['S.St.','English','Hindi','Maths','Science','IT'],max:(c,n)=>n==='IT'?50:80}];
+  {id:'pbb',name:'Pre Board B',full:'Pre Board B',date:'2026-12-14',cls:[10],clsTxt:'Class 10',q:false,subj:['S.St.','English','Hindi','Maths','Science','IT'],max:(c,n)=>n==='IT'?50:80},
+  /* Results already declared in Studybase (Drive folder "Result Data 1-11", file results.js). Read-only here; PA-2 and Pre Boards are untouched. */
+  {id:'pa1',name:'PA-1',full:'Periodic Assessment 1',date:'2026-07-01',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,subj:c=>impSubj('pa1',c),max:(c,n)=>impMax('pa1',c,n)},
+  {id:'hye',name:'Half Yearly',full:'Half Yearly Examination',date:'2026-10-01',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,subj:c=>impSubj('hye',c),max:(c,n)=>impMax('hye',c,n)}];
+/* ---------- PA-1 / Half Yearly: results loaded from results.js into this phone only (never saved or sent to the server) ---------- */
+const IMPR={};let _impK='';
+const nkk=x=>String(x||'').toLowerCase().replace(/[^a-z]/g,''),tkk=x=>String(x||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean);
+function nmFind(L,n){const ix=L.map((x,i)=>i);let h=ix.filter(i=>nkk(L[i])===nkk(n));if(h.length===1)return h[0];const t=tkk(n);if(!t.length)return -1;
+  h=ix.filter(i=>{const u=tkk(L[i]);return u.length&&u[0]===t[0]&&(u.length===1||t.length===1||u[u.length-1]===t[t.length-1]||nkk(n).startsWith(nkk(L[i]))||nkk(L[i]).startsWith(nkk(n)))});return h.length===1?h[0]:-1}
+function impMatch(sh,n){const c=+sh.slice(0,-1),order=[sh].concat(secsOf(c).map(l=>c+l).filter(x=>x!==sh));for(const sec of order){const L=ROSTER[sec]||[],i=nmFind(L,n);if(i>-1&&!isLeft(sec,i+1))return{sec,roll:i+1}}return null}
+function impSubj(id,c){const R=(window.FIS_RESULTS||{})[id]||{},o=[];Object.keys(R).filter(x=>+x.slice(0,-1)===c).sort(secSort).forEach(x=>R[x].cols.forEach(k=>{if(!o.includes(k[0]))o.push(k[0])}));return o}
+function impMax(id,c,n){const R=(window.FIS_RESULTS||{})[id]||{};for(const x of Object.keys(R))if(+x.slice(0,-1)===c){const k=R[x].cols.find(k=>k[0]===n);if(k)return k[1]}return 0}
+function impLoad(){const R=window.FIS_RESULTS;if(!R)return;const key=Object.keys(ROSTER).sort().map(x=>x+':'+(ROSTER[x]||[]).length+':'+((CFG.left||{})[x]||[]).length).join(',');if(key===_impK)return;_impK=key;
+  Object.keys(DB).forEach(k=>{if(DB[k]&&DB[k].imp)delete DB[k]});
+  ['pa1','hye'].forEach(id=>{const X=EXAMS.find(x=>x.id===id),Q=IMPR[id]={un:[],moved:[]};
+    Object.keys(R[id]||{}).forEach(sh=>{const S=R[id][sh];S.rows.forEach(r=>{const mt=impMatch(sh,r[0]);if(!mt){Q.un.push({sec:sh,name:r[0]});return}
+      if(mt.sec!==sh)Q.moved.push({from:sh,sec:mt.sec,name:r[0]});(Q[mt.sec]=Q[mt.sec]||{})[mt.roll]={tot:r[3],pct:r[4],adm:r[1],nm:r[0],from:sh};
+      S.cols.forEach((k,i)=>{const pth='t/'+X.date+'/'+mt.sec+'/'+X.id+String(k[0]).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,9);let d=DB[pth];
+        if(!d||!d.imp)d=DB[pth]={p:pth,k:'pa',pa:X.name,sec:mt.sec,date:X.date,subj:k[0],item:X.name,ls:X.name,lt:X.full,max:k[1],w:k[2],by:'Studybase',ts:0,m:{},lg:[],imp:1};
+        const v=r[2][i];if(v!=null)d.m[mt.roll]=v})})})});
+  _dv++}
+const paLk=()=>paRO()||!!PA.imp;
 let PA=EXAMS[0];
 const exOn=x=>!(CFG.paOff&&CFG.paOff[x.name]);
 function setEx(id){PA=EXAMS.find(x=>x.id===id)||EXAMS.find(x=>exOn(x))||EXAMS[0];return PA}
@@ -1119,7 +1141,7 @@ function paOk(sec,subj){return isSeeAll()||paSeg().has(+sec.slice(0,-1)<=5?'P':'
 const PA_SKIP=['Foreign Language','Art'];   // no PA test in these
 const PA_JOIN={'English I':'English','English II':'English','Hindi I':'Hindi','Hindi II':'Hindi'};   // one PA exam each
 const PA_SKIP_CLS={9:['GK'],11:['GK','Hindi I','Hindi II','Hindi','Sanskrit']};   // not offered in these classes (PA-2 only)
-const paSubj=c=>PA.subj?PA.subj.slice():[...new Set(subjectsFor(c).map(x=>x.n).filter(n=>!PA_SKIP.includes(n)&&!(PA_SKIP_CLS[c]||[]).includes(n)).map(n=>PA_JOIN[n]||n))];
+const paSubj=c=>PA.subj?(typeof PA.subj==='function'?PA.subj(c):PA.subj.slice()):[...new Set(subjectsFor(c).map(x=>x.n).filter(n=>!PA_SKIP.includes(n)&&!(PA_SKIP_CLS[c]||[]).includes(n)).map(n=>PA_JOIN[n]||n))];
 const PA_TEACH={IT:['Computer'],Hindi:['Hindi','Hindi I','Hindi II'],English:['English I','English II']};
 const paTeach=(sec,n)=>[...new Set(Object.keys(PA_JOIN).filter(k=>PA_JOIN[k]===n).concat([n],PA_TEACH[n]||[]).map(k=>teacherOf(sec,k)).filter(Boolean))].join(' / ');
 /* Marks typed today under English I / English II / Hindi I / Hindi II are copied once into the joined English / Hindi sheet
@@ -1137,17 +1159,19 @@ function paWho(d,s){let l=null;if(s==='max')return '';(d&&d.lg||[]).forEach(x=>{
 function paBar(d,sec){const r=paStat(d,sec),mx=paMx(d,sec);return 'Entered <b>'+(r.k+r.a)+'/'+r.n+'</b> · Absent <b>'+r.a+'</b> · Average <b>'+(r.avg==null?'—':fmtN(r.avg)+'/'+mx+' ('+(r.avg/mx*100).toFixed(0)+'%)')+'</b>'+(r.low?' · <span class="red">60% or below '+r.low+'</span>':'')}
 function paRowWho(d,s){const w=paWho(d,s);return w?'<span class="small muted">'+w+'</span>':''}
 function exChips(){const L=EXAMS.filter(exOn);if(L.length<2)return '';return '<div class="frow"><span class="lab">Exam</span><div class="chips">'+L.map(x=>'<button class="chip sm" data-act="setk" data-k="pax" data-v="'+x.id+'" aria-pressed="'+(x.id===PA.id)+'">'+esc(x.name)+'</button>').join('')+'</div></div>'}
+function impNote(){if(!PA.imp)return '';const Q=IMPR[PA.id]||{},un=(Q.un||[]).filter(x=>paOk(x.sec)),mv=(Q.moved||[]).filter(x=>paOk(x.sec));if(!un.length&&!mv.length)return '';
+  return '<div class="card small" style="padding:10px 14px">'+(mv.length?'<b>Shown in their present section</b> · '+mv.map(x=>esc(x.name)+' ('+x.from+' → '+x.sec+')').join(', ')+'<br>':'')+(un.length?'<b>Not on the app\'s class list</b> (marks kept in the result sheet only) · '+un.map(x=>esc(x.name)+' ('+x.sec+')').join(', '):'')+'</div>'}
 function viewPA(){
   if(!paOn())return '<div class="card">'+exChips()+PA.name+' entry is closed.</div>';
   const SS=paSecs();if(!SS.length)return '<div class="card"><h3>'+PA.name+' marks</h3>You are not linked to any class or subject of '+PA.clsTxt+'. Ask the Director.</div>';
   const cl=[...new Set(SS.map(s=>+s.slice(0,-1)))].sort((a,b)=>a-b),c=cl.includes(+U.pac)?+U.pac:cl[0],secs=SS.filter(s=>+s.slice(0,-1)===c),sec=secs.includes(U.pas)?U.pas:secs[0],subs=paSubs(sec),sub=subs.includes(U.pasub)?U.pasub:subs[0],d=paDoc(sec,sub),mx=paMx(d,sec,sub);
   const chip=(k,v,lab,on,extra)=>'<button class="chip sm" data-act="setk" data-k="'+k+'" data-v="'+esc(v)+'" aria-pressed="'+on+'">'+lab+(extra||'')+'</button>';
-  let h='<div class="card"><h3>'+PA.name+' marks <span class="small muted" style="font-weight:400">· saves by itself</span></h3>'+exChips();
+  let h='<div class="card"><h3>'+PA.name+(PA.imp?' results <span class="small muted" style="font-weight:400">· from Studybase</span>':' marks <span class="small muted" style="font-weight:400">· saves by itself</span>')+'</h3>'+exChips();
   h+='<div class="frow"><span class="lab">Class</span><div class="chips">'+cl.map(x=>chip('pac',String(x),'Class '+x,x===c)).join('')+'</div></div>';
   h+='<div class="frow"><span class="lab">Section</span><div class="chips">'+secs.map(x=>chip('pas',x,x,x===sec)).join('')+'</div></div>';
   h+='<div class="frow"><span class="lab">Subject</span><div class="chips">'+subs.map(x=>{const r=paStat(paDoc(sec,x),sec),done=r.k+r.a;return chip('pasub',x,esc(x),x===sub,' <small class="'+(done===r.n?'':'red')+'">'+(done===r.n?'✓':done+'/'+r.n)+'</small>')}).join('')+'</div></div></div>';
   h+='<div class="card"><div class="eh"><b style="color:var(--navy)">'+esc(sec)+' · '+esc(sub)+'</b><span class="small">Out of <input id="pamax" class="mkin" style="width:58px;text-align:center" inputmode="decimal" data-act="pamax" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" value="'+fmtN(mx)+'"></span></div><div class="small" style="margin:6px 0" id="paBar">'+paBar(d,sec)+'</div>';
-  h+='<div class="small muted" style="margin-bottom:8px">Type the mark ('+(PA.q?'quarters allowed: .25 .5 .75':'up to two decimals, e.g. 56.75')+') or tap <b>A</b> for absent. A mark above the maximum is refused. 60% or below shows in red.</div><div id="paList">';
+  if(!PA.imp)h+='<div class="small muted" style="margin-bottom:8px">Type the mark ('+(PA.q?'quarters allowed: .25 .5 .75':'up to two decimals, e.g. 56.75')+') or tap <b>A</b> for absent. A mark above the maximum is refused. 60% or below shows in red.</div><div id="paList">';
   for(const s of rolls(sec)){const v=d?d.m[s]:null,low=paLow(d,s);
     h+='<div class="srow" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="width:26px;text-align:right;color:var(--mut)">'+s+'</span><span style="flex:1;min-width:0"><b>'+esc(nameOf(sec,s))+'</b><br><span id="paw'+s+'">'+paRowWho(d,s)+'</span></span>'
       +'<input class="mkin'+(low?' low':'')+'" style="width:64px;text-align:center" inputmode="decimal" autocomplete="off" data-act="pam" data-sec="'+esc(sec)+'" data-sub="'+esc(sub)+'" data-s="'+s+'" id="pam'+s+'" value="'+(typeof v==='number'?fmtN2(v):'')+'" placeholder="'+(v==='A'?'Ab':'')+'">'
@@ -1155,10 +1179,10 @@ function viewPA(){
   h+='</div></div>';
   const lg=(d&&d.lg||[]).slice().reverse().slice(0,40);
   h+='<div class="card"><h4>Activity — who entered or changed marks</h4>'+(lg.length?'<div class="small">'+lg.map(l=>fDT(l[2])+' · <b>'+esc(l[3]||'')+'</b> · '+(l[0]==='max'?'Maximum marks':l[0]+'. '+esc(nameOf(sec,+l[0])))+': '+(l[4]?esc(l[4])+' → ':'')+'<b>'+paV(l[1]==='X'?null:l[1])+'</b>').join('<br>')+'</div>':'<div class="small muted">No marks entered yet.</div>')+'</div>';
-  if(paRO())h='<div class="card" style="border-left:4px solid #185FA5;padding:10px 14px"><b>View only</b> · you can see all marks but not change them.</div>'+h.replace(/data-act="pam"/g,'disabled data-act="pam"').replace(/data-act="pamax"/g,'disabled data-act="pamax"').replace(/data-act="paa"/g,'disabled data-act="paa"');
+  if(paLk())h='<div class="card" style="border-left:4px solid #185FA5;padding:10px 14px"><b>View only</b> · '+(PA.imp?PA.full+' results as declared in Studybase (Result Data 1–11). Marks cannot be changed here.':'you can see all marks but not change them.')+'</div>'+impNote()+h.replace(/data-act="pam"/g,'disabled data-act="pam"').replace(/data-act="pamax"/g,'disabled data-act="pamax"').replace(/data-act="paa"/g,'disabled data-act="paa"');
   return h}
 let paT={};
-function paMaxApply(el){if(paRO()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),cur=paMx(d0,sec,sub);const back=()=>{el.value=fmtN2(cur)};if(!raw||!/^\d*\.?\d*$/.test(raw)){back();return}const n=parseFloat(raw);if(isNaN(n)||n<=0||!paQ(n)){toast('Maximum must be a number above 0');back();return}if(n===cur){back();return}let d=d0;const hi=d?Math.max(0,...Object.values(d.m).filter(v=>typeof v==='number')):0;if(n<hi){toast('Not changed: a student already has '+fmtN2(hi)+'. Correct that mark first.');back();return}if(!d){d=paNew(sec,sub);DB[d.p]=d}const was=paMx(d,sec);d.max=n;(d.lg=d.lg||[]).push(['max',n,Date.now(),ME,'was '+fmtN2(was),roleOf()]);d.ts2=Date.now();clearTimeout(paT[d.p]);putDoc(d);toast('Maximum changed to '+fmtN2(n));render()}
+function paMaxApply(el){if(paLk()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),cur=paMx(d0,sec,sub);const back=()=>{el.value=fmtN2(cur)};if(!raw||!/^\d*\.?\d*$/.test(raw)){back();return}const n=parseFloat(raw);if(isNaN(n)||n<=0||!paQ(n)){toast('Maximum must be a number above 0');back();return}if(n===cur){back();return}let d=d0;const hi=d?Math.max(0,...Object.values(d.m).filter(v=>typeof v==='number')):0;if(n<hi){toast('Not changed: a student already has '+fmtN2(hi)+'. Correct that mark first.');back();return}if(!d){d=paNew(sec,sub);DB[d.p]=d}const was=paMx(d,sec);d.max=n;(d.lg=d.lg||[]).push(['max',n,Date.now(),ME,'was '+fmtN2(was),roleOf()]);d.ts2=Date.now();clearTimeout(paT[d.p]);putDoc(d);toast('Maximum changed to '+fmtN2(n));render()}
 
 function paSet(sec,sub,s,v){let d=paDoc(sec,sub);if(!d){d=paNew(sec,sub);DB[d.p]=d}
   const old=d.m[s];if(old===v||(old==null&&v==null))return d;
@@ -1223,6 +1247,38 @@ function buildX(k){
       tables:tables.length?tables:[{cols:['Student'],rows:[],none:'No checks recorded for this view.'}]};
   }
 
+  if(k==='xer'||k==='xes'||k==='xep'){
+    const pc=x=>x==null?'—':x.toFixed(1)+'%',cs=segClasses(U.seg).filter(c=>PA.cls.includes(c)&&secsOf(c).some(l=>paOk(c+l)));
+    if(!cs.length)return{title:PA.name,sub:'',tables:[{cols:['Class'],rows:[],none:'No class of '+PA.clsTxt+' in your view. Switch Primary / Secondary at the top.'}]};
+    const inT=d=>d&&d.w!==0;   // weight 0 (practical shown separately) is not part of the total, as in Studybase
+    const stuOf=(sec,subs)=>{const D=subs.map(n=>paDoc(sec,n));return rolls(sec).map(sv=>{let got=0,mx=0,ab=0,any=false;D.forEach((d,i)=>{const v=d?d.m[sv]:null;if(v==null||!inT(d))return;any=true;const m=paMx(d,sec,subs[i]);if(v==='A'){ab++;mx+=m}else if(typeof v==='number'){got+=v;mx+=m}});return{s:sv,D,got,mx,ab,any,q:mx?got/mx*100:null}}).filter(r=>r.any)};
+    const rank=L=>{const o=L.filter(r=>r.q!=null).slice().sort((a,b)=>b.q-a.q);L.forEach(r=>{r.rk=r.q==null?null:o.findIndex(x=>x.q===r.q)+1})};
+    const mk=(d,sv,sec,n)=>{const v=d?d.m[sv]:null;if(v==='A')return['Ab','prp'];if(typeof v!=='number')return '—';const q=v/paMx(d,sec,n)*100;return[fmtN2(v),q<=60?R_RED:'']};
+    if(k==='xer'){const c=cs.includes(+U.xc1)?+U.xc1:cs[0],L=XS(U.xsl),secs=secsOf(c).filter(l=>!L.length||L.includes(l)).map(l=>c+l).filter(x=>paOk(x)),subs=paSubj(c),tables=[],all=[];
+      const S={};secs.forEach(sec=>{S[sec]=stuOf(sec,subs);rank(S[sec]);S[sec].forEach(r=>{r.sec=sec;all.push(r)})});rank(all);
+      const band=L2=>[L2.filter(r=>r.q>=90).length,L2.filter(r=>r.q>=75&&r.q<90).length,L2.filter(r=>r.q>60&&r.q<75).length,L2.filter(r=>r.q!=null&&r.q<=60).length];
+      const av=L2=>{const q=L2.filter(r=>r.q!=null).map(r=>r.q);return q.length?q.reduce((a,b)=>a+b,0)/q.length:null};
+      tables.push({h:'Class '+c+' · result summary',cols:['Section','Students','Average %','Highest %','Lowest %','90% and above','75–89.9%','60.1–74.9%','60% or below','Absent in a paper'],rows:secs.map(sec=>{const L2=S[sec],b=band(L2),q=L2.filter(r=>r.q!=null).map(r=>r.q);return[sec,String(L2.length),pc(av(L2)),q.length?pc(Math.max(...q)):'—',q.length?pc(Math.min(...q)):'—',String(b[0]),String(b[1]),String(b[2]),[String(b[3]),b[3]?R_RED:''],String(L2.filter(r=>r.ab).length)]}).concat(secs.length>1?[['Class '+c,String(all.length),pc(av(all)),'','',...band(all).map(String),String(all.filter(r=>r.ab).length)]]:[]),none:'No results for this class.'});
+      tables.push({h:'Class '+c+' · top 10',cols:['Class rank','Section','No.','Student','Total','%'],rows:all.filter(r=>r.q!=null).sort((a,b)=>b.q-a.q).slice(0,10).map(r=>[String(r.rk),r.sec,String(r.s),nameOf(r.sec,r.s),fmtN2(r.got)+'/'+fmtN2(r.mx),pc(r.q)]),none:''});
+      secs.forEach(sec=>{const L2=S[sec];tables.push({meta:{sec,subj:PA.name,teacher:'',note:'Red = 60% or below · Ab = absent · — = not applicable'},h:sec+' · '+PA.name,cols:['No.','Student'].concat(subs.map(n=>{const d=paDoc(sec,n);return n+' /'+fmtN2(paMx(d,sec,n))+(d&&d.w===0?' (not in total)':'')}),['Total','%','Section rank','Class rank']),
+        rows:L2.map(r=>[String(r.s),nameOf(sec,r.s)].concat(subs.map((n,i)=>mk(r.D[i],r.s,sec,n)),[fmtN2(r.got)+'/'+fmtN2(r.mx),r.q==null?'—':[pc(r.q),r.q<=60?R_RED:''],r.rk?String(r.rk):'—',r.rk?String(all.find(x=>x.sec===sec&&x.s===r.s).rk):'—'])),none:'No results for '+sec+'.'})});
+      return{title:PA.name+' result — Class '+c,sub:PA.full+' · total and % as in the result sheet (Ab counts as 0) · red = 60% or below',tiles:[[String(all.length),'Students','#14284B','#E9EEF8'],[pc(av(all)),'Class average','#0F6E56','#E1F5EE'],[all.length?pc(Math.max(...all.filter(r=>r.q!=null).map(r=>r.q))):'—','Highest','#185FA5','#E6F1FB'],[String(band(all)[3]),'60% or below','#B3261E','#FCEBEB']],tables}}
+    if(k==='xes'){const CL=XS(U.xcl).map(Number).filter(x=>cs.includes(x)),CC=CL.length?CL:cs.slice(0,1),PK=XS(U.xss),secs=CC.flatMap(cc=>secsOf(cc).map(l=>cc+l)).filter(x=>paOk(x)&&(!PK.some(y=>CC.includes(parseInt(y)))||PK.includes(x))).sort(secSort);
+      const SBall=[...new Set(CC.flatMap(cc=>paSubj(cc)))],SP=XS(U.xesb).filter(n=>SBall.includes(n)),SB=SP.length?SP:SBall,tables=[];
+      SB.forEach(n=>{const ss=secs.filter(sec=>paSubj(+sec.slice(0,-1)).includes(n));if(!ss.length)return;
+        tables.push({h:n+' · '+PA.name+' · section comparison',cols:['Section','Teacher','Out of','Appeared','Absent','Average','Average %','Highest','Lowest','90% and above','60% or below'],rows:ss.map(sec=>{const d=paDoc(sec,n),mx=paMx(d,sec,n),r=paStat(d,sec),vs=rolls(sec).map(x=>d?d.m[x]:null).filter(v=>typeof v==='number');const q=r.avg==null?null:r.avg/mx*100;
+          return[sec,paTeach(sec,n)||'',fmtN2(mx),String(r.k),String(r.a),r.avg==null?'—':fmtN2(r.avg),q==null?'—':[pc(q),q<=60?R_RED:''],r.hi==null?'—':fmtN2(r.hi),r.lo==null?'—':fmtN2(r.lo),String(vs.filter(v=>v/mx*100>=90).length),[String(r.low),r.low?R_RED:'']]}),none:''});
+        if(U.xstd==='1')ss.forEach(sec=>{const d=paDoc(sec,n),mx=paMx(d,sec,n),L2=rolls(sec).filter(x=>d&&d.m[x]!=null);tables.push({meta:{sec,subj:n,teacher:paTeach(sec,n)||'',note:PA.name+' · out of '+fmtN2(mx)+' · red = 60% or below'},cols:['No.','Student','Marks','%'],rows:L2.map(x=>{const v=d.m[x];return[String(x),nameOf(sec,x),mk(d,x,sec,n),typeof v==='number'?[pc(v/mx*100),v/mx*100<=60?R_RED:'']:'—']}),none:''})})});
+      return{title:PA.name+' — subject-wise report card',sub:PA.full+' · '+(CC.length>1?'Classes '+CC.join(', '):'Class '+CC[0])+' · '+(secs.length<=9?secs.join(', '):secs.length+' sections')+' · red = 60% or below',tables:tables.length?tables:[{cols:['Subject'],rows:[],none:'No results for this choice.'}]}}
+    if(k==='xep'){const c=cs.includes(+U.xc1)?+U.xc1:cs[0],L=XS(U.xsl),secs=secsOf(c).filter(l=>!L.length||L.includes(l)).map(l=>c+l).filter(x=>paOk(x)),SBall=paSubj(c),SP=XS(U.xesb).filter(n=>SBall.includes(n)),SB=SP.length?SP:SBall,cut=+(U.xpcr||60),mn=+(U.xpmn||1),tables=[],per={};
+      const low=q=>cut===33?q<33:q<=cut;let tot=0;
+      secs.forEach(sec=>{const D=SB.map(n=>paDoc(sec,n)),rows=[];rolls(sec).forEach(sv=>{const w=[];let got=0,mx=0;D.forEach((d,i)=>{const v=d?d.m[sv]:null;if(typeof v!=='number')return;const m=paMx(d,sec,SB[i]),q=v/m*100;if(d.w!==0){got+=v;mx+=m}if(low(q)){w.push(SB[i]+' '+fmtN2(v)+'/'+fmtN2(m)+' ('+q.toFixed(0)+'%)');per[SB[i]]=per[SB[i]]||{};per[SB[i]][sec]=(per[SB[i]][sec]||0)+1}});
+          if(w.length>=mn)rows.push({n:w.length,q:mx?got/mx*100:null,r:[String(sv),nameOf(sec,sv),[w.join('\n'),'tr'],String(w.length),mx?pc(got/mx*100):'—']})});
+        rows.sort((a,b)=>b.n-a.n||(a.q??999)-(b.q??999));tot+=rows.length;
+        tables.push({meta:{sec,subj:PA.name,teacher:'',note:rows.length+' student'+(rows.length===1?'':'s')+' · '+(cut===33?'below 33%':cut+'% or below')+(mn>1?' in at least '+mn+' subjects':'')},cols:['No.','Student','Subjects below the mark','How many','% in these subjects'],rows:rows.map(x=>x.r),none:'No student in '+sec+' for this choice.'})});
+      tables.unshift({h:'Students below the mark, by subject',cols:['Subject'].concat(secs,['Total']),rows:SB.map(n=>{const o=per[n]||{},t=secs.reduce((a,x)=>a+(o[x]||0),0);return[n].concat(secs.map(x=>o[x]?[String(o[x]),R_RED]:'0'),[String(t)])}),none:''});
+      return{title:PA.name+' — poor performers · Class '+c,sub:PA.full+' · '+(cut===33?'below 33%':cut+'% or below')+' · '+(SP.length?SB.join(', '):'all subjects')+(mn>1?' · at least '+mn+' subjects':''),tiles:[[String(tot),'Students','#B3261E','#FCEBEB'],[String(secs.length),'Sections','#14284B','#E9EEF8']],tables}}
+  }
   if(k==='xpa'){
     const cs=segClasses(U.seg).filter(c=>PA.cls.includes(c)&&secsOf(c).some(l=>paOk(c+l))),c=cs.includes(+U.xc1)?+U.xc1:cs[0];
     if(!c)return{title:PA.name+' marks',sub:'',tables:[{cols:['Class'],rows:[],none:'No class of '+PA.clsTxt+' in your view. Switch Primary / Secondary at the top.'}]};
@@ -1350,6 +1406,12 @@ function xPick(k){
   else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+kRow('Period','xper',[['7','7 days'],['15','15 days'],['30','30 days']],String([7,15,30].includes(+U.xper)?+U.xper:7))+modeRow()+one('Student names','xnm',[['0','Hide'],['1','Show']],U.xnm==='1'?'1':'0')}
   else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+((U.xrm||'sub')==='both'?one('Tests below minimum','xmin',[['1','1+ test'],['2','2+ tests'],['3','3+ tests']],String(U.xmin||1)):'')}
   else if(k==='xsm'){const selC=XS(U.xcl).map(Number).filter(x=>cAll.includes(x)),CL=selC.length?selC:(cAll.length?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:[]),subs=[...new Set(CL.flatMap(cc=>subjectsFor(cc).map(x=>x.n).filter(n=>secsOf(cc).some(l=>xOk(cc+l,n)))))];h+=xChips('Classes','xcl',cAll.map(x=>[x,'Class '+x]),selC.map(String),0)+xChips('Sections','xss',CL.reduce((a,cc)=>a.concat(secsOf(cc).filter(l=>xSecOk(cc+l)).map(l=>cc+l)),[]).map(x=>[x,x]),XS(U.xss).filter(x=>CL.includes(parseInt(x))),1)+(CL.length>1?'<div class="small muted" style="margin:-4px 0 8px">Pick any sections from any class, e.g. 6A, 7B and 8C. With none picked, every section shows.</div>':'')+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')+(U.xm2==='test'?'':one('Resolve','xres',[['0','Off'],['1','On']],U.xres==='1'?'1':'0')+one('Issue date','xiss',[['0','Off'],['1','On']],U.xiss==='1'?'1':'0')+'<div class="small muted" style="margin:-4px 0 8px">Resolve and Issue date change only this screen. The shared picture, PDF and WhatsApp stay the same.</div>')}
+  else if(k==='xer'||k==='xes'||k==='xep'){const EX=EXAMS.filter(x=>x.imp||exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).sort((a,b)=>a.date.localeCompare(b.date));h+=one('Exam','pax',EX.map(x=>[x.id,x.name]),PA.id);
+    const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l)));
+    if(k==='xes'){const CL=XS(U.xcl).map(Number).filter(x=>c2.includes(x)),CC=CL.length?CL:c2.slice(0,1);h+=xChips('Classes','xcl',c2.map(x=>[String(x),'Class '+x]),XS(U.xcl).filter(x=>c2.includes(+x)),0)+xChips('Sections','xss',CC.flatMap(cc=>secsOf(cc).map(l=>cc+l)).filter(x=>paOk(x)).map(x=>[x,x]),XS(U.xss).filter(x=>CC.includes(parseInt(x))),1);
+      const SB=[...new Set(CC.flatMap(cc=>paSubj(cc)))];h+=xChips('Subjects','xesb',SB.map(n=>[n,n]),XS(U.xesb).filter(n=>SB.includes(n)),1)+one('Students','xstd',[['0','Summary only'],['1','With student marks']],U.xstd==='1'?'1':'0')}
+    else{const c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).filter(l=>paOk(c+l)).map(l=>[l,l]),XS(U.xsl),1);
+      if(k==='xep'){const SB=c?paSubj(c):[];h+=xChips('Subjects','xesb',SB.map(n=>[n,n]),XS(U.xesb).filter(n=>SB.includes(n)),1)+one('Below','xpcr',[['60','60% or below'],['50','50% or below'],['40','40% or below'],['33','Below 33%']],U.xpcr||'60')+one('In at least','xpmn',[['1','1 subject'],['2','2 subjects'],['3','3 subjects']],U.xpmn||'1')}}}
   else if(k==='xpa'){h+=one('Exam','pax',EXAMS.filter(x=>exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).map(x=>[x.id,x.name]),PA.id);const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l))),c=c2.includes(+U.xc1)?+U.xc1:c2[0];h+=one('Class','xc1',c2.map(x=>[String(x),'Class '+x]),String(c))+xChips('Sections','xsl',(c?secsOf(c):[]).map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xpl'){h+=one('Exam','pax',EXAMS.filter(x=>exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).map(x=>[x.id,x.name]),PA.id)+xChips('Sections','xsl',['A','B','C'].map(l=>[l,l]),XS(U.xsl),1)}
   else if(k==='xst'){const c=cAll.includes(+U.xc1)?+U.xc1:cAll[0],T=c?[...new Set(secsOf(c).flatMap(l=>subjectsFor(c).map(x=>teacherOf(c+l,x.n)).filter(Boolean)))].sort():[];const CMS=c?CMDEF.filter(p=>p.s==='ALL'||(Array.isArray(p.s)&&p.s.some(x=>+x.slice(0,-1)===c))).map(p=>p.n):[];h+=cOne()+letCh()+one('Teacher / CM','xtch',[['','All teachers and CMs']].concat(CMS.map(n=>['cm:'+n,n+' · CM']),T.map(t=>[t,t])),T.includes(U.xtch)||CMS.some(n=>'cm:'+n===U.xtch)?U.xtch:'')+one('Item','xit',[['all','All'],['Book','Book'],['Notebook','Notebook'],['Assignment','Assignment']],U.xit||'all')+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'all')+one('Students','xall',[['0','Only with work due'],['1','All students']],U.xall==='1'?'1':'0')+one('Resolve','xres',[['0','Off'],['1','On']],U.xres==='1'?'1':'0')+one('Issue date','xiss',[['0','Off'],['1','On']],U.xiss==='1'?'1':'0')+'<div class="small muted" style="margin:-4px 0 8px">Resolve and Issue date change only this screen. The shared picture, PDF and WhatsApp stay the same.</div>'}
@@ -1362,8 +1424,9 @@ function xPick(k){
 function viewRep(){
   XSC=xScope();if(XSC.m==='none'&&!paSeg().size)return mBar()+'<div class="card">Reports are shown for teachers, class managers, PLs and the Director. Your name is not linked to any class or subject yet — ask the Director to add you in Setup.</div>';
   if((U.xv==='xpa'||U.xv==='xpl')&&!isSeeAll()){const g=paSeg();if(g.size===1&&!g.has(U.seg))U.seg=[...g][0]}
-  const XVA=(EXAMS.some(exOn)||Object.values(DB).some(d=>d&&d.k==='pa'))?[['xpa','Exam marks','Temporary · PA-2 and Pre Board · marks table and section comparison'],['xpl','Exam activity','Temporary · who entered or changed exam marks']].concat(XV):XV;
-  let XVB=paRO()&&XSC.m==='none'?XVA.filter(v=>v[0]==='xpa'||v[0]==='xpl'):XVA;if(!XVB.length)XVB=XVA;
+  let XVA=(EXAMS.some(exOn)||Object.values(DB).some(d=>d&&d.k==='pa'))?[['xpa','Exam marks','Temporary · PA-2 and Pre Board · marks table and section comparison'],['xpl','Exam activity','Temporary · who entered or changed exam marks']].concat(XV):XV;
+  XVA=[['xer','Class-wise result','Exam · class · every student, total, %, rank and result statistics'],['xes','Subject-wise report card','Exam · classes and sections · one or more subjects · section comparison'],['xep','Poor performers','Exam · class · sections · subjects · students below the chosen %']].concat(XVA);
+  let XVB=paRO()&&XSC.m==='none'?XVA.filter(v=>/^x(pa|pl|er|es|ep)$/.test(v[0])):XVA;if(!XVB.length)XVB=XVA;
   let k=U.xv&&XVB.some(v=>v[0]===U.xv)?U.xv:XVB===XVA?'xtw':XVB[0][0];
   let h=mBar()+'<div class="rgrid">'+XVB.map(o=>'<button class="rtile" data-act="setk" data-k="xv" data-v="'+o[0]+'" aria-pressed="'+(k===o[0])+'"><b>'+o[1]+'</b><small>'+o[2]+'</small></button>').join('')+'</div>'+xPick(k);
   const R=buildRep(k);
@@ -1847,7 +1910,7 @@ function mvMove(){
   const mf=U.mvf&&ROSTER[U.mvf]?U.mvf:Object.keys(ROSTER).sort(secSort)[0],mt=U.mvt&&ROSTER[U.mvt]?U.mvt:Object.keys(ROSTER).sort(secSort)[0],rl=rolls(mf),r=rl.includes(+U.mvs)?+U.mvs:rl[0],nm=nameOf(mf,r),nz=x=>String(x).toLowerCase().replace(/[^a-z]/g,'');
   const tr=(ROSTER[mt]||[]).findIndex(x=>nz(x)===nz(nm))+1;if(!tr||mf===mt)return 'Not moved: the name is not in '+mt+' yet.';
   let moved=0,kept=0,clash=0;
-  Object.values(DB).filter(d=>d.sec===mf&&d.m&&d.m[r]!=null&&d.m[r]!=='').forEach(d=>{
+  Object.values(DB).filter(d=>d.sec===mf&&!d.imp&&d.m&&d.m[r]!=null&&d.m[r]!=='').forEach(d=>{
     const c=Object.values(DB).filter(x=>x.sec===mt&&x.k===d.k&&x.date===d.date&&x.subj===d.subj&&x.item===d.item&&(x.ls||'')===(d.ls||''));
     if(c.length!==1){kept++;return}const x=c[0];if(x.m[tr]!=null&&x.m[tr]!==''&&x.m[tr]!=='E'&&x.m[tr]!=='NG'){clash++;return}
     x.m[tr]=d.m[r];(x.mt=x.mt||{})[tr]=Date.now();x.lg=x.lg||[];(d.lg||[]).filter(l=>l[0]==r).forEach(l=>x.lg.push([tr].concat(l.slice(1))));
@@ -1885,7 +1948,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['xiss','xss','tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','xtch','xit','xall','xres','pax','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
+const NAVK=['xesb','xstd','xpcr','xpmn','xiss','xss','tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','xtch','xit','xall','xres','pax','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
@@ -1912,7 +1975,7 @@ addEventListener('popstate',e=>{
   hDepth=t;backOne();render();
 });
 function render(){
-  setEx(U.pax);
+  try{impLoad()}catch(e){console.warn(e)}setEx(U.pax);
   chrome();const v=$('view');document.body.classList.toggle('marking',!!U.open);
   v.innerHTML=U.tab==='check'?viewCheck():U.tab==='dash'?viewDash():U.tab==='rep'?viewRep():U.tab==='rec'?viewRec():U.tab==='stu'?viewStu():U.tab==='men'?viewMen():U.tab==='pa'?viewPA():viewSet();renderSheet();
   saveUI();syncHistory();
@@ -2016,7 +2079,7 @@ document.addEventListener('click',ev=>{
     case'pview':U.pview=D.v;render();break;
     case'ckt':{const E=ckEff();let cur=D.g==='ckc'?E.classes.slice():(D.g==='cks'?(E.allSec?[]:E.secLetters.slice()):[]);if(D.g==='cks'&&D.v==='*')cur=['*'];else{cur=cur.filter(x=>x!=='*');const k=cur.indexOf(D.v);if(k<0)cur.push(D.v);else if(cur.length>1)cur.splice(k,1)}U[D.g]=cur;if(D.g==='ckc'&&!(U.cks||[]).includes('*'))U.cks=[];U.dlim=7;render();break}
     case'patog':{if(!isAdmin())break;setEx(D.x);CFG.paOff=CFG.paOff||{};if(paOn())CFG.paOff[PA.name]=1;else delete CFG.paOff[PA.name];saveCfg();render();toast(paOn()?'Entry open':'Entry closed');break}
-    case'paa':{if(paRO()){toast('View only');break}const sec=D.sec,sub=D.sub,s=+D.s,d0=paDoc(sec,sub),was=d0?d0.m[s]:null;const d=paSet(sec,sub,s,was==='A'?null:'A');const i=$('pam'+s);if(i)i.value='';clearTimeout(paT[d.p]);putDoc(d);paRefresh(d,sec,s);break}
+    case'paa':{if(paLk()){toast('View only');break}const sec=D.sec,sub=D.sub,s=+D.s,d0=paDoc(sec,sub),was=d0?d0.m[s]:null;const d=paSet(sec,sub,s,was==='A'?null:'A');const i=$('pam'+s);if(i)i.value='';clearTimeout(paT[d.p]);putDoc(d);paRefresh(d,sec,s);break}
     case'rdel':{const e=DB[D.p];if(!e)break;if(!canResolve(e)){toast('Only the subject teacher, CM, PL or Director can delete a round');break}
       if(!(roundDupes()[roundKey(e)]>1)){toast('Only a repeated round can be deleted here');break}
       if(!sure('rdel'+D.p))break;const keep=JSON.parse(JSON.stringify(e));delDoc(e.p);render();
@@ -2055,7 +2118,7 @@ document.addEventListener('input',ev=>{
     if(raw===''){delete t.m[s]}else{const n=parseFloat(raw);if(isNaN(n)||n<0)return;if(n>t.max){toast('More than the maximum ('+t.max+')');el.value='';delete t.m[s]}else t.m[s]=n}
     const p=pctOf(t,s),low=isLow(t,s);el.classList.toggle('low',low);const si=$('sinfo');if(si){si.textContent=p!=null?p.toFixed(0)+'%'+(low?' · below minimum':''):'';si.classList.toggle('low',low)}
     (t.mt=t.mt||{})[s]=Date.now();rowSwap(t,s);refreshTest(t);clearTimeout(mkTimer);mkTimer=setTimeout(()=>putDoc(t),400)}
-  if(a==='pam'){if(paRO()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),mx=paMx(d0,sec,sub),old=d0?d0.m[s]:null;
+  if(a==='pam'){if(paLk()){toast('View only');render();return}const sec=el.dataset.sec,sub=el.dataset.sub,s=+el.dataset.s,raw=el.value.trim().replace(',','.'),d0=paDoc(sec,sub),mx=paMx(d0,sec,sub),old=d0?d0.m[s]:null;
     if(raw===''){if(old==='A')return;const d=paSet(sec,sub,s,null);paRefresh(d,sec,s);return}
     if(!/^\d*\.?\d*$/.test(raw)){toast('Numbers only. Tap A for absent.');el.value=typeof old==='number'?fmtN2(old):'';return}
     if(raw==='.'||raw.endsWith('.'))return;
