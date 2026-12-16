@@ -38,14 +38,19 @@ function readToken(t){
   const q=body.split("|");if(Number(q[1])<Date.now())return null;
   return{name:q[0],role:q[2]||""};
 }
+/* Staff whose Parent Connect access is revoked (16 Dec 2026: Shaan). No sign-in, and any saved sign-in stops working. */
+const BLOCKED=["shaan"];
+function isBlocked(n){n=String(n||"").trim().toLowerCase().replace(/\s+/g," ");return BLOCKED.indexOf(n)>=0||BLOCKED.indexOf(n.split(" ")[0])>=0}
 function login(name,pw){
   name=String(name||"").trim().slice(0,60);
+  if(isBlocked(name))throw new Error("Your Parent Connect access has been removed. Please contact the office.");
   if(!name||!pw)throw new Error("Type your name and password.");
   const r=UrlFetchApp.fetch(DIARY_API,{method:"post",contentType:"text/plain;charset=utf-8",payload:JSON.stringify({fn:"login",args:[name,String(pw)]}),muteHttpExceptions:true,followRedirects:true});
   let j;try{j=JSON.parse(r.getContentText())}catch(e){throw new Error("The Diary login could not be reached. Try again.")}
   if(!j||j.ok===false||j.error){const m=String((j&&j.error)||"");throw new Error(m||"Wrong name or password.")}
   const me=(j.data&&j.data.state&&j.data.state.me)||{};
   const nm=String(me.name||name),role=String(me.role||"");
+  if(isBlocked(nm))throw new Error("Your Parent Connect access has been removed. Please contact the office.");
   return{token:makeToken(nm,role),name:nm,role:role};
 }
 function sheet(n){return SS().getSheetByName(n)}
@@ -62,7 +67,7 @@ function doPost(e){
     const req=JSON.parse(e.postData.contents), a=req.args||[];
     if(req.fn==="login")return out({ok:true,data:login(a[0],a[1])});
     const who=readToken(req.code);
-    if(!who)return out({ok:false,auth:true,error:"Please log in again."});
+    if(!who||isBlocked(who.name))return out({ok:false,auth:true,error:"Please log in again."});
     let data=null;
     switch(req.fn){
       case "ping":data={name:who.name,role:who.role};break;
