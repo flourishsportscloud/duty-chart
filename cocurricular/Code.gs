@@ -229,19 +229,61 @@ function fbRelevant_(dept,text){
   if(/^acad[a-z]*ics?$|^acdemics?$|^academics?$/.test(norm)||/^a[a-z]{3,8}ics$/.test(norm))return /\bfrench\b|\bgerman\b|foreign\s*language/i.test(text);
   return !FB_SKIP.test(norm);
 }
-function fbBuild_(fb,chg,today,iso){
+/* 16 Dec 2026: the Desk reads Parent Connect's view of the data, the way the Transport Helpdesk does.
+   Rows of the Feedback 2026 sheet PLUS entries added in the Parent Connect app, with Parent Connect's "Move to Requests"
+   (request category) and remarks applied, from the "Parent Connect Data" sheet. Read only — nothing is written to either sheet.
+   Request rule (same as Parent Connect, agreed with the Director 16 Dec 2026):
+   - kind "Change request" only for a co-curricular change: request category marked "Co-curricular change", or
+     Type Request + Department Co curricular / Academy + the text asks to move from one option to another;
+   - any other co-curricular Request is day-to-day help and comes as kind "Assistance Required";
+   - Competition and Event are never a change request. */
+const PC_DATA_ID="13qnxmZpI9uiK7c2VtAgR2QUIWFWrLKz1xrT9IHf0Ag8";
+const RQ_SHIFT=/\b(chang\w*|shift\w*|switch\w*|swap\w*|replac\w*|instead of|in place of|rather than|transfer\w*|convert\w*)\b|\bfrom\s+[a-z][a-z .&-]{1,30}?\s+to\s+[a-z]|\bnot\s+(go|join|take|continue|attend)\w*\b[^.]{0,40}\bbut\b|\b(go|move|shift)\w*\s+(in\s+|to\s+)?[a-z][a-z ]{2,25}\s+to\s+[a-z]|\bkeep\s+(it|him|her)\s+(to|in)\s+[a-z]/i;
+const fbCocDept_=d=>{const n=String(d||"").toLowerCase().replace(/[^a-z]/g,"");return n==="cocurricular"||n==="activity"||n==="academy"};
+function fbKind_(ct,rc,dept,text){
+  ct=String(ct||"").trim();rc=String(rc||"").trim();
+  if(/co.?curricular change/i.test(rc))return"Change request";
+  if(rc)return"Assistance Required";                                   /* another request category (books, permission ...) */
+  if(/^req/i.test(ct))return fbCocDept_(dept)&&RQ_SHIFT.test(text)?"Change request":"Assistance Required";
+  return ct;
+}
+function pcDocs_(cols){
+  const o={};cols.forEach(c=>o[c]={});
+  let sh=null;try{sh=SpreadsheetApp.openById(PC_DATA_ID).getSheetByName("Docs")}catch(e){console.warn("Parent Connect Data not readable: "+e.message);return o}
+  if(!sh||sh.getLastRow()<2)return o;
+  sh.getRange(2,1,sh.getLastRow()-1,sh.getLastColumn()).getValues().forEach(r=>{const k=String(r[0]||""),i=k.indexOf("/");if(i<0)return;const c=k.slice(0,i);if(!o[c])return;
+    let j="";for(let x=3;x<r.length;x++){if(r[x]===""||r[x]==null)break;j+=String(r[x])}if(!j||j==="null")return;try{o[c][k.slice(i+1)]=JSON.parse(j)}catch(e){}});
+  return o;
+}
+function fbBuild_(fb,chg,today,iso,X){
+  X=X||{added:{},retag:{},remarks:{}};
   const out=[],seen={},ids={};
+  const rem=id=>((X.remarks[id]||{}).items||[]).map(z=>({by:String(z.by||""),at:z.at||0,t:String(z.text||"").slice(0,300)}));
+  const rt=id=>{const t=X.retag[id];return t&&t.ct?t:null};             /* "Move to Requests" done in Parent Connect */
   for(let i=fb.length-1;i>=1;i--){
     const r=fb[i];if(!(parseFloat(r[0])>0))continue;
     const d=iso(r[1]);if(!d||d<FB_FROM||d>today)continue;
     const dept=String(r[5]||"").trim(),text=String(r[8]||"").replace(/\s+/g," ").trim();
-    if(!text||!fbRelevant_(dept,text))continue;
+    const pid="F"+Math.round(parseFloat(r[0])),t=rt(pid),rc=t&&t.ct==="Request"?String(t.rc||""):"";
+    if(!text||!(fbRelevant_(dept,text)||/co.?curricular change/i.test(rc)))continue;
     const key=d+"|"+fbNrm_(r[2])+"|"+fbNrm_(r[3])+"|"+fbNrm_(text).slice(0,160);
     if(seen[key]){const o=out[seen[key]-1];if(!o[7]&&r[12])o[7]=String(r[12]).trim().slice(0,40);continue}
-    let id="F"+Math.round(parseFloat(r[0]));if(ids[id])id+="_"+i;ids[id]=1;
-    out.push([id,d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,String(r[6]||"").trim(),text.slice(0,400),String(r[12]||"").trim().slice(0,40)]);
+    let id=pid;if(ids[id])id+="_"+i;ids[id]=1;
+    const ct=t?(t.ct==="Request"?"Request":String(r[6]||"")):String(r[6]||"");
+    out.push([id,d,String(r[2]||"").trim(),String(r[3]||"").trim(),dept,fbKind_(ct,rc,dept,text),text.slice(0,400),String(r[12]||"").trim().slice(0,40),rem(pid)]);
     seen[key]=out.length;
   }
+  /* entries typed straight into the Parent Connect app (they are never in the sheet) */
+  Object.keys(X.added).forEach(k=>{const a=X.added[k];if(!a||a.k==="hr"||a.k==="adm")return;
+    const d=String(a.d||"").slice(0,10);if(!d||d<FB_FROM||d>today)return;
+    const pid="X"+k,t=rt(pid),ct=t?(t.ct==="Request"?"Request":String(a.ct||"")):String(a.ct||""),rc=t?(t.ct==="Request"?String(t.rc||""):""):String(a.rc||"");
+    const dept=String(a.dp||"").trim(),text=String(a.t||"").replace(/\s+/g," ").trim();
+    if(!text||!(fbRelevant_(dept,text)||/co.?curricular/i.test(String(a.sub||""))||/co.?curricular change/i.test(rc)))return;
+    const key=d+"|"+fbNrm_(a.n)+"|"+fbNrm_(a.c)+"|"+fbNrm_(text).slice(0,160);if(seen[key])return;
+    const rm=rem(pid),last=rm.length?rm[rm.length-1].t:"";
+    out.push([pid,d,String(a.n||"").trim(),String(a.c||"").trim(),dept,fbKind_(ct,rc,dept,text),text.slice(0,400),last.slice(0,40),rm]);
+    seen[key]=out.length;
+  });
   for(let i=1;i<chg.length;i++){
     const r=chg[i],d=iso(r[0]);if(!d||d<FB_FROM||d>today)continue;
     const dept=String(r[3]||"").trim();if(!/^(academy|activity)$/i.test(dept))continue;
@@ -250,14 +292,14 @@ function fbBuild_(fb,chg,today,iso){
     const text=(typ||"Change")+": "+(from&&from!=="-"?from:"")+(to&&to!=="-"?(from&&from!=="-"?" to ":"")+to:"");
     const key="C|"+d+"|"+fbNrm_(r[1])+"|"+fbNrm_(text);
     if(seen[key])continue;
-    out.push(["C"+(i+1),d,String(r[1]).trim(),String(r[2]||"").trim(),dept,"Change request",text.slice(0,200),String(r[7]||"Pending").trim().slice(0,40)]);
+    out.push(["C"+(i+1),d,String(r[1]).trim(),String(r[2]||"").trim(),dept,"Change request",text.slice(0,200),String(r[7]||"Pending").trim().slice(0,40),rem("H"+(i-2))]);
     seen[key]=out.length;
   }
   return out;
 }
 function fbPull(){
-  const cache=CacheService.getScriptCache(),n=Number(cache.get("fbp2n")||0);
-  if(n>0){let s="";for(let k=0;k<n;k++){const c=cache.get("fbp2_"+k);if(c==null){s="";break}s+=c}if(s){try{return JSON.parse(s)}catch(e){}}}
+  const cache=CacheService.getScriptCache(),n=Number(cache.get("fbp3n")||0);
+  if(n>0){let s="";for(let k=0;k<n;k++){const c=cache.get("fbp3_"+k);if(c==null){s="";break}s+=c}if(s){try{return JSON.parse(s)}catch(e){}}}
   const ss=SpreadsheetApp.openById(FB_SHEET_ID),tz=ss.getSpreadsheetTimeZone();
   const sheets=ss.getSheets();
   const sh=sheets.filter(x=>x.getName().trim().toLowerCase().indexOf("feedback updated")===0)[0];
@@ -265,8 +307,8 @@ function fbPull(){
   const cs=sheets.filter(x=>x.getName().trim().toLowerCase()==="changes")[0];
   const iso=v=>{if(v instanceof Date)return Utilities.formatDate(v,tz,"yyyy-MM-dd");const s=String(v||"").trim(),m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return m[0];if(/[A-Za-z]{3}/.test(s)){const t=new Date(s);if(!isNaN(t))return Utilities.formatDate(t,tz,"yyyy-MM-dd")}const m2=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s);return m2?m2[3]+"-"+("0"+m2[2]).slice(-2)+"-"+("0"+m2[1]).slice(-2):""};
   const today=Utilities.formatDate(new Date(),tz,"yyyy-MM-dd");
-  const out=fbBuild_(sh.getDataRange().getValues(),cs?cs.getDataRange().getValues():[],today,iso);
-  try{const js=JSON.stringify(out),CH=90000,m=Math.ceil(js.length/CH);if(m<=60){for(let k=0;k<m;k++)cache.put("fbp2_"+k,js.slice(k*CH,(k+1)*CH),90);cache.put("fbp2n",String(m),90)}}catch(e){}
+  const out=fbBuild_(sh.getDataRange().getValues(),cs?cs.getDataRange().getValues():[],today,iso,pcDocs_(["added","retag","remarks"]));
+  try{const js=JSON.stringify(out),CH=90000,m=Math.ceil(js.length/CH);if(m<=60){for(let k=0;k<m;k++)cache.put("fbp3_"+k,js.slice(k*CH,(k+1)*CH),90);cache.put("fbp3n",String(m),90)}}catch(e){}
   return out;
 }
 
