@@ -344,6 +344,7 @@ const API={
     if(e.verBy!==undefined)d.verBy=str(e.verBy,60);
     if(e.verAt!==undefined)d.verAt=str(e.verAt,30);
     if(e.payFor!==undefined)d.payFor=str(e.payFor,40);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(e.payDate||"")))d.payDate=e.payDate;else if(e.payDate==="")delete d.payDate;
     if(isNew){d.loggedBy=me.name;d.loggedAt=new Date(ctx.now).toISOString()}else{d.editedBy=me.name;d.editedAt=new Date(ctx.now).toISOString()}
     if(e.photo!==undefined)d.photo=storePhoto_(ctx,e.photo)||"";
     upsert_("Expenses",{id,json:JSON.stringify(d),updated:new Date(ctx.now).toISOString()});

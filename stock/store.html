@@ -1702,12 +1702,12 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function expTable(rows, showVendor) {
     if (!rows.length) return '<p class="empty">No entries match. Change the dates or clear the filters.</p>';
     var list = rows.slice().sort(function (a, b) { return (b.date + (b.loggedAt || '')).localeCompare(a.date + (a.loggedAt || '')); }), tot = rows.reduce(function (a, e) { return a + e.amount; }, 0);
-    return '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Date</th><th>Expense</th><th>Department</th><th>Taken by</th><th>Approved by</th><th>Vendor</th><th>Bill</th><th>Paid by</th><th class="n">Rs</th><th>Bill photo</th></tr></thead><tbody>' + list.slice(0, 300).map(function (e) {
+    return '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Expense date</th><th>Payment date</th><th>Expense</th><th>Department</th><th>Taken by</th><th>Approved by</th><th>Vendor</th><th>Bill</th><th>Paid by</th><th class="n">Rs</th><th>Bill photo</th></tr></thead><tbody>' + list.slice(0, 300).map(function (e) {
       var v = e.vendorId ? vById(e.vendorId) : null;
-      return '<tr data-exp-open="' + esc(e.id) + '"><td>' + esc(fmtD(e.date)) + '</td><td class="wrap"><b>' + esc(e.item) + '</b><small>' + esc(e.cat || '') + (e.photo ? ' · photo' : '') + '</small></td><td class="wrap">' + esc(e.dept || '-') + '</td><td class="wrap">' + esc(e.by || '-') + '</td><td class="wrap">' + (e.appr ? esc(e.appr) : '<span class="bad">None</span>') + '</td>' +
+      return '<tr data-exp-open="' + esc(e.id) + '"><td>' + esc(fmtD(e.date)) + '</td><td>' + (e.payDate ? esc(fmtD(e.payDate)) : (e.paid ? esc(fmtD(e.date)) : '<span class="ist i-pending">Not paid</span>')) + '</td><td class="wrap"><b>' + esc(e.item) + '</b><small>' + esc(e.cat || '') + (e.photo ? ' · photo' : '') + '</small></td><td class="wrap">' + esc(e.dept || '-') + '</td><td class="wrap">' + esc(e.by || '-') + '</td><td class="wrap">' + (e.appr ? esc(e.appr) : '<span class="bad">None</span>') + '</td>' +
         '<td class="wrap">' + (v ? esc(v.name) : '-') + '</td><td>' + (e.doc === 'none' ? '<span class="ist i-expensive">No bill</span>' : '<span class="ist i-purchased">' + DOC_NAMES[e.doc] + (e.docNo ? ' ' + esc(e.docNo) : '') + '</span>') + '</td>' +
         '<td>' + esc(MODE_NAMES[e.mode] ? MODE_NAMES[e.mode].replace(' (pay later)', '') : e.mode) + (e.paid ? '' : ' <span class="ist i-pending">Not paid</span>') + '</td><td class="n"><b>' + esc(money(round2(e.amount))) + '</b></td><td>' + billBtn(e.photo, (e.item || '') + ' · ' + money(e.amount)) + '</td></tr>';
-    }).join('') + '</tbody><tfoot><tr><td colspan="8"><b>Total (' + rows.length + ')</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td></tr></tfoot></table></div>' + (list.length > 300 ? '<p class="hint">Showing the latest 300. Narrow the dates to see the rest.</p>' : '');
+    }).join('') + '</tbody><tfoot><tr><td colspan="9"><b>Total (' + rows.length + ')</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td></tr></tfoot></table></div>' + (list.length > 300 ? '<p class="hint">Showing the latest 300. Narrow the dates to see the rest.</p>' : '');
   }
   function vendView() {
     if (S.vid && vById(S.vid)) return vendLedger(S.vid);
@@ -1752,8 +1752,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   function csvFor(kind) {
-    var head = ['Date', 'Type', 'Expense or reference', 'Category', 'Department', 'Taken by', 'Approved by', 'Vendor', 'Bill', 'Bill no', 'Channel', 'Paid', 'Amount'];
-    var line = function (e) { var v = e.vendorId ? vById(e.vendorId) : null; return [e.date, e.type === 'pay' ? 'Payment' : (e.vendorId ? 'Vendor bill' : 'Daily expense'), e.type === 'pay' ? (e.ref || e.note || '') : e.item, e.cat, e.dept, e.by, e.appr, v ? v.name : '', e.type === 'pay' ? '' : DOC_NAMES[e.doc], e.docNo, MODE_NAMES[e.mode] || e.mode, e.paid ? 'Yes' : 'No', e.amount]; };
+    var head = ['Expense date', 'Payment date', 'Type', 'Expense or reference', 'Category', 'Department', 'Taken by', 'Approved by', 'Vendor', 'Bill', 'Bill no', 'Channel', 'Paid', 'Amount'];
+    var line = function (e) { var v = e.vendorId ? vById(e.vendorId) : null; return [e.date, e.payDate || (e.paid ? e.date : ''), e.type === 'pay' ? 'Payment' : (e.vendorId ? 'Vendor bill' : 'Daily expense'), e.type === 'pay' ? (e.ref || e.note || '') : e.item, e.cat, e.dept, e.by, e.appr, v ? v.name : '', e.type === 'pay' ? '' : DOC_NAMES[e.doc], e.docNo, MODE_NAMES[e.mode] || e.mode, e.paid ? 'Yes' : 'No', e.amount]; };
     if (kind === 'vend') return { n: 'vendors.csv', r: [['Vendor', 'For', 'Pays', 'Billed', 'Paid', 'Balance']].concat(S.vend.map(function (v) { var s = vStats(v.id); return [v.name, v.what, CYCLE_NAMES[v.cycle], s.bill, s.paid, s.bal]; })) };
     if (kind === 'ledger') { var v = vById(S.vid), s = vStats(S.vid); return { n: (v.name || 'vendor') + '-ledger.csv', r: [head.concat(['Balance'])].concat(s.ledger.map(function (x) { return line(x.e).concat([x.bal]); })) }; }
     return { n: 'expenses.csv', r: [head].concat(expRows().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(line)) };
@@ -1764,7 +1764,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var d = e || { type: 'bill', date: todayStr(), item: '', cat: '', dept: '', by: ME ? ME.name : '', appr: '', amount: '', vendorId: vendorId || '', doc: 'bill', docNo: '', mode: vendorId ? 'credit' : 'cash', note: '' };
     if (e && e.type === 'pay') return payForm(id, e.vendorId);
     var w = dlg('<h2>' + (e ? 'Edit expense' : 'Add expense') + '</h2>' +
-      field('Date', '<input id="x-date" type="date" value="' + esc(d.date) + '">') +
+      '<div class="two">' + field('Expense date (kis din expense hua)', '<input id="x-date" type="date" value="' + esc(d.date) + '">') + field('Payment date (kis din pay hua)', '<input id="x-pdate" type="date" value="' + esc(e ? (e.payDate || (e.paid === false ? '' : e.date)) : d.date) + '"><span class="hint">Empty = not paid yet</span>') + '</div>' +
       field('What was it for', '<input id="x-item" type="text" value="' + esc(d.item) + '" placeholder="For example: Petrol, cooking class items">') +
       '<div class="two">' + field('Category', '<input id="x-cat" type="text" list="x-cats" value="' + esc(d.cat) + '"><datalist id="x-cats">' + EXP_CATS.concat(S.exp.map(function (x) { return x.cat; }).filter(Boolean)).filter(function (x, i, a) { return a.indexOf(x) === i; }).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>') +
       field('Amount (Rs)', '<input id="x-amt" type="number" inputmode="decimal" min="0" step="any" value="' + esc(d.amount) + '">') + '</div>' +
@@ -1782,6 +1782,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     $('#x-cat').addEventListener('input', function () { this.dataset.touched = '1'; });
     $('#x-ven').addEventListener('change', function () { if (this.value && $('#x-mode').value === 'cash' && !e) $('#x-mode').value = 'credit'; if (!this.value && $('#x-mode').value === 'credit') $('#x-mode').value = 'cash'; });
     $('#x-x').onclick = function () { w.hidden = true; };
+    $('#x-pdate').addEventListener('input', function () { this.dataset.touched = '1'; });
+    $('#x-date').addEventListener('change', function () { var pd = $('#x-pdate'); if (!pd.dataset.touched && pd.value) pd.value = this.value; });
     $('#x-save').onclick = async function () {
       var b = this, g = function (i) { return $('#' + i).value; }, amt = Number(g('x-amt'));
       if (!g('x-item').trim()) { $('#x-e').textContent = 'Type what the expense was for.'; return; }
@@ -1789,7 +1791,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       if (!g('x-ven') && g('x-mode') === 'credit') { $('#x-e').textContent = 'Only a vendor bill can be paid later. Choose how it was paid.'; return; }
       b.disabled = true;
       try {
-        var o = { id: id || '', type: 'bill', date: g('x-date'), item: g('x-item').trim(), cat: g('x-cat').trim(), amount: amt, dept: g('x-dept').trim(), by: g('x-by').trim(), appr: g('x-appr').trim(), vendorId: g('x-ven'), doc: g('x-doc'), docNo: g('x-docno').trim(), mode: g('x-mode'), due: g('x-due'), recvBy: g('x-recby').trim(), recv: g('x-recby').trim() ? true : (g('x-ven') && g('x-mode') === 'credit' ? false : undefined), note: g('x-note').trim() };
+        var o = { id: id || '', type: 'bill', date: g('x-date'), payDate: g('x-mode') === 'credit' ? g('x-pdate') : (g('x-pdate') || g('x-date')), item: g('x-item').trim(), cat: g('x-cat').trim(), amount: amt, dept: g('x-dept').trim(), by: g('x-by').trim(), appr: g('x-appr').trim(), vendorId: g('x-ven'), doc: g('x-doc'), docNo: g('x-docno').trim(), mode: g('x-mode'), due: g('x-due'), recvBy: g('x-recby').trim(), recv: g('x-recby').trim() ? true : (g('x-ven') && g('x-mode') === 'credit' ? false : undefined), note: g('x-note').trim() };
         var f = $('#x-ph').files && $('#x-ph').files[0];
         if (f) { o.photo = await fileData(f, 1000, 0.7, 720, 0.6); }
         applyState(await tcall('expSave', [o])); w.hidden = true; toast('Saved');
