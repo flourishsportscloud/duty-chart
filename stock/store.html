@@ -598,7 +598,8 @@ main { max-width: 1280px; }
 .rstat{margin:2px 0 6px;display:flex;gap:6px;flex-wrap:wrap}.itb{margin-top:4px}
 .vbsec{border:1px solid var(--line,#d5d5de);border-radius:12px;background:#fff;padding:8px 10px;margin:8px 0}.vbsec h4{margin:0 0 6px;font-size:14px;color:var(--navy,#1F2D5A)}
 .vbi{display:block;border-top:1px dashed #e2e4ee;padding:7px 0}.vbi:first-of-type{border-top:0}.vbi label.top{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.vbi label.top input{margin-top:3px;width:20px;height:20px;flex:none}.vbi small{display:block;color:#666;font-size:12px}
-.vbi .vb-rv{display:none;gap:14px;margin:4px 0 0 28px;font-size:13px}.vbi.on .vb-rv{display:flex}.vbi .vb-rv label{display:flex;gap:5px;align-items:center}.vbi .vb-rv input{width:18px;height:18px}
+.vb-ql{display:flex!important;flex-direction:row;align-items:center;gap:6px}.vb-ql input.vb-q{width:76px!important;min-height:0!important;padding:4px 6px!important}.vb-due{margin:0!important}
+.vbi .vb-rv{display:none;flex-wrap:wrap;align-items:center;gap:14px;margin:4px 0 0 28px;font-size:13px}.vbi.on .vb-rv{display:flex}.vbi .vb-rv label{display:flex;gap:5px;align-items:center}.vbi .vb-rv input{width:18px;height:18px}
 .vbtot{display:grid;grid-template-columns:1fr 1fr;gap:8px}.vbscan{background:#fffaf0;border:1px dashed #e9c46a;border-radius:10px;padding:8px;margin:6px 0}
 .vbraw{white-space:pre-wrap;font:12px/1.35 monospace;max-height:160px;overflow:auto;background:#f4f4f8;border-radius:8px;padding:6px}
 .vblist{max-height:34vh;overflow:auto;margin-top:4px}
@@ -1448,9 +1449,13 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var ps = its.map(function (x, i) { return x.state === 'purchased' ? itemPay(r, i, x) : null; }).filter(Boolean), np = ps.filter(function (x) { return x === 'paid'; }).length;
     return { buy: pend.length ? 'Partly purchased' : 'Fully purchased', pay: np === ps.length ? 'Fully paid' : (np ? 'Partly paid' : 'Payment due') };
   }
+  function shortTag(r) {
+    var n = 0; (r.items || []).forEach(function (x) { if (x.state === 'purchased' && x.pay === 'vendor') { var q = recvInfo(x); if (q.due > 0 && q.got > 0) n++; } });
+    return n ? '<span class="tag y">' + plural(n, 'item') + ' part received</span>' : '';
+  }
   function reqStatusHtml(r) {
     var s = reqStatus(r); if (!s) return '';
-    return '<div class="rstat"><span class="tag ' + (s.buy === 'Fully purchased' ? 'g' : 'y') + '">' + s.buy + '</span><span class="tag ' + (s.pay === 'Fully paid' ? 'g' : s.pay === 'Partly paid' ? 'y' : 'r') + '">' + s.pay + '</span></div>';
+    return '<div class="rstat">' + shortTag(r) + '<span class="tag ' + (s.buy === 'Fully purchased' ? 'g' : 'y') + '">' + s.buy + '</span><span class="tag ' + (s.pay === 'Fully paid' ? 'g' : s.pay === 'Partly paid' ? 'y' : 'r') + '">' + s.pay + '</span></div>';
   }
   function itemBillPid(r, it) {
     if (!it) return '';
@@ -1458,10 +1463,20 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     if (it.billId) { var b = S.exp.filter(function (x) { return x.id === it.billId; })[0]; if (b && b.photo) return b.photo; }
     return '';
   }
+  function recvInfo(it) {
+    var o = Number(it && it.qty) || 0, g = it && it.recvQty != null && it.recvQty !== '' ? Number(it.recvQty) : ((it && (it.received || (it.state === 'purchased' && it.pay !== 'vendor'))) ? o : 0);
+    g = Math.max(0, g); return { ordered: o, got: g, due: Math.max(0, round2(o - g)) };
+  }
+  function recvTag(it) {
+    var q = recvInfo(it), u = it.unit ? ' ' + esc(it.unit) : '';
+    if (it.received && q.due <= 0) return '<span class="tag g">Received ' + q.ordered + u + '</span> ';
+    if (q.got > 0) return '<span class="tag y">Received ' + q.got + ' of ' + q.ordered + u + ' · Due ' + q.due + '</span> ';
+    return '<span class="tag y">Not received · Due ' + q.ordered + u + '</span> ';
+  }
   function itemBillTags(r, it, i) {
     if (!it || it.state !== 'purchased') return '';
     var h = '';
-    if (it.pay === 'vendor') h += '<span class="tag b">Vendor: ' + esc(it.vendorName || '-') + '</span> ' + (it.billNo ? esc((it.docType === 'challan' ? 'Challan ' : 'Bill ') + it.billNo) + ' ' : '') + (it.received ? '<span class="tag g">Received</span> ' : '<span class="tag y">Not received</span> ') + (it.billId ? (it.verified ? '<span class="tag g">Verified</span> ' : '<span class="tag y">Not verified</span> ') : '');
+    if (it.pay === 'vendor') h += '<span class="tag b">Vendor: ' + esc(it.vendorName || '-') + '</span> ' + (it.billNo ? esc((it.docType === 'challan' ? 'Challan ' : 'Bill ') + it.billNo) + ' ' : '') + recvTag(it) + (it.billId ? (it.verified ? '<span class="tag g">Verified</span> ' : '<span class="tag y">Not verified</span> ') : '');
     else h += '<span class="tag b">Cash</span> ';
     h += itemPay(r, i, it) === 'paid' ? '<span class="tag g">Paid</span>' : '<span class="tag r">Payment due</span>';
     var bp = itemBillPid(r, it); if (bp) h += ' ' + billBtn(bp, it.item);
@@ -2047,7 +2062,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var rows = cands.map(function (c) {
       var on = !!linked[c.k], it = c.it;
       return '<div class="vbi' + (on ? ' on' : '') + '" data-k="' + esc(c.k) + '" data-t="' + esc((it.item + ' ' + (c.r.department || '') + ' ' + (c.r.staff || '')).toLowerCase()) + '"><label class="top"><input type="checkbox" class="vb-c" value="' + esc(c.k) + '"' + (on ? ' checked' : '') + '><span><b>' + esc(it.item) + '</b> <span class="muted">' + esc(it.qty + (it.unit ? ' ' + it.unit : '')) + '</span><small>' + esc(fmtD(ymd(new Date(c.r.createdAt)))) + (c.r.department ? ' · ' + esc(c.r.department) : '') + ' · asked by ' + esc(c.r.staff || '-') + (it.state === 'purchased' ? ' · already marked as vendor item' : '') + '</small></span></label>' +
-        '<div class="vb-rv"><label><input type="checkbox" class="vb-r" value="' + esc(c.k) + '"' + (it.received ? ' checked' : '') + '> Received</label><label><input type="checkbox" class="vb-v" value="' + esc(c.k) + '"' + (it.verified ? ' checked' : '') + '> Verified</label></div></div>';
+        '<div class="vb-rv"><label class="vb-ql">Qty received <input type="number" class="vb-q" min="0" step="any" data-o="' + esc(String(Number(it.qty) || 0)) + '" value="' + esc(String(recvInfo(it).got)) + '"></label><span class="vb-due hint"></span><label><input type="checkbox" class="vb-r" value="' + esc(c.k) + '"' + (it.received ? ' checked' : '') + '> All received</label><label><input type="checkbox" class="vb-v" value="' + esc(c.k) + '"' + (it.verified ? ' checked' : '') + '> Verified</label></div></div>';
     }).join('');
     var w = dlg('<h2>' + (e ? 'Vendor bill' : 'New vendor bill') + '</h2>' + (e ? '<p>' + billTags(e) + '</p>' : '') +
       '<div class="vbsec"><h4>1. Bill photo or PDF</h4><div class="photo-row"><button type="button" class="btn small" data-pick="vb-cam">Camera</button><button type="button" class="btn small" data-pick="vb-gal">Gallery</button><button type="button" class="btn small" data-pick="vb-pdf">PDF</button>' + (e && e.photo ? '<button type="button" class="btn small" data-bill="' + esc(e.photo) + '" data-bill-t="Bill ' + esc(e.docNo || '') + '">View saved bill</button>' : '') + '<input class="sr" id="vb-cam" type="file" accept="image/*" capture="environment"><input class="sr" id="vb-gal" type="file" accept="image/*"><input class="sr" id="vb-pdf" type="file" accept="application/pdf"></div><p class="hint" id="vb-n">' + (e && e.photo ? 'A bill is already saved. Choose another only to replace it.' : 'No file chosen') + '</p>' +
@@ -2083,11 +2098,17 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     $$('#vb-mrp').oninput = function () { recalc('mrp'); }; $$('#vb-disc').oninput = function () { recalc('disc'); }; $$('#vb-pct').oninput = function () { recalc('pct'); }; $$('#vb-fin').oninput = function () { recalc('fin'); };
     if (e && d.mrp) $$('#vb-pct').value = d.mrp ? String(round2((Number(d.disc) || 0) / d.mrp * 100)) : '';
     function count() { var n = w.querySelectorAll('.vb-c:checked').length; $('#vb-cnt').textContent = n ? n + ' ' + (n === 1 ? 'item' : 'items') + ' on this bill.' : ''; }
+    function dueOf(row) { var q = row.querySelector('.vb-q'), o = Number(q.dataset.o) || 0, g = Number(q.value) || 0, d = Math.max(0, round2(o - g)); row.querySelector('.vb-due').textContent = 'of ' + o + ' · due ' + d; return { o: o, g: g, d: d }; }
+    w.querySelectorAll('.vbi').forEach(function (row) {
+      var q = row.querySelector('.vb-q'), r = row.querySelector('.vb-r'); dueOf(row);
+      q.oninput = function () { var x = dueOf(row); r.checked = x.o > 0 && x.g >= x.o; };
+      r.onchange = function () { if (r.checked) q.value = q.dataset.o; else if (Number(q.value) >= Number(q.dataset.o)) q.value = 0; dueOf(row); };
+    });
     w.querySelectorAll('.vb-c').forEach(function (c) { c.onchange = function () { c.closest('.vbi').classList.toggle('on', c.checked); count(); }; });
     count();
     if ($('#vb-q')) $('#vb-q').oninput = function () { var q = this.value.toLowerCase().trim(); w.querySelectorAll('.vbi').forEach(function (r) { r.style.display = !q || r.dataset.t.indexOf(q) >= 0 ? '' : 'none'; }); };
-    if ($('#vb-allr')) $('#vb-allr').onclick = function () { w.querySelectorAll('.vbi.on .vb-r').forEach(function (c) { c.checked = true; }); };
-    if ($('#vb-allv')) $('#vb-allv').onclick = function () { w.querySelectorAll('.vbi.on .vb-v').forEach(function (c) { c.checked = true; c.closest('.vbi').querySelector('.vb-r').checked = true; }); };
+    if ($('#vb-allr')) $('#vb-allr').onclick = function () { w.querySelectorAll('.vbi.on').forEach(function (row) { row.querySelector('.vb-r').checked = true; row.querySelector('.vb-q').value = row.querySelector('.vb-q').dataset.o; dueOf(row); }); };
+    if ($('#vb-allv')) $('#vb-allv').onclick = function () { w.querySelectorAll('.vbi.on .vb-v').forEach(function (c) { c.checked = true; var rw = c.closest('.vbi'); rw.querySelector('.vb-r').checked = true; rw.querySelector('.vb-q').value = rw.querySelector('.vb-q').dataset.o; dueOf(rw); }); };
     $('#vb-x').onclick = function () { w.hidden = true; };
     $('#vb-scan').onclick = async function () {
       var sm = $('#vb-sm'); if (!file) return;
@@ -2142,9 +2163,10 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
             it.state = 'purchased'; it.pay = 'vendor'; it.vendorId = bill.vendorId; it.vendorName = bill.vendorName; it.shop = bill.vendorName; it.billId = bill.id; it.billNo = bill.docNo; it.docType = bill.doc; it.buyDate = bill.date; it.dueDate = bill.due || ''; it.bill = 'yes'; if (bill.photo) it.billImg = bill.photo;
             it.lineTotal = x.share; it.price = x.qty > 0 ? round2(x.share / x.qty) : it.price; it.quote = null; delete it.paid;
             var rv = bill.recvOf[x.k], vf = bill.verOf[x.k];
-            it.received = !!rv; it.receivedBy = rv ? (it.receivedBy || bill.recvBy || actor) : ''; it.receivedAt = rv ? (it.receivedAt || now) : '';
+            var rq = bill.qtyOf ? Number(bill.qtyOf[x.k]) || 0 : 0, oq = Number(it.qty) || 0; if (rv) rq = oq || rq; if (oq && rq > oq) rq = oq;
+            it.recvQty = rq; it.received = !!rv; it.receivedBy = (rv || rq > 0) ? (it.receivedBy || bill.recvBy || actor) : ''; it.receivedAt = (rv || rq > 0) ? (it.receivedAt || now) : '';
             it.verified = !!vf; it.verBy = vf ? (it.verBy || actor) : ''; it.verAt = vf ? (it.verAt || now) : '';
-            if (was !== 'purchased' || !g.logged) { g.logged = 1; g.ents.push({ at: now, by: actor, kind: 'event', text: 'Vendor bill ' + (bill.docNo || '') + ' from ' + bill.vendorName + ' covers ' + (g.names = (g.names ? g.names + ', ' : '') + it.item) + (rv ? ' · received' : '') + (vf ? ' · verified' : '') }); }
+            if (was !== 'purchased' || !g.logged) { g.logged = 1; g.ents.push({ at: now, by: actor, kind: 'event', text: 'Vendor bill ' + (bill.docNo || '') + ' from ' + bill.vendorName + ' covers ' + (g.names = (g.names ? g.names + ', ' : '') + it.item) + (rv ? ' · received' : (rq > 0 ? ' · received ' + rq + ' of ' + oq : '')) + (vf ? ' · verified' : '') }); }
           });
         });
       }
@@ -2170,7 +2192,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var pid = e && e.photo || '';
         var np = (await uploadPhoto(w, 'vb-cam')) || (await uploadPhoto(w, 'vb-gal')) || (await uploadPhoto(w, 'vb-pdf')); if (np) pid = np;
         var keys = [].map.call(w.querySelectorAll('.vb-c:checked'), function (c) { return c.value; });
-        var recvOf = {}, verOf = {};
+        var recvOf = {}, verOf = {}, qtyOf2 = {};
+        w.querySelectorAll('.vbi').forEach(function (row) { var qq = row.querySelector('.vb-q'); qtyOf2[row.dataset.k] = Number(qq.value) || 0; });
         w.querySelectorAll('.vb-r').forEach(function (c) { if (c.checked) recvOf[c.value] = 1; }); w.querySelectorAll('.vb-v').forEach(function (c) { if (c.checked) verOf[c.value] = 1; });
         var allR = keys.length ? keys.every(function (k) { return recvOf[k]; }) : (!e && $('#vb-recv') ? $('#vb-recv').value === 'yes' : !!(e && e.recv));
         var allV = keys.length ? keys.every(function (k) { return verOf[k]; }) : !!(e && e.ver);
@@ -2180,7 +2203,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var o = { id: bid, type: 'bill', date: date, item: title || 'Vendor bill', amount: fin, vendorId: vendorId, cat: 'Vendor bill', dept: '', by: (e && e.by) || me(), appr: (e && e.appr) || '', doc: doc, docNo: no, mode: 'credit', due: due, recv: allR, recvBy: allR ? (rby || me()) : '', recvAt: allR ? ((e && e.recvAt) || now) : '', mrp: mrp > 0 ? mrp : '', disc: disc > 0 ? disc : '', links: keys.join(','), ver: allV, verBy: allV ? ((e && e.verBy) || me()) : '', verAt: allV ? ((e && e.verAt) || now) : '', note: keys.length ? plural(keys.length, 'item') + ' on this bill' : (e && e.note) || '' };
         if (pid) o.photo = pid;
         applyState(await tcall('expSave', [o]));
-        await syncItems(keys, Object.keys(linked), { id: bid, amount: fin, vendorId: vendorId, vendorName: vendorName, docNo: no, doc: doc, date: date, due: due, photo: pid, recvBy: rby, recvOf: recvOf, verOf: verOf });
+        await syncItems(keys, Object.keys(linked), { id: bid, amount: fin, vendorId: vendorId, vendorName: vendorName, docNo: no, doc: doc, date: date, due: due, photo: pid, recvBy: rby, recvOf: recvOf, verOf: verOf, qtyOf: qtyOf2 });
         w.hidden = true; renderList(); if (!sheet.hidden) renderSheet(); toast('Bill saved');
       } catch (er) { err.textContent = errMsg(er); this.disabled = false; }
     };
@@ -2244,16 +2267,20 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function recvForm(idx) {
     var r = cur(); if (!r || !r.items[idx]) return;
     var it = r.items[idx];
-    var w = dlg('<h2>Goods received</h2><p class="hint">' + esc(it.item) + ' from ' + esc(it.vendorName || 'the vendor') + '</p>' + field('Received by', '<input id="gr-by" type="text" list="dl-staff" value="' + esc(ME ? ME.name : '') + '">') + field('Note', '<input id="gr-note" type="text" placeholder="Optional, for example: 2 boxes short">') + '<p class="err" id="gr-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="gr-ok">Save</button><button type="button" class="btn" id="gr-x">Close</button></div>');
+    var w = dlg('<h2>Goods received</h2><p class="hint">' + esc(it.item) + ' from ' + esc(it.vendorName || 'the vendor') + '</p>' + (function () { var q = recvInfo(it); return '<p class="hint">Required <b>' + q.ordered + (it.unit ? ' ' + esc(it.unit) : '') + '</b> · received so far <b>' + q.got + '</b> · due <b>' + q.due + '</b></p>' + field('Quantity received now', '<input id="gr-q" type="number" inputmode="decimal" min="0" step="any" value="' + q.due + '">'); })() + field('Received by', '<input id="gr-by" type="text" list="dl-staff" value="' + esc(ME ? ME.name : '') + '">') + field('Note', '<input id="gr-note" type="text" placeholder="Optional, for example: 2 boxes short">') + '<p class="err" id="gr-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="gr-ok">Save</button><button type="button" class="btn" id="gr-x">Close</button></div>');
     $('#gr-x').onclick = function () { w.hidden = true; };
     $('#gr-ok').onclick = async function () {
       var by = $('#gr-by').value.trim(); if (!by) { $('#gr-e').textContent = 'Type who received it.'; return; }
       this.disabled = true;
       try {
         var now = new Date().toISOString(), items = r.items.map(function (x) { return Object.assign({}, x); });
-        items[idx].received = true; items[idx].receivedBy = by; items[idx].receivedAt = now;
+        var q0 = recvInfo(it), nowQ = Number($('#gr-q').value);
+        if (!(nowQ > 0)) { $('#gr-e').textContent = 'Type the quantity received.'; $('#gr-ok').disabled = false; return; }
+        var tot = round2(q0.got + nowQ); if (q0.ordered && tot > q0.ordered) tot = q0.ordered;
+        items[idx].recvQty = tot; items[idx].received = !q0.ordered || tot >= q0.ordered; items[idx].receivedBy = by; items[idx].receivedAt = now;
         var note = $('#gr-note').value.trim();
-        var fields = applyItems(r, items, [{ at: now, by: ME.name, kind: 'event', text: it.item + ' · goods received by ' + by + (note ? '. ' + note : '') }], now, ME.name);
+        if (!items[idx].received) note = ('Received ' + tot + ' of ' + q0.ordered + ', ' + round2(q0.ordered - tot) + ' due' + (note ? '. ' + note : ''));
+        var fields = applyItems(r, items, [{ at: now, by: ME.name, kind: 'event', text: it.item + ' · goods ' + (items[idx].received ? 'received' : 'part received') + ' by ' + by + (note ? '. ' + note : '') }], now, ME.name);
         await db.doc('requests/' + r.id).update(fields);
         w.hidden = true; renderSheet(); toast('Marked as received');
       } catch (err) { $('#gr-e').textContent = errMsg(err); $('#gr-ok').disabled = false; }
@@ -2689,7 +2716,11 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   function billOf(r, it) { return it.bill || ((it.billImg || r.billImg) ? 'yes' : ''); }
   function billTxt(b) { return b === 'yes' ? '<span class="ok">Yes</span>' : b === 'no' ? '<span class="bad">No bill</span>' : '<span class="muted">Not recorded</span>'; }
-  function arrivedTxt(x) { return x.bought ? '<b class="ok">' + esc(qtyOf(x.it)) + '</b>' : '<span class="muted">0</span>'; }
+  function arrivedQty(it) {
+    var q = recvInfo(it); if (it.pay !== 'vendor' || (it.received && q.due <= 0)) return esc(qtyOf(it));
+    return esc(String(q.got) + (it.unit ? ' ' + it.unit : '')) + ' <small class="bad">of ' + esc(String(q.ordered)) + ' · due ' + esc(String(q.due)) + '</small>';
+  }
+  function arrivedTxt(x) { return x.bought ? '<b class="ok">' + arrivedQty(x.it) + '</b>' : '<span class="muted">0</span>'; }
   function pWhy(x) {
     var w = x.st.cat === 'done' ? rowRemark(x.r, x.it) : whyText(x.r, x.it);
     return w;
@@ -2697,7 +2728,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function purchaseCard(x) {
     var r = x.r, it = x.it, st = x.st, open = isOpen(r), due = dueInfo(r), b = billOf(r, it), why = pWhy(x);
     var facts = '';
-    if (x.bought) facts = '<div class="pf"><div><small>Arrived</small><b class="ok">' + esc(qtyOf(it)) + '</b></div><div><small>Per unit</small><b>' + (it.price != null ? esc(money(it.price)) : '-') + '</b></div><div><small>Total</small><b>' + (it.lineTotal != null ? esc(money(it.lineTotal)) : '-') + '</b></div><div><small>Bill</small><b>' + billTxt(b) + '</b></div></div>' +
+    if (x.bought) facts = '<div class="pf"><div><small>Arrived</small><b class="ok">' + arrivedQty(it) + '</b></div><div><small>Per unit</small><b>' + (it.price != null ? esc(money(it.price)) : '-') + '</b></div><div><small>Total</small><b>' + (it.lineTotal != null ? esc(money(it.lineTotal)) : '-') + '</b></div><div><small>Bill</small><b>' + billTxt(b) + '</b></div></div>' +
       '<div class="lc-sub">Bought by <b>' + esc(it.by || r.buyer || '-') + '</b> from <b>' + esc(it.shop || r.shop || '-') + '</b>' + (it.at ? ' · ' + esc(fmtDTs(it.at)) + ' · after ' + esc(elapsedText(r.createdAt, it.at)) : '') + '</div>';
     return '<div class="lc pc ledc ' + st.cat + '" role="button" tabindex="0" data-id="' + esc(r.id) + '">' +
       '<div class="lc-top"><div class="lc-title">' + esc(it.item) + ' <span class="q">ordered ' + esc(qtyOf(it)) + '</span></div>' + st.html + '</div>' +
