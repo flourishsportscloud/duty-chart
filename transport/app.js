@@ -1475,18 +1475,19 @@ function ldTemp(l){const p='lt_'+l+'_';return Object.keys(S.ss||{}).filter(k=>k.
 function ldStatus(no){return ((S.ssList||{})['lst_R'+no]||{}).st||''}
 function ldName(key){if(key[0]==='R'){const r=lregRows().find(x=>'R'+x[0]===key);return r?lregLabel(r):key}const k=KID[key.slice(1)];return k?k.name:key}
 function ldClsOf(key){if(key[0]==='R'){const r=lregRows().find(x=>'R'+x[0]===key);return r?lregCls(r):''}const k=KID[key.slice(1)];return k?shortCls(k.cls):''}
-async function ldRecv(l,key){const id='ld_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  await store.set('att/'+S.date+'/ss/'+id,{l,key,recv:{time:nowT(),by:meBy()},del:null,at:Date.now(),ts:Date.now()})}
+async function ldRecv(l,key){if(ldItems(l).some(x=>x.key===key))return false;const id='ld_'+l+'_'+key;if((S.ss||{})[id])return false;
+  await store.set('att/'+S.date+'/ss/'+id,{l,key,recv:{time:nowT(),by:meBy()},del:null,at:Date.now(),lock:1,ts:Date.now()});return true}
 async function ldSet(id,fn){const cur=(S.ss||{})[id];if(!cur)return;const v=fn(JSON.parse(JSON.stringify(cur)));v.ts=Date.now();await store.set('att/'+S.date+'/ss/'+id,v)}
 function ldStats(l){const it=ldItems(l);const del=it.filter(x=>x.del).length;return {recv:it.length,del,pend:it.length-del,items:it}}
 const nmOnly=b=>String(b||'').split(' (')[0];
+let LD_ARM={k:'',t:0};
 function ldEntriesHtml(l,key,view){const it=ldItems(l).filter(x=>x.key===key);if(!it.length)return '';
   return '<div class="lde">'+it.map((x,i)=>'<div class="ldx'+(x.del?' ok':' wait')+'"><b>🍱 '+(i+1)+'</b> Received <b>'+esc(x.recv.time)+'</b> <i>'+esc(nmOnly(x.recv.by))+'</i>'+
-    (x.del?' → Delivered <b>'+esc(x.del.time)+'</b> <i>'+esc(nmOnly(x.del.by))+'</i>'+(!view&&canDel()?' <button class="lnk" data-ldundo="'+x.id+'">undo</button>':''):(!view&&canDel()?' <button class="btn sm ldgo" data-lddel="'+x.id+'">✓ Delivered</button>':' <span class="ldaw">Awaiting delivery</span>'))+
-    (!view&&(canSt()||(x.recv.by===meBy()&&!x.del))?' <button class="lnk" data-ldx="'+x.id+'" aria-label="Remove entry">✕</button>':'')+'</div>').join('')+'</div>'}
+    (x.del?' → Delivered <b>'+esc(x.del.time)+'</b> <i>'+esc(nmOnly(x.del.by))+'</i>':(!view&&canDel()?' <button class="btn sm ldgo" data-lddel="'+x.id+'">✓ Delivered</button>':' <span class="ldaw">Awaiting delivery</span>'))+
+    ' <span class="ldlock" title="Locked – cannot be changed">🔒</span>'+'</div>').join('')+'</div>'}
 function ldRow(l,key,no,name,cls,extra,view){const it=ldItems(l).filter(x=>x.key===key);const pend=it.some(x=>!x.del);
   return '<div class="nrow ldrow'+(pend?' pend':it.length?' done':'')+'"><span class="no">'+no+'</span><div class="nb"><div class="nn">'+esc(name)+'</div><div class="nd">'+esc(cls)+(extra||'')+'</div>'+ldEntriesHtml(l,key,view)+'</div>'+
-    '<div class="nr">'+(!view&&canRecv()?'<button class="btn sm" data-ldrecv="'+l+'|'+key+'">+ Received</button>':'')+(it.length?'<span class="tag t-'+(pend?'LATE':'P')+'">'+it.filter(x=>x.del).length+'/'+it.length+' delivered</span>':'')+'</div></div>'}
+    '<div class="nr">'+(!view&&canRecv()&&!it.length?'<button class="btn sm ldrb'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?' armed':'')+'" data-ldrecv="'+l+'|'+key+'">'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?'Tap again to confirm':'+ Received')+'</button>':'')+(it.length?'<span class="tag t-'+(pend?'LATE':'P')+'">'+it.filter(x=>x.del).length+'/'+it.length+' delivered</span>':'')+'</div></div>'}
 function stChips(no,view){const st=ldStatus(no);if(view||!canSt())return st?' · <span class="tag t-'+LST[st][1]+'">'+LST[st][0]+'</span>':' · <span class="tag t-U">Status not set</span>';
   return '<div class="ldst">'+['A','U','NA'].map(k=>'<button class="sbo sm'+(st===k?' on '+(k==='A'?'g':k==='U'?'r':'n'):'')+'" data-ldst="'+no+'|'+k+'">'+LST[k][0]+'</button>').join('')+'</div>'}
 function ldOverview(){const A=ldStats('SCH'),B=ldStats('SB');const cnt={A:0,U:0,NA:0,'':0};lregRows().forEach(r=>cnt[ldStatus(r[0])]++);
@@ -1826,11 +1827,11 @@ document.addEventListener('click',async e=>{
   if(t.dataset.lappr){LS.set('lunchTyp',t.dataset.lappr);render();return}
   if(t.dataset.dlvt){LS.set('dlvTab',t.dataset.dlvt);render();return}
   if(t.dataset.ldf!==undefined){LS.set('ldF',t.dataset.ldf);render();return}
-  if(t.dataset.ldrecv){if(!canRecv()){toast('Only security guards and Admin mark Received');return}const [l,key]=t.dataset.ldrecv.split('|');await ldRecv(l,key);toast(ldName(key)+' – lunch received '+nowT());render();return}
-  if(t.dataset.lddel){if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
-  if(t.dataset.ldundo){if(!canDel())return;const id=t.dataset.ldundo;if(!confirm('Undo “Delivered” for '+ldName(S.ss[id].key)+'?'))return;await ldSet(id,x=>Object.assign(x,{del:null,undoBy:meBy(),undoAt:nowT()}));render();return}
-  if(t.dataset.ldx){const id=t.dataset.ldx;const x=S.ss[id];if(!x)return;if(!(canSt()||(x.recv.by===meBy()&&!x.del))){toast('Only Admin can remove this entry');return}
-    if(!confirm('Remove this lunch entry for '+ldName(x.key)+' (received '+x.recv.time+')?'))return;await ldSet(id,v=>Object.assign(v,{off:true,offBy:meBy(),offAt:nowT()}));toast('Entry removed');render();return}
+  if(t.dataset.ldrecv){if(!canRecv()){toast('Only security guards and Admin mark Received');return}const k=t.dataset.ldrecv,[l,key]=k.split('|');
+    if(!(LD_ARM.k===k&&Date.now()-LD_ARM.t<3000)){LD_ARM={k,t:Date.now()};t.classList.add('armed');t.textContent='Tap again to confirm';clearTimeout(window._ldarm);window._ldarm=setTimeout(()=>{if(LD_ARM.k===k){LD_ARM={k:'',t:0};renderDlv()}},3000);return}
+    LD_ARM={k:'',t:0};clearTimeout(window._ldarm);if(ldItems(l).some(x=>x.key===key)){toast('Already received – locked');render();return}
+    const ok=await ldRecv(l,key);toast(ok?ldName(key)+' – lunch received '+nowT()+' 🔒':'Already received – locked');render();return}
+  if(t.dataset.lddel){if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
   if(t.dataset.ldst){if(!canSt()){toast('Only Admin sets Approved / Unapproved / NA');return}const [no,k]=t.dataset.ldst.split('|');const cur=ldStatus(no);
     await store.set('config/ss-lst_R'+no,{st:cur===k?'':k,by:meBy(),at:fmtD(S.date)+' '+nowT(),ts:Date.now()});render();return}
   if(t.dataset.ldadd){if(!(canRecv()||canDel())){toast('Your login cannot add lunch entries');return}const [l,kid]=t.dataset.ldadd.split('|');
