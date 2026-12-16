@@ -248,7 +248,7 @@ const subjUniq=l=>[...new Set(l.map(canon))].sort(subjSort);
 const subjectsFor=c=>SUBJ.filter(s=>c>=s.c[0]&&c<=s.c[1]);
 const subjDef=(c,n)=>subjectsFor(c).find(s=>s.n===n);
 let _seen=null,_seenN=-1;
-function seenItems(){const k=Object.keys(DB);if(_seen&&_seenN===k.length)return _seen;const m={};k.forEach(p=>{const e=DB[p];if(e&&e.sec&&e.subj&&e.item){const key=+e.sec.slice(0,-1)+'|'+e.subj;(m[key]=m[key]||new Set()).add(e.item)}});_seen=m;_seenN=k.length;return m}
+function seenItems(){const k=Object.keys(DB);if(_seen&&_seenN===k.length)return _seen;const m={};k.forEach(p=>{const e=DB[p];if(e&&e.sec&&e.subj&&e.item&&!isDcr(e)){const key=+e.sec.slice(0,-1)+'|'+e.subj;(m[key]=m[key]||new Set()).add(e.item)}});_seen=m;_seenN=k.length;return m}
 function itemsFor(c,n){const o=CFG.items&&CFG.items[c+'|'+n];const d=subjDef(c,n);let r=(o&&o.length)?o.slice():d?d.i(c):NB3.slice();const sn=seenItems()[c+'|'+n];if(sn)sn.forEach(i=>{if(ITEMS.includes(i)&&!r.includes(i))r.push(i)});return ITEMS.filter(i=>r.includes(i))}
 /* ---------- teachers (same maps as the Teacher Prep & Checking apps) ---------- */
 const CT={'1A':'Sunita','1B':'Priyanshi Bhojak','1C':'Kanika','2A':'Deepmala','2B':'Deepali','2C':'Chhavi','3A':'Tina','3B':'Vahnisvari','3C':'Saroj','4A':'Pooja','4B':'Priya Shekhawat','4C':'Gauri','5A':'Anuradha','5B':'Reema','5C':'Devanshi Saini'};
@@ -394,7 +394,9 @@ const ERRS=[];
 addEventListener('error',e=>{ERRS.push((e.message||'error')+' @'+(e.lineno||0));if(ERRS.length>20)ERRS.shift();try{toast('Something went wrong — your saved data is safe. Reload if it looks wrong.')}catch(_){}});
 addEventListener('unhandledrejection',e=>{ERRS.push('promise: '+((e.reason&&e.reason.message)||e.reason));if(ERRS.length>20)ERRS.shift()});
 let _dv=0;const _dc={};
-const docs=k=>{const c=_dc[k];if(c&&c.v===_dv)return c.a;const a=Object.values(DB).filter(d=>d&&d.k===k);_dc[k]={v:_dv,a};return a};
+/* The DCR Desk is a separate app: rounds once opened here from a DCR item are kept on the server but never counted or listed in this app. */
+const isDcr=d=>!!d&&(d.src==='dcr'||/ · from DCR$/.test(d.lt||''));
+const docs=k=>{const c=_dc[k];if(c&&c.v===_dv)return c.a;const a=Object.values(DB).filter(d=>d&&d.k===k&&!isDcr(d));_dc[k]={v:_dv,a};return a};
 const entriesFor=(sec,subj)=>docs('e').filter(e=>e.sec===sec&&(!subj||canon(e.subj)===canon(subj))).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
 const testsFor=(sec,subj)=>docs('t').filter(e=>e.sec===sec&&(!subj||canon(e.subj)===canon(subj))).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
 const nOf=sec=>(ROSTER[sec]||[]).length;
@@ -558,14 +560,14 @@ function viewCheck(){
   if(!U.subj){
     const rs=docs('e').filter(e=>e.sec===sec),rt=docs('t').filter(t=>t.sec===sec),wk=dayAgo(7),w=zero();rs.filter(e=>e.date>=wk).forEach(e=>addT(w,tally(e)));
     const op=followItems().filter(x=>x.e.sec===sec&&x.c!=='A').length,rr=rateOf(w);
-    let h='<div class="kpis">'+kpi('Checks this week',rs.filter(e=>e.date>=wk).length,sec+' · all subjects','#1B3156')+kpi('Completion rate',rr==null?'—':rr.toFixed(0)+'%','of submitted work checked','#1E9E6A')+kpi('Open defaulters',op,'not submitted / incomplete','#D93A4B')+kpi('Tests this week',rt.filter(t=>t.date>=wk).length,'marks recorded','#572686')+'</div>'+recentBar(sec)+dcrCard(sec,'')+'<div class="stepcap"><span class="stepn">1</span>Choose the subject <span class="muted">· '+sec+' · '+nOf(sec)+' students</span></div><div class="tiles2">';
+    let h='<div class="kpis">'+kpi('Checks this week',rs.filter(e=>e.date>=wk).length,sec+' · all subjects','#1B3156')+kpi('Completion rate',rr==null?'—':rr.toFixed(0)+'%','of submitted work checked','#1E9E6A')+kpi('Open defaulters',op,'not submitted / incomplete','#D93A4B')+kpi('Tests this week',rt.filter(t=>t.date>=wk).length,'marks recorded','#572686')+'</div>'+recentBar(sec)+'<div class="stepcap"><span class="stepn">1</span>Choose the subject <span class="muted">· '+sec+' · '+nOf(sec)+' students</span></div><div class="tiles2">';
     subjectsFor(U.cls).forEach(x=>{const es=entriesFor(sec,x.n),ts=testsFor(sec,x.n),last=es.concat(ts).map(r=>r.date).sort().pop();
       h+='<button class="stile" style="--c:'+colOf(x.d)+'" data-act="subj" data-v="'+esc(x.n)+'"><b>'+esc(x.n)+'</b><small>'+esc(teacherOf(sec,x.n)||'Teacher not set')+'</small><small>'+(last?(es.length+ts.length)+' records · last '+fD(last):'No records yet')+'</small></button>'});
     return h+'</div>';
   }
   let its=itemsFor(U.cls,U.subj);if(!its.includes('Test Notebook'))its=its.concat(['Test Notebook']);
   let h='<button class="crumb" data-act="subjclr">‹ All subjects</button><div class="card" style="padding:12px 14px"><div class="eh"><h3 style="margin:0">'+esc(U.subj)+'</h3><span class="badge g">'+sec+'</span></div><div class="small muted">Teacher · <b style="color:var(--ink)">'+esc(teacherOf(sec,U.subj)||'not set')+'</b></div></div>';
-  h+=dcrCard(sec,U.subj);h+='<div class="stepcap"><span class="stepn">2</span>What are you checking?</div><div class="tiles2">'+its.map(itile).join('')+'</div>';
+  h+='<div class="stepcap"><span class="stepn">2</span>What are you checking?</div><div class="tiles2">'+its.map(itile).join('')+'</div>';
   const rec=entriesFor(sec,U.subj).concat(testsFor(sec,U.subj)).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
   h+='<div class="stepcap" style="margin-top:18px">All records · '+esc(U.subj)+' · '+sec+'</div>';
   if(!rec.length)h+='<div class="empty">Nothing recorded yet for '+esc(U.subj)+' in '+sec+'.<br>Pick an item above to begin.</div>';
@@ -1235,7 +1237,7 @@ function buildX(k){
   }
   if(k==='xpc'){
     const cs=xCls(),secs=xSecs(cs,[]).sort(secSort),by={};
-    secs.forEach(sec=>E.filter(e=>e.sec===sec&&xOk(e.sec,e.subj)).forEach(e=>{const t=tally(e);if(t.R>0||t.P>0){const tn=teacherOf(sec,e.subj)||'Teacher not set';(by[tn]=by[tn]||[]).push(e)}}));dcrLoad();secs.forEach(sec=>dcrRows(sec,'').filter(x=>!x.done&&xOk(sec,x.subj)).forEach(x=>{const tn=teacherOf(sec,x.subj)||'Teacher not set';(by[tn]=by[tn]||[]).push({sec,date:x.date,subj:x.subj,item:x.item,ls:'',lt:x.name+' · from DCR (not opened yet)',m:x.m,ts:0,k:'e'})}));
+    secs.forEach(sec=>E.filter(e=>e.sec===sec&&xOk(e.sec,e.subj)).forEach(e=>{const t=tally(e);if(t.R>0||t.P>0){const tn=teacherOf(sec,e.subj)||'Teacher not set';(by[tn]=by[tn]||[]).push(e)}}));
     const tables=Object.keys(by).sort((a,b)=>a.localeCompare(b)).map(tn=>{const L=by[tn].sort((a,b)=>a.date.localeCompare(b.date)||secSort(a.sec,b.sec));
       return{meta:{sec:'Teacher',subj:tn,teacher:'',note:L.length+' check'+(L.length===1?'':'s')+' waiting · oldest first'},cols:['Date','Class','Subject','Item','Lesson','● Received, awaiting check','Not yet marked','Days waiting','Students waiting'],rows:L.map(e=>{const t=tally(e),d=xDays(e.date),w=[],r=xNames(e.sec,s=>e.m[s]==='R',10),u=xNames(e.sec,s=>!e.m[s],10);if(r)w.push('Received: '+r);if(u)w.push('Not marked: '+u);return[fD(e.date),e.sec,e.subj,IT_SHORT[e.item]||e.item,lessonLabel(e),[String(t.R),t.R?R_AMB:''],String(t.P),[String(d),d>=3?R_RED:''],w.join('\n')||'—']}),none:''}});
     return{title:'Pending checking',sub:'classes '+cs.join(', ')+' · work received but not yet checked, and marks still to enter · listed by teacher A–Z, not ranked · '+fD(today()),tables:tables.length?tables:[{cols:['Teacher'],rows:[],none:'Nothing is waiting to be checked.'}]};
