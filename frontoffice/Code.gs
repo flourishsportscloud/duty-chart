@@ -18,17 +18,17 @@ const DIARY_API = "https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vc
 const OWNERS = ["Rahul Yadav", "Harsh Yadav"];              /* always admin, cannot be removed */
 const DEFAULT_USERS = [                                     /* first user list; change it later inside the app (Settings) */
   { n: "Santosh Yadav", r: "admin" }, { n: "Surender Yadav", r: "admin" }, { n: "Sharda Yadav", r: "admin" },
-  { n: "Megha Shekhawat", r: "fo" }, { n: "Harshvardhan Soni", r: "fo" }, { n: "Vaishali Rathore", r: "fo" },
+  { n: "Harshvardhan Soni", r: "fo" }, { n: "Vaishali Rathore", r: "fo" },
   { n: "Preeti Jain", r: "fo" }, { n: "Narendra Dara", r: "fo" }, { n: "Sumedha", r: "fo" }
 ];
-const COLS = ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "staff", "onb"];
+const COLS = ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "staff", "onb", "fam", "cfg"];
 const ACCESS = {
   admin: COLS,
-  fo: ["enq", "cand", "meet", "desk", "cel", "stu", "tc"],
+  fo: ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "fam", "cfg"],
   counsellor: ["enq"],
   hr: ["staff", "onb", "cand"]
 };
-const TAB = { enq: "Admission Enquiries", cand: "Careers", meet: "Office Meetings", desk: "Desk Information", cel: "Celebrations", stu: "Students", tc: "TC Cases", staff: "Staff", onb: "Joining & Exit" };
+const TAB = { enq: "Admission Enquiries", cand: "Careers", meet: "Office Meetings", desk: "Desk Information", cel: "Celebrations", stu: "Students", tc: "TC Cases", staff: "Staff", onb: "Joining & Exit", fam: "Siblings & Cousins", cfg: "Settings" };
 const TOKEN_DAYS = 30, MAX_CHARS = 45000, MAX_FILE = 12 * 1024 * 1024;
 
 function setupFrontOffice() {
@@ -166,7 +166,7 @@ function put(me, ops) {
           if (pos[id] != null) rows[pos[id]] = row; else { pos[id] = rows.length; rows.push(row); }
           delete gone[id];
         } else if (op.k === "d") {
-          if (me.role !== "admin" && c !== "enq" && c !== "cand") fail("Only the Director can delete here.");
+          if (me.role !== "admin" && c !== "enq" && c !== "cand" && c !== "fam") fail("Only the Director can delete here.");
           gone[id] = 1;
         } else fail("bad data");
       });
