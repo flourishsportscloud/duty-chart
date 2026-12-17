@@ -323,7 +323,7 @@ const API={
     const vendorId=str(e.vendorId,40);
     if(vendorId&&!findRow_("Vendors",vendorId))fail("Choose a vendor from the list.");
     if(type==="pay"&&!vendorId)fail("A payment needs a vendor.");
-    const MODES=["cash","upi","bank","cheque","credit"],DOCS=["bill","challan","none"];
+    const MODES=["cash","upi","bank","cheque","credit"],DOCS=["bill","challan","ss","voucher","none"];
     const mode=MODES.includes(e.mode)?e.mode:"cash",doc=DOCS.includes(e.doc)?e.doc:"none";
     let id=str(e.id,40);let isNew=!id;if(isNew)id="e"+ctx.H.salt().slice(0,12);else if(/^vb[a-z0-9]{6,24}$/.test(id)&&!findRow_("Expenses",id))isNew=true;
     if(!/^[A-Za-z0-9_-]{2,40}$/.test(id))fail("Unknown entry.");
