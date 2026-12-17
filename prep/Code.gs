@@ -46,6 +46,21 @@ function read_(test){
     if(v[4] === true || v[4] === 'TRUE') return {p: v[0], del: 1};
     let j = null; try{ j = JSON.parse(body[i].join('')); }catch(e){} return j ? {p: v[0], j: j} : null; }).filter(Boolean);
 }
+/* one mark or remark put into a record, with the name and time; returns the line for the Log */
+function marks_(cur, fields, who, now){
+  fields = fields && typeof fields === 'object' ? fields : {};
+  const role = /^(Dean|PL)$/.test(String(fields.role)) ? String(fields.role) : ''; let changed = 0;
+  Object.keys(fields).forEach(k => {
+    let v = fields[k];
+    if(FIELDS.indexOf(k) >= 0){ if(!/^[XPDN]$/.test(String(v))) return; }
+    else if(TEXT_FIELDS.indexOf(k) >= 0){ v = String(v || '').slice(0, 200); }
+    else return;
+    cur[k] = v; cur[k + '_by'] = who; cur[k + '_role'] = role; cur[k + '_at'] = now; changed++;
+  });
+  if(!changed) fail('Nothing to save.');
+  cur.by = who; cur.role = role; cur.t = now;
+  return Object.keys(fields).filter(k => k !== 'role').map(k => k + '=' + String(fields[k]).slice(0, 40)).join(', ');
+}
 function get_(path){ const d = read_(v => v[0] === path)[0]; return d && d.j ? d.j : null; }
 function write_(path, obj, who, what){
   const coll = coll_(path), json = JSON.stringify(obj);
@@ -96,20 +111,37 @@ const API = {
   // a mark or remark on one lesson: merged into the record, name and time stamped by the server
   merge(path, fields, who){
     if(coll_(path) !== 'status') fail('Bad record.');
-    fields = fields && typeof fields === 'object' ? fields : {};
-    const role = /^(Dean|PL)$/.test(String(fields.role)) ? String(fields.role) : '';
-    const now = Date.now(), cur = get_(path) || {}; let changed = 0;
-    Object.keys(fields).forEach(k => {
-      let v = fields[k];
-      if(FIELDS.indexOf(k) >= 0){ if(!/^[XPDN]$/.test(String(v))) return; }
-      else if(TEXT_FIELDS.indexOf(k) >= 0){ v = String(v || '').slice(0, 200); }
-      else return;
-      cur[k] = v; cur[k + '_by'] = who; cur[k + '_role'] = role; cur[k + '_at'] = now; changed++;
-    });
-    if(!changed) fail('Nothing to save.');
-    cur.by = who; cur.role = role; cur.t = now;
-    const rev = write_(path, cur, who, Object.keys(fields).filter(k => k !== 'role').map(k => k + '=' + String(fields[k]).slice(0, 40)).join(', '));
+    const cur = get_(path) || {}, what = marks_(cur, fields, who, Date.now());
+    const rev = write_(path, cur, who, what);
     return {rev: rev, j: cur};
+  },
+  // several marks from one phone in one request: same rules as merge, one pass over the sheet.
+  // Each item carries its own name; a mark that breaks a rule is refused alone, the rest are saved.
+  mergeMany(items){
+    items = Array.isArray(items) ? items.slice(0, 80) : []; if(!items.length) fail('Nothing to save.');
+    const sh = sheet_('Docs'), n = Math.max(0, sh.getLastRow() - 1), W = HEAD.length + DOC_CHUNKS, now = Date.now();
+    const rowAt = {}; if(n) sh.getRange(2,1,n,1).getValues().forEach((r,i) => { const k = String(r[0]); if(!(k in rowAt)) rowAt[k] = i + 2; });
+    const cur = {}, order = [], logs = [], res = [];
+    items.forEach(it => { let path = '';
+      try{ path = String(it && it.path || ''); const who = who_(it && it.who); if(coll_(path) !== 'status') fail('Bad record.'); res.push({p: path, who: who, fields: it.fields}); }
+      catch(x){ const m = String(x && x.message || x); res.push({p: path, ok: 0, err: m === 'NAME' ? 'Type your full name first.' : m}); } });
+    res.forEach(r => { if(r.err || (r.p in cur)) return; let j = null; const row = rowAt[r.p];   // sheet reads are outside the per-mark checks: a sheet failure fails the whole request and the phone sends it again
+      if(row){ const v = sh.getRange(row,1,1,W).getValues()[0]; if(!(v[4] === true || v[4] === 'TRUE')){ try{ j = JSON.parse(v.slice(HEAD.length).join('')); }catch(e){} } }
+      cur[r.p] = j || {}; });
+    res.forEach(r => { if(r.err) return;
+      try{ const next = JSON.parse(JSON.stringify(cur[r.p])), what = marks_(next, r.fields, r.who, now);
+        if(JSON.stringify(next).length > CHUNK*DOC_CHUNKS) fail('This record is too large to save.');
+        cur[r.p] = next; if(order.indexOf(r.p) < 0) order.push(r.p); logs.push([r.who, r.p, what]); r.ok = 1; }
+      catch(x){ r.ok = 0; r.err = String(x && x.message || x); } });
+    let rev = rev_();
+    if(order.length){ props_().setProperty('rev', String(rev + order.length));   // numbers are reserved before the rows are written
+      const iso = new Date().toISOString(), fresh = [];
+      order.forEach(p => { rev++; const json = JSON.stringify(cur[p]);
+        const row = [p, 'status', 'status', rev, false, iso].concat(Array.from({length: DOC_CHUNKS}, (_, i) => json.slice(i*CHUNK, (i+1)*CHUNK)));
+        if(rowAt[p]) sh.getRange(rowAt[p],1,1,W).setValues([row]); else fresh.push(row); });
+      if(fresh.length) sh.getRange(sh.getLastRow()+1,1,fresh.length,W).setValues(fresh);
+      try{ const lg = sheet_('Log'), t = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); lg.getRange(lg.getLastRow()+1,1,logs.length,4).setValues(logs.map(l => [t].concat(l))); }catch(e){} }
+    return {rev: rev, res: res.map(r => r.ok ? {ok: 1, p: r.p, j: cur[r.p]} : {ok: 0, p: r.p, err: r.err})};
   },
   // lesson plans for a month (loading a planner, setting a lesson's date): Dean / Director only
   set(path, obj, who){
@@ -162,7 +194,7 @@ function doPost(e){
   let req = {}; try{ req = JSON.parse(e.postData.contents); }catch(x){}
   const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
   const fn = API[req.fn]; if(!fn) return out({ok: false, err: 'Unknown request.'});
-  const write = ['merge','set','importFile','sop'].indexOf(req.fn) >= 0, lock = LockService.getScriptLock();
+  const write = ['merge','mergeMany','set','importFile','sop'].indexOf(req.fn) >= 0, lock = LockService.getScriptLock();
   try{
     let args = req.args || [];
     const who = who_(req.who);
@@ -170,6 +202,7 @@ function doPost(e){
     else if(req.fn === 'importFile') args = [args[0], who];
     else if(req.fn === 'upload') args = args.slice(0, 4).concat([who]);
     else if(req.fn === 'sop') args = args.slice(0, 4);
+    else if(req.fn === 'mergeMany') args = args.slice(0, 1);
     else if(write) args = args.slice(0, 2).concat([who]);
     if(write && !lock.tryLock(25000)) return out({ok: false, err: 'Server busy, trying again.'});
     return out({ok: true, v: fn.apply(null, args)});
