@@ -93,7 +93,7 @@ tbody tr:hover{background:#F7F9FD}tr.cl{cursor:pointer}
 .att:last-child{border:0}.att .m{flex:1;min-width:0}.att b{color:var(--navy)}
 .att .x{font-size:12px;color:var(--mut);white-space:nowrap}
 .mut{color:var(--mut)}.empty{text-align:center;color:var(--mut);padding:34px 10px}
-.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:10px;padding:10px 18px;font-weight:600;font-size:13px;z-index:90;box-shadow:0 8px 24px rgba(20,35,63,.35)}
+.toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 74px);left:50%;transform:translateX(-50%);max-width:92vw;width:max-content;background:var(--navy);color:#fff;border-radius:10px;padding:10px 18px;font-weight:600;font-size:13px;z-index:90;box-shadow:0 8px 24px rgba(20,35,63,.35);pointer-events:none;text-align:center}
 .loginw{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#1B3156,#14233F)}
 .loginc{background:#fff;border-radius:14px;padding:26px;width:560px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
 .roles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
@@ -541,10 +541,10 @@ GH.gate=function(){
 /* Save engine: every edit goes into a persistent queue (IndexedDB), is sent one record at a time with retry,
    and is merged by item id with whatever other people saved meanwhile. Pending records are never overwritten by the server copy. */
 var C={},VER=0,subs=[],started=false,first=false,busy=false;
-var Q={},QV={},BASE={},STAT={pending:0,state:'ok',warn:''},sl=[],flushing=false,tries=0,ft=null,pq=null;
+var Q={},QV={},BASE={},DEAD=[],STAT={pending:0,state:'ok',warn:'',err:'',dead:0},sl=[],flushing=false,tries=0,ft=null,pq=null;
 var J=function(x){return JSON.stringify(x)},CL=function(x){return x==null?x:JSON.parse(J(x))};
 var isO=function(x){return x&&typeof x==='object'&&!Array.isArray(x)};
-function stat(){STAT.pending=Object.keys(Q).length;sl.forEach(function(f){try{f(STAT)}catch(e){}})}
+function stat(){STAT.pending=Object.keys(Q).length;STAT.dead=DEAD.length;sl.forEach(function(f){try{f(STAT)}catch(e){}})}
 GH.stat=STAT;GH.onStat=function(f){sl.push(f)};
 function persistQ(){clearTimeout(pq);pq=setTimeout(async function(){try{await GH.cset('queue',{Q:Q,BASE:(function(){var b={};Object.keys(Q).forEach(function(k){if(BASE[k]!=null)b[k]=BASE[k]});return b})()});if(STAT.warn==='storage'){STAT.warn='';stat()}}catch(e){STAT.warn='storage';stat()}},200)}
 function allId(a){return a.every(function(x){return x&&typeof x==='object'&&x.id!=null})}
@@ -603,18 +603,29 @@ async function flush(){
     while(Object.keys(Q).length){
       if(navigator.onLine===false){STAT.state='offline';stat();return}
       var k=Object.keys(Q)[0];
-      try{STAT.state='saving';stat();await sendOne(k);tries=0}
-      catch(e){tries++;STAT.state='retry';stat();backoff();return}
+      if(Q[k].v==null||typeof Q[k].v!=='object'||Array.isArray(Q[k].v)){setAside(k,'empty record');continue}
+      try{STAT.state='saving';stat();await sendOne(k);tries=0;STAT.err=''}
+      catch(e){var m=String(e&&e.message||e);STAT.err=m;
+        if(/^(bad key|bad data|too large)$/i.test(m)){setAside(k,m);tries=0;continue}   /* refused for good: retrying cannot help */
+        tries++;STAT.state='retry';stat();backoff();return}
     }
     STAT.state='ok';stat();setTimeout(pull,400)
   }finally{flushing=false}}
 GH.flush=flush;
+/* A change the server will never accept is moved out of the queue so it cannot block the others.
+   It is kept on this phone (Dead list, shown when the save pill is tapped) and reported to the server's error log. */
+function setAside(k,why){var e=Q[k];delete Q[k];delete QV[k];
+  DEAD.push({k:k,why:why,at:Date.now(),v:e&&e.v});if(DEAD.length>30)DEAD=DEAD.slice(-30);
+  try{GH.cset('dead',DEAD)}catch(x){}persistQ();stat();
+  try{GH.api('clientlog',[{m:'Save set aside: '+k+' ('+why+')',w:'queue',u:String(navigator.userAgent||'').slice(0,160)}]).catch(function(){})}catch(x){}}
+GH.queueInfo=function(){return{pending:Object.keys(Q).map(function(k){return k}),dead:DEAD.map(function(d){return{k:d.k,why:d.why,at:d.at}}),err:STAT.err,state:STAT.state}};
+GH.retryNow=function(){tries=0;clearTimeout(ft);flush()};
 var dkey=function(){return 'docs_'+String(GH.who.name||'').trim().toLowerCase()};
 var sdt=null;function saveDocs(){clearTimeout(sdt);sdt=setTimeout(function(){try{GH.cset(dkey(),{C:C,VER:VER})}catch(e){}},1500)}
 async function restoreDocs(){try{var s=await GH.cget(dkey());if(s&&s.C&&s.VER){C=s.C;VER=s.VER;Object.keys(Q).forEach(function(k){var e=Q[k];(C[e.c]=C[e.c]||{})[e.id]=CL(e.v)});   /* unsent edits stay on screen after a reopen */
   Object.keys(C).forEach(function(c){Object.keys(C[c]||{}).forEach(function(id){var k=c+'/'+id;if(!Q[k]&&C[c][id])BASE[k]=J(C[c][id])})});
   subs.forEach(function(x){try{x.cb(snap(x.col))}catch(e){}});return true}}catch(e){}return false}
-async function restoreQ(){try{var s=await GH.cget('queue');if(s&&s.Q){Object.keys(s.Q).forEach(function(k){Q[k]=s.Q[k];QV[k]=1;if(s.BASE&&s.BASE[k]!=null)BASE[k]=s.BASE[k];(C[Q[k].c]=C[Q[k].c]||{})[Q[k].id]=CL(Q[k].v)});stat();if(Object.keys(Q).length)flush()}}catch(e){}}
+async function restoreQ(){try{var dd=await GH.cget('dead');if(Array.isArray(dd))DEAD=dd}catch(e){}try{var s=await GH.cget('queue');if(s&&s.Q){Object.keys(s.Q).forEach(function(k){Q[k]=s.Q[k];QV[k]=1;if(s.BASE&&s.BASE[k]!=null)BASE[k]=s.BASE[k];(C[Q[k].c]=C[Q[k].c]||{})[Q[k].id]=CL(Q[k].v)});stat();if(Object.keys(Q).length)flush()}}catch(e){}}
 function queueSet(c,id,v){var k=c+'/'+id;Q[k]={c:c,id:id,v:CL(v)};QV[k]=(QV[k]||0)+1;(C[c]=C[c]||{})[id]=v;stat();persistQ();flush()}
 function snap(col){var m=C[col]||{};return{docs:Object.keys(m).filter(function(i){return m[i]}).map(function(i){return{id:i,data:function(){return m[i]}}})}}
 async function pull(){
@@ -737,7 +748,7 @@ function sbModal(id){
    +lab('When was the response given on Studybase?','<input type="datetime-local" name="w" value="'+locIn(x?x.at:Date.now())+'">')
    +lab('What was replied (optional)','<textarea name="note" rows="3" placeholder="e.g. Fee receipt shared, called parent">'+esc(x&&x.note||'')+'</textarea>')
    +(x?lab('Status',sel('st',[['done','Responded'],['clear','Not responded yet (clear)']],'done')):''),x?'Save':'Mark responded',v=>{
-    if(v.st==='clear'){if(ACK[id])delete ACK[id].sb;saveACK(id);toast('Response cleared');render(true);return}
+    if(v.st==='clear'){if(ACK[id]&&ACK[id].sb){delete ACK[id].sb;saveACK(id)}toast('Response cleared');render(true);return}
     const at=v.w?new Date(v.w).getTime():Date.now();if(!isFinite(at)){toast('Choose date and time');return false}
     ACK[id]=ACK[id]||{items:[]};ACK[id].sb={at,by:x?x.by:ME.name,note:(v.note||'').trim(),saved:Date.now(),editedBy:x?ME.name:''};saveACK(id);toast('Studybase response saved');render(true)});
 }
@@ -914,6 +925,7 @@ async function initDB(){
 }
 async function save(coll,store,key,id){
   lsSet(key,store);
+  if(store[id]==null)return;            /* nothing to send (would be refused by the server and block the queue) */
   if(DB){try{await DB.doc(coll+'/'+id).set(store[id]);SYNC='shared'}catch(e){SYNC='local';toast('Could not save. It is kept on this phone and will be sent again.')}paintSync()}
 }
 const saveFU=id=>save('followups',FU,'pc2_fu',id),saveCS=id=>save('calls',CS,'pc2_cs',id),saveREM=id=>save('remarks',REM,'pc2_rm',id),saveADD=id=>save('added',ADD,'pc2_ad',id),saveACK=id=>save('acks',ACK,'pc2_ak',id),saveCQ=id=>save('callreq',CQ,'pc2_cq',id);
@@ -1761,7 +1773,7 @@ function render0(keep){
   const ini=ME.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   $('#app').innerHTML='<div class="shell"><aside class="side"><div class="logo">'+MARK+'<div><b>Parent Connect</b><small>FIS · Bikaner</small></div></div>'
   +nav.map(n=>'<button class="nav '+(nv===n[0]?'on':'')+'" data-a="go" data-v="'+n[0]+'">'+ico(n[0])+n[1]+(n[2]?'<span class="cnt">'+n[2]+'</span>':'')+'</button>').join('')+'</aside>'
-  +'<div class="main"><div class="top"><img class="tlogo" src="../fis/fis-logo-192.png" alt="FIS"><div class="who" data-a="switch" title="Signed in as '+esc(ME.name)+' · '+esc(roleLbl())+'. Tap to switch user"><h1><span class="pcn">Parent Connect</span> · '+TITLES[view][0]+'</h1><div class="sub">'+(view==='fb'?'<b>Studybase · Diary · Call · FO</b>':esc(TITLES[view][1]))+'</div></div><span class="uchip" data-a="switch" title="Switch user">'+esc(ini)+'</span><span class="sync" id="sync"></span><button class="btn sm mbtn" data-a="menu" aria-label="Menu">⋯</button></div>'
+  +'<div class="main"><div class="top"><img class="tlogo" src="../fis/fis-logo-192.png" alt="FIS"><div class="who" data-a="switch" title="Signed in as '+esc(ME.name)+' · '+esc(roleLbl())+'. Tap to switch user"><h1><span class="pcn">Parent Connect</span> · '+TITLES[view][0]+'</h1><div class="sub">'+(view==='fb'?'<b>Studybase · Diary · Call · FO</b>':esc(TITLES[view][1]))+'</div></div><span class="uchip" data-a="switch" title="Switch user">'+esc(ini)+'</span><span class="sync" id="sync" data-a="syncinfo" title="Tap to see saving details"></span><button class="btn sm mbtn" data-a="menu" aria-label="Menu">⋯</button></div>'
   +'<div class="work">'+callBanner(pend)+(ME.va?'<div class="banner" style="margin-bottom:14px;display:flex;gap:12px;align-items:center">Viewing as '+esc(roleLbl()+' · '+scopeLabel())+'<span class="sp"></span><button class="btn sm navy" data-a="vaback">Back to Director</button></div>':'')+body+'</div></div></div>';
   paintSync();paintLive();if(keep)window.scrollTo(0,y);
 }
@@ -1841,6 +1853,13 @@ document.addEventListener('click',e=>{
     case'va':viewAsModal();break;
     case'vaback':ME=REAL;REAL=null;F=newF();view='ov';fuSeg='';render();break;
     case'prlist':printList();break;case'prstu':printStudent();break;
+    case'syncinfo':{if(!window.GH||!GH.queueInfo){toast('Saving details not available here');break}
+      const qi=GH.queueInfo(),nm=k=>{const i=k.indexOf('/'),c=k.slice(0,i),id=k.slice(i+1),base=id.split('__')[0],r=D.byId[base]||D.byId[id];return({acks:'Acknowledgement',remarks:'Remark',followups:'Follow-up',calls:'Call',added:'Added feedback',callreq:'Call request',retag:'Request category',profiles:'Dashboard'}[c]||c)+(r?' · '+r.n+' ('+r.c+')':'')};
+      const li=a=>a.length?'<ul style="margin:4px 0 10px 18px;padding:0">'+a.join('')+'</ul>':'<div class="mut" style="margin:4px 0 10px">None</div>';
+      formModal('Saving details','<div style="font-size:14px"><b>Waiting to be sent ('+qi.pending.length+')</b>'+li(qi.pending.map(k=>'<li>'+esc(nm(k))+'</li>'))
+        +(qi.err?'<div class="mut" style="margin:-4px 0 10px">Last server answer: '+esc(qi.err)+'</div>':'')
+        +'<b>Set aside, not sent ('+qi.dead.length+')</b>'+li(qi.dead.map(d=>'<li>'+esc(nm(d.k))+' <span class="mut">· '+esc(d.why)+' · '+fmtT(d.at)+'</span></li>'))
+        +'<div class="mut">Changes waiting are sent automatically. Tap Retry now to send them at once.</div></div>','Retry now',()=>{GH.retryNow();toast('Sending…')});break}
     case'switch':document.querySelectorAll('.ov').forEach(x=>x.remove());REAL=null;if(ME&&ME.va)ME=null;window._lg=null;view='login';render();break;
     case'signout':document.querySelectorAll('.ov').forEach(x=>x.remove());GH.logout();break;
     case'role':{const n=$('#lgname');if(n)window._lg.name=n.value;const d=DESIG_BY[v];window._lg.desig=v;window._lg.role=d[1];if(d[2])window._lg.subject=d[2];render();break}
