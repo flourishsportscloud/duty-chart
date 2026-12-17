@@ -1540,7 +1540,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       $('#bv-h').textContent = 'PDF bill. If the preview is blank on your phone, tap Open PDF.';
     }, 400);
   }
-  function pendingBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid; }); }
+  function pendingBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid && x.amount > 0; }); }
+  function noPriceBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid && !(x.amount > 0); }); }
   function paidBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && x.paid; }); }
   function reqItem(key) { var p = key.split(':'), r = S.items.filter(function (x) { return x.id === p[0]; })[0]; return r && r.items && r.items[Number(p[1])] ? { r: r, i: Number(p[1]), it: r.items[Number(p[1])] } : null; }
   /* ---------- one ledger: bills and payments from Expenses plus vendor purchases made through requests ---------- */
@@ -2925,7 +2926,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   /* cash purchases waiting for the accountant */
   function accPending() {
     var pb = pendingBuys().sort(function (a, b) { return a.date.localeCompare(b.date); });
-    if (!pb.length) return '<div class="dueb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="ok">None</b></div><p class="hint" style="margin:6px 0 0">Every cash purchase has been paid.</p></div>';
+    var np = noPriceBuys(), npNote = np.length ? '<p class="hint" style="margin:6px 0 0">' + plural(np.length, 'purchase') + ' bought without a price (' + esc(np.map(function (x) { return x.item; }).slice(0, 3).join(', ')) + '). They can be paid only after the price is entered.</p>' : '';
+    if (!pb.length) return '<div class="dueb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="ok">None</b></div><p class="hint" style="margin:6px 0 0">Nothing to pay right now. A purchase appears here once it is bought and has a price.</p>' + npNote + '</div>';
     var tot = pb.reduce(function (a, x) { return a + x.amount; }, 0), by = {};
     pb.forEach(function (x) { (by[x.by || 'Not entered'] = by[x.by || 'Not entered'] || []).push(x); });
     var out = '<div class="dueb pendb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="bad">' + esc(money(round2(tot))) + '</b></div><small class="muted">' + plural(pb.length, 'purchase') + '. The buyer paid first; pay them here and tap Mark as Paid.</small>';
@@ -2936,7 +2938,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         out += '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div><b>' + esc(x.item) + '</b><small>Purchase date ' + esc(fmtD(x.buyDate)) + ' · ' + plural(ageDays(x.buyDate), 'day') + ' ago' + (x.shop ? ' · ' + esc(x.shop) : '') + (x.dept ? ' · ' + esc(x.dept) : '') + '</small><small>' + (x.doc === 'none' ? '<span class="tag y">No bill</span>' : '<span class="tag g">' + esc(x.doc === 'challan' ? 'Challan' : x.doc === 'slip' ? 'Slip' : 'Bill') + (x.docNo ? ' ' + esc(x.docNo) : '') + '</span>') + '</small></div><div class="fr"><b>' + esc(money(x.amount)) + '</b>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '<button type="button" class="btn small primary" data-mpaid="' + esc(x.reqId + ':' + x.idx) + '">Mark as Paid</button></div></div>';
       });
     });
-    return out + '</div>';
+    return out + npNote + '</div>';
   }
   /* everything that has been paid: purchases and vendor payments, by payment date */
   function paidRows() {
