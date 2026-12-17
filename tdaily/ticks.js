@@ -45,19 +45,38 @@ function shChk(k,rk){var c=(allChk()[k]||{})[rk];return c&&c.at?c:null}
 function shSet(k,rks,on){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").trim()||"Staff",v=on?{by:by,at:Date.now()}:null,p={};
   state.eod=state.eod||{};if(!state.eod.chk||typeof state.eod.chk!=="object")state.eod.chk={};state.eod.chk[k]=state.eod.chk[k]||{};
   rks.forEach(function(rk){state.eod.chk[k][rk]=v;p[rk]=v});var q={};q[k]=p;queue({eod:{chk:q}});render()}
+/* remarks: state.eod.rem[tile][row] = {t,by,at}; "Ignored" puts the word Ignored as the remark and ticks the row */
+var shEdit="",shDraft="";
+function allRem(){var e=state.eod||{};return e.rem&&typeof e.rem==="object"?e.rem:{}}
+function shRem(k,rk){var c=(allRem()[k]||{})[rk];return c&&c.t?c:null}
+function shRemSet(k,rk,t){var by=((window.FISDB&&FISDB.name&&FISDB.name())||"").trim()||"Staff",v=t?{t:t,by:by,at:Date.now()}:null,p={};
+  state.eod=state.eod||{};if(!state.eod.rem||typeof state.eod.rem!=="object")state.eod.rem={};state.eod.rem[k]=state.eod.rem[k]||{};
+  state.eod.rem[k][rk]=v;p[rk]=v;var q={};q[k]=p;queue({eod:{rem:q}})}
+function shReport(k){var R=shRows(k),L=["*"+SHT[k]+" – "+dS(date)+"*",""];
+  R.forEach(function(r,i){var c=shChk(k,r.k),m=shRem(k,r.k);L.push((i+1)+". *"+r.n+"*"+(r.v?" – "+r.v:""));if(r.s)L.push("   "+r.s);
+    L.push("   "+(c?"✓ Checked by "+c.by+" · "+tm(c.at):"Not checked yet")+(m?" · Remark: *"+m.t+"*":""))});
+  L.push("");L.push("*Total: "+R.length+"* · Checked: "+R.filter(function(r){return shChk(k,r.k)}).length);return L.join("\n")}
+function shShare(k){var txt=shReport(k),nm="FIS-"+String(SHT[k]||k).replace(/[^A-Za-z0-9]+/g,"-")+"-"+date;
+  if(!window.FIS||!FIS.waCanvas){try{navigator.clipboard.writeText(txt)}catch(e){}return}
+  FIS.waCanvas(txt,{}).toBlob(function(b){if(!b)return;var f=new File([b],nm+".png",{type:"image/png"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(function(){});return}
+    FIS.waImage(txt,{file:nm})},"image/png")}
 function tm(t){return new Date(t).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}
 function shHTML(){var k=shOpen,R=shRows(k),open=R.filter(function(r){return !shChk(k,r.k)}),done=R.filter(function(r){return shChk(k,r.k)});
-  var row=function(r){var c=shChk(k,r.k);return '<div class="shr '+(c?"ok":"")+(r.bl?" bl":"")+'"><div class="shw"><b>'+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+'</div>'+
+  var row=function(r){var c=shChk(k,r.k),m=shRem(k,r.k),ed=shEdit===r.k;return '<div class="shr '+(c?"ok":"")+(r.bl?" bl":"")+'"><div class="shw"><b>'+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+(m?'<small class="shm">📝 '+E(m.t)+' <i>– '+E(m.by)+' · '+tm(m.at)+'</i></small>':'')+'</div>'+
     '<div class="shv">'+(r.v?'<span class="v '+r.c+'">'+E(r.v)+'</span>':'')+(r.ph&&!c?'<a class="btn sm" href="tel:'+E(r.ph)+'">📞</a>':'')+
-    (VIEW[k]?'':'<button class="btn sm '+(c?"":"shgo")+'" data-shc="'+E(r.k)+'|'+(c?0:1)+'">'+(c?"Undo":"✓ Checked")+'</button>')+'</div></div>'};
+    (VIEW[k]?'':'<button class="btn sm '+(c?"":"shgo")+'" data-shc="'+E(r.k)+'|'+(c?0:1)+'">'+(c?"Undo":"✓ Checked")+'</button>'+
+    '<button class="btn sm" data-shr="'+E(r.k)+'">📝 Remark</button>'+(m&&m.t==="Ignored"?'':'<button class="btn sm shig" data-shi="'+E(r.k)+'">Ignored</button>'))+'</div>'+
+    (ed?'<div class="shed"><textarea id="shTa" rows="2" placeholder="Write remark…">'+E(shDraft)+'</textarea><div><button class="btn sm shgo" data-shs="'+E(r.k)+'">Save</button><button class="btn sm" data-shn="1">Cancel</button>'+(m?'<button class="btn sm" data-shdel="'+E(r.k)+'">Remove remark</button>':'')+'</div></div>':'')+'</div>'};
   return '<div id="shBg" class="shbg" role="dialog" aria-modal="true" aria-label="'+E(SHT[k])+'"><div class="shbox">'+
     '<div class="shh"><div><b>'+E(SHT[k])+'</b><small>'+dS(date)+' · '+(VIEW[k]?R.length+" done"+(k==="day"?" of "+ALL.length:""):open.length+' to check · '+done.length+' checked')+'</small></div><button class="btn sm" data-shx="1" aria-label="Close">✕</button></div>'+
     '<div class="shl">'+(R.length?open.map(function(r,i){return (r.g&&(i===0||open[i-1].g!==r.g)?'<div class="shd">'+E(r.g)+' · '+open.filter(function(z){return z.g===r.g}).length+'</div>':'')+row(r)}).join("")+(done.length?'<div class="shd">Checked</div>'+done.map(row).join(""):""):'<div class="empty2">✓ Nobody on this list</div>')+'</div>'+
-    '<div class="shf">'+(open.length>1&&!VIEW[k]?'<button class="btn shgo" data-sha="1">✓ Mark all '+open.length+' checked</button>':'')+(k==="bus"?'<button class="btn" data-go="late" data-shx="1">Open Late comers</button>':'')+(k==="comp"||k==="req"?'<a class="btn" href="../complaints/" style="text-align:center;text-decoration:none">Open Helpdesk</a>':'')+(k==="veh"?'<button class="btn" data-go="issues" data-shx="1">Open Vehicle issues</button>':'')+(/^v(no|run|done|late)$/.test(k)?'<button class="btn" data-go="vans" data-shx="1">Open Vans</button>':'')+(k==="day"?'<button class="btn" data-go="tasks" data-shx="1">Open Daily checklist</button>':'')+(k==="sup"?'<button class="btn" data-go="sup" data-shx="1">Open Supervisor duties</button>':'')+(k==="barr"?'<a class="btn" href="../transport/" style="text-align:center;text-decoration:none">Open Arrivals &amp; Departures</a>':'')+'<button class="btn" data-shx="1">Close</button></div></div></div>'}
-function shRender(){var el=document.getElementById("shRoot");if(!shOpen){if(el)el.innerHTML="";return}
+    '<div class="shf">'+(open.length>1&&!VIEW[k]?'<button class="btn shgo" data-sha="1">✓ Mark all '+open.length+' checked</button>':'')+(k==="bus"?'<button class="btn" data-go="late" data-shx="1">Open Late comers</button>':'')+(k==="comp"||k==="req"?'<a class="btn" href="../complaints/" style="text-align:center;text-decoration:none">Open Helpdesk</a>':'')+(k==="veh"?'<button class="btn" data-go="issues" data-shx="1">Open Vehicle issues</button>':'')+(/^v(no|run|done|late)$/.test(k)?'<button class="btn" data-go="vans" data-shx="1">Open Vans</button>':'')+(k==="day"?'<button class="btn" data-go="tasks" data-shx="1">Open Daily checklist</button>':'')+(k==="sup"?'<button class="btn" data-go="sup" data-shx="1">Open Supervisor duties</button>':'')+(k==="barr"?'<a class="btn" href="../transport/" style="text-align:center;text-decoration:none">Open Arrivals &amp; Departures</a>':'')+(R.some(function(r){return shRem(k,r.k)})?'<button class="btn shwa" data-shw="1">📷 Share photo to WhatsApp</button>':'')+'<button class="btn" data-shx="1">Close</button></div></div></div>'}
+function shRender(force){var el=document.getElementById("shRoot");if(!shOpen){if(el)el.innerHTML="";return}
+  if(!force&&shEdit&&document.activeElement&&document.activeElement.id==="shTa")return;
   if(!el){el=document.createElement("div");el.id="shRoot";document.body.appendChild(el)}
   var sc=el.querySelector(".shl"),top=sc?sc.scrollTop:0;el.innerHTML=shHTML();var n=el.querySelector(".shl");if(n)n.scrollTop=top}
-function shClose(){if(!shOpen)return;shOpen="";shRender()}
+function shClose(){if(!shOpen)return;shOpen="";shEdit="";shDraft="";shRender(1)}
 function tag(){var b=document.getElementById("dashBody");if(!b)return;
   [].forEach.call(b.querySelectorAll(".kp > button[data-go]"),function(t){var sp=t.querySelector("span"),k=sp&&LBL[sp.textContent.trim().toLowerCase()];if(!k)return;
     t.setAttribute("data-go","__s:"+k);var R=shRows(k);if(!R.length)return;var ck=R.filter(function(r){return shChk(k,r.k)}).length,sm=t.querySelector("small");
@@ -81,8 +100,15 @@ function tag(){var b=document.getElementById("dashBody");if(!b)return;
 if(typeof closeOverlay==="function"){var oco=closeOverlay;closeOverlay=function(){if(shOpen){shClose();return true}return oco.apply(this,arguments)}}
 var orig=renderDash;
 renderDash=function(){shRender();var r=orig.apply(this,arguments);try{if(tab==="dash")tag()}catch(e){}return r};
+document.addEventListener("input",function(e){if(e.target&&e.target.id==="shTa")shDraft=e.target.value},true);
 document.addEventListener("click",function(e){var g=e.target.closest('[data-go^="__s:"]');if(g){e.stopPropagation();e.preventDefault();shOpen=g.getAttribute("data-go").slice(4);shRender();return}
   if(!shOpen)return;
+  var a;if((a=e.target.closest("[data-shr]"))){e.stopPropagation();var rk=a.getAttribute("data-shr"),m0=shRem(shOpen,rk);shEdit=shEdit===rk?"":rk;shDraft=m0&&m0.t!=="Ignored"?m0.t:"";shRender(1);var ta=document.getElementById("shTa");if(ta){ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}return}
+  if((a=e.target.closest("[data-shs]"))){e.stopPropagation();var ta2=document.getElementById("shTa"),t=(ta2?ta2.value:shDraft).trim();if(!t){if(ta2)ta2.focus();return}shRemSet(shOpen,a.getAttribute("data-shs"),t);shEdit="";shDraft="";render();shRender(1);return}
+  if((a=e.target.closest("[data-shdel]"))){e.stopPropagation();shRemSet(shOpen,a.getAttribute("data-shdel"),"");shEdit="";shDraft="";render();shRender(1);return}
+  if(e.target.closest("[data-shn]")){e.stopPropagation();shEdit="";shDraft="";shRender(1);return}
+  if((a=e.target.closest("[data-shi]"))){e.stopPropagation();var rk2=a.getAttribute("data-shi");shRemSet(shOpen,rk2,"Ignored");if(!shChk(shOpen,rk2))shSet(shOpen,[rk2],true);else render();shEdit="";shRender(1);return}
+  if(e.target.closest("[data-shw]")){e.stopPropagation();shShare(shOpen);return}
   var c=e.target.closest("[data-shc]");if(c){e.stopPropagation();var v=c.getAttribute("data-shc"),i=v.lastIndexOf("|");shSet(shOpen,[v.slice(0,i)],v.slice(i+1)==="1");return}
   if(e.target.closest("[data-sha]")){e.stopPropagation();shSet(shOpen,shRows(shOpen).filter(function(r){return !shChk(shOpen,r.k)}).map(function(r){return r.k}),true);return}
   var x=e.target.closest("[data-shx]");if(x||e.target.id==="shBg"){var go=x&&x.getAttribute("data-go");shClose();if(!go)e.stopPropagation();return}},true);
@@ -96,6 +122,7 @@ var st=document.createElement("style");st.textContent=
 '.shv{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}.shv .v{font-weight:700;font-size:13px}.shv .v.red{color:var(--miss)}.shv .v.amb{color:#B45309}.shv .v.blu{color:#1F5FD6}.shv .v.grn{color:var(--done)}'+
 '.shgo{background:var(--done)!important;color:#fff!important;border-color:var(--done)!important}.shd{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 2px 2px}'+
 '.shr.bl{border-left:5px solid #E3B341;background:#FFF8E1}.shv .v.yel{color:#9A6B00}.kp small .bt{color:var(--miss);font-weight:700}.kp small .by{color:#9A6B00;font-weight:700}'+
+'.shm{color:#1F3A68!important;font-weight:600}.shm i{font-weight:400;color:var(--muted)}.shed{flex-basis:100%;margin-top:8px}.shed textarea{width:100%;box-sizing:border-box;border:1px solid var(--line,#E5DFD0);border-radius:10px;padding:8px;font:inherit;font-size:15px}.shed div{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.shr{flex-wrap:wrap}.shig{color:#9A6B00!important}.shwa{background:#1F7A4D!important;color:#fff!important;border-color:#1F7A4D!important}'+
 '.kp small .tck{display:block;font-style:normal;font-weight:700;color:var(--done);margin-top:3px}';
 document.head.appendChild(st);
 try{render()}catch(e){}
