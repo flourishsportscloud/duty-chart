@@ -1383,14 +1383,15 @@ function remRows(){const per=LS.get('remPer','month');const m=histGate();const t
 function tcRows(seg){const m=histGate();const mon=S.date.slice(0,7);const days=Object.keys(m).filter(d=>d.startsWith(mon)&&d<=S.date).sort();
   const by={};days.forEach(d=>{const gc=m[d]||{};Object.keys(gc).forEach(id=>{const k=KID[id],g=gc[id];if(!k||!g)return;
     if(seg==='LATE'?!(g.in&&g.in.type==='LATE'&&g.in.src!=='Transport'):!segHit(g,'UNIF'))return;(by[id]=by[id]||[]).push({d,g})})});
-  return Object.keys(by).filter(id=>by[id].length>=3).map(id=>{const es=by[id].sort((a,b)=>b.d.localeCompare(a.d));const fus=es.map(e=>({d:e.d,f:fuOf(e.g,seg)})).filter(x=>x.f);
+  /* eligible only on a day the child offends again: 3+ in the month AND latest offence on the chosen date; the call status is today's call only */
+  return Object.keys(by).filter(id=>by[id].length>=3&&by[id].some(e=>e.d===S.date)).map(id=>{const es=by[id].sort((a,b)=>b.d.localeCompare(a.d));const fus=es.filter(e=>e.d===S.date).map(e=>({d:e.d,f:fuOf(e.g,seg)})).filter(x=>x.f);
     const last=fus[0]||null;const cs=last&&last.f.call?last.f.call:'NONE';return {k:KID[id],es,n:es.length,last,cs}})}
 function renderToCall(){const seg=LS.get('tcSeg','UNIF')==='LATE'?'LATE':'UNIF';const cf=LS.get('tcCall','TODO');
   const all=tcRows(seg),other=tcRows(seg==='LATE'?'UNIF':'LATE');const inCls=all.filter(r=>cpHas('tc',r.k.cls));
   const done=r=>r.cs==='DONE'||r.cs==='NA';const rows=inCls.filter(r=>cf==='ALL'||(cf==='TODO'?!done(r):done(r)));
   const mon=new Date(S.date+'T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
   $('remF').innerHTML='<div class="wbtabs" style="grid-template-columns:repeat(2,minmax(0,1fr))">'+[['UNIF','👔','Uniform Defaulters'],['LATE','⏰','Late Comers']].map(x=>{const n=(x[0]===seg?all:other).filter(r=>!done(r)).length;return '<button class="wbt'+(seg===x[0]?' on':'')+'" data-tcseg="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(n?'<b>'+n+'</b>':'')+'</button>'}).join('')+'</div>'+
-    '<p class="muted" style="margin:10px 0 6px">Only children with <b>3 or more</b> '+(seg==='LATE'?'late arrivals (gate / Front Office; bus late not counted)':'uniform defaults')+' in <b>'+esc(mon)+'</b>. First and second time are not listed.</p>'+
+    '<p class="muted" style="margin:10px 0 6px">Only children with <b>3 or more</b> '+(seg==='LATE'?'late arrivals (gate / Front Office; bus late not counted)':'uniform defaults')+' in <b>'+esc(mon)+'</b> up to today, <b>and the latest one today</b> ('+esc(fmtD(S.date))+'). First and second time are not listed; a child whose last offence was on an earlier day does not show.</p>'+
     '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+[['TODO','Call to do'],['DONE','Called / no call needed'],['ALL','All']].map(x=>'<button class="sbo sm'+(cf===x[0]?' on l':'')+'" data-tccall="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
   cpRender('remCp','tc');
   $('remSum').innerHTML='<div class="kpis"><div class="kpi"><span>3+ times this month</span><b>'+inCls.length+'</b></div><div class="kpi"><span>Call to do</span><b style="color:var(--a)">'+inCls.filter(r=>!done(r)).length+'</b></div><div class="kpi"><span>Called / not needed</span><b style="color:#1F6B47">'+inCls.filter(done).length+'</b></div></div>';
