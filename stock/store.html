@@ -1583,7 +1583,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     });
     return out;
   }
-  function inR(e, tab) { return inRng(e.date + 'T12:00:00', tab); }
+  function inR(e, tab) { return inRng(((e.type !== 'pay' && isDirectExp(e)) ? eMain(e) : e.date) + 'T12:00:00', tab); }
   /* first-in first-out: payments settle the oldest unpaid bills first */
   function vOpenBills(id) {
     var rows = ledgerRows().filter(function (e) { return e.vendorId === id; }).sort(function (a, b) { return (a.date + (a.loggedAt || '')).localeCompare(b.date + (b.loggedAt || '')); });
@@ -2941,18 +2941,24 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   /* everything that has been paid: purchases and vendor payments, by payment date */
   function paidRows() {
     var out = [], f = S.paidF || '';
-    if (f !== 'vendor') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
-    if (f !== 'purchase') S.exp.filter(function (e) { return e.type === 'pay'; }).forEach(function (e) { if (inRng(e.date + 'T12:00:00', 'accounts')) out.push({ kind: 'Vendor payment', id: e.id, buyDate: '', payDate: e.date, item: e.ref ? 'Payment · ' + e.ref : 'Payment', who: vname(e) || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.ref || '', photo: e.photo || '', by: '' }); });
+    if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
+    if (!f || f === 'vendor') S.exp.filter(function (e) { return e.type === 'pay'; }).forEach(function (e) { if (inRng(e.date + 'T12:00:00', 'accounts')) out.push({ kind: 'Vendor payment', id: e.id, buyDate: '', payDate: e.date, item: e.ref ? 'Payment · ' + e.ref : 'Payment', who: vname(e) || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.ref || '', photo: e.photo || '', by: '' }); });
+    if (!f || f === 'expense') ledgerRows().forEach(function (e) {
+      if (e.type === 'pay' || !isDirectExp(e) || !e.paid || e.mode === 'credit') return;
+      if (!inRng(eMain(e) + 'T12:00:00', 'accounts')) return;
+      out.push({ kind: 'Expense', id: e.id, buyDate: e.date, payDate: eMain(e), item: e.item || e.cat || 'Expense', who: e.cat || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.docNo || e.ref || '', photo: e.photo || '', by: '' });
+    });
     return out.sort(function (a, b) { return b.payDate.localeCompare(a.payDate) || (b.id > a.id ? 1 : -1); });
   }
   function accPaid() {
     var rows = paidRows(), f = S.paidF || '', tot = rows.reduce(function (a, x) { return a + x.amount; }, 0), md = {};
     rows.forEach(function (x) { md[x.mk] = (md[x.mk] || 0) + x.amount; });
-    var out = '<div class="kpis m">' + kpi(esc(money(round2(tot))), 'Total paid') + kpi(rows.length, 'Payments') + '</div><div class="kpis six">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return kpi(esc(money(round2(md[k] || 0))), MODE_NAMES[k]); }).join('') + '</div>' +
-      chipBar('data-paidf', f, [['', 'All'], ['purchase', 'Cash purchases'], ['vendor', 'Vendor payments']]) +
+    var kt = function (k) { return rows.filter(function (x) { return x.kind === k; }).reduce(function (a, x) { return a + x.amount; }, 0); };
+    var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total paid') + kpi(rows.length, 'Payments') + kpi(esc(money(round2(kt('Cash purchase')))), 'Cash purchases') + kpi(esc(money(round2(kt('Vendor payment')))), 'Vendor payments') + kpi(esc(money(round2(kt('Expense')))), 'Expenses') + '</div><div class="kpis six">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return kpi(esc(money(round2(md[k] || 0))), MODE_NAMES[k]); }).join('') + '</div>' +
+      chipBar('data-paidf', f, [['', 'All'], ['purchase', 'Cash purchases'], ['vendor', 'Vendor payments'], ['expense', 'Expenses']]) +
       '<div class="rowbar"><button type="button" class="btn" data-paid-csv>Download as CSV</button></div>';
     if (!rows.length) return out + '<p class="empty">No payments on these dates. Pick other dates above.</p>';
-    return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Purchase date</th><th>Payment date</th><th>Type</th><th>Item</th><th>Shop or vendor</th><th>Mode</th><th>Paid by</th><th>Reference</th><th class="n">Amount</th><th>Bill</th></tr></thead><tbody>' + rows.slice(0, 400).map(function (x) {
+    return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Purchase / expense date</th><th>Payment date</th><th>Type</th><th>Item</th><th>Shop, vendor or category</th><th>Mode</th><th>Paid by</th><th>Reference</th><th class="n">Amount</th><th>Bill</th></tr></thead><tbody>' + rows.slice(0, 400).map(function (x) {
       return '<tr data-exp-open="' + esc(x.id) + '"><td>' + (x.buyDate ? esc(fmtD(x.buyDate)) : '-') + '</td><td>' + esc(fmtD(x.payDate)) + '</td><td>' + esc(x.kind) + '</td><td class="wrap"><b>' + esc(x.item) + '</b></td><td class="wrap">' + esc(x.who) + '</td><td>' + esc((x.mode || '').replace(' (pay later)', '')) + '</td><td class="wrap">' + esc(x.paidBy || '-') + '</td><td class="wrap">' + esc(x.ref || '-') + '</td><td class="n"><b>' + esc(money(round2(x.amount))) + '</b></td><td>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '</td></tr>';
     }).join('') + '</tbody><tfoot><tr><td colspan="8"><b>Total (' + rows.length + ')</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td></tr></tfoot></table></div>';
   }
