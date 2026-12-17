@@ -228,7 +228,7 @@ function subscribeConfig(){
   store.subDoc('config/alloc',o=>{S.alloc=(o&&o.map)||{};render()});
   store.subDoc('config/sbRegular',o=>{S.sbReg=(o&&o.kids)||{};render()});
   store.subDoc('config/walkRegular',o=>{S.walkReg=(o&&o.kids)||{};render()});
-  store.subDoc('config/settings',o=>{S.settings=o||{};S.lateAfter=(o&&o.lateAfter)||'08:00';S.lateAfterPP=(o&&o.lateAfterPP)||'09:00';
+  store.subDoc('config/settings',o=>{S.settings=o||{};if(o)S.settingsLoaded=true;S.lateAfter=(o&&o.lateAfter)||'08:00';S.lateAfterPP=(o&&o.lateAfterPP)||'09:00';
     const nl=(o&&o.left)?o.left:LEFT_DEFAULT;const back=Object.keys(LEFT).some(id=>!nl[id]);LEFT=Object.assign({},nl);applyLeft(LEFT);
     if(back)toast('A student was restored – close and reopen the app to see them');render()});
   store.subCol('config',o=>{const m={};Object.keys(o).forEach(k=>{if(k.startsWith('ss-'))m[k.slice(3)]=o[k]});S.ssList=m;S.ssListLoaded=true;render();if(SSR.st==='ok')ssAutoSync()});
@@ -1415,9 +1415,16 @@ async function lunchSet(id,fn){const path='att/'+S.date+'/gate/'+id;const g=Obje
 const LTYP={A:'Approved',N:'Without approval',C:'New case'},LTYC={A:'SB',N:'U',C:'LATE'};
 function lunchTyp(L){return (L&&L.typ)||(L&&L.appr?'A':'N')}
 function lunchApprCur(){return LS.get('lunchTyp','A')}
+/* config/settings is ONE shared record. Every save first reads the server's latest copy and changes only its own part,
+   so a phone whose copy is empty or old can never wipe the rest (16 Dec 2026: Wellbeing lists were lost that way). */
+function settingsPending(){try{return (JSON.parse(localStorage.getItem('fisTA:goutbox')||'[]')||[]).some(o=>o&&o.p==='config/settings')}catch(e){return false}}
+async function settingsSave(fn){let cur;
+  try{const r=await window.FIS_CALL('days',[[]]);const d=(r.docs||[]).find(x=>x.p==='config/settings');cur=(d&&d.j)||{}}catch(e){cur=null}
+  if(!cur){if(!S.settingsLoaded){toast('Not connected – settings not loaded yet. Try again when online.');throw new Error('settings not loaded')}cur=JSON.parse(JSON.stringify(S.settings||{}))}
+  else if(settingsPending()&&S.settings){['wb','left','lunchAppr'].forEach(k=>{if(S.settings[k])cur[k]=Object.assign({},cur[k]||{},S.settings[k])})}
+  const next=fn(JSON.parse(JSON.stringify(cur)))||cur;next.ts=Date.now();await store.set('config/settings',next);S.settings=next;return next}
 function lunchList(){return ((S.settings||{}).lunchAppr)||{}}
-async function lunchListSet(id,on){const m=Object.assign({},lunchList());if(on)m[id]={by:$('lunchBy').value,time:nowT(),date:S.date};else delete m[id];
-  await store.set('config/settings',Object.assign({},S.settings||{},{lunchAppr:m}));S.settings=Object.assign({},S.settings||{},{lunchAppr:m})}
+async function lunchListSet(id,on){const v={by:$('lunchBy').value,time:nowT(),date:S.date};await settingsSave(x=>{x.lunchAppr=Object.assign({},x.lunchAppr||{});if(on)x.lunchAppr[id]=v;else delete x.lunchAppr[id];return x})}
 function lunchBtns(k,view){const L=lunchOf(k.id);const st=L?(L.del?'<span class="tag t-P">Delivered '+esc(L.del.time)+'</span>':'<span class="tag t-LATE">Received '+esc(L.recv.time)+'</span>'):'';
   if(view)return st||'<span class="muted">—</span>';
   return '<div class="lbtn">'+(L?'<button class="sbo on l sm" disabled>✓ Recd '+esc(L.recv.time)+'</button>':'<button class="sbo sm" data-lrecv="'+k.id+'">Received</button>')+
@@ -1554,8 +1561,7 @@ const WBKW={LUNCH:/lunch|tiffin|food|eat|meal|khana|khaana|hungry/i,FRUIT:/fruit
 function wbTab(){const t=LS.get('wbTab','LUNCH');return WBN[t]?t:'LUNCH'}
 function wbAll(){return ((S.settings||{}).wb)||{}}
 function wbList(T){const m=wbAll();return Object.keys(m).filter(k=>k.split('|')[0]===T&&m[k]&&!m[k].off&&KID[k.split('|')[1]]).map(k=>Object.assign({key:k,id:k.split('|')[1],k:KID[k.split('|')[1]]},m[k]))}
-async function wbSave(key,val){const cur=wbAll();const m=Object.assign({},cur);m[key]=val;
-  await store.set('config/settings',Object.assign({},S.settings||{},{wb:m}));S.settings=Object.assign({},S.settings||{},{wb:m})}
+async function wbSave(key,val){await settingsSave(x=>{x.wb=Object.assign({},x.wb||{});x.wb[key]=val;return x})}
 function wbDay(g,T){return ((g||{}).wb||{})[T]||null}
 async function wbSet(id,T,fn){const path='att/'+S.date+'/gate/'+id;const g=Object.assign({},S.gate[id]||{});const w=Object.assign({},g.wb||{});const v=fn(Object.assign({},w[T]||{}));
   if(v)w[T]=v;else delete w[T];if(Object.keys(w).length)g.wb=w;else delete g.wb;g.ts=Date.now();
@@ -1788,7 +1794,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='unifClose'){unifPick=null;unifDraft=null;$('modalRoot').innerHTML='';return}
   if(t.id==='unifSave'){if(!unifDraft.size){toast('Tick at least one defect');return}await saveUnif(UNIF.map(x=>x[0]).filter(i=>unifDraft.has(i)));return}
   if(t.id==='unifClear'){await saveUnif([]);return}
-  if(t.dataset.leftdel){const nl=Object.assign({},LEFT);delete nl[t.dataset.leftdel];await store.set('config/settings',Object.assign({},S.settings||{},{lateAfter:S.lateAfter,left:nl,ts:Date.now()}));return}
+  if(t.dataset.leftdel){const id=t.dataset.leftdel;await settingsSave(x=>{x.left=Object.assign({},x.left||{});delete x.left[id];return x});return}
   if(t.dataset.tg){const n=t.dataset.tg;const auto=VBY[S.openVeh].t==='Auto'&&!/^x/.test(n);draft[n]=draft[n]==='P'?'A':(draft[n]==='A'&&auto)?'PD':'P';if(draft[n]!=='PD'&&mDraft.depBy)delete mDraft.depBy[n];renderDutyVeh();return}
   if(t.dataset.depby){const [n,w]=t.dataset.depby.split(':');mDraft.depBy=mDraft.depBy||{};if(w==='PARENT')mDraft.depBy[n]='PARENT';else delete mDraft.depBy[n];renderDutyVeh();return}
   if(t.dataset.exdel){delete mDraft.extra[t.dataset.exdel];delete draft[t.dataset.exdel];renderDutyVeh();return}
@@ -1921,11 +1927,11 @@ document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.id==='gInT'&&gatePick){const g=S.gate[gatePick]||{};if(!gDraft)gDraft={in:g.in&&g.in.type||null,out:g.out&&g.out.type||null};gDraft.rem=$('gRem').value;gDraft.inT=t.value;gDraft.outT=$('gOutT').value;if(gDraft.in!=='ABS')gDraft.in=t.value>kidCut(gatePick)?'LATE':'PRES';renderFO();return}
   if(t.id==='gOutT'&&gatePick){const g=S.gate[gatePick]||{};if(!gDraft)gDraft={in:g.in&&g.in.type||null,out:g.out&&g.out.type||null};gDraft.rem=$('gRem').value;gDraft.inT=$('gInT').value;gDraft.outT=t.value;gDraft.out='EARLY';renderFO();return}
-  if(t.id==='lateAfterPP'){await store.set('config/settings',Object.assign({},S.settings||{},{lateAfter:S.lateAfter,lateAfterPP:t.value||'09:00',left:LEFT,ts:Date.now()}));toast('Pre-Primary late after '+hm12(t.value));return}
+  if(t.id==='lateAfterPP'){const v=t.value||'09:00';await settingsSave(x=>{x.lateAfterPP=v;return x});toast('Pre-Primary late after '+hm12(t.value));return}
   if(t.id==='signOut'){const n=DB&&DB.pendingCount?DB.pendingCount():0;if(confirm(n?n+' change(s) are not sent yet. They stay on this phone and are sent after the next login. Sign out?':'Sign out of this phone?'))window.FIS_LOGOUT();return}
-  if(t.id==='lateAfter'){await store.set('config/settings',Object.assign({},S.settings||{},{lateAfter:t.value||'07:45',left:LEFT,ts:Date.now()}));toast('Late after '+hm12(t.value));return}
+  if(t.id==='lateAfter'){const v=t.value||'08:00';await settingsSave(x=>{x.lateAfter=v;return x});toast('Late after '+hm12(t.value));return}
   if(t.id==='leftAdd'&&t.value){const id=t.value,a=ALLKIDS[id];const nl=Object.assign({},LEFT);nl[id]={name:a.kid[1],cls:a.kid[2],v:a.k,note:'TC',on:S.date};
-    await store.set('config/settings',Object.assign({},S.settings||{},{lateAfter:S.lateAfter,left:nl,ts:Date.now()}));toast(a.kid[1]+' removed (left school)');return}
+    await settingsSave(x=>{x.left=Object.assign({},x.left||{},{[id]:nl[id]});return x});toast(a.kid[1]+' removed (left school)');return}
   if(t.id==='depStaff'){LS.set('depStaff',t.value);S.depVeh=null;render()}
   if(['schCls','schMode','schSt'].includes(t.id))render();
   if(t.id==='dutyStaff'){LS.set('staff',t.value);S.openVeh=null;draft=null;render()}
