@@ -2057,6 +2057,60 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
 
 
 
+  /* ---------- cash purchase: tick the requested items bought from one shop ---------- */
+  function cashBuyForm() {
+    if (!needMe()) return;
+    var cand = [];
+    S.items.forEach(function (r) {
+      if (r.kind !== 'purchase' || r.status !== 'pending' || !r.approvedBy) return;
+      (r.items || []).forEach(function (it, i) { if (it.state === 'pending') cand.push({ r: r, it: it, i: i }); });
+    });
+    if (!cand.length) { toast('There are no approved items waiting to be bought.'); return; }
+    var shops = S.items.reduce(function (a, r) { (r.items || []).forEach(function (it) { if (it.shop && a.indexOf(it.shop) < 0) a.push(it.shop); }); return a; }, []);
+    var rows = cand.map(function (c, n) {
+      return '<div class="cbrow" style="display:grid;grid-template-columns:auto 1fr 96px;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eee"><input type="checkbox" class="cb-c" data-n="' + n + '" aria-label="Select ' + esc(c.it.item) + '"><div><b>' + esc(c.it.item) + '</b><small style="display:block;color:#667">' + esc(String(c.it.qty || '')) + ' ' + esc(c.it.unit || '') + (c.r.department ? ' · ' + esc(c.r.department) : '') + (c.r.staff ? ' · ' + esc(c.r.staff) : '') + '</small></div><div><input type="number" class="cb-p" data-n="' + n + '" inputmode="decimal" min="0" step="any" placeholder="Rs / unit" aria-label="Price per unit" disabled style="width:100%"><small class="cb-t" data-n="' + n + '" style="display:block;text-align:right;color:#667"></small></div></div>';
+    }).join('');
+    var w = dlg('<h2>Cash purchase: select items</h2><p class="hint">Tick the items bought from one shop and enter the price of each. Payment is made later by Accounts.</p>' +
+      field('Shop', '<input id="cb-shop" type="text" list="cb-shops" placeholder="Shop or market name"><datalist id="cb-shops">' + shops.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>') +
+      '<div class="two">' + field('Purchase date', '<input id="cb-date" type="date" max="' + todayStr() + '" value="' + todayStr() + '">') + field('Bill', '<select id="cb-doc"><option value="bill">Bill or invoice</option><option value="challan">Challan</option><option value="slip">Slip or handwritten note</option><option value="none">No bill</option></select>') + '</div>' +
+      '<div class="two">' + field('Bill number', '<input id="cb-no" type="text">') + field('Bill photo or PDF', '<input id="cb-ph" type="file" accept="image/*,application/pdf">') + '</div>' +
+      '<div class="vbsec"><div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:0">Items to buy (' + cand.length + ')</h4><label style="font-size:13px"><input type="checkbox" id="cb-all"> Select all</label></div><div id="cb-list" style="max-height:38vh;overflow:auto">' + rows + '</div><div class="row"><b id="cb-tot" style="margin-left:auto">Nothing selected</b></div></div>' +
+      '<p class="err" id="cb-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="cb-save">Mark as purchased</button><button type="button" class="btn" id="cb-x">Close</button></div>');
+    var refresh = function () {
+      var n = 0, t = 0;
+      w.querySelectorAll('.cb-c').forEach(function (c) {
+        var i = c.dataset.n, p = w.querySelector('.cb-p[data-n="' + i + '"]'), lt = w.querySelector('.cb-t[data-n="' + i + '"]'); p.disabled = !c.checked;
+        if (c.checked) { n++; var line = round2((Number(p.value) || 0) * Number(cand[i].it.qty || 0)); t += line; lt.textContent = Number(p.value) > 0 ? money(line) : ''; } else lt.textContent = '';
+      });
+      $('#cb-tot').textContent = n ? plural(n, 'item') + ' · ' + money(round2(t)) : 'Nothing selected';
+    };
+    w.addEventListener('input', refresh); w.addEventListener('change', function (ev) { if (ev.target.id === 'cb-all') w.querySelectorAll('.cb-c').forEach(function (c) { c.checked = ev.target.checked; }); refresh(); });
+    $('#cb-x').onclick = function () { w.hidden = true; };
+    $('#cb-save').onclick = async function () {
+      var err = $('#cb-e'), b = this, sel = [];
+      w.querySelectorAll('.cb-c:checked').forEach(function (c) { var i = Number(c.dataset.n), p = Number(w.querySelector('.cb-p[data-n="' + i + '"]').value); sel.push({ c: cand[i], p: p }); });
+      if (!sel.length) { err.textContent = 'Tick at least one item.'; return; }
+      var miss = sel.filter(function (x) { return !(x.p > 0); })[0]; if (miss) { err.textContent = 'Enter the price for ' + miss.c.it.item + '.'; return; }
+      var date = $('#cb-date').value || todayStr(); if (date > todayStr()) { err.textContent = 'The purchase date cannot be in the future.'; return; }
+      b.disabled = true; err.textContent = '';
+      try {
+        var pid = await uploadPhoto(w, 'cb-ph'), shop = $('#cb-shop').value.trim(), doc = $('#cb-doc').value, no = $('#cb-no').value.trim(), now = new Date().toISOString(), actor = me(), by = {};
+        sel.forEach(function (x) { (by[x.c.r.id] = by[x.c.r.id] || { r: x.c.r, list: [] }).list.push(x); });
+        var ops = Object.keys(by).map(function (id) {
+          var g = by[id], items = g.r.items.map(function (y) { return Object.assign({}, y); }), ents = [];
+          g.list.forEach(function (x) {
+            var it = items[x.c.i]; it.state = 'purchased'; it.at = now; it.by = actor; it.price = x.p; it.lineTotal = round2(x.p * Number(it.qty || 0)); it.quote = null;
+            it.pay = 'cash'; it.vendorId = ''; it.vendorName = ''; it.dueDate = ''; it.received = true; it.docType = doc === 'none' ? 'bill' : doc; it.billNo = no; it.bill = doc === 'none' ? 'no' : 'yes';
+            it.paid = false; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; it.buyDate = date; if (shop) it.shop = shop; if (pid) it.billImg = pid; delete it.bought;
+            ents.push({ at: now, by: actor, kind: 'event', text: it.item + ' · Purchased at ' + money(it.price) + ' per unit, total ' + money(it.lineTotal) + (shop ? ', shop ' + shop : '') });
+          });
+          return { op: 'update', id: id, data: applyItems(g.r, items, ents, now, actor) };
+        });
+        await wr(ops);
+        w.hidden = true; renderList(); if (!sheet.hidden) renderSheet(); toast(plural(sel.length, 'item') + ' marked as purchased. Payment is now with Accounts.');
+      } catch (e2) { err.textContent = errMsg(e2); b.disabled = false; }
+    };
+  }
   /* ---------- cash / local purchase with several items: no vendor record ---------- */
   function localGroups(rng) {
     var m = {}, order = [];
@@ -2379,11 +2433,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       '<div class="buy-f"><div class="field"><span class="lbl">How was it bought?</span><div class="chiprow">' +
       '<label class="rchip r-purchased"><input type="radio" name="pay" value="cash"' + (it.pay !== 'vendor' ? ' checked' : '') + '><span>Cash purchase</span></label>' +
       '<label class="rchip r-soldout"><input type="radio" name="pay" value="vendor"' + (it.pay === 'vendor' ? ' checked' : '') + '><span>Vendor bill (pay later)</span></label></div></div></div>' +
-      '<div class="cash-f"><div class="field"><span class="lbl">Payment</span><div class="chiprow">' +
-      '<label class="rchip r-soldout"><input type="radio" name="pstat" value="unpaid"' + (it.paid === false || it.state !== 'purchased' ? ' checked' : '') + '><span>Not paid yet (Accounts will pay)</span></label>' +
-      '<label class="rchip r-purchased"><input type="radio" name="pstat" value="paid"' + (it.state === 'purchased' && it.pay !== 'vendor' && it.paid !== false ? ' checked' : '') + '><span>Paid &ndash; Cash</span></label></div></div>' +
-      '<div class="paid-f"><div class="two">' + field('Payment date', '<input id="f-ipd" type="date" max="' + todayStr() + '" value="' + esc(it.paidOn || todayStr()) + '">') + field('Mode', '<select id="f-ipm">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return '<option value="' + k + '"' + ((it.payMode || 'cash') === k ? ' selected' : '') + '>' + MODE_NAMES[k] + '</option>'; }).join('') + '</select>') + '</div>' +
-      '<div class="two">' + field('Paid by', '<input id="f-ipby" type="text" list="dl-staff" value="' + esc(it.paidBy || (ME ? ME.name : '')) + '">') + field('Reference', '<input id="f-ipref" type="text" value="' + esc(it.payRef || '') + '" placeholder="Optional">') + '</div></div></div>' +
+      '<div class="cash-f"><p class="hint">Payment is made by Accounts after the purchase. It will show in Accounts, under Money to pay.</p></div>' +
       '<div class="ven-f">' +
       field('Vendor', '<select id="f-ivend"><option value="">Choose vendor</option>' + S.vend.map(function (v) { return '<option value="' + esc(v.id) + '"' + (it.vendorId === v.id ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('') + '<option value="__new"' + (!it.vendorId && it.vendorName ? ' selected' : '') + '>+ New vendor</option></select><input id="f-ivnew" type="text" placeholder="New vendor name" value="' + esc(!it.vendorId && it.vendorName ? it.vendorName : '') + '" style="margin-top:6px">') +
       field('Payment due on', '<input id="f-idue" type="date" value="' + esc(it.dueDate || '') + '">') +
@@ -2838,7 +2888,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var f = S.bf.purchase;
     var list = ranged.filter(function (x) { return f === 'all' || (f === 'due' && x.st.cat === 'pending') || (f === 'bought' && x.st.cat === 'done') || (f === 'notbought' && x.st.cat === 'problem'); });
     list = list.slice().sort(function (a, b) { return f === 'due' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
-    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') + periodTag('pboard') + (isFinR() ? '<div class="rowbar"><button type="button" class="btn primary" data-lbill-new>+ Cash / local purchase (several items)</button><button type="button" class="btn" data-vbill-new>+ Vendor bill (several items)</button></div>' : '') +
+    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') + periodTag('pboard') + (isFinR() ? '<div class="rowbar"><button type="button" class="btn primary" data-cbuy-new>Cash purchase: select items</button><button type="button" class="btn" data-lbill-new>+ Cash / local purchase (several items)</button><button type="button" class="btn" data-vbill-new>+ Vendor bill (several items)</button></div>' : '') +
       '<div class="kpis six">' + kpi(ordered.length, 'Ordered') + kpi(arrived.length, 'Arrived', 'ok') + kpi(esc(money(round2(spent))), 'Spent') + kpi(due.length, 'Still due' + (late ? ' (' + late + ' late)' : ''), late ? 'bad' : (due.length ? 'warn' : '')) + perfTiles(purchPerf(ranged), 'buying') + '</div>' +
       '<div class="rowbar">' + chipBar('data-bf', f, [['due', 'Due', cnt.due], ['bought', 'Bought', cnt.bought], ['notbought', 'Not bought', cnt.notbought], ['all', 'All', ranged.length]]) + viewToggle('purchase') + '</div>' +
       '<p class="sumline">' + plural(list.length, 'item') + (dueOld > 0 ? ' · <button type="button" class="lnkb" data-allpend="purchase:due">' + dueOld + ' more still due from other dates, show</button>' : '') + '</p>';
@@ -3741,8 +3791,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
             if (it.received) { it.receivedBy = v('f-irecby') || actor; it.receivedAt = it.receivedAt || now; } else { it.receivedBy = ''; it.receivedAt = ''; }
           } else {
             it.vendorId = ''; it.vendorName = ''; it.dueDate = ''; it.received = true; it.docType = v('f-idoc') || 'bill'; it.billNo = v('f-ibillno');
-            it.paid = pstV === 'paid';
-            if (it.paid) { it.paidOn = pdV; it.payMode = v('f-ipm') || 'cash'; it.paidBy = v('f-ipby') || actor; it.payRef = v('f-ipref'); } else { it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; }
+            it.paid = it.paid === true;
+            if (!it.paid) { it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; }
           }
           it.buyDate = bdV;
         }
@@ -3954,6 +4004,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       if (btn) { btn.disabled = !cs.length; btn.textContent = cs.length ? 'Pay selected (' + money(round2(sm)) + ')' : 'Pay selected'; }
       return;
     }
+    var cbn = e.target.closest('[data-cbuy-new]'); if (cbn) { cashBuyForm(); return; }
     var lbn = e.target.closest('[data-lbill-new]'); if (lbn) { lbillForm(); return; }
     var vbn = e.target.closest('[data-vbill-new]'); if (vbn) { vbillForm('', vbn.dataset.vbillNew || ''); return; }
     var vbo2 = e.target.closest('[data-vbill-open]'); if (vbo2) { vbillForm(vbo2.dataset.vbillOpen); return; }
