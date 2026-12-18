@@ -270,7 +270,7 @@ body{background:var(--bg)}
 'use strict';
 /* ===== FIS Front Office Desk =====
    Server: Code.gs (Google Apps Script). Until its /exec URL is pasted below the page keeps data on the device it is used on. */
-const API=(new URLSearchParams(location.search).get('api'))||"";   /* the Apps Script /exec URL goes between the last two quotes (see SETUP.md) */
+const API=(new URLSearchParams(location.search).get('api'))||"https://script.google.com/macros/s/AKfycbzr19JXCL-vrTIw0-8-cuAoKy0e7PF9uF2cvsguwHwb8HDV-rbPP7h-ro9Ac32VWOtO/exec";   /* the Apps Script /exec URL goes between the last two quotes (see SETUP.md) */
 const PREVIEW=!API;
 const LOGO='../fis/fis-logo-192.png';
 
@@ -552,9 +552,19 @@ async function saveMany(c,recs,onProg){
 async function load(){
   const r=await call('get',S.rev||'');
   S.name=r.name;S.role=r.role;S.cols=r.cols;if(r.users)S.users=r.users;
-  if(!r.same){S.data=Object.assign({enq:[],cand:[],meet:[],desk:[],cel:[],stu:[],tc:[],staff:[],onb:[],fam:[],cfg:[]},r.data);S.rev=r.rev;return true}
+  if(!r.same){S.data=Object.assign({enq:[],cand:[],meet:[],desk:[],cel:[],stu:[],tc:[],staff:[],onb:[],fam:[],cfg:[]},r.data);S.rev=r.rev;addDemoEnq();return true}
   return false;
 }
+function addDemoEnq(){let off=false;try{off=localStorage.getItem('foNoDemo')==='1'}catch(e){}
+  if(off||!S.data.enq||S.data.enq.some(r=>!r.demo))return;const have={};S.data.enq.forEach(r=>{have[r.id]=1});S.data.enq=S.data.enq.concat(sample().enq.filter(r=>!have[r.id]).map(r=>Object.assign(r,{demo:1})))}
+/* first live start on a device that already holds school data: copy it to the desk server once (only into empty segments) */
+async function migrateLocal(){let done=false;try{done=localStorage.getItem('foMigrated')==='1'}catch(e){}if(done)return;
+  const L=(await localLoad())||{};const FAKE=/^(c|st|t|sf|m|k)\d+$|^o[12]$|^cel_st\d+_/;let n=0;
+  for(const c of (S.cols||[])){const loc=(L[c]||[]).filter(r=>r&&r.id&&!r.demo&&!FAKE.test(r.id)&&!(c==='enq'&&/^e\d+$/.test(r.id)));
+    if(!loc.length||D(c).some(r=>!r.demo))continue;
+    const recs=c==='staff'?loc.filter(r=>!NOT_WITH_SCHOOL.includes(low(r.name).trim())):loc;
+    toast('Copying '+recs.length+' '+c+' records from this device to the desk…');await saveMany(c,recs);n+=recs.length}
+  try{localStorage.setItem('foMigrated','1')}catch(e){}if(n){toast(n+' records from this device are now on the desk for all staff');nav();draw()}}
 function logout(expired){try{localStorage.removeItem('foDesk');localStorage.removeItem('foPC')}catch(e){}PC.tok='';S.tok='';if(expired)toast('Please sign in again.',1);showLogin()}
 
 /* ---------- derived values ---------- */
@@ -1108,7 +1118,7 @@ function vSet(){
   h+=`<div class="card panel" style="margin-bottom:16px"><h3>Demo admissions</h3><p class="note">${D('enq').filter(r=>r.demo).length} demo enquiries are shown in Admissions until real admission data is entered.</p><button class="btn red" id="rmdemo">Remove demo admissions</button></div>`;
   h+=`<div class="card panel"><h3>Staff list</h3><p class="note">Add every name from the FIS staff list (the one used in Leaves &amp; Duty Cover) as staff profiles with designation. Existing profiles are not changed. Then upload the staff Excel for DOB, DOJ and qualifications.</p><button class="btn" id="seed">Add names from FIS staff list</button></div>`;
   $('#view').innerHTML=h;drawU();
-  $('#rmdemo').onclick=async()=>{const L=D('enq').filter(r=>r.demo);if(!L.length){toast('No demo enquiries left.');return}if(!confirm(`Remove ${L.length} demo enquiries? Real enquiries stay.`))return;S.data.enq=D('enq').filter(r=>!r.demo);if(PREVIEW)localSave();toast('Demo admissions removed');nav();vSet()};
+  $('#rmdemo').onclick=async()=>{const L=D('enq').filter(r=>r.demo);if(!L.length){toast('No demo enquiries left.');return}if(!confirm(`Remove ${L.length} demo enquiries? Real enquiries stay.`))return;S.data.enq=D('enq').filter(r=>!r.demo);try{localStorage.setItem('foNoDemo','1')}catch(e){}if(PREVIEW)localSave();else{for(const r of L){try{await remove('enq',r.id)}catch(e){}}}toast('Demo admissions removed');nav();vSet()};
   $('#uadd').onclick=()=>{U.push({n:'',r:'fo'});drawU()};
   $('#usv').onclick=async()=>{const L=U.filter(u=>u.n.trim());if(PREVIEW){S.users=L;toast('Saved on this device');return}
     try{const r=await call('setUsers',L);S.users=r.users;toast('Users saved');vSet()}catch(e){toast(e.message,1)}};
@@ -1693,6 +1703,7 @@ async function start(){
     try{await load()}catch(e){if(!S.tok)return;$('#root').innerHTML=`<div class="login"><div class="lc"><h1>Could not load</h1><p>${esc(e.message)}</p><button class="btn pri" onclick="start()">Try again</button></div></div>`;return}}
   const h=(location.hash||'').slice(1);S.view=views().some(v=>v[0]===h)?h:'home';
   frame();draw();pcRun();setInterval(()=>{if(!document.hidden&&!$('#ov'))pcRun()},180000);
+  if(!PREVIEW)migrateLocal().catch(e=>toast('Copy to desk stopped: '+e.message,1));
   if(!PREVIEW)setInterval(async()=>{if($('#ov')||busy||Q.length||document.hidden)return;try{if(await load()){nav();draw()}}catch(e){}},60000);
 }
 if(S.tok)start();else showLogin();
