@@ -1064,6 +1064,8 @@ function dsGrpOrder(P,keys){if(P==='sec')return keys.sort((a,b)=>{const ia=CLASS
   if(P==='cls')return keys.sort((a,b)=>CLASSES.findIndex(c=>clsName(c).startsWith(a))-CLASSES.findIndex(c=>clsName(c).startsWith(b)));
   if(P==='area')return keys.sort((a,b)=>{const ia=VEH.findIndex(v=>v.l===a),ib=VEH.findIndex(v=>v.l===b);return (ia<0?999:ia)-(ib<0?999:ib)||a.localeCompare(b)});return keys}
 function dsFu(e){return fuOf(gdoc(e.date,e.id),e.seg==='BLATE'?'LATE':e.seg)}
+function ldAwait(x,d){if((d||S.date)!==ymd(new Date())||!x||x.del||!x.recv)return null;const a=t2m(x.recv.time);if(a===null)return null;const n=new Date();return Math.max(0,n.getHours()*60+n.getMinutes()-a)}
+function fmtWait(m){m=Math.max(0,Math.round(m));if(m<60)return m+' min';const h=Math.floor(m/60),mm=m%60;return h+' h'+(mm?' '+mm+' min':'')}
 function dsMins(x){return Math.round((Date.now()-(x.at||Date.now()))/60000)}
 function dsSpark(vals,col){const m=Math.max(1,...vals);const w=72,h=22,st=vals.length>1?w/(vals.length-1):w;
   return '<svg class="dsspark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline fill="none" stroke="'+col+'" stroke-width="2" points="'+vals.map((v,i)=>(i*st).toFixed(1)+','+(h-2-(v/m)*(h-4)).toFixed(1)).join(' ')+'"/></svg>'}
@@ -1074,7 +1076,7 @@ function dsMonthDates(dates){const out=[];const x=new Date(dates[0].slice(0,7)+'
 /* rank of each case in its calendar month (1 = first time). Category: F = 1st time, RN = repeat not called, RC = repeat called (call done / no answer / no call needed) */
 function dsRanker(evAll){const m={};evAll.forEach(e=>{const sg=e.seg;const k=e.id+'|'+sg+'|'+e.date.slice(0,7);(m[k]=m[k]||new Set()).add(e.date)});const s={};Object.keys(m).forEach(k=>s[k]=[...m[k]].sort());
   return e=>{const L=s[e.id+'|'+e.seg+'|'+e.date.slice(0,7)]||[e.date];return L.filter(d=>d<=e.date).length}}
-function dsCat(e,rk){return rk(e)<2?'F':tcCalled(dsFu(e))?'RC':'RN'}
+function dsCat(e,rk){const n=rk(e);return n<2?'F':n===2?'T':tcCalled(dsFu(e))?'RC':'RN'}
 function renderSmartDash(){
   $('dashT').parentElement.classList.add('hide');$('dashNote').classList.add('hide');$('dashF').classList.add('hide');$('dashS').classList.add('hide');$('kpis').innerHTML='';$('copyRep').classList.add('hide');$('dashExtra').classList.remove('hide');
   const ae=document.activeElement;if(ae&&ae.classList&&ae.classList.contains('cpq')&&$('dashExtra').contains(ae))return;
@@ -1089,8 +1091,8 @@ function renderSmartDash(){
   // ---------- alerts ----------
   const al=[];const add=(lvl,icon,title,body,go)=>al.push({lvl,icon,title,body,go});
   if(dates.includes(S.date)){const pend=ldItems().filter(x=>!x.del);if(pend.length){const old=pend.filter(x=>dsMins(x)>=20);
-      add(old.length?'r':'a','🍱',pend.length+' lunch'+(pend.length>1?'es':'')+' received, not handed over',pend.slice(0,6).map(x=>esc(ldName(x.key))+' <i>'+(dsMins(x)>=1?dsMins(x)+' min':'now')+'</i>').join(' · ')+(pend.length>6?' …':''),'dlv')}
-    const wbAllL=WBT.flatMap(t=>wbList(t[0]).map(e=>({t:t[0],e})));const notC=wbAllL.filter(x=>!wbDay(S.gate[x.e.id],x.t));if(notC.length&&new Date().getHours()>=11)add(notC.length>5?'r':'a','💧',notC.length+' wellbeing child'+(notC.length>1?'ren':'')+' not checked yet today',notC.slice(0,6).map(x=>esc(x.e.k.name)+' <i>'+WBN[x.t]+'</i>').join(' · '),'lunch');
+      add(old.length?'r':'a','🍱',pend.length+' lunch'+(pend.length>1?'es':'')+' received, not handed over',pend.slice(0,6).map(x=>esc(ldName(x.key))+' <i>'+(dsMins(x)>=1?fmtWait(dsMins(x)):'now')+'</i>').join(' · ')+(pend.length>6?' …':''),'dlv')}
+    const wbAllL=WBT.flatMap(t=>wbList(t[0]).map(e=>({t:t[0],e})));const notC=wbAllL.filter(x=>!wbDay(S.gate[x.e.id],x.t)&&!wbSchoolAbs(x.e.id));if(notC.length&&new Date().getHours()>=11)add(notC.length>5?'r':'a','💧',notC.length+' wellbeing child'+(notC.length>1?'ren':'')+' not checked yet today',notC.slice(0,6).map(x=>esc(x.e.k.name)+' <i>'+WBN[x.t]+'</i>').join(' · '),'lunch');
     const dd=dayDoubts().filter(r=>r.open);if(dd.length)add('a','❓',dd.length+' stay back doubt'+(dd.length>1?'s':'')+' still open',dd.slice(0,6).map(r=>esc(KID[r.id].name)).join(' · '),'day');
     if(today&&new Date().getHours()*60+new Date().getMinutes()>=hmMin(S.lateAfter)+30){const nm=VEH.filter(v=>!PP_VEH.test(v.k)&&!Object.keys(((S.veh[v.k]||{}).marks)||{}).length);if(nm.length)add(nm.length>5?'r':'a','🚌',nm.length+' vehicle'+(nm.length>1?'s':'')+' – transport attendance not marked',nm.slice(0,12).map(v=>esc(v.l)+' <i>'+esc(staffOf(v.k))+'</i>').join(' · '),'duty')}}
   const byK={};ev.filter(e=>FUSEG[e.seg==='BLATE'?'LATE':e.seg]&&e.seg!=='SB'&&e.seg!=='LUNCH').forEach(e=>{const k=e.id+'|'+e.seg;(byK[k]=byK[k]||[]).push(e)});
@@ -1103,7 +1105,7 @@ function renderSmartDash(){
   const series=s=>dates.map(d=>ev.filter(e=>e.seg===s&&e.date===d).length);
   const kp=[['ABS','Absent'],['LATE','Late comers'],['BLATE','Bus late comers'],['EARLY','Early leavers'],['PARENT','Bus Child (Parent Pick Up)'],['UNIF','Uniform defaulters'],['MISS','Missed bus'],['SB','Stay back'],['LUNCH','Lunches'],['WELL','Wellbeing checks']];
   const split=s=>{if(s!=='LATE'&&s!=='EARLY')return '';const L=ev.filter(e=>e.seg===s);if(!L.length)return '';const f=L.filter(e=>rk(e)<2).length;
-    return '<div class="dssplit"><button data-dsca="'+s+'|F" style="--k:'+TCCAT.F[1]+'">1st time <b>'+f+'</b></button><button data-dsca="'+s+'|R" style="--k:'+TCCAT.RN[1]+'">Repeat <b>'+(L.length-f)+'</b></button></div>'};
+    const t2=L.filter(e=>rk(e)===2).length;return '<div class="dssplit"><button data-dsca="'+s+'|F" style="--k:'+TCCAT.F[1]+'">1× <b>'+f+'</b></button><button data-dsca="'+s+'|T" style="--k:'+TCCAT.T[1]+'">2× <b>'+t2+'</b></button><button data-dsca="'+s+'|R" style="--k:'+TCCAT.RN[1]+'">3+ <b>'+(L.length-f-t2)+'</b></button></div>'};
   const tile=(lbl,v,p,col,spark,good,s)=>{const d=v-p;const up=d>0;const cls=d===0||p===null?'':((up&&!good)||(!up&&good)?'bad':'good');
     return '<div class="dstile" style="--c:'+col+'"><span>'+lbl+'</span><b>'+v+'</b>'+(p!==null?'<em class="'+cls+'">'+(d===0?'= same':((up?'▲ ':'▼ ')+Math.abs(d)))+' <small>vs before</small></em>':'')+(spark||'')+(s?split(s):'')+'</div>'};
   let kh='<div class="dstiles">'+(att!==null?tile('Attendance',att.toFixed(1)+'%',null,'#1F2D5A',''):'')+kp.map(([s,l])=>tile(l,cnt(s),pcnt(s),DSC[s],dates.length>1?dsSpark(series(s),DSC[s]):'',s==='WELL'||s==='LUNCH',s)).join('')+
@@ -1132,12 +1134,12 @@ function renderSmartDash(){
   hm+='</div>';
   // ---------- calls & actions ----------
   const fsegs=['LATE','BLATE','ABS','MISS','EARLY','PARENT','DROP','UNIF','MISSSB','DOUBT'].filter(s=>ev.some(e=>e.seg===s));
-  const ca=fsegs.map(s=>{const L=ev.filter(e=>e.seg===s);const c={F:0,RN:0,RC:0};L.forEach(e=>c[dsCat(e,rk)]++);return {s,n:L.length,c}});
-  const CAK=[['F','1st time (1×)',TCCAT.F[1]],['RN','Repeat – not called',TCCAT.RN[1]],['RC','Repeat – called',TCCAT.RC[1]]];
+  const ca=fsegs.map(s=>{const L=ev.filter(e=>e.seg===s);const c={F:0,T:0,RN:0,RC:0};L.forEach(e=>c[dsCat(e,rk)]++);return {s,n:L.length,c}});
+  const CAK=['F','T','RN','RC'].map(k=>[k,TCCAT[k][0],TCCAT[k][1]]);
   const tA=ca.reduce((a,x)=>a+x.c.RN+x.c.RC,0),tD=ca.reduce((a,x)=>a+x.c.RC,0);
-  let ch='<div class="dscard" id="dsCA"><div class="dshead"><h3>Calls and actions</h3><span class="tag t-'+(!tA||tD/tA>=0.7?'P':'A')+'">'+(tA?Math.round(tD*100/tA)+'% of repeats called':'no repeats')+'</span></div>'+(ca.length?ca.map(x=>'<div class="dsbar"><span class="l">'+esc(DSN[x.s])+' <i>'+x.n+'</i></span><div class="b">'+CAK.map(k=>x.c[k[0]]?'<i data-dsca="'+x.s+'|'+k[0]+'" style="cursor:pointer;width:'+(x.c[k[0]]*100/x.n)+'%;background:'+k[2]+(S.dsCa===x.s+'|'+k[0]?';outline:3px solid #1B2340;outline-offset:-3px':'')+'" title="'+k[1]+': '+x.c[k[0]]+'">'+(x.c[k[0]]*100/x.n>=10?x.c[k[0]]:'')+'</i>':'').join('')+'</div></div>').join('')+
-    '<div class="dslegend">'+CAK.map(k=>'<span><i style="background:'+k[2]+'"></i>'+k[1]+'</span>').join('')+'</div><p class="muted" style="margin:6px 0 0">Tap a colour to see the children. 1st time / repeat is counted within the calendar month.</p>':'<p class="muted empty">No cases that need a call in this period.</p>');
-  if(S.dsCa){const [cs,ck]=S.dsCa.split('|');const L=ev.filter(e=>e.seg===cs&&(ck==='R'?dsCat(e,rk)!=='F':dsCat(e,rk)===ck));const lab=ck==='R'?'Repeat (2× or more)':CAK.find(k=>k[0]===ck)[1];
+  let ch='<div class="dscard" id="dsCA"><div class="dshead"><h3>Calls and actions</h3><span class="tag t-'+(!tA||tD/tA>=0.7?'P':'A')+'">'+(tA?Math.round(tD*100/tA)+'% of 3+ called':'no 3+ cases')+'</span></div>'+(ca.length?ca.map(x=>'<div class="dsbar"><span class="l">'+esc(DSN[x.s])+' <i>'+x.n+'</i></span><div class="b">'+CAK.map(k=>x.c[k[0]]?'<i data-dsca="'+x.s+'|'+k[0]+'" style="cursor:pointer;width:'+(x.c[k[0]]*100/x.n)+'%;background:'+k[2]+(S.dsCa===x.s+'|'+k[0]?';outline:3px solid #1B2340;outline-offset:-3px':'')+'" title="'+k[1]+': '+x.c[k[0]]+'">'+(x.c[k[0]]*100/x.n>=10?x.c[k[0]]:'')+'</i>':'').join('')+'</div></div>').join('')+
+    '<div class="dslegend">'+CAK.map(k=>'<span><i style="background:'+k[2]+'"></i>'+k[1]+'</span>').join('')+'</div><p class="muted" style="margin:6px 0 0">Tap a colour to see the children. Times are counted within the calendar month; calls are made only for 3 or more.</p>':'<p class="muted empty">No cases that need a call in this period.</p>');
+  if(S.dsCa){const [cs,ck]=S.dsCa.split('|');const L=ev.filter(e=>e.seg===cs&&(ck==='R'?rk(e)>=3:dsCat(e,rk)===ck));const lab=ck==='R'?'3 or more times':CAK.find(k=>k[0]===ck)[1];
     const by={};L.forEach(e=>(by[e.id]=by[e.id]||[]).push(e));const sg=cs==='BLATE'?'LATE':cs;
     ch+='<div class="dsdrill" id="dsCaDrill"><div class="dshead"><b>'+esc(DSN[cs]+' – '+lab)+' ('+L.length+')</b><button class="lnk" data-dsca="">close</button></div>'+(L.length?strips(Object.keys(by).map(id=>({k:KID[id],es:by[id].sort((a,b)=>b.date.localeCompare(a.date))})),r=>{const n=rk(r.es[0]);
         return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',r.es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'','<b>'+rk(e)+(rk(e)===1?'st':rk(e)===2?'nd':rk(e)===3?'rd':'th')+' time this month</b>'])+'</div>'+(FUSEG[sg]?actLine(dsFu(e)):'')).join(''),'<span class="cnt '+cntCls(n)+'">'+n+'×</span>'+(FUSEG[sg]?fuBtn(sg,r.k.id,r.es[0].date):''))},
@@ -1409,39 +1411,43 @@ function offRows(seg){const m=histGate();const mon=S.date.slice(0,7);const days=
   const by={};days.forEach(d=>{const gc=m[d]||{};Object.keys(gc).forEach(id=>{const k=KID[id],g=gc[id];if(!k||!tcHit(g,seg))return;(by[id]=by[id]||[]).push({d,g})})});
   /* only children who offended on the chosen date; the call status is that day's call only */
   return Object.keys(by).filter(id=>by[id].some(e=>e.d===S.date)).map(id=>{const es=by[id].sort((a,b)=>b.d.localeCompare(a.d));const f=fuOf(es[0].g,seg);
-    const last=f?{d:es[0].d,f}:null;const cs=f&&f.call?f.call:'NONE';const n=es.length;return {k:KID[id],es,n,last,cs,cat:n<2?'F':tcCalled(f)?'RC':'RN'}})}
+    const last=f?{d:es[0].d,f}:null;const cs=f&&f.call?f.call:'NONE';const n=es.length;return {k:KID[id],es,n,last,cs,cat:n<2?'F':n===2?'T':tcCalled(f)?'RC':'RN'}})}
 function tcRows(seg){return offRows(seg).filter(r=>r.n>=3)}
-const TCCAT={F:['1st time','#2563EB'],RN:['Repeat – not called','#EA580C'],RC:['Repeat – called','#16A34A']};
+/* 18 Dec: calls are made only from the 3+ pool. 1× blue, 2× purple, 3+ not called orange, 3+ called green */
+const TCCAT={F:['1st time (1×)','#2563EB'],T:['2nd time (2×)','#7C3AED'],RN:['3+ – not called','#EA580C'],RC:['3+ – called','#16A34A']};
 const TCSEGS=[['UNIF','👔','Uniform Defaulters'],['LATE','⏰','Late Comers'],['EARLY','🚪','Early Leavers']];
 function tcSegNow(){const v=LS.get('tcSeg','UNIF');return TCSEGS.some(x=>x[0]===v)?v:'UNIF'}
-function tcListNow(seg){let v=LS.get('tcList_'+seg,seg==='EARLY'?'ALLT':'TC');if(seg==='EARLY'&&v==='TC')v='ALLT';return ['TC','F','RN','RC','ALLT'].includes(v)?v:'TC'}
-function renderToCall(){const seg=tcSegNow();const lst=tcListNow(seg);const cf=LS.get('tcCall','TODO');
-  const done=r=>tcCalled(r.last&&r.last.f);
-  const off=offRows(seg),offIn=off.filter(r=>cpHas('tc',r.k.cls));const all=off.filter(r=>r.n>=3),inCls=all.filter(r=>cpHas('tc',r.k.cls));
-  const badge=x=>{if(x==='EARLY')return offRows('EARLY').filter(r=>r.cat==='RN').length;return offRows(x).filter(r=>r.n>=3&&!done(r)).length};
+function tcListNow(seg){let v=LS.get('tcList_'+seg,seg==='EARLY'?'ALLT':'RN');if(v==='TC')v='RN';return ['F','T','RN','RC','ALLT'].includes(v)?v:'RN'}
+function renderToCall(){const seg=tcSegNow();const lst=tcListNow(seg);
+  const off=offRows(seg),offIn=off.filter(r=>cpHas('tc',r.k.cls));
+  const badge=x=>offRows(x).filter(r=>r.cat==='RN'&&cpHas('tc',r.k.cls)).length;
   const mon=new Date(S.date+'T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
-  const segL=TCSEGS.find(x=>x[0]===seg)[2];const cc=c=>offIn.filter(r=>r.cat===c).length;
+  const segL=TCSEGS.find(x=>x[0]===seg)[2];const cc=c=>offIn.filter(r=>r.cat===c).length;const pool=cc('RN')+cc('RC');
   const chip=(v,l,col,n)=>'<button class="sbo sm'+(lst===v?' on l':'')+'" data-tclist="'+v+'"'+(col?' style="'+(lst===v?'background:'+col+';border-color:'+col+';color:#fff':'border-color:'+col+';color:'+col)+'"':'')+'>'+l+(n!==undefined?' · '+n:'')+'</button>';
   $('remF').innerHTML='<div class="wbtabs" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+TCSEGS.map(x=>{const n=badge(x[0]);return '<button class="wbt'+(seg===x[0]?' on':'')+'" data-tcseg="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(n?'<b>'+n+'</b>':'')+'</button>'}).join('')+'</div>'+
-    '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+(seg!=='EARLY'?chip('TC','📞 To Call (3+)',null,inCls.length):'')+chip('F','1st time',TCCAT.F[1],cc('F'))+chip('RN','Repeat – not called',TCCAT.RN[1],cc('RN'))+chip('RC','Repeat – called',TCCAT.RC[1],cc('RC'))+chip('ALLT','All today',null,offIn.length)+'</div>'+
-    (lst==='TC'?'<p class="muted" style="margin:10px 0 6px">Only children with <b>3 or more</b> '+(seg==='LATE'?'late arrivals (gate / Front Office; bus late not counted)':'uniform defaults')+' in <b>'+esc(mon)+'</b> up to today, <b>and the latest one today</b> ('+esc(fmtD(S.date))+'). First and second time are not listed; a child whose last offence was on an earlier day does not show.</p>'+
-      '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+[['TODO','Call to do'],['DONE','Called / no call needed'],['ALL','All']].map(x=>'<button class="sbo sm'+(cf===x[0]?' on l':'')+'" data-tccall="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'
-     :'<p class="muted" style="margin:10px 0 6px">'+esc(segL)+' on <b>'+esc(fmtD(S.date))+'</b>. <b>1st time</b> = first time in '+esc(mon)+'; <b>Repeat</b> = 2nd time or more this month, split by whether today\'s call is done (a call with no answer counts as called – write it in the remark).</p>');
+    '<div class="tcgrp"><span>Not called (1st / 2nd time)</span><div>'+chip('F',TCCAT.F[0],TCCAT.F[1],cc('F'))+chip('T',TCCAT.T[0],TCCAT.T[1],cc('T'))+'</div></div>'+
+    '<div class="tcgrp"><span>📞 To call – 3 or more times this month</span><div>'+chip('RN','Not called yet',TCCAT.RN[1],cc('RN'))+chip('RC','Called',TCCAT.RC[1],cc('RC'))+'</div></div>'+
+    '<div style="margin-top:6px">'+chip('ALLT','All '+segL.toLowerCase()+' today',null,offIn.length)+'</div>'+
+    '<p class="muted" style="margin:8px 0 6px">'+esc(segL)+' on <b>'+esc(fmtD(S.date))+'</b>, counted in <b>'+esc(mon)+'</b> up to today. Calls are made only for the <b>3 or more</b> pool. A call with no answer counts as called – write it in the remark.</p>';
   cpRender('remCp','tc');
-  $('remSum').innerHTML='<div class="kpis"><div class="kpi"><span>'+esc(segL)+' today</span><b>'+offIn.length+'</b></div><div class="kpi"><span>1st time</span><b style="color:'+TCCAT.F[1]+'">'+cc('F')+'</b></div><div class="kpi"><span>Repeat – not called</span><b style="color:'+TCCAT.RN[1]+'">'+cc('RN')+'</b></div><div class="kpi"><span>Repeat – called</span><b style="color:'+TCCAT.RC[1]+'">'+cc('RC')+'</b></div>'+(seg!=='EARLY'?'<div class="kpi"><span>3+ times (To Call)</span><b>'+inCls.length+'</b></div>':'')+'</div>'+(HG.loading?'<p class="muted">Loading earlier days…</p>':'');
-  const rows=lst==='TC'?inCls.filter(r=>cf==='ALL'||(cf==='TODO'?!done(r):done(r))):lst==='ALLT'?offIn:offIn.filter(r=>r.cat===lst);
-  const head=lst==='TC'?segL+' – to call':lst==='ALLT'?segL+' – today':segL+' – '+TCCAT[lst][0];
+  const seg4=['F','T','RN','RC'].map(c=>[c,cc(c)]);
+  $('remSum').innerHTML='<div class="tcpool">'+
+    '<div class="tcbar">'+seg4.filter(x=>x[1]).map(x=>'<i data-tclist="'+x[0]+'" style="flex:'+x[1]+';background:'+TCCAT[x[0]][1]+'">'+x[1]+'</i>').join('')+(offIn.length?'':'<em>No '+esc(segL.toLowerCase())+' today</em>')+'</div>'+
+    '<div class="tclegend">'+seg4.map(x=>'<span><i style="background:'+TCCAT[x[0]][1]+'"></i>'+TCCAT[x[0]][0]+' <b>'+x[1]+'</b></span>').join('')+'</div>'+
+    '<div class="tcpoolbox"><b>3+ pool: '+pool+'</b>'+(pool?' → <span style="color:'+TCCAT.RC[1]+'">called '+cc('RC')+'</span> · <span style="color:'+TCCAT.RN[1]+'">not called '+cc('RN')+'</span> · '+Math.round(cc('RC')*100/pool)+'% done':' – nobody to call')+'</div></div>'+(HG.loading?'<p class="muted">Loading earlier days…</p>':'');
+  const rows=lst==='ALLT'?offIn:offIn.filter(r=>r.cat===lst);
+  const head=lst==='ALLT'?segL+' – today':segL+' – '+(lst==='RN'?'to call (3+), not called yet':lst==='RC'?'3+, called':TCCAT[lst][0]);
   const det1=(e)=>seg==='LATE'?'Came '+((e.g.in||{}).time||''):seg==='EARLY'?'Left '+((e.g.out||{}).time||''):unifTxt(e.g.unif||{});
   $('remList').innerHTML=catHead(head,rows.length,seg==='LATE'?'LATE':seg==='EARLY'?'EARLY':'A')+strips(rows,r=>{
       const det=r.es.map(e=>'<div class="rev"><b>'+esc(fmtD(e.d))+'</b> · '+esc(det1(e))+(segRem(e.g,seg)?' · 💬 '+esc(segRem(e.g,seg)):'')+'</div>').join('');
-      const ct=lst==='TC'?'':'<span class="tag" style="background:'+TCCAT[r.cat][1]+';color:#fff">'+esc(TCCAT[r.cat][0])+'</span> ';
-      return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',ct+det+(r.last?'<div class="ract rok">'+fuLine(r.last.f)+' <span class="muted">('+esc(fmtD(r.last.d))+')</span></div>':(r.n>=2?'<div class="ract rno2">⚠ Not called yet</div>':'')),
+      const ct='<span class="tag" style="background:'+TCCAT[r.cat][1]+';color:#fff">'+esc(TCCAT[r.cat][0])+'</span> ';
+      return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',ct+det+(r.last?'<div class="ract rok">'+fuLine(r.last.f)+' <span class="muted">('+esc(fmtD(r.last.d))+')</span></div>':(r.n>=3?'<div class="ract rno2">⚠ Not called yet</div>':'')),
         '<span class="cnt '+cntCls(r.n)+'">'+r.n+'×</span>'+fuBtn(seg,r.k.id,r.es[0].d).replace(/📞 Follow-up|✎ Follow-up/,m=>m.indexOf('✎')===0?'✎ Call':'📞 Call'))},
     {sort:(a,b)=>b.n-a.n||a.k.name.localeCompare(b.k.name),attr:r=>' class="nrow rk '+cntCls(r.n)+'"',empty:'Nobody here in the selected classes.'});
 }
 function tcText(){const seg=tcSegNow(),lst=tcListNow(seg);const segL=TCSEGS.find(x=>x[0]===seg)[2];
-  const rows=(lst==='TC'?tcRows(seg):lst==='ALLT'?offRows(seg):offRows(seg).filter(r=>r.cat===lst)).filter(r=>cpHas('tc',r.k.cls)).sort((a,b)=>CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls)||b.n-a.n);
-  let t='*FIS '+(lst==='TC'?'To Call – '+segL+' (3+ times this month)':segL+' – '+(lst==='ALLT'?'today':TCCAT[lst][0])+' – '+fmtD(S.date))+'*\n';let c='';rows.forEach((r,i)=>{if(r.k.cls!==c){c=r.k.cls;t+='\n*'+clsName(c)+'*\n'}t+=(i+1)+'. '+r.k.name+' – *'+r.n+'×* – '+(r.last?FUCL[r.last.f.call]||'remark':(r.n>=2?'not called yet':'1st time'))+'\n'});return t+'\n*Total: '+rows.length+'*'}
+  const rows=(lst==='ALLT'?offRows(seg):offRows(seg).filter(r=>r.cat===lst)).filter(r=>cpHas('tc',r.k.cls)).sort((a,b)=>CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls)||b.n-a.n);
+  let t='*FIS '+segL+' – '+(lst==='ALLT'?'today':lst==='RN'?'to call (3+ this month), not called yet':lst==='RC'?'3+ this month, called':TCCAT[lst][0])+' – '+fmtD(S.date)+'*\n';let c='';rows.forEach((r,i)=>{if(r.k.cls!==c){c=r.k.cls;t+='\n*'+clsName(c)+'*\n'}t+=(i+1)+'. '+r.k.name+' – *'+r.n+'×* – '+(r.last?FUCL[r.last.f.call]||'remark':(r.n>=3?'not called yet':r.n===2?'2nd time':'1st time'))+'\n'});return t+'\n*Total: '+rows.length+'*'}
 function renderRem(){const mode=LS.get('remMode','TC');$('remMode').innerHTML=[['TC','📞 To Call'],['ALL','All remarks']].map(x=>'<button class="sbo'+(mode===x[0]?' on l':'')+'" data-remmode="'+x[0]+'">'+x[1]+'</button>').join('');
   if(mode==='TC'){renderToCall();return}
   const per=LS.get('remPer','month'),segF=LS.get('remSeg','ALL');let callF=LS.get('remCall','ALL');if(callF==='OPEN')callF='ALL';
@@ -1557,7 +1563,7 @@ const nmOnly=b=>String(b||'').split(' (')[0];
 let LD_ARM={k:'',t:0};
 function ldEntriesHtml(l,key,view){const it=ldItems(l).filter(x=>x.key===key);if(!it.length)return '';
   return '<div class="lde">'+it.map((x,i)=>'<div class="ldx'+(x.del?' ok':' wait')+'"><b>🍱 '+(i+1)+'</b> Received <b>'+esc(x.recv.time)+'</b> <i>'+esc(nmOnly(x.recv.by))+'</i>'+
-    (x.del?' → Delivered <b>'+esc(x.del.time)+'</b> <i>'+esc(nmOnly(x.del.by))+'</i>'+(!view&&canDel()?' <button class="lnk" data-ldundo="'+x.id+'">undo</button>':''):(!view&&canDel()?' <button class="btn sm ldgo" data-lddel="'+x.id+'">✓ Delivered</button>':' <span class="ldaw">Awaiting delivery</span>'))+
+    (x.del?' → Delivered <b>'+esc(x.del.time)+'</b> <i>'+esc(nmOnly(x.del.by))+'</i>'+(!view&&canDel()?' <button class="lnk" data-ldundo="'+x.id+'">undo</button>':''):(!view&&canDel()?(ldAwait(x)!==null?' <span class="ldaw">waiting '+fmtWait(ldAwait(x))+'</span>':'')+' <button class="btn sm ldgo" data-lddel="'+x.id+'">✓ Delivered</button>':' <span class="ldaw">Awaiting delivery'+(ldAwait(x)!==null?' · '+fmtWait(ldAwait(x)):'')+'</span>'))+
     (!view&&!x.del&&(canSt()||(canRecv()&&x.recv.by===meBy()))?' <button class="lnk" data-ldur="'+x.id+'">undo</button>':'')+' <span class="ldlock" title="Locked – only undo is possible">🔒</span>'+'</div>').join('')+'</div>'}
 const LD_DELAT={};
 function ldRow(l,key,no,name,cls,extra,view){const it=ldItems(l).filter(x=>x.key===key);const pend=it.some(x=>!x.del);
@@ -1570,7 +1576,7 @@ function ldOverview(){const A=ldStats('SCH'),B=ldStats('SB');const cnt={A:0,U:0,
   const pend=A.items.concat(B.items).filter(x=>!x.del);
   return '<div class="ldovs">'+box('🍱 School Lunch',A)+box('🕓 Stayback Lunch',B)+'</div>'+
     '<div class="sbcount"><span class="tag t-P">Approved '+cnt.A+'</span><span class="tag t-A">Unapproved '+cnt.U+'</span><span class="tag t-U">NA '+cnt.NA+'</span>'+(cnt['']?'<span class="tag t-U">Not set '+cnt['']+'</span>':'')+'<em>School Lunch list: '+lregRows().length+' lines</em></div>'+
-    (pend.length?'<details class="ldpend"'+(pend.length<=6?' open':'')+'><summary><b>⚠ Received at the gate – awaiting delivery ('+pend.length+')</b></summary>'+pend.map(x=>'<div>'+esc(ldName(x.key))+' <span class="muted">· '+esc(ldClsOf(x.key))+' · '+(x.l==='SB'?'Stayback · ':'')+'received '+esc(x.recv.time)+'</span></div>').join('')+'</details>':'')}
+    (pend.length?'<details class="ldpend"'+(pend.length<=6?' open':'')+'><summary><b>⚠ Received at the gate – awaiting delivery ('+pend.length+')</b></summary>'+pend.map(x=>'<div>'+esc(ldName(x.key))+' <span class="muted">· '+esc(ldClsOf(x.key))+' · '+(x.l==='SB'?'Stayback · ':'')+'received '+esc(x.recv.time)+(ldAwait(x)!==null?' · waiting '+fmtWait(ldAwait(x)):'')+'</span></div>').join('')+'</details>':'')}
 /* class of a register line: from the matched school-list children (siblings → several classes) */
 function lregRowCls(r){const kr=lregKids();const cl=[...new Set(Object.keys(kr).filter(id=>kr[id]===r[0]).map(id=>KID[id].cls))];
   if(cl.length)return cl.sort((a,b)=>CLASSES.indexOf(a)-CLASSES.indexOf(b));return r[1].map(x=>CLASSES.find(c=>clsKey2(shortCls(c)).startsWith(clsKey2(x[1])))).filter(Boolean)}
@@ -1593,8 +1599,8 @@ function renderLunchReport(){const ds=lrDates(),need=ds.filter(d=>d!==S.date);co
     const cls=ldKeyCls(x.key);if(cpGet('ld').length&&!cls.some(c=>cpHas('ld',c)))return;const rm=t2m(x.recv.time),dm=x.del?t2m(x.del.time):null;
     E.push({d,x,cls:cls.find(c=>cpHas('ld',c))||cls[0]||'',name:ldName(x.key),rm,wait:dm!==null&&rm!==null?Math.max(0,dm-rm):null})})});
   const L=E.filter(e=>!f||(f==='P'?!e.x.del:!!e.x.del));const del=E.filter(e=>e.x.del),w=del.filter(e=>e.wait!==null);
-  h+='<div class="sbcount" style="margin-top:12px"><span class="tag t-U">Received '+E.length+'</span><span class="tag t-P">Delivered '+del.length+'</span><span class="tag t-LATE">Awaiting '+(E.length-del.length)+'</span>'+(w.length?'<span class="tag t-SB">Average wait '+Math.round(w.reduce((a,e)=>a+e.wait,0)/w.length)+' min</span>':'')+'</div>';
-  const line=e=>'<div class="nrow"><span class="no">'+esc(e.x.l==='SB'?'SB':'')+'</span><div class="nb"><div class="nn">'+esc(e.name)+' <span class="muted" style="font-weight:400">· '+esc(e.cls?shortCls(e.cls):'')+'</span></div><div class="nd">'+(ds.length>1?'<b>'+esc(fmtD(e.d))+'</b> · ':'')+'Received <b>'+esc(e.x.recv.time)+'</b> '+esc(nmOnly(e.x.recv.by))+(e.x.del?' → Delivered <b>'+esc(e.x.del.time)+'</b> '+esc(nmOnly(e.x.del.by)):' → <b style="color:#B42318">awaiting delivery</b>')+'</div></div><div class="nr">'+(e.wait!==null?'<span class="tag t-'+(e.wait>30?'A':e.wait>15?'LATE':'P')+'">'+e.wait+' min</span>':'')+'</div></div>';
+  h+='<div class="sbcount" style="margin-top:12px"><span class="tag t-U">Received '+E.length+'</span><span class="tag t-P">Delivered '+del.length+'</span><span class="tag t-LATE">Awaiting '+(E.length-del.length)+'</span>'+(w.length?'<span class="tag t-SB">Average wait '+fmtWait(w.reduce((a,e)=>a+e.wait,0)/w.length)+'</span>':'')+'</div>';
+  const line=e=>'<div class="nrow"><span class="no">'+esc(e.x.l==='SB'?'SB':'')+'</span><div class="nb"><div class="nn">'+esc(e.name)+' <span class="muted" style="font-weight:400">· '+esc(e.cls?shortCls(e.cls):'')+'</span></div><div class="nd">'+(ds.length>1?'<b>'+esc(fmtD(e.d))+'</b> · ':'')+'Received <b>'+esc(e.x.recv.time)+'</b> '+esc(nmOnly(e.x.recv.by))+(e.x.del?' → Delivered <b>'+esc(e.x.del.time)+'</b> '+esc(nmOnly(e.x.del.by)):' → <b style="color:#B42318">awaiting delivery'+(ldAwait(e.x,e.d)!==null?' · '+fmtWait(ldAwait(e.x,e.d)):'')+'</b>')+'</div></div><div class="nr">'+(e.wait!==null?'<span class="tag t-'+(e.wait>30?'A':e.wait>15?'LATE':'P')+'">'+fmtWait(e.wait)+'</span>':'')+'</div></div>';
   if(!L.length){$('lrBody').innerHTML=h+'<p class="muted empty">No lunch entries for this choice.</p>';return}
   if(v==='TIME'){const sl={};L.forEach(e=>{if(e.rm===null)return;const k=Math.floor(e.rm/30)*30;(sl[k]=sl[k]||[]).push(e)});const ks=Object.keys(sl).map(Number).sort((a,b)=>a-b);const mx=Math.max(...ks.map(k=>sl[k].length));
     h+='<h3 style="margin:14px 0 6px">Lunches by time of arrival (30-minute slots)</h3>'+ks.map(k=>'<div class="dsbar"><span class="l">'+m2t(k)+' – '+m2t(k+30)+'</span><div class="b"><i style="width:'+(sl[k].length*100/mx)+'%;background:'+(sl[k].length===mx?'#B42318':'#1F2D5A')+'">'+sl[k].length+'</i></div></div>').join('')+
@@ -1602,7 +1608,7 @@ function renderLunchReport(){const ds=lrDates(),need=ds.filter(d=>d!==S.date);co
       '<h3 style="margin:14px 0 6px">In order of arrival</h3>'+L.slice().sort((a,b)=>a.d.localeCompare(b.d)||(a.rm||0)-(b.rm||0)).map(line).join('')}
   else{const by={};L.forEach(e=>(by[e.cls||'—']=by[e.cls||'—']||[]).push(e));
     h+=Object.keys(by).sort((a,b)=>CLASSES.indexOf(a)-CLASSES.indexOf(b)).map(c=>{const a=by[c],dl=a.filter(e=>e.x.del),ww=dl.filter(e=>e.wait!==null);
-      return '<div class="cstrip">'+esc(c==='—'?'Class not found':clsName(c))+'<small>'+a.length+' · delivered '+dl.length+(ww.length?' · avg '+Math.round(ww.reduce((s,e)=>s+e.wait,0)/ww.length)+' min':'')+'</small></div>'+a.sort((x,y)=>x.d.localeCompare(y.d)||(x.rm||0)-(y.rm||0)).map(line).join('')}).join('')}
+      return '<div class="cstrip">'+esc(c==='—'?'Class not found':clsName(c))+'<small>'+a.length+' · delivered '+dl.length+(ww.length?' · avg '+fmtWait(ww.reduce((s,e)=>s+e.wait,0)/ww.length):'')+'</small></div>'+a.sort((x,y)=>x.d.localeCompare(y.d)||(x.rm||0)-(y.rm||0)).map(line).join('')}).join('')}
   $('lrBody').innerHTML=h}
 /* ===== Stayback Lunch regular list (18 Dec 2026) =====
    config/ss-lsbreg = {kids:{kidId:{by,at}}, off:{kidId:{by,at,d}}}. Regular = kept in the list, or auto: stayback lunch on each of the
@@ -1692,6 +1698,8 @@ function wbAll(){return ((S.settings||{}).wb)||{}}
 function wbList(T){const m=wbAll();return Object.keys(m).filter(k=>k.split('|')[0]===T&&m[k]&&!m[k].off&&KID[k.split('|')[1]]).map(k=>Object.assign({key:k,id:k.split('|')[1],k:KID[k.split('|')[1]]},m[k]))}
 async function wbSave(key,val){await settingsSave(x=>{x.wb=Object.assign({},x.wb||{});x.wb[key]=val;return x})}
 function wbDay(g,T){return ((g||{}).wb||{})[T]||null}
+/* 18 Dec: a child absent from school today (attendance / Front Office) is not a missed check */
+function wbSchoolAbs(id){try{return S.date&&KID[id]&&kidStatus(id).IN==='A'}catch(e){return false}}
 async function wbSet(id,T,fn){const path='att/'+S.date+'/gate/'+id;const g=Object.assign({},S.gate[id]||{});const w=Object.assign({},g.wb||{});const v=fn(Object.assign({},w[T]||{}));
   if(v)w[T]=v;else delete w[T];if(Object.keys(w).length)g.wb=w;else delete g.wb;g.ts=Date.now();
   if(!Object.keys(g).some(k=>k!=='ts'))await store.del(path);else await store.set(path,g)}
@@ -1721,10 +1729,10 @@ function renderWell(){const T=wbTab();
   const ae=document.activeElement;if(!(ae&&$('wbCp').contains(ae)&&ae.classList.contains('cpq')))$('wbCp').innerHTML=cpHtml('well');
   const q=($('wbQ').value||'').trim().toLowerCase();
   const L=wbList(T).filter(e=>cpHas('well',e.k.cls)&&(!q||e.k.name.toLowerCase().includes(q))).sort((a,b)=>clsKey(a.k.cls)[0]-clsKey(b.k.cls)[0]||a.k.cls.localeCompare(b.k.cls)||a.k.name.localeCompare(b.k.name));
-  const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&(w.met===2||w.met===0)}).length;
+  const met=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&w.met===1}).length,not=L.filter(e=>{const w=wbDay(S.gate[e.id],T);return w&&(w.met===2||w.met===0)}).length,sAbs=L.filter(e=>!wbDay(S.gate[e.id],T)&&wbSchoolAbs(e.id)).length;
   const allN=wbList(T).length,sel=cpGet('well');const hid=allN-wbList(T).filter(e=>cpHas('well',e.k.cls)).length;
   const flt=sel.length?'<div class="wbflt">Showing <b>'+esc(sel.map(shortCls).join(', '))+'</b> only'+(hid?' – <b>'+hid+' more '+(hid>1?'children':'child')+'</b> on this list in other classes.':'.')+' <button class="btn sm" data-cpall="well">Show all classes</button></div>':'';
-  $('wbHead').innerHTML=flt+'<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Checked '+met+'</span><span class="tag t-A">Absent '+not+'</span><span class="tag t-LATE">Not checked yet '+(L.length-met-not)+'</span></div>';
+  $('wbHead').innerHTML=flt+'<div class="cathead"><span>'+esc(WBN[T])+' – children to check daily</span><b>'+L.length+'</b></div><div class="sbcount"><span class="tag t-U">Watching '+L.length+'</span><span class="tag t-P">Checked '+met+'</span><span class="tag t-A">Absent '+not+'</span>'+(sAbs?'<span class="tag t-U">Absent from school '+sAbs+'</span>':'')+'<span class="tag t-LATE">Not checked yet '+(L.length-met-not-sAbs)+'</span></div>';
   $('wbAct').innerHTML=view?'<p class="muted" style="margin:8px 0 0">Choose your name in <b>Marked by</b> to add children or mark checks.</p>':
     '<div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" data-wbadd="1">+ Add child</button><button class="btn ghost sm" data-wbpc="1">⬇ From Parent Connect</button></div>';
   let ph='';
@@ -1741,7 +1749,7 @@ function renderWell(){const T=wbTab();
        (rows.length?rows.map(r=>'<div class="kid"><div class="nm"><div>'+esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(r.k.cls))+(r.date?' · '+esc(fmtD(r.date)):'')+'</span></div><span>'+esc(r.txt.slice(0,220))+'</span></div>'+(on.has(r.k.id)?'<span class="tag t-P">On list</span>':'<button class="btn sm" data-wbpck="'+r.k.id+'|'+esc(r.id)+'|'+esc(r.date||'')+'">+ Add</button>')+'</div>').join(''):'<p class="muted">No matching parent feedback for the chosen classes.</p>'))+'</div>'}
   $('wbPanel').innerHTML=ph;
   $('wbList').innerHTML=L.length?strips(L,e=>{const w=wbDay(S.gate[e.id],T);const h=wbHist(e.id,T);const nm=h.filter(x=>x.w&&x.w.met===1).length,nx=h.filter(x=>x.w&&(x.w.met===2||x.w.met===0)).length;const op=S.wbOpen===e.key;
-      const st=w&&w.met===1?'<span class="tag t-P">✓ Checked '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>'+(w.res?' <span class="tag t-U">'+esc(wbResL(T,w.res))+'</span>':''):w&&w.met===2?'<span class="tag t-A">Absent · '+esc(byShort(w.by))+'</span>':w&&w.met===0?'<span class="tag t-A">Not met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':'<span class="tag t-U">Not checked yet</span>';
+      const st=w&&w.met===1?'<span class="tag t-P">✓ Checked '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>'+(w.res?' <span class="tag t-U">'+esc(wbResL(T,w.res))+'</span>':''):w&&w.met===2?'<span class="tag t-A">Absent · '+esc(byShort(w.by))+'</span>':w&&w.met===0?'<span class="tag t-A">Not met '+esc(w.time)+' · '+esc(byShort(w.by))+'</span>':wbSchoolAbs(e.id)?'<span class="tag t-U">Absent from school today – no check needed</span>':'<span class="tag t-U">Not checked yet</span>';
       return nrow(esc(e.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(e.k))+'</span>',
         '<b>'+esc(e.why||'—')+'</b><br><span class="wbsrc">'+esc(wbSrc(e))+'</span><div style="margin-top:6px">'+st+(w&&w.rem?' 💬 '+esc(w.rem)+(w.remBy?' <i>– '+esc(byShort(w.remBy))+'</i>':''):'')+'</div>'+
         '<div class="wbdots">'+h.map(x=>'<span title="'+esc(fmtD(x.d))+'"><i class="'+(x.w&&x.w.met===1?'ok':x.w&&(x.w.met===2||x.w.met===0)?'no':'na')+'">'+(x.w&&x.w.met===1?'✓':x.w&&x.w.met===2?'A':x.w&&x.w.met===0?'✗':'–')+'</i>'+esc(fmtD(x.d).split(',')[0])+'</span>').join('')+'<em>Checked '+nm+' · absent '+nx+'</em></div>'+
@@ -1858,7 +1866,7 @@ function renderAlloc(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('button,[data-dsca],[data-pick],[data-unif],[data-veh],#mbg,#fobg');if(!t)return;
+  const t=e.target.closest('button,[data-dsca],[data-tclist],[data-pick],[data-unif],[data-veh],#mbg,#fobg');if(!t)return;
   if(t.dataset.v){setView(t.dataset.v);return}
   if(t.dataset.pvan){const id=t.dataset.pvan;const kids=Object.assign({},S.privVan);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/privateVan',{kids,ts:Date.now()});toast(KID[id].name+' → '+(kids[id]?'Private Van':'By Walk'));renderFO();return}
   if(t.id==='mgrAdd'){const n=$('mgrName').value.trim();if(!n)return;if(S.managers.includes(n)||STAFF.includes(n)){toast('Already in the list');return}
