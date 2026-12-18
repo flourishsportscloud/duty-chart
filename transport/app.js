@@ -1557,6 +1557,7 @@ function ldEntriesHtml(l,key,view){const it=ldItems(l).filter(x=>x.key===key);if
   return '<div class="lde">'+it.map((x,i)=>'<div class="ldx'+(x.del?' ok':' wait')+'"><b>🍱 '+(i+1)+'</b> Received <b>'+esc(x.recv.time)+'</b> <i>'+esc(nmOnly(x.recv.by))+'</i>'+
     (x.del?' → Delivered <b>'+esc(x.del.time)+'</b> <i>'+esc(nmOnly(x.del.by))+'</i>'+(!view&&canDel()?' <button class="lnk" data-ldundo="'+x.id+'">undo</button>':''):(!view&&canDel()?' <button class="btn sm ldgo" data-lddel="'+x.id+'">✓ Delivered</button>':' <span class="ldaw">Awaiting delivery</span>'))+
     (!view&&!x.del&&(canSt()||(canRecv()&&x.recv.by===meBy()))?' <button class="lnk" data-ldur="'+x.id+'">undo</button>':'')+' <span class="ldlock" title="Locked – only undo is possible">🔒</span>'+'</div>').join('')+'</div>'}
+const LD_DELAT={};
 function ldRow(l,key,no,name,cls,extra,view){const it=ldItems(l).filter(x=>x.key===key);const pend=it.some(x=>!x.del);
   return '<div class="nrow ldrow'+(pend?' pend':it.length?' done':'')+'"><span class="no">'+no+'</span><div class="nb"><div class="nn">'+esc(name)+'</div><div class="nd">'+esc(cls)+(extra||'')+'</div>'+ldEntriesHtml(l,key,view)+'</div>'+
     '<div class="nr">'+(!view&&canRecv()&&!it.length?'<button class="btn sm ldrb'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?' armed':'')+'" data-ldrecv="'+l+'|'+key+'">'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?'Tap again to confirm':'+ Received')+'</button>':'')+(it.length?'<span class="tag t-'+(pend?'LATE':'P')+'">'+it.filter(x=>x.del).length+'/'+it.length+' delivered</span>':'')+'</div></div>'}
@@ -1972,12 +1973,14 @@ document.addEventListener('click',async e=>{
     if(!(LD_ARM.k===k&&Date.now()-LD_ARM.t<3000)){LD_ARM={k,t:Date.now()};t.classList.add('armed');t.textContent='Tap again to confirm';clearTimeout(window._ldarm);window._ldarm=setTimeout(()=>{if(LD_ARM.k===k){LD_ARM={k:'',t:0};renderDlv()}},3000);return}
     LD_ARM={k:'',t:0};clearTimeout(window._ldarm);if(ldItems(l).some(x=>x.key===key)){toast('Already received – locked');render();return}
     const ok=await ldRecv(l,key);toast(ok?ldName(key)+' – lunch received '+nowT()+' 🔒':'Already received – locked');render();return}
-  if(t.dataset.ldur){const id=t.dataset.ldur,x=S.ss[id];if(!x||x.off)return;if(x.del){toast('Already delivered – undo Delivered first');return}
+  if(t.dataset.ldur){const id=t.dataset.ldur,x=S.ss[id];if(!x||x.off)return;if(Date.now()-(LD_DELAT[id]||0)<4000)return;if(x.del){toast('Already delivered – undo Delivered first');return}
     if(!(canSt()||(canRecv()&&x.recv.by===meBy()))){toast('Only the guard who received it, or Admin, can undo');return}
     if(!confirm('Undo “Received” for '+ldName(x.key)+' (received '+x.recv.time+')?'))return;await ldSet(id,v=>Object.assign(v,{off:true,offBy:meBy(),offAt:nowT()}));toast('Received undone');render();return}
   if(t.dataset.ldundo){if(!canDel()){toast('Only Floor / Primary Managers and Admin can undo Delivered');return}const id=t.dataset.ldundo,x=S.ss[id];if(!x||!x.del)return;
+    /* 18 Dec: a second (double) tap on Delivered landed on 'undo' and silently removed the delivery – ignore taps right after marking, and always ask */
+    if(Date.now()-(LD_DELAT[id]||0)<4000)return;if(!confirm('Undo Delivered for '+ldName(x.key)+'?\n\nOnly do this if it was marked by mistake.'))return;
     if(!confirm('Undo “Delivered” for '+ldName(x.key)+' (delivered '+x.del.time+')?'))return;await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
-  if(t.dataset.lddel){if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
+  if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
   if(t.dataset.ldst){if(!canSt()){toast('Only Admin sets Approved / Unapproved / NA');return}const [no,k]=t.dataset.ldst.split('|');const cur=ldStatus(no);
     await store.set('config/ss-lst_R'+no,{st:cur===k?'':k,by:meBy(),at:fmtD(S.date)+' '+nowT(),ts:Date.now()});render();return}
   if(t.dataset.ldadd){if(!(canRecv()||canDel())){toast('Your login cannot add lunch entries');return}const [l,kid]=t.dataset.ldadd.split('|');
