@@ -759,10 +759,28 @@ const OWNERS=['Maths teacher','Hindi teacher','English teacher','Science teacher
 const ROLES=[['director','Director','Sees everything'],['coord','Coordinator / PL','Own class group(s)'],['admin','Management / Front Office','All data, all departments, remarks and calls'],['teacher','Teacher','Own subject or class']];
 const SRC_LBL={Studybase:'Studybase',Call:'Call received',Diary:'Diary remark',Desk:'Front office desk',Internal:'Internal'};
 const srcName=m=>SRC_LBL[m]||m;
-const CASES=['Complaints','Academic complaints','Behavioural','Medical cases','Admission enquiries','HR','Transport','Fee and documents','Requests'];
+const CASES=['Complaints','Academic complaints','Behavioural','Medical cases','Uniform','Lost and Found','Admission enquiries','HR','Transport','Fee and documents','Requests'];
 const KW_MED=/\b(fever|unwell|injur\w*|ill health|vomit\w*|doctor|medic\w*|hospital|surgery|fractur\w*|allerg\w*|sick|hurt|cough|pain|stomach|headache|dizz\w*)\b/i;
 const KW_BEH=/\b(bully\w*|fight\w*|misbehav\w*|abus\w*|aggressive|disturb\w*|beat|hitting|troubl\w*|teas\w*|naughty|indiscipline|rude)\b/i;
-function caseOf(r){const a=[],cm=r.ct==='Complain'||r.ct==='Concern',t=r.t||'';
+function caseOf(r){let c='';try{c=window.PCcat?PCcat(r):''}catch(e){}
+  if(c){const a=[],cm=r.ct==='Complain'||r.ct==='Concern'||c==='Complaint'||c==='Concern';
+    if(cm)a.push('Complaints');
+    if(c==='Academic'&&(cm||r.weak))a.push('Academic complaints');
+    if(c==='Behaviour')a.push('Behavioural');
+    if(c==='Injury'||c==='Health'||(c==='Leave / absence'&&KW_MED.test(r.t||'')))a.push('Medical cases');
+    if(c==='Lost & Found')a.push('Lost and Found');
+    if(r.dp==='Admission'||r.ct==='Enquiry')a.push('Admission enquiries');
+    if(r.dp==='HR')a.push('HR');
+    if(c==='Transport / pickup')a.push('Transport');
+    if(r.dp==='Fee'||r.dp==='Documents')a.push('Fee and documents');
+    const uni=['Uniform','Uniform & Accessories'].includes(r.dp)||(/\b(uniform|belt|tie|shoes?|socks|jacket|sweater|blazer|lanyard|id ?card|house (t-?shirt|dress))\b/i.test(r.t||'')&&!['Behaviour','Injury','Health','Lost & Found'].includes(c));
+    if(uni)a.push('Uniform');
+    /* Requests: the parent actually asks the school to do something, and it is not a behaviour, health, transport, leave, lost-and-found or uniform matter */
+    const ask=/\b(kindly|please|pls|plz|request\w*|want(s|ed)? (to|a|the|her|his)|need(s|ed)?|share|send|provide|give|arrange|allow|help|can you|could you|let (me|us) know)\b/i.test(r.t||'');
+    if((r.ct==='Request'||r.ct==='Assistance Required')&&ask&&!uni&&!['Behaviour','Injury','Health','Lost & Found','Transport / pickup','Leave / absence'].includes(c))a.push('Requests');
+    return a}
+  return caseOld(r)}
+function caseOld(r){const a=[],cm=r.ct==='Complain'||r.ct==='Concern',t=r.t||'';
   if(cm)a.push('Complaints');
   if((cm&&['Academics','Books','Exam'].includes(r.dp))||(cm&&r.weak))a.push('Academic complaints');
   if(r.dp==='Behavioural'||KW_BEH.test(t))a.push('Behavioural');
@@ -1152,7 +1170,7 @@ function fb(ign){
     if(!ign.includes('ct')&&F.ct&&r.ct!==F.ct)return false;
     if(!ign.includes('m')&&F.m&&r.m!==F.m)return false;
     if(!ign.includes('p')&&F.p&&r.p!==F.p)return false;
-    if(!ign.includes('cs')&&F.cs&&!r.cs.includes(F.cs))return false;
+    if(!ign.includes('cs')&&F.cs&&!caseOf(r).includes(F.cs))return false;
     if(!ign.includes('m')&&F.sb==='due'&&!(r.m==='Studybase'&&!sbOf(r.id)))return false;
     if(!ign.includes('m')&&F.sb==='done'&&!(r.m==='Studybase'&&sbOf(r.id)))return false;
     if(F.ak==='wait'&&akItems(r.id).some(x=>x.role===akRole()))return false;
@@ -1377,7 +1395,7 @@ function homeCases(L,mine){
   return h;
 }
 function caseCard(key,L){
-  const x=L.filter(r=>r.cs.includes(key));
+  const x=L.filter(r=>caseOf(r).includes(key));
   let h='<div class="card cc"><h3>'+esc(key)+'<small>'+x.length+' in this period</small></h3>';
   h+=x.length?x.slice(0,4).map(r=>'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="case" data-v="'+esc(key)+'">'+(x.length>4?'See all '+x.length+' cases':'Open this category')+'</button></div>':'<div class="empty" style="padding:18px 0">No cases in this period.</div>';
   return h+'</div>';
@@ -1402,15 +1420,18 @@ function vHome(){
   else if(hv==='stu'){const g=groupBy(L,r=>r.n?stKey(r):null);h+=mx('Student (most feedback first)',Object.keys(g).sort((a,b)=>g[b].length-g[a].length).slice(0,25).map(k=>[k.replace('|','  ·  '),k,g[k]]),COLS,'stu')}
   else{
     const fuI=id=>{const n=(FU[id].checks||[]).length;return'<div class="fu-dt">Posted <b>'+fmtD(D.byId[id].d)+'</b> ('+ago(D.byId[id].d)+') · Checked '+n+' time'+(n===1?'':'s')+'</div>'};
-    const attn=[];ended.forEach(id=>attn.push({r:D.byId[id],tag:'<span class="st bad">Follow-up ended. Extend or close</span>',i:fuI(id)}));pend.slice(0,6).forEach(id=>attn.push({r:D.byId[id],tag:'<span class="st warn">Check today</span>',i:fuI(id)}));
-    L.filter(r=>r.p==='High'&&!FU[r.id]).slice(0,6).forEach(r=>attn.push({r,tag:'<span class="st warn">High priority</span>'}));
+    const fuTag=id=>FU[id].due<t?'<span class="st bad">Follow-up ended. Extend or close</span>':isSun(t)?'<span class="st nu">Sunday</span>':checkedOn(id,t)?'<span class="st ok">Checked today ✓</span>':absOn(id,t)?'<span class="st warn">Absent today</span>':'<span class="st bad">Not checked today</span>';
+    const attn=mine.filter(id=>D.byId[id]).sort((x,y)=>{const a=D.byId[x],b=D.byId[y];return a.d<b.d?1:a.d>b.d?-1:(FU[y].at||0)-(FU[x].at||0)}).map(id=>({r:D.byId[id],tag:fuTag(id),i:fuI(id)}));   /* every running follow-up, latest case first */
+    const nChk=mine.filter(id=>D.byId[id]&&checkedOn(id,t)).length,nEnd=mine.filter(id=>D.byId[id]&&FU[id].due<t).length,nNot=mine.filter(id=>D.byId[id]).length-nChk-nEnd;
+    const attnSum=mine.length?'<div class="fu-dt" style="margin:-4px 0 8px">All running follow-ups: <b style="color:#15803d">'+nChk+' checked today</b> · <b style="color:#b91c1c">'+nNot+' not checked</b>'+(nEnd?' · '+nEnd+' ended':'')+'</div>':'';
+    L.filter(r=>r.p==='High'&&!FU[r.id]).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0).slice(0,6).forEach(r=>attn.push({r,tag:'<span class="st warn">High priority</span>',i:'<div class="fu-dt">Posted <b>'+fmtD(r.d)+'</b> ('+ago(r.d)+')</div>'}));
     const rems=[];Object.keys(REM).forEach(id=>{const r=D.byId[id];if(r&&inScope(r))remItems(id).forEach(x=>rems.push({r,x}))});rems.sort((a,b)=>b.x.at-a.x.at);
     if(hv==='sum'){
-      h+='<div class="grid g21"><div><div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+(attn.length?attn.slice(0,8).map(x=>'<div class="att" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join(''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
+      h+='<div class="grid g21"><div><div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+(attn.length?attn.map((x,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+(attn.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+attn.length+'</button>':''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
       +'<div class="card" style="margin-top:16px"><h3>Latest remarks<small>'+rems.length+'</small></h3>'+(rems.length?rems.slice(0,6).map(z=>'<div class="att" data-a="open" data-id="'+z.r.id+'"><div class="m"><b>'+esc(z.r.n)+'</b> <span class="st nu">'+esc(z.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(z.x.by)+': '+esc(z.x.text.slice(0,110))+'</div></div><div class="x mut" style="font-size:12px">'+fmtT(z.x.at)+'</div></div>').join(''):'<div class="empty">No remarks written yet.</div>')+'</div></div>'
       +'<div class="card"><h3>By type</h3>'+bars(tally(L,r=>r.ct).slice(0,8),'flt','ct','#572686')+'<h3 style="margin-top:16px">By source</h3>'+bars(src,'flt','m','#2B9BD6')+'<h3 style="margin-top:16px">By department</h3>'+bars(tally(L,r=>r.dp).slice(0,8),'flt','dp','#EFA11D')+'<h3 style="margin-top:16px">By class</h3>'+bars(Object.entries(Object.fromEntries(Object.entries(groupBy(L,r=>r.cb)).sort((a,b)=>brank(a[0])-brank(b[0])).map(e=>[e[0]==='—'?'Enquiries':e[0],e[1].length]))),'flt','cl','#1B3156')+'</div></div>';
     }else{
-      if(attn.length)h+='<div class="card" style="margin-bottom:16px"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attn.slice(0,5).map(x=>'<div class="att" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span> '+srcP(x.r.m)+'<div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,110))+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+'</div>';
+      if(attn.length)h+='<div class="card" style="margin-bottom:16px"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+attn.map((x,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span> '+srcP(x.r.m)+'<div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,110))+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+(attn.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+attn.length+'</button>':'')+'</div>';
       h+='<div class="cgrid">'+CASES.map(k=>caseCard(k,L)).join('');
       if(canCalls()){const rg=range(),H=D.h.filter(r=>r.d>=rg[0]&&r.d<=rg[1]&&cScope(r)).sort((x,y)=>y.d<x.d?-1:1);
         h+='<div class="card cc"><h3>Change requests<small>'+H.length+' in this period</small></h3>'+(H.length?H.slice(0,4).map(r=>'<div class="att" data-a="chg"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(r.dp+' · '+r.ty+': '+r.fr+' to '+r.to)+'</div></div><div class="x"><span class="st '+(r.st==='Approved'?'ok':r.st==='Denied'?'bad':'warn')+'">'+esc(r.st)+'</span></div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="chg">Open change requests</button></div>':'<div class="empty" style="padding:18px 0">None in this period.</div>')+'</div>'}
@@ -1480,7 +1501,7 @@ function listHTML(L){
 }
 function filtersHTML(){
   let h=chipRow('Department','dp',tally(fb(['dp']),r=>r.dp),'All departments');
-  h+='<div class="lblrow">Case</div><div class="scroll"><button class="chip '+(!F.cs?'on':'')+'" data-a="flt" data-k="cs" data-v="">All cases</button>'+CASES.map(k=>[k,fb(['cs']).filter(r=>r.cs.includes(k)).length]).filter(x=>x[1]||F.cs===x[0]).map(o=>'<button class="chip '+(F.cs===o[0]?'on':'')+'" data-a="flt" data-k="cs" data-v="'+esc(o[0])+'">'+esc(o[0])+'<small>'+o[1]+'</small></button>').join('')+'</div>';
+  h+='<div class="lblrow">Case</div><div class="scroll"><button class="chip '+(!F.cs?'on':'')+'" data-a="flt" data-k="cs" data-v="">All cases</button>'+CASES.map(k=>[k,fb(['cs']).filter(r=>caseOf(r).includes(k)).length]).filter(x=>x[1]||F.cs===x[0]).map(o=>'<button class="chip '+(F.cs===o[0]?'on':'')+'" data-a="flt" data-k="cs" data-v="'+esc(o[0])+'">'+esc(o[0])+'<small>'+o[1]+'</small></button>').join('')+'</div>';
   h+=chipRow('Type','ct',tally(fb(['ct']),r=>r.ct),'All types');
   h+='<div class="lblrow">Acknowledgement</div><div class="scroll"><button class="chip '+(!F.ak?'on':'')+'" data-a="flt" data-k="ak" data-v="">All</button><button class="chip '+(F.ak==='wait'?'on':'')+'" data-a="flt" data-k="ak" data-v="wait">Waiting for '+AK[akRole()]+'</button><button class="chip '+(F.ak==='done'?'on':'')+'" data-a="flt" data-k="ak" data-v="done">Acknowledged by '+AK[akRole()]+'</button></div>';
   h+='<div class="row" style="margin-top:12px"><button class="btn sm" data-a="clr">Clear filters</button></div>';
@@ -1698,7 +1719,7 @@ function wirePick(){
 function reqCallModal(fid){
   const r=fid?D.byId[fid]:null;
   formModal('Request a call to parent',pickFields(r?r.c:'',r?r.n:'')
-  +'<div class="row"><div style="flex:1">'+lab('Reason',sel('reason',CALLWHY,r?(r.cs.includes('Medical cases')?'Health or medical':r.cs.includes('Behavioural')?'Behaviour':r.cs.includes('Academic complaints')?'Academic concern':'Other'):'Academic concern'))+'</div><div style="flex:1">'+lab('How soon',sel('urg',[['Normal','Normal'],['Urgent','Urgent. Call today']],'Normal'))+'</div></div>'
+  +'<div class="row"><div style="flex:1">'+lab('Reason',sel('reason',CALLWHY,r?(caseOf(r).includes('Medical cases')?'Health or medical':caseOf(r).includes('Behavioural')?'Behaviour':caseOf(r).includes('Academic complaints')?'Academic concern':'Other'):'Academic concern'))+'</div><div style="flex:1">'+lab('How soon',sel('urg',[['Normal','Normal'],['Urgent','Urgent. Call today']],'Normal'))+'</div></div>'
   +lab('Call by (date)','<input type="date" name="due" value="'+todayISO()+'">')+lab('What should be said or asked?','<textarea name="t" rows="3" placeholder="e.g. Please tell the parent about the incomplete notebooks">'+esc(r?'About: '+r.t.slice(0,160):'')+'</textarea>')
   +lab('Attach image (optional, up to 3)','<input type="file" id="cqimg" accept="image/*" multiple>'),'Send request',v=>{
     if(!v.n.trim()){toast('Enter the student name');return false}
@@ -2297,6 +2318,7 @@ const NX={
   absent:/\b(absent|on (a )?(prolonged |long |extended |medical )?leave|(prolonged|long|extended|medical) leave|leave (for|today|tomorrow|from)|will not (come|attend|be (coming|attending|able to come))|won'?t (come|attend)|not (be )?coming|not (be )?able to (come|attend)|not attending|will join|join(ing)? (school )?(from|on|after|tomorrow)|out of (town|station)|going (out|to)|travel(l?ing)?|holiday|vacation|wedding|marriage|function at home)\b/i,
   logist:/\b(pick(ed)? ?(up|him|her)?|will go with|go with|dropp?(ed|ing)?|stay ?back|stayback|van|bus|auto|driver|conductor|nanny|by ?walk|transport|send (him|her) (with|in|by)|will come to (pick|take)|early (pick|leave)|half day|leave early|come late|late (today|tomorrow)|gate)\b/i,
   admin:/\b(tc|transfer certificate|fee|fees|receipt|admission|enquiry|id card|birth certificate|aadhaar|aadhar|documents?|uniform (shop|roster|size)|book ?(set|list)|books and notebooks|pdf|soft copy|share (the )?(pdf|work|notes|content)|provide (the|new|another) (content|copy|sheet)|print)\b/i,
+  behx:/\b(counsel\w*|habits?|indisciplin\w*|disciplin\w*|disobe\w*|obedien\w*|not listen\w*|does ?n'?t listen\w*|do(es)? not listen\w*|stubborn\w*|tantrum\w*|lying|tells? lies|told lies|screen time|mobile (addiction|use|usage)|phone addiction|attitude|manners|cheat\w*|steal\w*|stole|misconduct|bad company|uses? bad language)\b/i,
   hwex:/\b(excuse|could ?n'?o?t (complete|do|finish)|did ?n'?o?t (complete|do|finish|bring)|not (completed|done|able to (complete|do|finish))|will (submit|complete|bring|do)|submit (it )?(tomorrow|on|by)|pending work|homework|home ?work|h\.?w|assignment|notebook)\b/i,
   inj:/\b(injur\w*|fractur\w*|plaster|cast|stitches|sprain\w*|twist\w*|wound|bleed\w*|bruise\w*|swell\w*|swollen|deep cut|cut on|got (a )?cut|fell|fall(en)? down|hurt|chot|operated|(had|underwent|undergone|after|post|his|her)( an?)? (surgery|operation))\b|चोट/i,
   med:/\b(fever|unwell|not well|cold|cough|vomit\w*|loose motion|motions|diarrh\w*|stomach ?(ache|pain|upset)?|headache|ear ?ache|tooth|eye (drops|infection)|itchy|rash|allerg\w*|asthma|inhaler|nebuli\w*|epilep\w*|seizure|diabet\w*|insulin|migraine|infection|virus|viral|dengue|typhoid|jaundice|chicken ?pox|medicine|medication|syrup|tablet|dose|doctor|hospital|pain|weakness|dizz\w*|nose ?bleed|sore throat|throat)\b|बुखार|दवा|तबीयत/i,
@@ -2318,10 +2340,12 @@ const ROUT_DP=['Lost & Found','Leave','Transport','Books','Uniform','Fee','Docum
 /* category of the case */
 function natCat(r){
   const t=r.t||'',ct=r.ct==='Lost and Found'?'Lost and Found':r.ct==='Assistance Required'?'Request':r.ct==='Query'?'Informative Update':(r.ct||''),dp=ct==='Lost and Found'?'Lost & Found':({Lunch:'Meal',Fruits:'Meal',Water:'Meal',Behaviour:'Behavioural','Uniform & Accessories':'Uniform',Stationery:'Books','Call arranged':'Meeting',Stayback:'Transport',Washroom:'Health',Others:'General'}[r.dp]||r.dp||'');
-  const inj=NX.inj.test(t),med=NX.med.test(t)||dp==='Health',beh=NX.beh.test(t)||dp==='Behavioural',stf=NX.staff.test(t);
+  const inj=NX.inj.test(t),med=NX.med.test(t)||dp==='Health',bx=NX.behx.test(t)&&!/\b(eating|food|lunch|tiffin|water|drinking|sleeping|reading|study) habits?\b/i.test(t),beh=NX.beh.test(t)||dp==='Behavioural'||bx,stf=NX.staff.test(t);
   if((dp==='Lost & Found'||dp==='Belongings'||(NX.lost.test(t)&&NX.item.test(t)))&&!inj&&!(beh&&ct==='Complain'))return'Lost & Found';
   if(inj&&!/\b(not hurt|no injury)\b/i.test(t))return'Injury';
-  if(stf||(beh&&(ct==='Complain'||ct==='Concern'||dp==='Behavioural'||dp==='General'||dp==='Unassigned')))return'Behaviour';
+  const medX=med||/\b(health (issue|problem|condition)|adenoid\w*|cold|cough\w*|congest\w*|breath\w*|asthma|wheez\w*|nasal|sinus|tonsil\w*)\b/i.test(t);
+  if(medX&&!stf&&!bx&&!/\b(bull(y|ied|ying)|fight\w*|hit(s|ting)?|beat(s|en|ing)?|push(ed|ing)?|slap\w*|kick\w*|bit(e|ten)|abus\w*|bad words|teas(e|ed|ing)|mock\w*|insult\w*|threat\w*|harass\w*|misbehav\w*|aggressive|rude|disrespect\w*)\b/i.test(t))return NX.absent.test(t)&&!NX.monAsk.test(t)&&!/\b(watch|monitor|inform|let me know|medicine|syrup|dose|inhaler|drops)\b/i.test(t)?'Leave / absence':'Health';   /* an illness with only worry or unease is a health case */
+  if(stf||bx||(beh&&(ct==='Complain'||ct==='Concern'||dp==='Behavioural'||dp==='General'||dp==='Unassigned')))return'Behaviour';
   if(med){if(NX.absent.test(t)&&!NX.rest.test(t)&&!NX.monAsk.test(t)&&!/\b(medicine|syrup|dose|inhaler|drops)\b/i.test(t))return'Leave / absence';return'Health'}
   if(dp==='Meal'||(NX.eat.test(t)&&/\b(lunch|tiffin|fruit|food|meal|water|eat|breakfast|snack)\b/i.test(t)))return'Meal';
   if(dp==='Leave'||(NX.absent.test(t)&&!NX.acad.test(t)))return'Leave / absence';
