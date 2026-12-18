@@ -5,7 +5,7 @@
 
    Roles
      admin      — Director / Principal / Management: every module, reports, user list
-     fo         — Front Office: Admission Enquiries, Careers, Office Meetings, Desk Information,
+     fo         — Front Office: Admission Enquiries, Careers, Staff + Joined / Left registers, Office Meetings, Desk Information,
                   Celebrations, Students, TC
      counsellor — Admission counsellor: Enquiries
      hr         — HR / Admin manager: Staff, Joining & Exit, Careers
@@ -24,7 +24,7 @@ const DEFAULT_USERS = [                                     /* first user list; 
 const COLS = ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "staff", "onb", "fam", "cfg"];
 const ACCESS = {
   admin: COLS,
-  fo: ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "fam", "cfg"],
+  fo: ["enq", "cand", "meet", "desk", "cel", "stu", "tc", "staff", "onb", "fam", "cfg"],
   counsellor: ["enq"],
   hr: ["staff", "onb", "cand"]
 };
