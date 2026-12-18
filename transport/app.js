@@ -407,10 +407,12 @@ function renderDutyVeh(){
    mchkHtml(v.k)+
    '<div class="row" style="margin-bottom:6px"><button class="btn green sm" id="allP">Mark All Present</button><button class="btn ghost sm" id="clrV">Clear</button><span class="muted">Tap the status to switch Present / Absent'+(isAuto?' / By Parent (auto did not come, parent dropped)':'')+'</span></div>'+
    v.kids.map(k=>{const st=draft[k[0]]||'U';const id=v.k+'-'+k[0];const g=S.gate[id];
-     return '<div class="kid"><div class="n">'+k[0]+'</div><div class="nm"><div>'+esc(k[1])+'</div><span>'+esc(k[2])+(sbOf(id)?' · <span class="tag t-SB">Stayback</span>':'')+(S.walkReg[id]?' · <span class="tag t-GOWALK">Goes by walk</span>':'')+'</span>'+foLine(id)+pdLine(k[0])+'</div><button class="tg '+st+'" data-tg="'+k[0]+'">'+tgL(st)+'</button></div>'}).join('')+
+     return '<div class="kid"><div class="n">'+k[0]+'</div><div class="nm"><div>'+esc(k[1])+'</div><span>'+esc(k[2])+(sbOf(id)?' · <span class="tag t-SB">Stayback</span>':'')+(S.walkReg[id]?' · <span class="tag t-GOWALK">Goes by walk</span>':'')+(exAway(id)?' · <span class="tag t-LATE">Today in '+esc(exAway(id))+'</span>':'')+'</span>'+foLine(id)+pdLine(k[0])+'</div><button class="tg '+st+'" data-tg="'+k[0]+'">'+tgL(st)+'</button></div>'}).join('')+
    extraHtml(v,ex)+
    '<div class="stick"><label class="f" style="margin:0">Arrival time</label><input type="time" id="arrT" value="'+esc(vd.arr||'')+'"><button class="btn" id="saveV" '+(c.U&&!dirty?'':'')+'>'+(vd.submitted?(dirty?'Update Attendance':'Saved ✓'):'Submit Attendance')+'</button><span class="muted">'+(dirty?'Changes not yet submitted':'')+'</span></div>';
 }
+/* 18 Dec: a child added to ANOTHER vehicle's "Today only" list is shown on his own vehicle too ("Today in Auto 8") */
+function exAway(id){const k=KID[id];if(!k)return null;for(const v of VEH){if(v.k===k.v)continue;const vd=S.veh[v.k]||{};for(const x in (vd.extra||{})){const e=vd.extra[x];if(e&&e.id===id&&(vd.marks||{})[x]!=='A')return v.l}}return null}
 function extraHtml(v,ex){const keys=Object.keys(ex);
   return '<h3 style="margin-top:14px">Today only'+(keys.length?' ('+keys.length+')':'')+'</h3>'+keys.map(x=>{const e=ex[x];const st=draft[x]||'U';
       return '<div class="kid" style="background:#f6f8ff"><div class="n">+</div><div class="nm"><div>'+esc(e.name)+' <span class="tag t-LATE">Today only</span></div><span>'+esc(e.cls||'')+(e.from?' · usually '+esc(e.from):'')+'</span></div><div style="display:flex;gap:6px;align-items:center"><button class="tg '+st+'" data-tg="'+x+'">'+(st==='P'?'Present':st==='A'?'Absent':'—')+'</button><button class="btn ghost sm" data-exdel="'+x+'">×</button></div></div>'}).join('')+
@@ -1287,7 +1289,7 @@ function depInfo(id){const st=kidStatus(id);const g=st.g||{};
   const t={EARLY:'Leaving Early'+(g.out&&g.out.time?' '+g.out.time:''),SB:sbDoubt(id)?'Stayback doubt – Front Office to confirm':'Stayback',GOWALK:'Bus Child (Parent Pick Up)'}[st.OUT];
   return {go:false,tag:st.OUT,txt:t,rem:g.rem||''};
 }
-function depRows(v){const vd=S.veh[v.k]||{};const rows=v.kids.map(k=>{const id=v.k+'-'+k[0];return {k,id,i:depInfo(id)}});
+function depRows(v){const vd=S.veh[v.k]||{};const rows=v.kids.map(k=>{const id=v.k+'-'+k[0];const i=depInfo(id),aw=exAway(id);return {k,id,i:aw&&i.go?{go:false,tag:'VEH',txt:'Going in '+aw+' today (not in this vehicle)',rem:i.rem}:i}});
   Object.entries(vd.extra||{}).forEach(([x,e])=>{const m=(vd.marks||{})[x];rows.push({k:[x,e.name+' (today only)',e.cls||''],id:null,i:m==='P'?{go:true,tag:'VEH',txt:'Going in vehicle'}:{go:false,tag:m==='A'?'A':'U',txt:m==='A'?'Absent':'Pending (morning)'}})});return rows}
 function renderDep(){
   const who=$('depStaff').value;const mine=vehOf(who);
