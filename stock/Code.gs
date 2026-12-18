@@ -344,6 +344,9 @@ const API={
     if(e.verBy!==undefined)d.verBy=str(e.verBy,60);
     if(e.verAt!==undefined)d.verAt=str(e.verAt,30);
     if(e.payFor!==undefined)d.payFor=str(e.payFor,40);
+    if(e.shop!==undefined)d.shop=str(e.shop,80);
+    if(e.grp!==undefined)d.grp=str(e.grp,40);
+    if(e.qty!==undefined)d.qty=str(e.qty,30);
     if(/^\d{4}-\d{2}-\d{2}$/.test(String(e.payDate||"")))d.payDate=e.payDate;else if(e.payDate==="")delete d.payDate;
     if(isNew){d.loggedBy=me.name;d.loggedAt=new Date(ctx.now).toISOString()}else{d.editedBy=me.name;d.editedAt=new Date(ctx.now).toISOString()}
     if(e.photo!==undefined)d.photo=storePhoto_(ctx,e.photo)||"";

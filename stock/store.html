@@ -1396,7 +1396,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   function groupSum(rows, fn) { var m = {}; rows.forEach(function (e) { var k = fn(e) || 'Not entered', o = m[k] || (m[k] = { amt: 0, n: 0 }); o.amt += e.amount; o.n++; }); return m; }
   function ef() { return S.ef || (S.ef = {}); }
-  function isDirectExp(e) { return !e.vendorId && !e.links && e.src !== 'purchase' && e.cat !== 'Vendor bill' && !e.billId; }
+  function isDirectExp(e) { return !e.vendorId && !e.links && e.src !== 'purchase' && e.cat !== 'Vendor bill' && e.cat !== 'Local purchase' && !e.billId; }
   function expRows() {
     var f = ef();
     return ledgerRows().filter(function (e) {
@@ -1571,7 +1571,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     return ex.concat(pRows().filter(function (x) { return x.pay === 'vendor' && !x.billId && (x.vendorId || x.vendorName); }));
   }
   function cashBuys() { return pRows().filter(function (x) { return x.pay === 'cash'; }); }
-  function headOf(e) { return e.src === 'purchase' ? (e.pay === 'cash' ? 'Cash purchase' : 'Vendor purchase') : (e.vendorId ? 'Vendor bill' : 'Daily expense'); }
+  function headOf(e) { return e.cat === 'Local purchase' && !e.vendorId ? 'Local purchase' : e.src === 'purchase' ? (e.pay === 'cash' ? 'Cash purchase' : 'Vendor purchase') : (e.vendorId ? 'Vendor bill' : 'Daily expense'); }
   function spendRows() {
     var out = cashBuys();
     ledgerRows().forEach(function (e) {
@@ -1742,7 +1742,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var show = rows.filter(function (r) { return f === 'due' ? r.bal > 0 : f === 'clear' ? r.bal <= 0 : true; }).sort(function (a, b) { return b.bal - a.bal; });
     var out = boardHead('Vendors', 'Every vendor with what was bought, what was paid and what is still to pay.') +
       '<div class="kpis six">' + kpi(S.vend.length, 'Vendors') + kpi(esc(money(round2(tb))), 'Billed, all time') + kpi(esc(money(round2(tp))), 'Paid') + kpi(esc(money(round2(tbal))), 'Still to pay', tbal ? 'warn' : 'ok') + kpi(rows.filter(function (r) { return r.bal > 0; }).length, 'Vendors with balance') + kpi(rows.filter(function (r) { return r.v.cycle === 'monthly'; }).length, 'Pay monthly') + '</div>' +
-      '<div class="rowbar"><button type="button" class="btn primary" data-vend-new>+ Add vendor</button><button type="button" class="btn" data-vbill-new>+ Vendor bill (with items)</button><button type="button" class="btn" data-exp-csv="vend">Download as CSV</button>' + sampleBtn() + '</div>' +
+      '<div class="rowbar"><button type="button" class="btn primary" data-vend-new>+ Add vendor</button><button type="button" class="btn" data-vbill-new>+ Vendor bill (with items)</button><button type="button" class="btn" data-lbill-new>+ Cash / local purchase (several items)</button><button type="button" class="btn" data-exp-csv="vend">Download as CSV</button>' + sampleBtn() + '</div>' +
       chipBar('data-vf', f, [['', 'All', rows.length], ['due', 'Balance to pay', rows.filter(function (r) { return r.bal > 0; }).length], ['clear', 'Settled', rows.filter(function (r) { return r.bal <= 0; }).length]]);
     if (!S.vend.length) return out + '<p class="empty">No vendors yet. Tap Add vendor, then add bills and payments inside each vendor.</p>';
     out += buyPanel(ledgerRows().filter(function (e) { return inRng(eDate(e), 'exp'); }));
@@ -2057,6 +2057,69 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
 
 
 
+  /* ---------- cash / local purchase with several items: no vendor record ---------- */
+  function localGroups(rng) {
+    var m = {}, order = [];
+    S.exp.filter(function (e) { return e.cat === 'Local purchase' && !e.vendorId && e.type !== 'pay' && (!rng || inRng(e.date + 'T12:00:00', rng)); }).forEach(function (e) {
+      var k = e.grp || e.id; if (!m[k]) { m[k] = { k: k, rows: [] }; order.push(k); } m[k].rows.push(e);
+    });
+    return order.map(function (k) { var g = m[k], r0 = g.rows[0]; g.date = r0.date; g.shop = r0.shop || ''; g.total = round2(g.rows.reduce(function (a, x) { return a + x.amount; }, 0)); g.photo = (g.rows.filter(function (x) { return x.photo; })[0] || {}).photo || ''; g.mode = r0.mode; g.pd = r0.payDate || r0.date; g.by = r0.by || ''; return g; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+  function localPurchasesHtml() {
+    if (!isFinR()) return '';
+    var gs = localGroups('pboard'); if (!gs.length) return '';
+    var tot = round2(gs.reduce(function (a, g) { return a + g.total; }, 0));
+    return '<h3 class="sh">Cash / local purchases (' + gs.length + ' · ' + esc(money(tot)) + ')</h3><div class="lcs">' + gs.map(function (g) {
+      return '<div class="lc pc done"><div class="lc-top"><div class="lc-title">' + esc(g.shop || 'Local shop') + ' <span class="q">' + plural(g.rows.length, 'item') + '</span></div><b class="amt">' + esc(money(g.total)) + '</b></div>' +
+        '<div class="lc-sub">Bought ' + esc(fmtD(g.date)) + ' · paid ' + esc(fmtD(g.pd)) + ' · ' + esc(MODE_NAMES[g.mode] || g.mode) + (g.by ? ' · by ' + esc(g.by) : '') + '</div>' +
+        g.rows.map(function (x) { return '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div><b>' + esc(x.item) + '</b></div><div class="amt">' + esc(money(x.amount)) + '</div></div>'; }).join('') +
+        (g.photo ? '<div style="margin-top:6px">' + billBtn(g.photo, (g.shop || 'Local purchase') + ' · ' + money(g.total)) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function lbillForm() {
+    if (!isFinR()) { toast('Only the admin, a manager or the accounts person can enter purchases.'); return; }
+    var shops = S.exp.map(function (x) { return x.shop; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    var line = function () { return '<div class="lbl" style="display:grid;grid-template-columns:1fr 78px 92px;gap:6px;margin-bottom:6px"><input type="text" class="lb-i" placeholder="Item" aria-label="Item"><input type="text" class="lb-q" placeholder="Qty" aria-label="Quantity"><input type="number" class="lb-a" inputmode="decimal" min="0" step="any" placeholder="Rs" aria-label="Amount in rupees"></div>'; };
+    var w = dlg('<h2>Cash / local purchase</h2><p class="hint">Several items from one local shop or cash bill. No vendor record is kept.</p>' +
+      field('Shop or local vendor (optional)', '<input id="lb-shop" type="text" list="lb-shops" placeholder="For example: Sharma Stationers"><datalist id="lb-shops">' + shops.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>') +
+      '<div class="two">' + field('Purchase date', '<input id="lb-date" type="date" max="' + todayStr() + '" value="' + todayStr() + '">') + field('Payment date', '<input id="lb-pdate" type="date" value="' + todayStr() + '">') + '</div>' +
+      '<div class="two">' + field('How it was paid', '<select id="lb-mode">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return '<option value="' + k + '">' + MODE_NAMES[k] + '</option>'; }).join('') + '</select>') + field('Bought by', '<input id="lb-by" type="text" list="dl-staff" value="' + esc(ME ? ME.name : '') + '">') + '</div>' +
+      field('Department or class (optional)', '<input id="lb-dept" type="text" list="lb-depts"><datalist id="lb-depts">' + (typeof DEPT_ALL !== 'undefined' ? DEPT_ALL : []).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>') +
+      '<div class="vbsec"><h4>Items</h4><div id="lb-lines">' + line() + line() + line() + '</div><div class="row"><button type="button" class="btn small" id="lb-add">+ Add item</button><b id="lb-tot" style="margin-left:auto">Total Rs 0</b></div></div>' +
+      '<div class="two">' + field('Bill, challan, SS, voucher or none', '<select id="lb-doc">' + ['bill', 'challan', 'ss', 'voucher', 'none'].map(function (k) { return '<option value="' + k + '">' + DOC_NAMES[k] + '</option>'; }).join('') + '</select>') + field('Bill number', '<input id="lb-no" type="text">') + '</div>' +
+      field('Bill photo or PDF', '<input id="lb-ph" type="file" accept="image/*,application/pdf">') +
+      '<p class="err" id="lb-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="lb-save">Save purchase</button><button type="button" class="btn" id="lb-x">Close</button></div>');
+    var tot = function () { var t = 0; w.querySelectorAll('.lb-a').forEach(function (a) { t += Number(a.value) || 0; }); $('#lb-tot').textContent = 'Total ' + money(round2(t)); };
+    w.addEventListener('input', function (ev) { if (ev.target.classList.contains('lb-a')) tot(); });
+    $('#lb-add').onclick = function () { $('#lb-lines').insertAdjacentHTML('beforeend', line()); var l = w.querySelectorAll('.lb-i'); l[l.length - 1].focus(); };
+    $('#lb-date').addEventListener('change', function () { var pd = $('#lb-pdate'); if (!pd.dataset.touched) pd.value = this.value; });
+    $('#lb-pdate').addEventListener('input', function () { this.dataset.touched = '1'; });
+    $('#lb-x').onclick = function () { w.hidden = true; };
+    $('#lb-save').onclick = async function () {
+      var b = this, err = $('#lb-e'), lines = [], bad = '';
+      w.querySelectorAll('.lbl').forEach(function (r) {
+        var it = r.querySelector('.lb-i').value.trim(), q = r.querySelector('.lb-q').value.trim(), a = Number(r.querySelector('.lb-a').value);
+        if (!it && !(a > 0)) return;
+        if (!it) bad = 'Type the item name for every amount.'; else if (!(a > 0)) bad = 'Type the amount for ' + it + '.';
+        lines.push({ item: it, qty: q, amt: a });
+      });
+      if (bad) { err.textContent = bad; return; }
+      if (!lines.length) { err.textContent = 'Add at least one item with its amount.'; return; }
+      var date = $('#lb-date').value; if (!date) { err.textContent = 'Choose the purchase date.'; return; }
+      b.disabled = true; err.textContent = '';
+      var grp = 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done = 0, st = null;
+      try {
+        var f = $('#lb-ph').files && $('#lb-ph').files[0], photo = f ? await fileData(f, 1000, 0.7, 720, 0.6) : null;
+        for (var i = 0; i < lines.length; i++) {
+          var L = lines[i], o = { id: '', type: 'bill', date: date, payDate: $('#lb-pdate').value || date, item: L.item + (L.qty ? ' (' + L.qty + ')' : ''), qty: L.qty, amount: L.amt, cat: 'Local purchase', shop: $('#lb-shop').value.trim(), grp: grp, dept: $('#lb-dept').value.trim(), by: $('#lb-by').value.trim(), vendorId: '', doc: $('#lb-doc').value, docNo: $('#lb-no').value.trim(), mode: $('#lb-mode').value };
+          if (i === 0 && photo) o.photo = photo;
+          st = await tcall('expSave', [o]); done++;
+        }
+        applyState(st); w.hidden = true; toast('Saved ' + plural(done, 'item'));
+      } catch (e2) { if (st) applyState(st); err.textContent = (done ? 'Saved ' + done + ' of ' + lines.length + ' items, then: ' : '') + errMsg(e2); b.disabled = false; }
+    };
+  }
   function vbillForm(id, presetVendor) {
     var e = id ? S.exp.filter(function (x) { return x.id === id; })[0] : null;
     if (id && !e) return;
@@ -2775,10 +2838,11 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var f = S.bf.purchase;
     var list = ranged.filter(function (x) { return f === 'all' || (f === 'due' && x.st.cat === 'pending') || (f === 'bought' && x.st.cat === 'done') || (f === 'notbought' && x.st.cat === 'problem'); });
     list = list.slice().sort(function (a, b) { return f === 'due' ? a.r.createdAt.localeCompare(b.r.createdAt) : b.r.createdAt.localeCompare(a.r.createdAt); });
-    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') + periodTag('pboard') + (isFinR() ? '<div class="rowbar"><button type="button" class="btn primary" data-vbill-new>+ Vendor bill (several items)</button></div>' : '') +
+    var out = boardHead('Purchase', 'What was ordered, by whom, how much arrived, price, shop and bill, and why anything is still due.') + rangeBar('pboard') + periodTag('pboard') + (isFinR() ? '<div class="rowbar"><button type="button" class="btn primary" data-lbill-new>+ Cash / local purchase (several items)</button><button type="button" class="btn" data-vbill-new>+ Vendor bill (several items)</button></div>' : '') +
       '<div class="kpis six">' + kpi(ordered.length, 'Ordered') + kpi(arrived.length, 'Arrived', 'ok') + kpi(esc(money(round2(spent))), 'Spent') + kpi(due.length, 'Still due' + (late ? ' (' + late + ' late)' : ''), late ? 'bad' : (due.length ? 'warn' : '')) + perfTiles(purchPerf(ranged), 'buying') + '</div>' +
       '<div class="rowbar">' + chipBar('data-bf', f, [['due', 'Due', cnt.due], ['bought', 'Bought', cnt.bought], ['notbought', 'Not bought', cnt.notbought], ['all', 'All', ranged.length]]) + viewToggle('purchase') + '</div>' +
       '<p class="sumline">' + plural(list.length, 'item') + (dueOld > 0 ? ' · <button type="button" class="lnkb" data-allpend="purchase:due">' + dueOld + ' more still due from other dates, show</button>' : '') + '</p>';
+    out += localPurchasesHtml();
     if (!list.length) return out + '<p class="empty">' + (all.length ? 'Nothing in this list for the selected dates.' : 'No purchase requests yet. Tap New request.') + '</p>';
     return out + (useTable('purchase') ? purchaseTable(list) : '<div class="lcs">' + list.map(purchaseCard).join('') + '</div>');
   }
@@ -2911,7 +2975,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var pays = S.exp.filter(function (e) { return e.type === 'pay' && inR(e, 'accounts'); }).reduce(function (a, e) { return a + e.amount; }, 0);
     var open = allOpenBills(), owe = open.reduce(function (a, b) { return a + b.left; }, 0), over = open.filter(function (b) { return b.e.due && daysTo(b.e.due) < daysTo(todayStr()); }), overAmt = over.reduce(function (a, b) { return a + b.left; }, 0);
     var notRecv = open.filter(function (b) { return b.e.recv === false; }).length;
-    var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total spent') + kpi(esc(money(round2(by('Cash purchase')))), 'Cash purchases') + kpi(esc(money(round2(by('Vendor purchase') + by('Vendor bill')))), 'Vendor bills') + kpi(esc(money(round2(by('Daily expense')))), 'Daily expenses') +
+    var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total spent') + kpi(esc(money(round2(by('Cash purchase') + by('Local purchase')))), 'Cash and local purchases') + kpi(esc(money(round2(by('Vendor purchase') + by('Vendor bill')))), 'Vendor bills') + kpi(esc(money(round2(by('Daily expense')))), 'Daily expenses') +
       kpi(esc(money(round2(pays))), 'Paid to vendors') + kpi(esc(money(round2(owe))), 'Still to pay', owe ? 'warn' : 'ok') + '</div>' +
       '<div class="kpis m">' + kpi(over.length + ' · ' + esc(money(round2(overAmt))), 'Overdue bills', over.length ? 'bad' : 'ok') + kpi(notRecv, 'Goods not received', notRecv ? 'warn' : 'ok') + kpi(rows.filter(function (e) { return e.doc === 'none'; }).length, 'Entries without bill') + (function () { var pb = pendingBuys(), pa = pb.reduce(function (a, x) { return a + x.amount; }, 0); return kpi(pb.length + ' · ' + esc(money(round2(pa))), 'Cash purchases awaiting payment', pb.length ? 'warn' : 'ok'); })() + '</div>';
     if (!rows.length) return out + '<p class="empty">Nothing was spent in this period.</p>';
@@ -2928,14 +2992,16 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var pb = pendingBuys().sort(function (a, b) { return a.date.localeCompare(b.date); });
     var np = noPriceBuys(), npNote = np.length ? '<p class="hint" style="margin:6px 0 0">' + plural(np.length, 'purchase') + ' bought without a price (' + esc(np.map(function (x) { return x.item; }).slice(0, 3).join(', ')) + '). They can be paid only after the price is entered.</p>' : '';
     if (!pb.length) return '<div class="dueb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="ok">None</b></div><p class="hint" style="margin:6px 0 0">Nothing to pay right now. A purchase appears here once it is bought and has a price.</p>' + npNote + '</div>';
-    var tot = pb.reduce(function (a, x) { return a + x.amount; }, 0), by = {};
-    pb.forEach(function (x) { (by[x.by || 'Not entered'] = by[x.by || 'Not entered'] || []).push(x); });
-    var out = '<div class="dueb pendb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="bad">' + esc(money(round2(tot))) + '</b></div><small class="muted">' + plural(pb.length, 'purchase') + '. The buyer paid first; pay them here and tap Mark as Paid.</small>';
-    Object.keys(by).forEach(function (k) {
-      var g = by[k], gt = g.reduce(function (a, x) { return a + x.amount; }, 0);
-      out += '<div class="bl2" style="border-top:2px solid #e9c46a;margin-top:6px"><div><b>' + esc(k) + '</b><small>' + plural(g.length, 'purchase') + ' · ' + esc(money(round2(gt))) + '</small></div><div class="fr"><button type="button" class="btn small primary" data-mpaid="' + g.map(function (x) { return x.reqId + ':' + x.idx; }).join(',') + '">Mark all paid</button></div></div>';
+    var tot = pb.reduce(function (a, x) { return a + x.amount; }, 0), by = {}, order = [];
+    pb.forEach(function (x) { var k = x.shop || 'Shop not entered'; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(x); });
+    order.sort(function (a, b) { return by[b].reduce(function (s, x) { return s + x.amount; }, 0) - by[a].reduce(function (s, x) { return s + x.amount; }, 0); });
+    var out = '<div class="dueb pendb"><div class="dh"><b>Cash purchases waiting for payment</b><b class="bad">' + esc(money(round2(tot))) + '</b></div><small class="muted">' + plural(pb.length, 'purchase') + ' from ' + plural(order.length, 'shop') + '. Tick the items you are paying together, then tap Pay selected. You can also pay a whole shop at once.</small>' +
+      '<div class="pp-bar" id="pp-bar" style="position:sticky;top:0;z-index:5;background:#fffbe6;border:1px solid #e9c46a;border-radius:10px;padding:8px 10px;margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b id="pp-sum">Nothing selected</b><button type="button" class="btn small primary" data-pp-pay disabled style="margin-left:auto">Pay selected</button></div>';
+    order.forEach(function (k, gi) {
+      var g = by[k].sort(function (a, b) { return a.date.localeCompare(b.date); }), gt = g.reduce(function (a, x) { return a + x.amount; }, 0), buyers = g.map(function (x) { return x.by; }).filter(function (v, i, arr) { return v && arr.indexOf(v) === i; });
+      out += '<div class="ppg" data-ppg="' + gi + '"><div class="bl2" style="border-top:2px solid #e9c46a;margin-top:6px"><div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="pp-g" data-g="' + gi + '" aria-label="Select all from ' + esc(k) + '"><b>' + esc(k) + '</b></label><small>' + plural(g.length, 'purchase') + ' · ' + esc(money(round2(gt))) + (buyers.length ? ' · bought by ' + esc(buyers.join(', ')) : '') + '</small></div><div class="fr"><button type="button" class="btn small" data-mpaid="' + g.map(function (x) { return x.reqId + ':' + x.idx; }).join(',') + '">Pay whole shop</button></div></div>';
       g.forEach(function (x) {
-        out += '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div><b>' + esc(x.item) + '</b><small>Purchase date ' + esc(fmtD(x.buyDate)) + ' · ' + plural(ageDays(x.buyDate), 'day') + ' ago' + (x.shop ? ' · ' + esc(x.shop) : '') + (x.dept ? ' · ' + esc(x.dept) : '') + '</small><small>' + (x.doc === 'none' ? '<span class="tag y">No bill</span>' : '<span class="tag g">' + esc(x.doc === 'challan' ? 'Challan' : x.doc === 'slip' ? 'Slip' : 'Bill') + (x.docNo ? ' ' + esc(x.docNo) : '') + '</span>') + '</small></div><div class="fr"><b>' + esc(money(x.amount)) + '</b>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '<button type="button" class="btn small primary" data-mpaid="' + esc(x.reqId + ':' + x.idx) + '">Mark as Paid</button></div></div>';
+        out += '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="pp-c" data-g="' + gi + '" value="' + esc(x.reqId + ':' + x.idx) + '" data-amt="' + esc(String(x.amount)) + '" aria-label="Select ' + esc(x.item) + '"><div><b>' + esc(x.item) + '</b><small>Purchase date ' + esc(fmtD(x.buyDate)) + ' · ' + plural(ageDays(x.buyDate), 'day') + ' ago' + (x.by ? ' · ' + esc(x.by) : '') + (x.dept ? ' · ' + esc(x.dept) : '') + '</small><small>' + (x.doc === 'none' ? '<span class="tag y">No bill</span>' : '<span class="tag g">' + esc(x.doc === 'challan' ? 'Challan' : x.doc === 'slip' ? 'Slip' : 'Bill') + (x.docNo ? ' ' + esc(x.docNo) : '') + '</span>') + '</small></div></div><div class="fr"><b>' + esc(money(x.amount)) + '</b>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '<button type="button" class="btn small primary" data-mpaid="' + esc(x.reqId + ':' + x.idx) + '">Mark as Paid</button></div></div></div>';
       });
     });
     return out + npNote + '</div>';
@@ -2945,6 +3011,12 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var out = [], f = S.paidF || '';
     if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
     if (!f || f === 'vendor') S.exp.filter(function (e) { return e.type === 'pay'; }).forEach(function (e) { if (inRng(e.date + 'T12:00:00', 'accounts')) out.push({ kind: 'Vendor payment', id: e.id, buyDate: '', payDate: e.date, item: e.ref ? 'Payment · ' + e.ref : 'Payment', who: vname(e) || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.ref || '', photo: e.photo || '', by: '' }); });
+    if (!f || f === 'purchase') ledgerRows().forEach(function (e) {
+      if (e.type === 'pay' || e.cat !== 'Local purchase' || e.vendorId || !e.paid) return;
+      var pd = e.payDate || e.date;
+      if (!inRng(pd + 'T12:00:00', 'accounts')) return;
+      out.push({ kind: 'Local purchase', id: e.id, buyDate: e.date, payDate: pd, item: e.item, who: e.shop || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.docNo || '', photo: e.photo || '', by: e.by || '' });
+    });
     if (!f || f === 'expense') ledgerRows().forEach(function (e) {
       if (e.type === 'pay' || !isDirectExp(e) || !e.paid || e.mode === 'credit') return;
       if (!inRng(eMain(e) + 'T12:00:00', 'accounts')) return;
@@ -2956,10 +3028,14 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var rows = paidRows(), f = S.paidF || '', tot = rows.reduce(function (a, x) { return a + x.amount; }, 0), md = {};
     rows.forEach(function (x) { md[x.mk] = (md[x.mk] || 0) + x.amount; });
     var kt = function (k) { return rows.filter(function (x) { return x.kind === k; }).reduce(function (a, x) { return a + x.amount; }, 0); };
-    var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total paid') + kpi(rows.length, 'Payments') + kpi(esc(money(round2(kt('Cash purchase')))), 'Cash purchases') + kpi(esc(money(round2(kt('Vendor payment')))), 'Vendor payments') + kpi(esc(money(round2(kt('Expense')))), 'Expenses') + '</div><div class="kpis six">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return kpi(esc(money(round2(md[k] || 0))), MODE_NAMES[k]); }).join('') + '</div>' +
+    var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total paid') + kpi(rows.length, 'Payments') + kpi(esc(money(round2(kt('Cash purchase') + kt('Local purchase')))), 'Cash and local purchases') + kpi(esc(money(round2(kt('Vendor payment')))), 'Vendor payments') + kpi(esc(money(round2(kt('Expense')))), 'Expenses') + '</div><div class="kpis six">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return kpi(esc(money(round2(md[k] || 0))), MODE_NAMES[k]); }).join('') + '</div>' +
       chipBar('data-paidf', f, [['', 'All'], ['purchase', 'Cash purchases'], ['vendor', 'Vendor payments'], ['expense', 'Expenses']]) +
       '<div class="rowbar"><button type="button" class="btn" data-paid-csv>Download as CSV</button></div>';
     if (!rows.length) return out + '<p class="empty">No payments on these dates. Pick other dates above.</p>';
+    var sh = {};
+    rows.forEach(function (x) { var k = x.who && x.who !== '-' ? x.who : 'Not entered', o = sh[k] || (sh[k] = { amt: 0, n: 0, items: [] }); o.amt += x.amount; o.n++; o.items.push(x.item); });
+    var shk = Object.keys(sh).sort(function (a, b) { return sh[b].amt - sh[a].amt; });
+    out += '<h3 class="sh">By shop, vendor or category</h3><div class="shops">' + shk.map(function (k) { var o = sh[k]; return '<div class="shop"><div><b>' + esc(k) + '</b><small>' + plural(o.n, 'payment') + ' · ' + esc(o.items.slice(0, 4).join(', ')) + (o.items.length > 4 ? '…' : '') + '</small></div><div class="amt">' + esc(money(round2(o.amt))) + '</div></div>'; }).join('') + '</div>';
     return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Purchase / expense date</th><th>Payment date</th><th>Type</th><th>Item</th><th>Shop, vendor or category</th><th>Mode</th><th>Paid by</th><th>Reference</th><th class="n">Amount</th><th>Bill</th></tr></thead><tbody>' + rows.slice(0, 400).map(function (x) {
       return '<tr data-exp-open="' + esc(x.id) + '"><td>' + (x.buyDate ? esc(fmtD(x.buyDate)) : '-') + '</td><td>' + esc(fmtD(x.payDate)) + '</td><td>' + esc(x.kind) + '</td><td class="wrap"><b>' + esc(x.item) + '</b></td><td class="wrap">' + esc(x.who) + '</td><td>' + esc((x.mode || '').replace(' (pay later)', '')) + '</td><td class="wrap">' + esc(x.paidBy || '-') + '</td><td class="wrap">' + esc(x.ref || '-') + '</td><td class="n"><b>' + esc(money(round2(x.amount))) + '</b></td><td>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '</td></tr>';
     }).join('') + '</tbody><tfoot><tr><td colspan="8"><b>Total (' + rows.length + ')</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td></tr></tfoot></table></div>';
@@ -3866,6 +3942,19 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var rpb = e.target.closest('[data-rep]'); if (rpb) { S.rep = rpb.dataset.rep; renderList(); window.scrollTo(0, 0); return; }
     var rcv2 = e.target.closest('[data-rep-csv]'); if (rcv2) { var RR = buildRep(rcv2.dataset.repCsv); if (RR) csvDl(RR.title.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase() + '.csv', [RR.cols].concat(RR.rows).concat(RR.foot ? [RR.foot] : [])); return; }
     var vot = e.target.closest('[data-vopen-tab]'); if (vot) { S.vid = vot.dataset.vopenTab; setTab('vend'); return; }
+    var ppg = e.target.closest('.pp-g, .pp-c, [data-pp-pay]');
+    if (ppg) {
+      var root = ppg.closest('.pendb') || document;
+      if (ppg.classList.contains('pp-g')) root.querySelectorAll('.pp-c[data-g="' + ppg.dataset.g + '"]').forEach(function (c) { c.checked = ppg.checked; });
+      if (ppg.hasAttribute('data-pp-pay')) { var ks = [].map.call(root.querySelectorAll('.pp-c:checked'), function (c) { return c.value; }); if (ks.length) markPaidForm(ks); return; }
+      var cs = root.querySelectorAll('.pp-c:checked'), sm = 0; cs.forEach(function (c) { sm += Number(c.dataset.amt) || 0; });
+      root.querySelectorAll('.pp-g').forEach(function (g) { var all = root.querySelectorAll('.pp-c[data-g="' + g.dataset.g + '"]'), on = root.querySelectorAll('.pp-c[data-g="' + g.dataset.g + '"]:checked'); g.checked = all.length > 0 && on.length === all.length; });
+      var sumEl = root.querySelector('#pp-sum'), btn = root.querySelector('[data-pp-pay]');
+      if (sumEl) sumEl.textContent = cs.length ? plural(cs.length, 'item') + ' selected · ' + money(round2(sm)) : 'Nothing selected';
+      if (btn) { btn.disabled = !cs.length; btn.textContent = cs.length ? 'Pay selected (' + money(round2(sm)) + ')' : 'Pay selected'; }
+      return;
+    }
+    var lbn = e.target.closest('[data-lbill-new]'); if (lbn) { lbillForm(); return; }
     var vbn = e.target.closest('[data-vbill-new]'); if (vbn) { vbillForm('', vbn.dataset.vbillNew || ''); return; }
     var vbo2 = e.target.closest('[data-vbill-open]'); if (vbo2) { vbillForm(vbo2.dataset.vbillOpen); return; }
     var pbl = e.target.closest('[data-pay-bill]'); if (pbl) { var pbe = S.exp.filter(function (x) { return x.id === pbl.dataset.payBill; })[0]; if (pbe) payForm('', pbe.vendorId, pbe.id); return; }
