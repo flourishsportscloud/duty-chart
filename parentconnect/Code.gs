@@ -39,7 +39,7 @@ function readToken(t){
   return{name:q[0],role:q[2]||""};
 }
 /* Staff whose Parent Connect access is revoked (16 Dec 2026: Shaan). No sign-in, and any saved sign-in stops working. */
-const BLOCKED=["shaan"];
+const BLOCKED=["shaan","renu"];
 function isBlocked(n){n=String(n||"").trim().toLowerCase().replace(/\s+/g," ");return BLOCKED.indexOf(n)>=0||BLOCKED.indexOf(n.split(" ")[0])>=0}
 function login(name,pw){
   name=String(name||"").trim().slice(0,60);

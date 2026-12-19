@@ -4,7 +4,7 @@
   'use strict';
   if (w.FIS && w.FIS._v) return;
   /* staff whose access has been removed (fis/block.js) — loaded before the app starts */
-  if (!w.__fisBlock) { try { var bsrc = ((d.currentScript && d.currentScript.src) || '../fis/shell.js').replace(/shell\.js.*$/, 'block.js?v=1'); if (d.readyState === 'loading') d.write('<script src="' + bsrc + '"><\/script>'); else { var bj = d.createElement('script'); bj.src = bsrc; (d.head || d.documentElement).appendChild(bj); } } catch (e) {} }
+  if (!w.__fisBlock) { try { var bsrc = ((d.currentScript && d.currentScript.src) || '../fis/shell.js').replace(/shell\.js.*$/, 'block.js?v=2'); if (d.readyState === 'loading') d.write('<script src="' + bsrc + '"><\/script>'); else { var bj = d.createElement('script'); bj.src = bsrc; (d.head || d.documentElement).appendChild(bj); } } catch (e) {} }
   var FIS = w.FIS = { _v: 6, pending: 0 };
   /* sharp WhatsApp report pictures (pages / PDF) */
   if (!w.FISShare) { var sj = d.createElement('script'); sj.src = '../fis/share.js?v=1'; (d.head || d.documentElement).appendChild(sj); }

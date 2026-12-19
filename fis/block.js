@@ -1,5 +1,6 @@
 /* FIS: staff whose access to the FIS staff apps has been removed.
    16 Dec 2026: Shaan (Shaan Siddiqui), on the Director's instruction.
+   19 Dec 2026: Renu (Renu Harsh), on the Director's instruction. (Not Renuka Tak.)
    Loaded by fis/shell.js (and directly by apps that do not load the shell).
    - A sign-in with a blocked name is refused before it reaches the app's server.
    - If a blocked name is already signed in on a phone, the app is covered by an "access removed" screen
@@ -7,7 +8,7 @@
 (function (w, d) {
   'use strict';
   if (w.__fisBlock) return; w.__fisBlock = 1;
-  var BLOCK = ['shaan', 'shaan siddiqui'];
+  var BLOCK = ['shaan', 'shaan siddiqui', 'renu', 'renu harsh'];
   var MSG = 'Your access to the FIS staff apps has been removed. Please contact the office.';
   function bad(n) {
     n = String(n == null ? '' : n).trim().toLowerCase().replace(/\s+/g, ' ');
@@ -52,7 +53,7 @@
   var of = w.fetch;
   if (of) w.fetch = function (u, o) {
     var b = o && typeof o.body === 'string' ? o.body : '';
-    if ((b && /login/i.test(b) && /(^|[^a-z])shaan([^a-z]|$)/i.test(b)) || isOn || blockedKeys().length) {
+    if ((b && /login/i.test(b) && /(^|[^a-z])(shaan|renu)([^a-z]|$)/i.test(b)) || isOn || blockedKeys().length) {
       setTimeout(check, 0);
       return Promise.resolve(new Response(JSON.stringify({ ok: false, auth: true, error: MSG, err: MSG }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
