@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><script src="../fis/shell.js?v=6"></script>
+<head><script src="../fis/shell.js?v=6"></script><script src="../fis/rshare.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14213D">
@@ -143,6 +143,7 @@ button{cursor:pointer}
 .sumhead{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
 .sumsub{display:block;font-size:12px;color:var(--sub,var(--ink));opacity:.75}
 .sumbox+.sumbox{margin-top:10px}
+.sumrep{margin-top:12px}
 .sumimg{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);min-height:120px;background:var(--surface-2)}
 .tabhead{margin:14px 2px 4px}
 .tabhead h2{margin:0;font:700 20px/1.25 var(--serif)}
@@ -1590,32 +1591,57 @@ function sumSavePdf(){
   a.href=URL.createObjectURL(b);document.body.appendChild(a);a.click();
   setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(a.href);},1500);
 }
+function sumReport(D,day){
+  var t=D.tot,fl=function(r){return r[0]+' · '+r[4];};
+  var issue=function(r,right,tone){return {name:fl(r),right:right,tone:tone,lines:[r[1]],notes:[{text:r[2],tone:'blu'}]};};
+  var clearF=D.floors.filter(function(f){return !f[3]&&!f[1]&&!f[2];}).map(function(f){return f[0];});
+  var floors=D.floors.filter(function(f){return f[3]||f[1]||f[2];}).map(function(f){
+    var busy=f[3]>0;
+    return {name:f[0],right:busy?f[3]+' pending':'Clear',tone:f[6]?'red':busy?'amb':'grn',
+      lines:['Came today '+f[1]+' · Resolved today '+f[2]],
+      notes:busy?[{text:'Urgent '+f[4]+' · Important '+f[5]+' · Overdue '+f[6],tone:f[6]?'red':'amb'}]:[]};
+  });
+  if(clearF.length)floors.push({name:'No issue ✓',right:'Clear',tone:'grn',lines:[clearF.join(' · ')]});
+  var age=function(n){return n>0?n+'d pending':'Since today';};
+  var deps=D.deps.map(function(x){return {name:x[0],right:x[1]+' pending',tone:x[2]?'red':'amb',lines:x[2]?[x[2]+' overdue']:[]};});
+  if(D.clear.length)deps.push({name:'No issue ✓',right:'Clear',tone:'grn',lines:[D.clear.join(' · ')]});
+  var doneT=D.today.filter(function(r){return r[5]==='done';}).length;
+  return {
+    brand:'FIS · Daily Maintenance Record',title:'Day Summary',date:fmtLong(day),short:fmtShort(day),badge:day===TODAY()?'Today':'Daily',
+    school:'Flourish International School · Daily Maintenance Record',
+    file:FISR.fileName('DMR','Day Summary',day),
+    summary:[
+      {label:'Came today',note:'new requests logged',count:t[0],status:doneT+' / '+t[0]+' done',tone:t[0]?'blu':'grn',zero:!t[0]},
+      {label:'Resolved today',note:'jobs closed today',count:t[1],status:'Resolved',tone:'grn',zero:!t[1]},
+      {label:"Today's, still open",note:'came today, not done yet',count:D.todayOpen,status:D.todayOpen?'Open':'Clear',tone:D.todayOpen?'amb':'grn',zero:!D.todayOpen},
+      {label:'Pending till date',note:'all open and working jobs',count:t[2],status:t[2]?'Pending':'Clear',tone:t[2]?'amb':'grn',zero:!t[2]},
+      {label:'Overdue',note:'urgent + important past their date',count:t[5],status:t[5]?'Overdue':'Clear',tone:t[5]?'red':'grn',zero:!t[5]},
+      {label:'Urgent',note:'marked urgent, still pending',count:t[3],status:t[3]?'Urgent':'Clear',tone:t[3]?'red':'grn',zero:!t[3]},
+      {label:'Important',note:'overdue and not urgent',count:t[4],status:t[4]?'Important':'Clear',tone:t[4]?'amb':'grn',zero:!t[4]}
+    ],
+    sections:[
+      {title:'Floor wise',sub:'LGF to Campus · pending till date',count:t[2],tone:t[5]?'red':t[2]?'amb':'grn',rows:floors},
+      {title:'Came today',sub:doneT+' of '+t[0]+' done',count:t[0],tone:'blu',rows:D.today.map(function(r){return issue(r,r[5]==='done'?'Done':'Open',r[5]==='done'?'grn':'amb');})},
+      {title:'Urgent issues',sub:'oldest first on each floor',count:D.urgent.length,tone:'red',rows:D.urgent.map(function(r){return issue(r,age(r[3]),'red');})},
+      {title:'Important issues',sub:'overdue and not urgent',count:D.imp.length,tone:'amb',rows:D.imp.map(function(r){return issue(r,age(r[3]),'amb');})},
+      {title:'Departments',sub:'pending and overdue by department',count:D.deps.length,tone:'blu',rows:deps}
+    ]
+  };
+}
 function sumPick(d){S.sumDay=d===TODAY()?'':d;render();}
 function summaryPanel(all){
   var day=S.sumDay||TODAY(),yest=addDays(TODAY(),-1);
   var src=day===TODAY()?all:asOf(all,day);
-  var D=summaryData(src,day),key=JSON.stringify(D),out=[],ok=S.sum&&S.sum.key===key;
-  out.push(secHead('Day summary',h('span',{class:'gcount'},'one PDF or 2 pictures for WhatsApp')));
-  if(!ok&&S.sumKey!==key){
-    S.sumKey=key;
-    setTimeout(function(){buildSummary(D,function(o){o.key=key;S.sum=o;[0,1].forEach(function(n){var el=$('sumimg'+n);if(el)el.src=o.parts[n].url;});});},60);
-  }
+  var D=summaryData(src,day),out=[];
+  out.push(secHead('Day summary',h('span',{class:'gcount'},'PDF or pictures for WhatsApp')));
   var dt=h('input',{type:'date',id:'sum-date',value:day,max:TODAY(),'aria-label':'Report date'});
   dt.addEventListener('change',function(){if(dt.value)sumPick(dt.value);});
   var pr=function(t,d){return h('button',{type:'button',class:'chip','aria-pressed':String(day===d),onclick:function(){sumPick(d);}},t);};
-  var parts=[['Part 1 of 2','Day summary, till date and floors'],['Part 2 of 2','Came today, urgent, important and departments']];
-  out.push(h('div',{class:'sumbox'},
-    h('div',{class:'sumday'},h('div',{class:'chips'},pr('Today',TODAY()),pr('Yesterday',yest)),h('label',null,'Date',dt)),
-    h('div',{class:'sumact'},
-      h('button',{type:'button',class:'btn primary',onclick:sumSharePdf},'Send PDF (FIS DMR)'),
-      h('button',{type:'button',class:'btn',onclick:sumSavePdf},'Save PDF'),
-      h('button',{type:'button',class:'btn',onclick:sumShare},'Share pictures'))));
-  parts.forEach(function(p,n){
-    out.push(h('div',{class:'sumbox'},
-      h('div',{class:'sumhead'},h('div',null,h('b',null,p[0]),h('span',{class:'sumsub'},p[1])),
-        h('button',{type:'button',class:'btn primary',onclick:function(){sumCopy(n);}},'Copy picture')),
-      h('img',{id:'sumimg'+n,class:'sumimg',alt:'Day summary '+p[0],src:ok?S.sum.parts[n].url:''})));
-  });
+  out.push(h('div',{class:'sumbox'},h('div',{class:'sumday'},h('div',{class:'chips'},pr('Today',TODAY()),pr('Yesterday',yest)),h('label',null,'Date',dt))));
+  var box=h('div',{class:'sumrep',id:'sumrep'});
+  if(window.FISR){FISR.mount(box,'dmrRep',sumReport(D,day));FISR.preload();}
+  else box.appendChild(h('p',{class:'hint'},'The report maker did not load. Check the internet and open the app again.'));
+  out.push(box);
   return out;
 }
 

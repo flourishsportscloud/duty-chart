@@ -1,6 +1,6 @@
 /* App-shell cache. Bump VERSION when this file changes. Data calls (script.google.com) are never cached. */
-var VERSION = 'dmr-v8';
-var SHELL = ['./', './index.html', '../fis/fis-icon-192.png'];
+var VERSION = 'dmr-v9';
+var SHELL = ['./', './index.html', '../fis/fis-icon-192.png', '../fis/rshare.js'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }));
 });
