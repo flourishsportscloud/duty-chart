@@ -144,7 +144,7 @@ function frData(){var S=frSecs(),dl=new Date(date+"T00:00:00Z").toLocaleDateStri
     return {title:x.t,sub:VIEW[x.k]?"":ck+" of "+x.R.length+" checked",count:x.R.length,tone:VIEW[x.k]?"blu":ck===x.R.length?"grn":"red",
       rows:x.R.map(function(r){var c=shChk(x.k,r.k),m=shRem(x.k,r.k),L=[r.s].concat(r.x?r.x.split("  |  "):[]);
         return {name:r.n,right:r.v||"",tone:toneOf(r.c),lines:L,notes:[c?{text:"✓ Checked by "+c.by+" · "+tm(c.at),tone:"grn"}:null,m?{text:"Remark: "+m.t,tone:"blu"}:null].filter(Boolean)}})}});
-  return {brand:"FIS · Transport Operations",title:"Director's Report",date:dl,short:dS(date),badge:"Daily",school:"Flourish International School · Transport",file:"FIS-Directors-report-"+date,summary:sum,sections:secs}}
+  return {brand:"FIS · Transport Operations",title:"Director's Report",date:dl,short:dS(date),badge:"Daily",school:"Flourish International School · Transport",file:FISR.fileName("Transport","Director Report",date),summary:sum,sections:secs}}
 function frInline(){var S=frSecs();
   var btns=S.filter(function(x){return x.R.length}).map(function(x){return '<button class="btn sm" data-go="__s:'+x.k+'">'+E(x.t.replace("Supervisor tasks done","Supervisor"))+' <b>'+x.R.length+'</b></button>'}).join("");
   if(!window.FISR||!FISR.set)return '<div class="frx" id="frRep"><div class="fisr"><small style="color:var(--muted)">Preparing the report…</small></div></div>';
@@ -153,7 +153,7 @@ function frInline(){var S=frSecs();
 function frPlace(){var b=document.getElementById("dashBody");if(!b||tab!=="dash")return;var kp=b.querySelector(":scope > .kp");if(!kp)return;
   var h=document.createElement("div");h.innerHTML=frInline();kp.replaceWith(h.firstChild)}
 function frBar(){var r=document.getElementById("frRep");if(!r||!window.FISR)return;var x=r.querySelector('.fisr');if(x&&FISR.set&&r.querySelector('.fisr-pages'))x.outerHTML=FISR.bar("frRep");else{var h=document.createElement("div");h.innerHTML=frInline();r.replaceWith(h.firstChild)}}
-(function(){if(window.FISR)return;var sc=document.createElement("script");sc.src="../fis/rshare.js?v=202612191400";sc.onload=function(){try{FISR.preload();frBar()}catch(e){}};document.head.appendChild(sc)})();
+(function(){if(window.FISR)return;var sc=document.createElement("script");sc.src="../fis/rshare.js?v=202612191600";sc.onload=function(){try{FISR.preload();frBar()}catch(e){}};document.head.appendChild(sc)})();
 document.addEventListener("click",function(e){if(window.FISR&&e.target.closest&&e.target.closest("#frRep [data-fisr]")){FISR.click(e,frBar)}},true);
 function alertMsg(m){try{setStatus(m)}catch(e){}}
 function frBtn(){var h=document.querySelector(".pg-h");if(!h||h.querySelector("[data-fro]"))return;h.insertAdjacentHTML("beforeend",'<button class="btn sm shwa" data-fro="1" style="margin-left:auto">📄 Full report · PDF / images</button>')}

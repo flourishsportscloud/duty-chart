@@ -152,6 +152,17 @@
   }
   var R_ = { v: 2 };
   R_.set = function (id, data) { DATA[id] = data; ST[id] = ST[id] || {}; };
+  /* standard PDF / picture name: FIS-<App>-<Report>-<yyyy-mm-dd>, e.g. FIS-Lost-and-Found-Daily-Report-2026-12-19 */
+  R_.fileName = function (app, report, date) { var c = function (t) { return String(t || '').replace(/&/g, 'and').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+    return ['FIS', c(app), c(report), date || new Date().toISOString().slice(0, 10)].filter(Boolean).join('-'); };
+  /* one call for an app: draws the buttons + pages into a box (element or id) and wires the buttons */
+  R_.mount = function (box, id, data) {
+    var el = typeof box === 'string' ? d.getElementById(box) : box; if (!el) return;
+    R_.set(id, data);
+    var draw = function () { el.innerHTML = '<div id="' + id + '">' + R_.bar(id) + R_.view(id) + '</div>'; };
+    if (!el.__fisr) { el.__fisr = 1; el.addEventListener('click', function (e) { R_.click(e, draw); }, true); }
+    draw();
+  };
   R_.view = function (id) {
     var cs = render(id), s = ST[id]; if (!cs.length) return '';
     if (!s.urls) s.urls = cs.map(function (cv) { return cv.toDataURL('image/jpeg', 0.9); });
