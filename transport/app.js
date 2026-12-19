@@ -1064,6 +1064,10 @@ function dsGrpOrder(P,keys){if(P==='sec')return keys.sort((a,b)=>{const ia=CLASS
   if(P==='cls')return keys.sort((a,b)=>CLASSES.findIndex(c=>clsName(c).startsWith(a))-CLASSES.findIndex(c=>clsName(c).startsWith(b)));
   if(P==='area')return keys.sort((a,b)=>{const ia=VEH.findIndex(v=>v.l===a),ib=VEH.findIndex(v=>v.l===b);return (ia<0?999:ia)-(ib<0?999:ib)||a.localeCompare(b)});return keys}
 function dsFu(e){return fuOf(gdoc(e.date,e.id),e.seg==='BLATE'?'LATE':e.seg)}
+/* 19 Dec: a remark typed while marking the late comer / early leaver / uniform defaulter counts as handled (not due) when there is no call record */
+function markRemFu(g,seg){if(!g||!['LATE','EARLY','UNIF'].includes(seg))return null;const rem=String(segRem(g,seg)||'').trim();if(!rem)return null;const u=seg==='UNIF'?(g.unif||{}):g;return {call:'REM',rem,by:u.by||'',time:seg==='UNIF'?(u.time||''):(seg==='EARLY'?((g.out||{}).time||''):((g.in||{}).time||''))}}
+function fuOrRem(g,seg){return fuOf(g,seg)||markRemFu(g,seg)}
+function dsFuR(e){const sg=e.seg==='BLATE'?'LATE':e.seg;return fuOrRem(gdoc(e.date,e.id),sg)}
 function ldAwait(x,d){if((d||S.date)!==ymd(new Date())||!x||x.del||!x.recv)return null;const a=t2m(x.recv.time);if(a===null)return null;const n=new Date();return Math.max(0,n.getHours()*60+n.getMinutes()-a)}
 function fmtWait(m){m=Math.max(0,Math.round(m));if(m<60)return m+' min';const h=Math.floor(m/60),mm=m%60;return h+' h'+(mm?' '+mm+' min':'')}
 function dsMins(x){return Math.round((Date.now()-(x.at||Date.now()))/60000)}
@@ -1076,7 +1080,7 @@ function dsMonthDates(dates){const out=[];const x=new Date(dates[0].slice(0,7)+'
 /* rank of each case in its calendar month (1 = first time). Category: F = 1st time, RN = repeat not called, RC = repeat called (call done / no answer / no call needed) */
 function dsRanker(evAll){const m={};evAll.forEach(e=>{const sg=e.seg;const k=e.id+'|'+sg+'|'+e.date.slice(0,7);(m[k]=m[k]||new Set()).add(e.date)});const s={};Object.keys(m).forEach(k=>s[k]=[...m[k]].sort());
   return e=>{const L=s[e.id+'|'+e.seg+'|'+e.date.slice(0,7)]||[e.date];return L.filter(d=>d<=e.date).length}}
-function dsCat(e,rk){const n=rk(e);return n<2?'F':n===2?'T':tcCalled(dsFu(e))?'RC':'RN'}
+function dsCat(e,rk){const n=rk(e);return n<2?'F':n===2?'T':tcCalled(dsFuR(e))?'RC':'RN'}
 function renderSmartDash(){
   $('dashT').parentElement.classList.add('hide');$('dashNote').classList.add('hide');$('dashF').classList.add('hide');$('dashS').classList.add('hide');$('kpis').innerHTML='';$('copyRep').classList.add('hide');$('dashExtra').classList.remove('hide');
   const ae=document.activeElement;if(ae&&ae.classList&&ae.classList.contains('cpq')&&$('dashExtra').contains(ae))return;
@@ -1096,7 +1100,7 @@ function renderSmartDash(){
     const dd=dayDoubts().filter(r=>r.open);if(dd.length)add('a','❓',dd.length+' stay back doubt'+(dd.length>1?'s':'')+' still open',dd.slice(0,6).map(r=>esc(KID[r.id].name)).join(' · '),'day');
     if(today&&new Date().getHours()*60+new Date().getMinutes()>=hmMin(S.lateAfter)+30){const nm=VEH.filter(v=>!PP_VEH.test(v.k)&&!Object.keys(((S.veh[v.k]||{}).marks)||{}).length);if(nm.length)add(nm.length>5?'r':'a','🚌',nm.length+' vehicle'+(nm.length>1?'s':'')+' – transport attendance not marked',nm.slice(0,12).map(v=>esc(v.l)+' <i>'+esc(staffOf(v.k))+'</i>').join(' · '),'duty')}}
   const byK={};ev.filter(e=>FUSEG[e.seg==='BLATE'?'LATE':e.seg]&&e.seg!=='SB'&&e.seg!=='LUNCH').forEach(e=>{const k=e.id+'|'+e.seg;(byK[k]=byK[k]||[]).push(e)});
-  const rep=Object.values(byK).filter(a=>a.length>=3&&!a.some(dsFu)).sort((a,b)=>b.length-a.length);
+  const rep=Object.values(byK).filter(a=>a.length>=3&&!a.some(dsFuR)).sort((a,b)=>b.length-a.length);
   if(rep.length)add('r','🔁',rep.length+' repeat case'+(rep.length>1?'s':'')+' (3+ times) with no call or action',rep.slice(0,8).map(a=>esc(KID[a[0].id].name)+' <i>'+a.length+'× '+DSN[a[0].seg].toLowerCase()+'</i>').join(' · '),'rec');
   /* 18 Dec: no separate 'calls pending or not answered' alert – a no-answer is recorded as a remark against the call */
   const lbv={};lb.forEach(r=>(lbv[r.v.l]=(lbv[r.v.l]||0)+1));const lbr=Object.keys(lbv).filter(k=>lbv[k]>=3).sort((a,b)=>lbv[b]-lbv[a]);if(lbr.length)add('a','⏰',lbr.length+' bus'+(lbr.length>1?'es':'')+' late 3 or more times',lbr.slice(0,8).map(v=>esc(v)+' <i>'+lbv[v]+'×</i>').join(' · '),'rec');
@@ -1130,7 +1134,7 @@ function renderSmartDash(){
         return '<td>'+(n?'<button class="dsc'+(sel===key?' on':'')+'" data-dsc="'+esc(key)+'" style="background:'+col+(Math.round(a*255).toString(16).padStart(2,'0'))+';color:'+(a>0.55?'#fff':'#1B2340')+'">'+n+'</button>':'<span class="dsz">·</span>')+'</td>'}).join('')+'<td class="tt">'+tot+'</td></tr>'}).join('')+'</table></div>':'<p class="muted empty">Nothing recorded in this period.</p>')+'<p class="muted" style="margin:8px 0 0">Tap a number to see the children, times, remarks and actions.</p>';
   if(sel){const [r,c]=sel.split('¦');const L=cell(r,c);if(L.length){const by={};L.forEach(e=>(by[e.id]=by[e.id]||[]).push(e));const ids=Object.keys(by).sort((a,b)=>by[b].length-by[a].length);
       hm+='<div class="dsdrill"><div class="dshead"><b>'+esc(P==='seg'?DSN[r]+' – '+fmtD(c):r+' – '+DSN[c])+' ('+L.length+')</b><button class="lnk" data-dsc="">close</button></div>'+ids.map((id,i)=>{const es=by[id].sort((a,b)=>b.date.localeCompare(a.date));const k=KID[id];const sg=es[0].seg==='BLATE'?'LATE':es[0].seg;
-        return '<div class="nrow rk '+cntCls(es.length)+'"><span class="no">'+(i+1)+'</span>'+nrow(esc(k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(k.cls))+' · '+esc(modeLabel(k))+'</span>',es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'',e.by?'Source: '+esc(nmOnly(e.by)):''])+'</div>'+(FUSEG[sg]&&sg!=='SB'?actLine(dsFu(e)):'')).join(''),'<span class="cnt '+cntCls(es.length)+'">'+es.length+'×</span>'+(FUSEG[sg]&&sg!=='SB'?fuBtn(sg,id,es[0].date):''))+'</div>'}).join('')+'</div>'}}
+        return '<div class="nrow rk '+cntCls(es.length)+'"><span class="no">'+(i+1)+'</span>'+nrow(esc(k.name)+' <span class="muted" style="font-weight:400">· '+esc(shortCls(k.cls))+' · '+esc(modeLabel(k))+'</span>',es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'',e.by?'Source: '+esc(nmOnly(e.by)):''])+'</div>'+(FUSEG[sg]&&sg!=='SB'?actLine(dsFuR(e)):'')).join(''),'<span class="cnt '+cntCls(es.length)+'">'+es.length+'×</span>'+(FUSEG[sg]&&sg!=='SB'?fuBtn(sg,id,es[0].date):''))+'</div>'}).join('')+'</div>'}}
   hm+='</div>';
   // ---------- calls & actions ----------
   const fsegs=['LATE','BLATE','ABS','MISS','EARLY','PARENT','DROP','UNIF','MISSSB','DOUBT'].filter(s=>ev.some(e=>e.seg===s));
@@ -1142,7 +1146,7 @@ function renderSmartDash(){
   if(S.dsCa){const [cs,ck]=S.dsCa.split('|');const L=ev.filter(e=>e.seg===cs&&(ck==='R'?rk(e)>=3:dsCat(e,rk)===ck));const lab=ck==='R'?'3 or more times':CAK.find(k=>k[0]===ck)[1];
     const by={};L.forEach(e=>(by[e.id]=by[e.id]||[]).push(e));const sg=cs==='BLATE'?'LATE':cs;
     ch+='<div class="dsdrill" id="dsCaDrill"><div class="dshead"><b>'+esc(DSN[cs]+' – '+lab)+' ('+L.length+')</b><button class="lnk" data-dsca="">close</button></div>'+(L.length?strips(Object.keys(by).map(id=>({k:KID[id],es:by[id].sort((a,b)=>b.date.localeCompare(a.date))})),r=>{const n=rk(r.es[0]);
-        return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',r.es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'','<b>'+rk(e)+(rk(e)===1?'st':rk(e)===2?'nd':rk(e)===3?'rd':'th')+' time this month</b>'])+'</div>'+(FUSEG[sg]?actLine(dsFu(e)):'')).join(''),'<span class="cnt '+cntCls(n)+'">'+n+'×</span>'+(FUSEG[sg]?fuBtn(sg,r.k.id,r.es[0].date):''))},
+        return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',r.es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'','<b>'+rk(e)+(rk(e)===1?'st':rk(e)===2?'nd':rk(e)===3?'rd':'th')+' time this month</b>'])+'</div>'+(FUSEG[sg]?actLine(dsFuR(e)):'')).join(''),'<span class="cnt '+cntCls(n)+'">'+n+'×</span>'+(FUSEG[sg]?fuBtn(sg,r.k.id,r.es[0].date):''))},
       {sort:(a,b)=>rk(b.es[0])-rk(a.es[0])||a.k.name.localeCompare(b.k.name),attr:r=>' class="nrow rk '+cntCls(rk(r.es[0]))+'"'}):'<p class="muted">Nobody.</p>')+'</div>'}
   ch+='</div>';
   // ---------- who did what ----------
@@ -1186,7 +1190,7 @@ function renderDashRecords(){
   const clsList=CLASSES.filter(c=>byCls[c]);
   const label=REC_SEGS.find(s=>s[0]===sg)[1];const tc=sg==='MISS'||sg==='MISSSB'||sg==='UNIF'||sg==='ABS'?'A':sg==='PARENT'?'GOWALK':sg==='DOUBT'?'LATE':sg==='SS'?'SB':sg;
   const nK=Object.keys(byKid).length;
-  const fuOfE=e=>fuOf(gdoc(e.date,e.id),sg);const acted=ev.filter(e=>fuOfE(e)).length;
+  const fuOfE=e=>fuOrRem(gdoc(e.date,e.id),sg==='BLATE'?'LATE':sg);const acted=ev.filter(e=>fuOfE(e)).length;
   let h=recControls(per,sg,cnt,lb)+catHead(label+' – '+range,nK,tc)+'<div class="sbcount"><span class="tag t-U">'+nK+' students</span><span class="tag t-U">'+ev.length+' times</span><span class="tag t-A">Repeat (2+) '+Object.keys(byKid).filter(id=>byKid[id].length>1).length+'</span>'+(sg==='DOUBT'?'<span class="tag t-LATE">Raised '+ev.length+'</span><span class="tag t-P">Resolved '+ev.filter(e=>!e.open).length+'</span><span class="tag t-A">Still open '+ev.filter(e=>e.open).length+'</span>':sg==='LUNCH'?'<span class="tag t-P">Delivered '+ev.filter(e=>/Delivered/.test(e.extra)).length+'</span><span class="tag t-LATE">Not delivered '+ev.filter(e=>!/Delivered/.test(e.extra)).length+'</span>':(FUSEG[sg]?'<span class="tag t-P">Action taken '+acted+'</span><span class="tag t-LATE">No action yet '+(ev.length-acted)+'</span>':''))+(per!=='day'?'<span class="tag t-U">'+dates.filter(d=>{const dd=d===S.date?S:RG.data[d];return dd&&(Object.keys(dd.veh||{}).length||Object.keys(dd.gate||{}).length)}).length+' school days with data</span>':'')+'</div>';
   if(sg==='DOUBT'&&ev.length){const evs=ev.slice().sort((a,b)=>a.date.localeCompare(b.date)||(t2m(a.at)??9999)-(t2m(b.at)??9999));const took=e=>{const a=t2m(e.at),b=t2m(e.clr);return e.open||a===null||b===null?null:Math.max(0,b-a)};
     const tk=evs.map(took).filter(x=>x!==null);
@@ -1341,8 +1345,8 @@ function gateRows(key,test){return Object.values(KID).filter(k=>cpHas(key,k.cls)
 function findRes(q,rowFn){if(q.length<2)return '';const r=Object.values(KID).filter(k=>k.name.toLowerCase().includes(q)).sort(byName).slice(0,25);return r.length?r.map(rowFn).join(''):'<p class="muted">No student found.</p>'}
 /* ===== FOLLOW-UP: remark · call to parent · what the parent said (late comers, uniform defaulters, early leavers) ===== */
 const FUSEG={LATE:'Late comer',UNIF:'Uniform defaulter',EARLY:'Early leaver',MISS:'Missed bus',PARENT:'Bus Child (Parent Pick Up)',DROP:'Parent drop',ABS:'Absent',MISSSB:'Stay back defaulter',DOUBT:'Stay back doubt',SB:'Stay back',LUNCH:'Lunch box'},FUTAG={LATE:'LATE',UNIF:'A',EARLY:'EARLY',MISS:'A',PARENT:'GOWALK',DROP:'GOWALK',ABS:'A',MISSSB:'A',DOUBT:'LATE',SB:'SB',LUNCH:'SB'};
-const FUCALL=[['DONE','Call done'],['NOANS','No answer'],['PENDING','Call pending'],['NA','No call needed']];const FUCL=Object.fromEntries(FUCALL);
-const FUC_CLS={DONE:'P',NOANS:'LATE',PENDING:'A',NA:'U'};
+const FUCALL=[['DONE','Call done'],['NOANS','No answer'],['PENDING','Call pending'],['NA','No call needed']];const FUCL=Object.fromEntries(FUCALL);FUCL.REM='Remark while marking';
+const FUC_CLS={DONE:'P',NOANS:'LATE',PENDING:'A',NA:'U',REM:'P'};
 function fuOf(g,seg){return ((g||{}).fu||{})[seg]||null}
 function segHit(g,seg){if(!g)return false;return seg==='LATE'?!!(g.in&&g.in.type==='LATE'):seg==='EARLY'?!!(g.out&&g.out.type==='EARLY'):seg==='UNIF'?!!(g.unif&&(g.unif.items||[]).length):seg==='PARENT'?!!(g.out&&g.out.type==='GOWALK'):seg==='DROP'?!!(g.in&&g.in.type==='PD'):seg==='LUNCH'?!!g.lunch:!!(g.fu&&g.fu[seg])}
 function segDet(g,seg){return seg==='LATE'?'Came '+((g.in||{}).time||''):seg==='EARLY'?'Left '+((g.out||{}).time||''):seg==='UNIF'?unifTxt(g.unif||{}):seg==='PARENT'?'Bus Child (Parent Pick Up) '+((g.out||{}).time||''):seg==='DROP'?'Dropped by parent '+((g.in||{}).time||''):seg==='LUNCH'?'Lunch box '+(((g.lunch||{}).recv||{}).time||''):(FUSEG[seg]||seg)}
@@ -1397,7 +1401,7 @@ function remRows(){const per=LS.get('remPer','month');const m=histGate();const t
   const ds=per==='day'?[today]:per==='week'?weekDates(today).filter(d=>d<=today):per==='month'?periodDates('month').filter(d=>d<=today):Object.keys(m).concat([today]);
   const segF=LS.get('remSeg','ALL');let callF=LS.get('remCall','ALL');if(callF==='OPEN')callF='ALL';const q=(($('remQ')||{}).value||'').trim().toLowerCase();
   const out=[];[...new Set(ds)].sort().reverse().forEach(d=>{const gc=m[d]||{};Object.keys(gc).forEach(id=>{const k=KID[id];if(!k||!cpHas('rem',k.cls))return;if(q&&!k.name.toLowerCase().includes(q))return;
-    ['LATE','UNIF','EARLY'].forEach(seg=>{if(segF!=='ALL'&&segF!==seg)return;const g=gc[id];if(!segHit(g,seg))return;const f=fuOf(g,seg);const cs=f&&f.call?f.call:'NONE';
+    ['LATE','UNIF','EARLY'].forEach(seg=>{if(segF!=='ALL'&&segF!==seg)return;const g=gc[id];if(!segHit(g,seg))return;const f=fuOrRem(g,seg);const cs=f&&f.call?f.call:'NONE';
       if(callF==='OPEN'&&!(cs==='NONE'||cs==='PENDING'||cs==='NOANS'))return;if(callF!=='ALL'&&callF!=='OPEN'&&cs!==callF)return;
       out.push({d,k,g,seg,f,n:fuHist(id,seg).filter(x=>x.d<=d).length})})})});
   return out}
@@ -1405,12 +1409,12 @@ function remRows(){const per=LS.get('remPer','month');const m=histGate();const t
    Reads the same gate records as everything else – nothing is changed or removed. */
 /* ===== To Call + today's first-time / repeat report (17-18 Dec 2026) =====
    Counts are per calendar month up to the chosen date. Bus late (in.src Transport) is never a Late Comer here. */
-function tcHit(g,seg){if(!g)return false;return seg==='LATE'?!!(g.in&&g.in.type==='LATE'&&g.in.src!=='Transport'):seg==='EARLY'?!!(g.out&&g.out.type==='EARLY'):segHit(g,'UNIF')}
-const tcCalled=f=>!!(f&&(f.call==='DONE'||f.call==='NOANS'||f.call==='NA'));
+function tcHit(g,seg){if(!g)return false;if(seg==='BLATE')return !!(g.in&&g.in.type==='LATE'&&g.in.src==='Transport');return seg==='LATE'?!!(g.in&&g.in.type==='LATE'&&g.in.src!=='Transport'):seg==='EARLY'?!!(g.out&&g.out.type==='EARLY'):segHit(g,'UNIF')}
+const tcCalled=f=>!!(f&&(f.call==='DONE'||f.call==='NOANS'||f.call==='NA'||f.call==='REM'));
 function offRows(seg){const m=histGate();const mon=S.date.slice(0,7);const days=Object.keys(m).filter(d=>d.startsWith(mon)&&d<=S.date).sort();
   const by={};days.forEach(d=>{const gc=m[d]||{};Object.keys(gc).forEach(id=>{const k=KID[id],g=gc[id];if(!k||!tcHit(g,seg))return;(by[id]=by[id]||[]).push({d,g})})});
   /* only children who offended on the chosen date; the call status is that day's call only */
-  return Object.keys(by).filter(id=>by[id].some(e=>e.d===S.date)).map(id=>{const es=by[id].sort((a,b)=>b.d.localeCompare(a.d));const f=fuOf(es[0].g,seg);
+  return Object.keys(by).filter(id=>by[id].some(e=>e.d===S.date)).map(id=>{const es=by[id].sort((a,b)=>b.d.localeCompare(a.d));const f=fuOrRem(es[0].g,seg);
     const last=f?{d:es[0].d,f}:null;const cs=f&&f.call?f.call:'NONE';const n=es.length;return {k:KID[id],es,n,last,cs,cat:n<2?'F':n===2?'T':tcCalled(f)?'RC':'RN'}})}
 function tcRows(seg){return offRows(seg).filter(r=>r.n>=3)}
 /* 18 Dec: calls are made only from the 3+ pool. 1× blue, 2× purple, 3+ not called orange, 3+ called green */
@@ -1454,10 +1458,10 @@ function renderRem(){const mode=LS.get('remMode','TC');$('remMode').innerHTML=[[
   const chip=(key,v,cur,l)=>'<button class="sbo sm'+(cur===v?' on l':'')+'" data-remf="'+key+'|'+v+'">'+l+'</button>';
   $('remF').innerHTML='<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+[['day','Today'],['week','This week'],['month','This month'],['all','7 weeks']].map(x=>chip('remPer',x[0],per,x[1])).join('')+'</div>'+
     '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+[['ALL','All'],['LATE','Late comers'],['UNIF','Uniform'],['EARLY','Early leavers']].map(x=>chip('remSeg',x[0],segF,x[1])).join('')+'</div>'+
-    '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+[['ALL','Any call'],['DONE','Call done'],['NOANS','No answer'],['NA','No call needed'],['NONE','No follow-up yet']].map(x=>chip('remCall',x[0],callF,x[1])).join('')+'</div>';
+    '<div class="sbopts" style="display:flex;flex-wrap:wrap;gap:6px">'+[['ALL','Any call'],['DONE','Call done'],['NOANS','No answer'],['NA','No call needed'],['REM','Remark while marking'],['NONE','No follow-up yet']].map(x=>chip('remCall',x[0],callF,x[1])).join('')+'</div>';
   cpRender('remCp','rem');
-  const rows=remRows();const c={tot:rows.length,done:0,open:0,none:0,rep:0};rows.forEach(r=>{const cs=r.f&&r.f.call;if(cs==='DONE'||cs==='NA')c.done++;else c.open++;if(!r.f)c.none++;if(r.n>1)c.rep++});
-  $('remSum').innerHTML='<div class="kpis"><div class="kpi"><span>Entries</span><b>'+c.tot+'</b></div><div class="kpi"><span>Call done / not needed</span><b>'+c.done+'</b></div><div class="kpi"><span>Call to do</span><b style="color:var(--a)">'+c.open+'</b></div><div class="kpi"><span>No follow-up yet</span><b>'+c.none+'</b></div><div class="kpi"><span>Repeat children</span><b style="color:var(--late)">'+c.rep+'</b></div></div>'+(HG.loading?'<p class="muted">Loading earlier days…</p>':'');
+  const rows=remRows();const c={tot:rows.length,done:0,open:0,none:0,rep:0};rows.forEach(r=>{const cs=r.f&&r.f.call;if(cs==='DONE'||cs==='NA'||cs==='REM')c.done++;else c.open++;if(!r.f)c.none++;if(r.n>1)c.rep++});
+  $('remSum').innerHTML='<div class="kpis"><div class="kpi"><span>Entries</span><b>'+c.tot+'</b></div><div class="kpi"><span>Call done / not needed / remark</span><b>'+c.done+'</b></div><div class="kpi"><span>Call to do</span><b style="color:var(--a)">'+c.open+'</b></div><div class="kpi"><span>No follow-up yet</span><b>'+c.none+'</b></div><div class="kpi"><span>Repeat children</span><b style="color:var(--late)">'+c.rep+'</b></div></div>'+(HG.loading?'<p class="muted">Loading earlier days…</p>':'');
   let last='';$('remList').innerHTML=rows.length?rows.map(r=>{const hd=r.d!==last?'<div class="cathead"><span>'+esc(fmtDL(r.d))+'</span></div>':'';last=r.d;
     return hd+'<div class="nrow">'+nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">'+esc(clsName(r.k.cls))+'</span>','<span class="tag t-'+FUTAG[r.seg]+'">'+esc(FUSEG[r.seg])+'</span> '+esc(segDet(r.g,r.seg))+(segRem(r.g,r.seg)?' · '+esc(segRem(r.g,r.seg)):'')+(r.n>1?' · <b style="color:var(--late)">'+r.n+(r.n===2?'nd':r.n===3?'rd':'th')+' time</b>':'')+'<br>'+(r.f?fuLine(r.f):'<i class="muted">No follow-up yet</i>'),fuBtn(r.seg,r.k.id,r.d))+'</div>'}).join(''):'<p class="muted">Nothing for these filters.</p>'}
 function remText(){const rows=remRows();return '*Follow-up – Late comers, Uniform, Early leavers*\n'+rows.map(r=>fmtD(r.d)+' · '+r.k.name+' ('+r.k.cls+') · '+FUSEG[r.seg]+' – '+segDet(r.g,r.seg)+(r.n>1?' · '+r.n+'× ':'')+'\n   '+(r.f?[r.f.call?FUCL[r.f.call]:'',r.f.rem,r.f.parent?'Parent: '+r.f.parent:''].filter(Boolean).join(' · '):'No follow-up yet')).join('\n')}
@@ -1814,6 +1818,11 @@ function renderSchool(){
       '<span class="tag t-'+it+'">'+(r.st.IN==='W'?'':'IN: ')+esc(r.inT)+'</span>'+(r.st.OUT?'<span class="tag t-'+(r.st.OUT==='HOME'?'U':r.st.OUT)+'">OUT: '+esc(r.outT)+'</span>':'<span class="tag t-U">OUT: —</span>'))+'</div>'}).join('')+(sum?'</details>':'')}).join(''):'<p class="muted empty">No students match.</p>';
 }
 /* DAY SUMMARY */
+/* 19 Dec: how many times this calendar month (up to the chosen date) – 1×, 2×, 3+ – for Late Comers, Bus Late Comers, Early Leavers */
+function monthTimes(id,seg){const m=histGate();const mon=S.date.slice(0,7);let n=0;Object.keys(m).forEach(d=>{if(d.startsWith(mon)&&d<=S.date&&tcHit((m[d]||{})[id],seg))n++});return Math.max(1,n)}
+function timesSplit(L,seg){const c={1:0,2:0,3:0};L.forEach(x=>c[Math.min(3,monthTimes(x.k.id,seg))]++);return c}
+function timesChips(L,seg){const c=timesSplit(L,seg);return '<div class="tchips"><span style="--k:'+TCCAT.F[1]+'">1× <b>'+c[1]+'</b></span><span style="--k:'+TCCAT.T[1]+'">2× <b>'+c[2]+'</b></span><span style="--k:'+TCCAT.RN[1]+'">3+ <b>'+c[3]+'</b></span></div>'}
+function timesTag(id,seg){const n=monthTimes(id,seg);return '<span class="tag" style="background:'+(n<2?TCCAT.F[1]:n===2?TCCAT.T[1]:TCCAT.RN[1])+';color:#fff">'+n+'×</span> '}
 function dayData(){const ks=Object.values(KID).filter(k=>cpHas('day',k.cls));const G=k=>S.gate[k.id]||{};
   const isBusL=g=>g.in&&g.in.type==='LATE'&&g.in.src==='Transport';
   return {late:ks.filter(k=>G(k).in&&G(k).in.type==='LATE'&&!isBusL(G(k))).map(k=>({k,g:G(k)})),busLate:ks.filter(k=>isBusL(G(k))).map(k=>({k,g:G(k)})),early:ks.filter(k=>G(k).out&&G(k).out.type==='EARLY').map(k=>({k,g:G(k)})),
@@ -1821,11 +1830,11 @@ function dayData(){const ks=Object.values(KID).filter(k=>cpHas('day',k.cls));con
 function sbSrc(k){const v=sbDay(k.id);const d=S.sb[seg(k.cls)]||{};if(((S.gate[k.id]||{}).out||{}).type==='SB')return 'Front Office';if(v===true)return 'Marked by '+byShort(d.by||'PL');if(v==='D')return 'Doubt – to confirm';return 'Regular list – not marked yet'}
 function renderDay(){
   $('dayH').textContent='Day Summary – '+fmtDL(S.date);cpRender('dayCp','day');const D=dayData();const DA=allDoubts();
-  const kp=[['Late Comers',D.late.length,'LATE'],['Bus Late Comers',D.busLate.length,'LATE'],['Early Leavers',D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Uniform Defaulters',D.unif.length,'A'],['Stay Back Doubts received',DA.length,'LATE'],['Unresolved doubts',DA.filter(x=>x.pending).length,DA.filter(x=>x.pending).length?'A':'SB'],['Lunches received',ldItems().length+(ldItems().some(x=>!x.del)?' <small style="font-size:12px">('+ldItems().filter(x=>!x.del).length+' pending)</small>':''),'SB'],['Errors',errRows([S.date]).length,'A']];
+  const kp=[['Late Comers'+timesChips(D.late,'LATE'),D.late.length,'LATE'],['Bus Late Comers'+timesChips(D.busLate,'BLATE'),D.busLate.length,'LATE'],['Early Leavers'+timesChips(D.early,'EARLY'),D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Uniform Defaulters',D.unif.length,'A'],['Stay Back Doubts received',DA.length,'LATE'],['Unresolved doubts',DA.filter(x=>x.pending).length,DA.filter(x=>x.pending).length?'A':'SB'],['Lunches received',ldItems().length+(ldItems().some(x=>!x.del)?' <small style="font-size:12px">('+ldItems().filter(x=>!x.del).length+' pending)</small>':''),'SB'],['Errors',errRows([S.date]).length,'A']];
   $('dayBody').innerHTML='<div class="daykp">'+kp.map(x=>'<div class="c-'+x[2]+'"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+'</div>'+
-    '<div class="card">'+catHead('Late Comers',D.late.length,'LATE')+strips(D.late,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'),{empty:'No late comers.'})+'</div>'+
-    '<div class="card">'+catHead('Bus Late Comers – boarded the bus late',D.busLate.length,'LATE')+'<p class="muted" style="margin:0 0 6px">Marked in Transport Operations. Not counted in Late Comers above.</p>'+strips(D.busLate,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),r.g.in.time?'<span class="tag t-LATE">'+esc(r.g.in.time)+'</span>':''),{empty:'No bus late comers.'})+'</div>'+
-    '<div class="card">'+catHead('Early Leavers',D.early.length,'EARLY')+strips(D.early,r=>nrow(esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{empty:'No early leavers.'})+'</div>'+
+    '<div class="card">'+catHead('Late Comers',D.late.length,'LATE')+timesChips(D.late,'LATE')+strips(D.late,r=>nrow(timesTag(r.k.id,'LATE')+esc(r.k.name),dots([esc(modeLabel(r.k)),esc(r.g.rem),r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-LATE">'+esc(r.g.in.time||'')+'</span>'),{empty:'No late comers.'})+'</div>'+
+    '<div class="card">'+catHead('Bus Late Comers – boarded the bus late',D.busLate.length,'LATE')+'<p class="muted" style="margin:0 0 6px">Marked in Transport Operations. Not counted in Late Comers above.</p>'+timesChips(D.busLate,'BLATE')+strips(D.busLate,r=>nrow(timesTag(r.k.id,'BLATE')+esc(r.k.name),dots([esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),r.g.in.time?'<span class="tag t-LATE">'+esc(r.g.in.time)+'</span>':''),{empty:'No bus late comers.'})+'</div>'+
+    '<div class="card">'+catHead('Early Leavers',D.early.length,'EARLY')+timesChips(D.early,'EARLY')+strips(D.early,r=>nrow(timesTag(r.k.id,'EARLY')+esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{empty:'No early leavers.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back',D.sb.length,'SB')+strips(D.sb,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(sbSrc(r.k))]),''),{empty:'No stay back students.'})+'</div>'+
     '<div class="card">'+catHead('Uniform Defaulters',D.unif.length,'A')+strips(D.unif,r=>nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(r.g.unif))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(r.g.unif.rem),r.g.unif.by?'Logged by '+esc(r.g.unif.by)+(r.g.unif.time?' '+esc(r.g.unif.time):''):'']),''),{empty:'No uniform defaulters.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back Doubt – confirm with parent',D.doubt.length,'LATE')+strips(D.doubt,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Marked by '+esc(byShort((S.sb[seg(r.k.cls)]||{}).by||''))]),''),{empty:'No doubt cases.'})+'</div>'+
