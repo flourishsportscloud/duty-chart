@@ -321,6 +321,13 @@ body.selmode main.pg{padding-bottom:110px}
 .pl .plbt button{height:36px;min-height:0;padding:0 16px;border-radius:10px;border:1.5px solid #10264a;background:#fff;color:#10264a;font:700 12.5px Manrope,system-ui,sans-serif;cursor:pointer}
 .pl .plbt button.pri{background:#10264a;color:#fff}
 @media(max-width:560px){.pl .plh h3{font-size:21px}.pl .plb{padding:4px 16px}.pl .plgh button,.pl .pit button.sm{opacity:.55}}
+
+.pl .plg.pkd .plgh{border-bottom-color:#C9962B}
+.pl .pit.pkd{background:#fff6e0}
+.pl .plgh .tk{flex:none;width:18px;height:18px;min-height:0;border-radius:50%;border:1.7px solid #b8c0d4;background:#fff;color:#fff;font:800 11px/1 Manrope,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:0;opacity:1!important;cursor:pointer}
+.pl .tk.pk{background:#C9962B!important;border-color:#C9962B!important;color:#fff!important}
+.pl .plf.sel{background:#fff6e0;border-top-color:#f0dca8}.pl .plf.sel>b{font:800 13px Manrope,system-ui,sans-serif;color:#10264a}
+.pl .plbt button.del{background:#e11d48;border-color:#e11d48;color:#fff}.pl .plbt button:disabled{opacity:.4}
 </style>
 </head>
 <body>
@@ -541,21 +548,23 @@ function tpTabNow(){const K=page&&page.k==='cat'?catOf(page.id):null;return(pTab
 const tpKey=t=>t===''?'_':t;
 function tpDerived(c,tab){const k=(tab||'').toLowerCase().trim();if(!k||!c)return null;if(k!=='success party')return null;const t=S.tasks.find(t=>t.cat===c.id&&/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&t.plan&&t.plan.length);return t?clone(t.plan):null}
 function tpGet(c,tab){const m=(c.plans||{})[tpKey(tab)];return m||tpDerived(c,tab)||[]}
-function tpMut(fn){const cid=page.id,tab=tpTabNow(),y=window.scrollY;apply(st=>{const c=st.cats.find(x=>x.id===cid);if(!c)return;c.plans=c.plans||{};const k=tpKey(tab);if(!c.plans[k])c.plans[k]=tpDerived(c,tab)||[];fn(c.plans[k])},true);window.scrollTo(0,y)}
+let TPSEL=null;
+function tpMut(fn,keep){const cid=page.id,tab=tpTabNow(),y=window.scrollY;apply(st=>{const c=st.cats.find(x=>x.id===cid);if(!c)return;c.plans=c.plans||{};const k=tpKey(tab);if(!c.plans[k])c.plans[k]=tpDerived(c,tab)||[];fn(c.plans[k])},!keep);window.scrollTo(0,y)}
 function tpDate(c,tab){const k=(tab||'').toLowerCase().trim();const t=k&&S.tasks.find(t=>t.cat===c.id&&/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&t.due);return t?t.due:''}
 function tpPseudo(c,tab){return {title:(tab||c.name),plan:tpGet(c,tab),due:tpDate(c,tab),to:[]}}
 function evTabPlan(tab){
   if(!page||page.k!=='cat')return '';const c=catOf(page.id);if(!c)return '';
-  const pl=tpGet(c,tab),tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0),nm=tab===''?c.name:tab,pc=tot?Math.round(dn/tot*100):0,dt=tpDate(c,tab);
+  const sel=TPSEL,pl=tpGet(c,tab),tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0),nm=tab===''?c.name:tab,pc=tot?Math.round(dn/tot*100):0,dt=tpDate(c,tab);
   let h=`<section class="pl"><header class="plh"><div><small>${esc(c.name)} · Plan</small><h3>${esc(nm)}</h3></div>`
     +(tot?`<div class="plp"><b>${dn}<span>/${tot}</span></b><i><s style="width:${pc}%"></s></i><small>${pc}% complete</small></div>`:'')+`</header><div class="plb">`;
   pl.forEach((g,gi)=>{
-    h+=`<div class="plg"><div class="plgh">`+(g.h===''?`<span class="plgn">•</span><span class="nohd">General tasks</span><span style="flex:1"></span>`:`<span class="plgn">${String(gi+1).padStart(2,'0')}</span><input class="inp" data-chg="tpgh" data-g="${g.id}" value="${esc(g.h)}" aria-label="Heading">`)
+    h+=`<div class="plg${sel&&sel.has('g:'+g.id)?' pkd':''}"><div class="plgh">`+(sel?`<button class="tk${sel.has('g:'+g.id)?' pk':''}" data-act="tpPick" data-k="g:${g.id}" aria-label="Select heading">${sel.has('g:'+g.id)?'✓':''}</button>`:'')+(g.h===''?`<span class="plgn">•</span><span class="nohd">General tasks</span><span style="flex:1"></span>`:`<span class="plgn">${String(gi+1).padStart(2,'0')}</span><input class="inp" data-chg="tpgh" data-g="${g.id}" value="${esc(g.h)}" aria-label="Heading">`)
       +`<em>${g.items.length}</em><button data-act="tpMv" data-g="${g.id}" data-v="-1"${gi?'':' disabled'} aria-label="Up">▲</button><button data-act="tpMv" data-g="${g.id}" data-v="1"${gi<pl.length-1?'':' disabled'} aria-label="Down">▼</button><button data-act="tpGDel" data-g="${g.id}" aria-label="Delete heading">🗑</button></div>`;
-    g.items.forEach(i=>{h+=`<div class="pit${i.done?' dn':''}"><button class="tk" data-act="tpTog" data-g="${g.id}" data-i="${i.id}" aria-label="Done">${i.done?'✓':''}</button><input class="inp" data-chg="tpit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}"><button class="sm" data-act="tpIDel" data-g="${g.id}" data-i="${i.id}" aria-label="Remove">✕</button></div>`});
+    g.items.forEach(i=>{const pk=sel&&(sel.has('i:'+i.id)||sel.has('g:'+g.id));h+=sel?`<div class="pit${pk?' pkd':''}"><button class="tk${pk?' pk':''}" data-act="tpPick" data-k="i:${i.id}" aria-label="Select">${pk?'✓':''}</button><input class="inp" data-chg="tpit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}" readonly></div>`:`<div class="pit${i.done?' dn':''}"><button class="tk" data-act="tpTog" data-g="${g.id}" data-i="${i.id}" aria-label="Done">${i.done?'✓':''}</button><input class="inp" data-chg="tpit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}"><button class="sm" data-act="tpIDel" data-g="${g.id}" data-i="${i.id}" aria-label="Remove">✕</button></div>`});
     h+=`<div class="pa"><span>＋</span><input class="inp" data-chg="tpia" data-g="${g.id}" placeholder="Add item" enterkeyhint="done"></div></div>`});
+  if(sel){const n=sel.size;return h+`</div><footer class="plf sel"><b>${n} selected</b><div class="plbt"><button data-act="tpSelAll">Select all</button><button class="pri del" data-act="tpSelDel"${n?'':' disabled'}>Delete${n?' ('+n+')':''}</button><button data-act="tpSelOff">Cancel</button></div></footer></section>`}
   h+=`</div><footer class="plf"><div class="plnew"><input class="inp" data-chg="tpga" placeholder="＋ New heading  (Tent, Flower, Sound…)" enterkeyhint="done"><input class="inp" data-chg="tpna" placeholder="＋ Task without heading" enterkeyhint="done"></div>`
-    +`<div class="plbt">`+(pl.length?'':`<button data-act="tpTpl">Use Success Party list</button>`)+(tot?`<button data-act="tpCopy">Copy for WhatsApp</button><button class="pri" data-act="tpImg">Share as image</button>`:'')+`</div></footer></section>`;
+    +`<div class="plbt">`+(pl.length?'':`<button data-act="tpTpl">Use Success Party list</button>`)+(tot?`<button data-act="tpSelOn">Select</button><button data-act="tpCopy">Copy for WhatsApp</button><button class="pri" data-act="tpImg">Share as image</button>`:'')+`</div></footer></section>`;
   return h}
 function sheetTask(){
   const d=sheet.d,isNew=sheet.isNew,s=d.status;
@@ -1119,7 +1128,7 @@ const H={
  async creDone(el){el.disabled=true;try{await crWrite([{op:'update',path:'tasks/'+sheet.id,data:{status:'done'}}]);closeSheet();toast('Marked done');crSync()}catch(e){el.disabled=false;toast(e.message)}},
  async creDel(el){creRead();if(!sheet.del){sheet.del=true;renderSheet();return}
    el.disabled=true;try{await crWrite([{op:'delete',path:'tasks/'+sheet.id}]);closeSheet();toast('Deleted');crSync()}catch(e){el.disabled=false;toast(e.message)}},
- openCat(el){homeY=window.scrollY;pTab='all';page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
+ openCat(el){TPSEL=null;homeY=window.scrollY;pTab='all';page={k:'cat',id:el.dataset.id};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  openPerson(el){homeY=window.scrollY;page={k:'person',v:el.dataset.v};fStat='all';pushH('p');render();window.scrollTo(0,0)},
  back(){const y=homeY;page=null;popH('p');render();window.scrollTo(0,y)},
  fStat(el){fStat=el.dataset.v;render()},
@@ -1180,6 +1189,11 @@ const H={
  fPri(el){setF('pri',el.dataset.v);renderSheet()},
  fStatus(el){const v=el.dataset.v;sheet.d.status=v;sheet.d.doneAt=v==='done'?(sheet.d.doneAt||toIso(new Date())):'';commitDraft();renderSheet()},
  qd(el){const n=+el.dataset.v;setF('due',n===0?addDays(0,17):addDays(n,17));renderSheet()},
+ tpSelOn(){TPSEL=new Set();render()},
+ tpSelOff(){TPSEL=null;render()},
+ tpPick(el){if(!TPSEL)return;const k=el.dataset.k;TPSEL.has(k)?TPSEL.delete(k):TPSEL.add(k);const y=window.scrollY;render();window.scrollTo(0,y)},
+ tpSelAll(){const c=catOf(page.id),pl=tpGet(c,tpTabNow());const all=[];pl.forEach(g=>g.items.forEach(i=>all.push('i:'+i.id)));if(all.every(k=>TPSEL.has(k)))TPSEL.clear();else all.forEach(k=>TPSEL.add(k));const y=window.scrollY;render();window.scrollTo(0,y)},
+ tpSelDel(){if(!TPSEL||!TPSEL.size)return;const sel=TPSEL;let n=0;tpMut(pl=>{for(let a=pl.length-1;a>=0;a--){const g=pl[a];if(sel.has('g:'+g.id)){n+=1+g.items.length;pl.splice(a,1);continue}const b=g.items.length;g.items=g.items.filter(i=>!sel.has('i:'+i.id));n+=b-g.items.length}},true);TPSEL=null;render();toast('Deleted '+n+' – tap Undo to bring back',true)},
  tpMv(el){tpMut(pl=>{const i=pl.findIndex(g=>g.id===el.dataset.g),j=i+(+el.dataset.v);if(i<0||j<0||j>=pl.length)return;[pl[i],pl[j]]=[pl[j],pl[i]]})},
  tpGDel(el){if(!el.dataset.s){el.dataset.s=1;el.textContent='Sure?';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.textContent='🗑'}},3000);return}const id=el.dataset.g;tpMut(pl=>{const i=pl.findIndex(g=>g.id===id);if(i>=0)pl.splice(i,1)})},
  tpTog(el){tpMut(pl=>{const g=pl.find(x=>x.id===el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(i)i.done=!i.done})},
@@ -1201,7 +1215,7 @@ const H={
  mvDel(el){if(el.dataset.s){const id=sheet.id;apply(s=>{s.tasks=s.tasks.filter(t=>t.id!==id)});closeSheet();toast('Task deleted',true)}else{el.dataset.s=1;el.classList.add('sure');el.textContent='Tap again to delete';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.classList.remove('sure');el.textContent='🗑 Delete'}},3000)}},
  delTask(el){if(el.dataset.s){const id=sheet.d.id;apply(s=>{s.tasks=s.tasks.filter(t=>t.id!==id)});closeSheet();toast('Task deleted',true)}else{el.dataset.s=1;el.classList.add('sure');el.textContent='Tap again to delete';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.classList.remove('sure');el.textContent='🗑 Delete'}},3000)}},
  /* setup */
- ptab(el){pTab=el.dataset.v;render()},
+ ptab(el){pTab=el.dataset.v;TPSEL=null;render()},
  tabs(){openSheet({type:'tabs',id:page.id})},
  addTab(el){const n=($('nt').value||'').trim();if(!n)return;const id=el.dataset.id;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=c.tabs||[];if(c.tabs.indexOf(n)<0)c.tabs.push(n)});renderSheet()},
  delTab(el){const id=el.dataset.id,n=el.dataset.v;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);if(c.plans)delete c.plans[n];s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';renderSheet()},
