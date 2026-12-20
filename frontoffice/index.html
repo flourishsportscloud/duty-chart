@@ -301,6 +301,20 @@ body{background:var(--bg)}
 .stpick button.pv{background:var(--green2);color:var(--green);border-color:transparent}.stpick button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .bd-row[data-hfp],.bd-row[data-hst],.bd-row[data-hsv],.bd-row[data-hcs],.bd-row[data-asrc],.bd-row[data-astk],.bd-row[data-fdp],.bd-row[data-fct],.bd-row[data-fq2],.li[data-onb],.li[data-fqgo]{cursor:pointer}
 @media(max-width:760px){.mods{grid-template-columns:1fr 1fr}.modc{padding:12px}.modc em{font-size:14px;min-width:28px}.modc span{font-size:11.5px}.stg{grid-template-columns:1fr 1fr}.sc b{font-size:22px}.qa .btn{flex:1 1 45%}}
+
+/* v5 */
+details.fg2>summary{list-style:none;display:flex;align-items:baseline;gap:10px;cursor:pointer}details.fg2>summary::-webkit-details-marker{display:none}
+details.fg2>summary h4{margin:0;flex:1}details.fg2>summary:after{content:'▾';color:var(--mute);font-size:13px}details.fg2:not([open])>summary:after{content:'▸'}
+details.fg2[open]>summary{margin-bottom:10px}
+.ptoh{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:6px}.ptoh h4{margin:0}
+.mchips{display:flex;flex-wrap:wrap;gap:6px}.mc{border:1px solid var(--line);border-radius:16px;padding:4px 10px;font-size:12px;font-weight:700;color:#475569;cursor:pointer;user-select:none}.mc input{display:none}.mc.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.dsum{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.dtab td,.dtab th{vertical-align:middle}.dtab .seg button{padding:4px 9px;font-size:12px}
+input.scanned,select.scanned,textarea.scanned{background:#fff8db!important;border-color:#e0b100!important}input.missing,select.missing{border-color:var(--red)!important;box-shadow:0 0 0 2px var(--red2)}
+.hcards{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}.hc{border:0;background:#fff;border-radius:14px;box-shadow:var(--sh);padding:12px 14px;text-align:left;border-top:5px solid var(--hc);cursor:pointer}
+.hc b{display:block;color:var(--hc);font-size:15px}.hc span{display:block;font-size:26px;font-weight:900;color:var(--navy)}.hc small{color:var(--mute);font-size:11px}.hc.on{background:var(--hc)}.hc.on b,.hc.on span,.hc.on small{color:#fff}
+.secp{display:inline-flex;gap:4px;align-items:center}.secp a{color:var(--red);text-decoration:none;font-weight:900;margin-left:2px}.secp small{opacity:.7}
+.famt td{vertical-align:top;font-size:12.5px}.dd{margin-bottom:14px;border-left:4px solid var(--red)}
+@media(max-width:760px){.hcards{grid-template-columns:1fr 1fr}.ptoh{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -723,7 +737,7 @@ const LIST={
   sort:(a,b)=>String(a.name).localeCompare(String(b.name)),
   row:r=>[r.name,`${r.desig||'—'}${r.dept?' · '+r.dept:''}${r.doj?' · since '+fd(r.doj):''}`,`${docPending(r)?`<span class="pill a">${docPending(r)} docs pending</span>`:'<span class="pill g">Docs complete</span>'}<small>${esc(r.qual||[r.grad,r.pg,r.bed==='Yes'?'B.Ed':''].filter(Boolean).join(' · '))}</small>`]}
 };
-const docPending=r=>DOCS.filter(([k])=>{const d=(r.docs||{})[k]||{};return d.s!=='yes'&&d.s!=='na'}).length;
+let docPending=r=>DOCS.filter(([k])=>{const d=(r.docs||{})[k]||{};return d.s!=='yes'&&d.s!=='na'}).length;
 function vList(c){
   const M=MODS[c],L=LIST[c];S.f=S.f||{};const f=S.f;f.chip=f.chip||'all';f.n=f.n||60;
   const act=`${!['meet','desk'].includes(c)?`<button class="btn" id="imp">${ic('up',16)} Upload Excel</button>`:''}<button class="btn" id="exp">${ic('down',16)} Download</button>`+(c==='stu'||c==='staff'?`<button class="btn gold" id="pack">${ic('up',16)} Load school data</button>`:'')+(c==='stu'?'':`<button class="btn pri" id="add">${ic('plus',16)} New ${M.one.toLowerCase()}</button>`);
@@ -1514,7 +1528,9 @@ function foQueries(){
   Object.keys(PC.rows).forEach(k=>{if(!k.startsWith('added/'))return;const a=PC.rows[k];if(!a||a.k||(a.m!=='Desk'&&a.m!=='Other'))return;out.push({id:'X'+k.slice(6),d:a.d,n:a.n,c:a.c,dp:a.dp,ct:a.ct,t:a.t,p:a.p,by:a.by||'',at:a.at,src:'app'})});
   return out.sort((a,b)=>((b.d||'')+(b.at||0))>((a.d||'')+(a.at||0))?1:-1);
 }
-function foAcks(id){const out=[];Object.keys(PC.rows).forEach(k=>{if(!k.startsWith('acks/'))return;const key=k.slice(5);if(key!==id&&!key.startsWith(id+'__'))return;const v=PC.rows[k];((v&&v.items)||[]).forEach(x=>{if(x&&!out.some(y=>y.by===x.by&&y.role===x.role))out.push(x)})});return out.sort((a,b)=>(a.at||0)-(b.at||0))}
+let _akIdx=null,_akSrc=null,_akN=-1;
+function foAcks(id){const n=Object.keys(PC.rows).length;if(_akSrc!==PC.rows||_akN!==n){_akIdx={};_akSrc=PC.rows;_akN=n;Object.keys(PC.rows).forEach(k=>{if(!k.startsWith('acks/'))return;const key=k.slice(5),base=key.split('__')[0];(_akIdx[base]=_akIdx[base]||[]).push(k)})}
+  const out=[];(_akIdx[id]||[]).forEach(k=>{const key=k.slice(5);if(key!==id&&!key.startsWith(id+'__'))return;const v=PC.rows[k];((v&&v.items)||[]).forEach(x=>{if(x&&!out.some(y=>y.by===x.by&&y.role===x.role))out.push(x)})});return out.sort((a,b)=>(a.at||0)-(b.at||0))}
 function foRems(id){const v=PC.rows['remarks/'+id];return ((v&&v.items)||[]).slice().sort((a,b)=>(a.at||0)-(b.at||0))}
 const AKL={teacher:'Teacher',pl:'PL',admin:'Administration',director:'Director'};
 const tm=t=>t?new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
@@ -2180,6 +2196,396 @@ vHome=function(){
 /* ================= 12. keep the registers, exits and staff list in step every morning ================= */
 async function hrDaily(){if(PREVIEW||!can('staff')||!can('onb'))return;for(const o of D('onb').filter(o=>o.type==='exit'&&o.lwd&&o.staff)){const s=D('staff').find(x=>x.id===o.staff);if(s&&s.left!==o.lwd){try{await regSync(o)}catch(e){}}}}
 
+
+/* ================= v5 (20 Dec 2026): Front Desk merge · staff documents & profile · parent occupations · houses · classes master · siblings & cousins report · smarter enquiry scan ================= */
+
+/* ---------- master lists ---------- */
+const HOUSES=['Coral','Amber','Jade','Zircon'];
+const HCOL={Coral:'#e2725b',Amber:'#e0a100',Jade:'#2f9e6e',Zircon:'#3f7fbf'};
+const cfgRec=id=>D('cfg').find(x=>x.id===id);
+/* classes & sections kept centrally (Master Data → Classes & Sections); falls back to what the student list holds */
+function clsMaster(){const m=cfgRec('classes');if(m&&Array.isArray(m.list)&&m.list.length)return m.list;
+  const by={};D('stu').forEach(r=>{if(!r.cls)return;(by[r.cls]=by[r.cls]||new Set()).add(String(r.sec||'').trim())});
+  return CLASSES.map(c=>({c,s:[...(by[c]||[])].filter(Boolean).sort()}))}
+function syncClassList(){const L=clsMaster().map(x=>x.c);if(!L.length)return;CLASSES.splice(0,CLASSES.length,...L)}
+secsOf=function(c){const m=clsMaster().find(x=>x.c===c);const cap=cfgGet().cap;const extra=Object.keys(cap).filter(k=>k.startsWith(c+'|')).map(k=>k.split('|')[1]);
+  return [...new Set(((m&&m.s)||[]).concat(extra).concat(D('stu').filter(r=>r.cls===c&&r.sec).map(r=>String(r.sec))))].filter(Boolean).sort()};
+const allSecs=()=>[...new Set(clsMaster().flatMap(x=>x.s))].sort();
+
+/* ---------- parent occupations: crisp standard categories, mapped from what Studybase holds ---------- */
+const OCC_CATS=['Business / Self-employed','Government Service','Private Service','Doctor','Healthcare (other)','Defence','Police','Teaching / Academic','Legal','Banking & Finance','Engineering / Technical','Agriculture','Homemaker','Retired','Not working','Other'];
+function occCat(occ,org,pos){
+  const o=low(occ).trim(),x=low([org,pos].join(' ')),all=o+' '+x;
+  if(!o&&!x.trim())return '';
+  const spec=t=>{
+    if(/\bdoctor\b|^dr\b|\bmbbs\b|physician|surgeon|\bbds\b|dentist|\bbams\b|\bbhms\b|\bm\.?d\.?\b(?= |$)/.test(t))return 'Doctor';
+    if(/army|military|defen[cs]e|air ?force|navy|\bbsf\b|crpf|itbp|cisf|\bssb\b|\bnsg\b|assam rifles|jawan|subedar|havaldar|colonel|lieutenant/.test(t))return 'Defence';
+    if(/police|constable|\brac\b/.test(t))return 'Police';
+    if(/\banm\b|\bgnm\b|nurs|dietician|dietitian|pharmac|physiother|lab tech/.test(t))return 'Healthcare (other)';
+    if(/teacher|lecturer|professor|principal|tutor|acharya|faculty/.test(t))return 'Teaching / Academic';
+    if(/lawyer|advocate|judge|notary/.test(t))return 'Legal';
+    if(/banker|bank\b|accountant|chartered|\bca\b|insurance/.test(t))return 'Banking & Finance';
+    if(/engineer|software|technician|developer/.test(t))return 'Engineering / Technical';
+    if(/farm|agricult|kisan|krishi/.test(t))return 'Agriculture';
+    return ''};
+  if(/retired|veteran|ex[- ]?service|pension/.test(all))return /army|defen|navy|air ?force|bsf|veteran|ex[- ]?service/.test(all)?'Defence':'Retired';
+  if(/^(none|nil|no|na|n\/a|-)$/.test(o))return 'Not working';
+  if(/house ?wi|housewie|homemak|home ?maker/.test(o))return 'Homemaker';
+  /* the occupation as recorded decides first */
+  const so=spec(o);if(so)return so;
+  if(/bus+i?ness|bussiness|trader|shop|owner|proprietor|self|merchant|contractor|dealer|industr|gold ?smith|jewel|builder/.test(o))return 'Business / Self-employed';
+  const isGov=/govt|government|goverment|sarkari|psu|railway/.test(o),isPvt=/private|pvt|company|emp\.?$|employee|job|service|manager|executive|director/.test(o);
+  /* for a job, organisation / position say which profession */
+  const sx=spec(x);if(sx&&(isGov||isPvt||!o))return sx;
+  if(isGov)return 'Government Service';
+  if(isPvt)return 'Private Service';
+  if(!o)return /govt|government/.test(x)?'Government Service':'Other';
+  return 'Other';
+}
+const fCat=r=>r.focat||occCat(r.occ,r.forg,r.fpos);
+const mCat=r=>r.mocat||occCat(r.mocc,r.morg,r.mpos);
+
+/* ---------- staff qualifications: every degree written in Studybase, read into one standard list ---------- */
+const DEGREES=[['10th',/\b10(th)?\b|matric|secondary(?! ?sen)/],['12th',/\b12(th)?\b|senior secondary|intermediate|higher secondary/],['Diploma',/diploma|polytechnic/],['NTT',/\bntt\b|nursery teacher/],['D.El.Ed',/d\.?\s?el\.?\s?ed|btc|\bdled\b|d\.?ed\b/],
+ ['B.A.',/\bb\.?\s?a\b(?!\w)|bachelor of arts/],['B.Sc.',/\bb\.?\s?sc\b|bachelor of science/],['B.Com',/\bb\.?\s?com\b/],['BBA',/\bb\.?b\.?a\b/],['BCA',/\bb\.?c\.?a\b/],['B.Tech / B.E.',/\bb\.?\s?tech\b|\bb\.?e\b(?!\w)/],['B.P.Ed',/\bb\.?\s?p\.?\s?ed\b/],['B.Ed',/\bb\.?\s?ed\b(?!\w)/],['LLB',/\bllb\b|\bl\.l\.b/],['BHMS',/\bbhms\b/],['GNM / Nursing',/\bgnm\b|\banm\b|nursing/],['Graduate (stream not stated)',/\bgraduat|gradution/],
+ ['M.A.',/\bm\.?\s?a\b(?!\w)|master of arts|masters? in (english|hindi|history|geography|economics|music|political|sociology|psychology)/],['M.Sc.',/\bm\.?\s?sc\b|masters? in (mathematics|physics|chemistry|botany|zoology)/],['M.Com',/\bm\.?\s?com\b/],['MBA',/\bm\.?\s?b\.?\s?a\b|business management/],['MCA',/\bm\.?c\.?a\b/],['M.Tech / M.E.',/\bm\.?\s?tech\b|master'?s? of engineering|\bm\.?e\b(?!\w)/],['M.Ed',/\bm\.?\s?ed\b/],['M.P.Ed',/\bm\.?\s?p\.?\s?ed\b/],['Post Graduate (stream not stated)',/post ?grad/],['M.Phil',/m\.?\s?phil/],['Ph.D.',/\bph\.?\s?d\b/],['MD',/\bmd\b(?!\w)/],['CTET / REET',/\bctet\b|\breet\b|\btet\b/],['NET / SLET',/\bnet\b|\bslet\b|\bset\b(?= exam)/]];
+const PG_DEG=['M.A.','M.Sc.','M.Com','MBA','MCA','M.Tech / M.E.','M.Ed','M.P.Ed','Post Graduate (stream not stated)','M.Phil','Ph.D.','MD'];
+const PROF_DEG=['NTT','D.El.Ed','B.Ed','B.P.Ed','M.Ed','M.P.Ed','LLB','BHMS','GNM / Nursing','CTET / REET'];
+const UG_DEG=['B.A.','B.Sc.','B.Com','BBA','BCA','B.Tech / B.E.','LLB','BHMS','Graduate (stream not stated)'];
+function parseDeg(q){const t=' '+low(q).replace(/[()]/g,' ')+' ';return DEGREES.filter(([d,rx])=>rx.test(t)).map(x=>x[0])}
+const degOf=r=>{const L=String(r.degs||'').split(',').map(s=>s.trim()).filter(Boolean);const P=parseDeg([r.qual,r.grad,r.pg,r.oq,r.net].join(' '));if(r.bed==='Yes')P.push('B.Ed');if(r.ctet==='Yes')P.push('CTET / REET');return [...new Set(L.concat(P))]};
+const hasPG=r=>degOf(r).some(d=>PG_DEG.includes(d))||(!!r.pg&&!/^no$/i.test(r.pg));
+const hasProf=r=>degOf(r).some(d=>PROF_DEG.includes(d));
+const hasUG=r=>{const d=degOf(r);return d.some(x=>UG_DEG.includes(x)||PG_DEG.includes(x))||!d.length};
+
+/* ---------- staff documents (the school's Studybase document list) ---------- */
+const SDOCS=[['d10','10th Marksheet','req',['m10']],['d12','12th Marksheet','req',['m12']],['aadhaar','Aadhaar Card','req',['idp']],['pan','PAN Card','req',[]],['grad','Graduation Degree / Marksheet','ug',['grad']],['pg','Post Graduation Degree','opt',['pg']],['prof','Professional Course Certificate (B.Ed / D.El.Ed / NTT etc.)','opt',['bed']]];
+const SDL=Object.fromEntries(SDOCS.map(x=>[x[0],x[1]]));
+function docRaw(r,k){const D0=r.docs||{};if(D0[k])return D0[k];const d=SDOCS.find(x=>x[0]===k);for(const o of (d?d[3]:[])){if(D0[o])return D0[o]}return {}}
+/* status: sub = submitted · due = required, not submitted · na = not applicable (not held) · opt = optional, not submitted */
+function docState(r,k){const d=SDOCS.find(x=>x[0]===k),v=docRaw(r,k).s;if(v==='yes')return 'sub';if(v==='na')return 'na';
+  if(d[2]==='req')return 'due';
+  if(d[2]==='ug')return hasUG(r)?'due':'na';
+  /* optional: due only when the person holds the qualification */
+  if(k==='pg')return hasPG(r)?'due':'opt';
+  if(k==='prof')return hasProf(r)?'due':'opt';return 'opt'}
+const docsDue=r=>SDOCS.filter(([k])=>docState(r,k)==='due').map(x=>x[0]);
+docPending=r=>docsDue(r).length;
+const DSL={sub:['Submitted','g'],due:['Due','r'],na:['Not applicable','n'],opt:['Optional — not held','n']};
+
+/* ---------- restricted staff fields (bank, ID numbers, religion, category) — the server sends them to Director / HR only ---------- */
+const RESTRICTED=['aadhaar','pan','bank','ifsc','acno','bankaddr','relig','categ'];
+const seeRestricted=()=>['admin','hr'].includes(S.role)||PREVIEW;
+
+/* ---------- field lists ---------- */
+F.staff=[
+ {g:'Personal Details',k:'name',l:'Full name',a:['member','member name','staff name','employee name','full name','name of staff']},
+ {g:'Personal Details',k:'gender',l:'Gender',t:'sel',o:GENDER,a:['sex']},
+ {g:'Personal Details',k:'dob',l:'Date of birth',t:'date',a:['dob','birth date','date of birth']},
+ {g:'Personal Details',k:'fname',l:'Father / spouse name',a:['father/spouse name','father name','spouse name','father / spouse name']},
+ {g:'Personal Details',k:'nat',l:'Nationality',a:['nationality']},
+ {g:'Contact Information',k:'mobile',l:'Mobile',t:'tel',a:['mobile no','phone','contact','mobile']},
+ {g:'Contact Information',k:'email',l:'Email',t:'email',a:['e-mail','email id','email']},
+ {g:'Contact Information',k:'fcontact',l:'Father / spouse contact',t:'tel',a:['father/spouse contact','father contact','spouse contact','emergency contact']},
+ {g:'Professional Details',k:'sid',l:'Staff ID',a:['staff id','emp id','employee id','emp code','employee code']},
+ {g:'Professional Details',k:'desig',l:'Designation',a:['designation','post','role']},
+ {g:'Professional Details',k:'dept',l:'Department',t:'sel',o:DEPTS,a:['department','dept','wing']},
+ {g:'Professional Details',k:'doj',l:'Date of joining',t:'date',a:['doj','joining','joining date','date of joining']},
+ {g:'Professional Details',k:'conf',l:'Confirmation date',t:'date',a:['confirmation date','confirmed on']},
+ {g:'Professional Details',k:'cend',l:'Contract end date',t:'date',a:['contract end','contract till']},
+ {g:'Professional Details',k:'teach',l:'Subjects teaching',a:['subjects teaching','teaching subject']},
+ {g:'Professional Details',k:'classes',l:'Classes',a:['classes','classes taught']},
+ {g:'Professional Details',k:'ct',l:'Class teacher of',a:['class teacher','class teacher of']},
+ {g:'Qualifications',k:'degs',l:'Degrees & qualifications',t:'multi',o:DEGREES.map(x=>x[0]),w:1},
+ {g:'Qualifications',k:'qual',l:'Qualification (as written in Studybase)',w:1,a:['qualification','qualifications','highest qualification']},
+ {g:'Qualifications',k:'q10',l:'10th (board, %)',a:['10th','matric']},
+ {g:'Qualifications',k:'q12',l:'12th (stream + subjects)',w:1,a:['12th','senior secondary','intermediate','12th subjects','12th stream']},
+ {g:'Qualifications',k:'grad',l:'Graduation degree',a:['graduation','ug','bachelor','degree']},
+ {g:'Qualifications',k:'gsub',l:'Graduation subjects',a:['graduation subjects','ug subjects']},
+ {g:'Qualifications',k:'pg',l:'Post graduation (subject)',a:['pg','post graduation','masters','pg subject']},
+ {g:'Qualifications',k:'bed',l:'B.Ed / D.El.Ed',t:'yn',a:['b.ed','bed','b ed','d.el.ed']},
+ {g:'Qualifications',k:'ctet',l:'CTET / REET',t:'yn',a:['ctet','reet','tet']},
+ {g:'Qualifications',k:'net',l:'NET / SLET / PhD',a:['net','phd','slet']},
+ {g:'Qualifications',k:'oq',l:'Other courses / certificates',w:1,a:['other qualification','other courses','certificates']},
+ {g:'Previous Experience',k:'prev',l:'Previous school / employer',a:['previous school','last school','previous employer']},
+ {g:'Previous Experience',k:'exp',l:'Total experience (years)',t:'num',a:['experience','total experience']},
+ {g:'Previous Experience',k:'prevd',l:'Experience details (posts, years)',t:'area',w:1,a:['experience details']},
+ {g:'Bank Details',k:'bank',l:'Bank name',r:1,a:['bank name','bank']},
+ {g:'Bank Details',k:'acno',l:'Account number',r:1,a:['account number','account no','a/c no','bank account']},
+ {g:'Bank Details',k:'ifsc',l:'IFSC code',r:1,a:['ifsc code','ifsc']},
+ {g:'Bank Details',k:'bankaddr',l:'Bank branch / address',r:1,w:1,a:['bank address','branch']},
+ {g:'Address & Identification',k:'addr',l:'Address',w:1,a:['address','residential address']},
+ {g:'Address & Identification',k:'pin',l:'Pin code',a:['pin code','pin','pincode']},
+ {g:'Address & Identification',k:'aadhaar',l:'Aadhaar number',r:1,a:['nation identity','national identity','aadhaar','aadhar','aadhaar number']},
+ {g:'Address & Identification',k:'pan',l:'PAN number',r:1,a:['pan number','pan no','pan']},
+ {g:'House Allocation',k:'house',l:'House',t:'sel',o:HOUSES,a:['house']},
+ {g:'Other Administrative Details',k:'bio',l:'Biometric ID',a:['biometric','biometric fingerprint','fingerprint','biometric id']},
+ {g:'Other Administrative Details',k:'relig',l:'Religion',r:1,a:['religion']},
+ {g:'Other Administrative Details',k:'categ',l:'Category',r:1,a:['category']},
+ {g:'Other Administrative Details',k:'note',l:'Remarks',t:'area',w:1,a:['remarks']}];
+F.stu=[
+ {g:'Student',k:'adm',l:'Admission no.',a:['admission no','adm no','admission number','sr no','scholar no','enrollment no']},
+ {g:'Student',k:'name',l:'Student name',a:['student name','name of student','full name','student']},
+ {g:'Student',k:'cls',l:'Class',t:'sel',o:CLASSES,a:['class','current class','grade']},
+ {g:'Student',k:'sec',l:'Section',t:'secsel',a:['section','sec','group']},
+ {g:'Student',k:'house',l:'House',t:'sel',o:HOUSES,a:['house']},
+ {g:'Student',k:'dob',l:'Date of birth',t:'date',a:['dob','birth date','date of birth']},
+ {g:'Student',k:'gender',l:'Gender',t:'sel',o:GENDER,a:['sex']},
+ {g:'Student',k:'adate',l:'Admission date',t:'date',a:['admission date','date of admission','doa','joining date']},
+ {g:'Student',k:'prev',l:'Previous school',a:['previous school','previous school name','last school']},
+ {g:'Contact',k:'mobile',l:'Primary mobile (SMS)',t:'tel',a:['primary parent mobile','primary parent contact','mobile no','phone','contact','mobile number','sms no']},
+ {g:'Father',k:'father',l:"Father's name",a:["father's name",'fathers name','father']},
+ {g:'Father',k:'fmob',l:"Father's mobile",t:'tel',a:["father's mobile",'father mobile']},
+ {g:'Father',k:'focat',l:'Occupation (standard category)',t:'sel',o:OCC_CATS},
+ {g:'Father',k:'occ',l:'Occupation (as recorded)',a:["father's occupation",'father occupation','occupation']},
+ {g:'Father',k:'forg',l:'Organisation',a:["father's organization","father's organisation",'father organization']},
+ {g:'Father',k:'fpos',l:'Position / designation',a:["father's organization position","father's position",'father designation']},
+ {g:'Father',k:'fqual',l:'Qualification',a:["father's qualification"]},
+ {g:'Mother',k:'mother',l:"Mother's name",a:["mother's name",'mothers name','mother']},
+ {g:'Mother',k:'mmobile',l:"Mother's mobile",t:'tel',a:["mother's mobile",'mother mobile']},
+ {g:'Mother',k:'mocat',l:'Occupation (standard category)',t:'sel',o:OCC_CATS},
+ {g:'Mother',k:'mocc',l:'Occupation (as recorded)',a:["mother's occupation",'mother occupation']},
+ {g:'Mother',k:'morg',l:'Organisation',a:["mother's organization","mother's organisation"]},
+ {g:'Mother',k:'mpos',l:'Position / designation',a:["mother's organization position","mother's position"]},
+ {g:'Mother',k:'mqual',l:'Qualification',a:["mother's qualification"]},
+ {g:'Address',k:'addr',l:'Address',w:1,a:['address','residential address']},
+ {g:'Address',k:'colony',l:'Colony / area',a:['area','locality']},
+ {g:'Address',k:'city',l:'City',a:['city','town']},
+ {g:'Address',k:'pin',l:'Pin code',a:['pin code','pin']},
+ {g:'Address',k:'trans',l:'Transport / bus',a:['bus','bus no','route','transport','vehicle']}];
+/* enquiry: father and mother entered one at a time */
+{const E=F.enq.filter(f=>!['father','mother','occ'].includes(f.k));const at=E.findIndex(f=>f.k==='mobile');
+ const P=[{g:'Father',k:'father',l:"Father's name",a:["father's name",'fathers name','father name','name of father']},{g:'Father',k:'fmob',l:"Father's mobile",t:'tel',a:["father's mobile",'father mobile','father contact']},{g:'Father',k:'focat',l:'Occupation (standard category)',t:'sel',o:OCC_CATS},{g:'Father',k:'occ',l:'Occupation (as written)',a:["father's occupation",'father occupation','occupation of father','profession']},{g:'Father',k:'forg',l:'Organisation',a:["father's organisation","father's organization",'office','company']},{g:'Father',k:'fpos',l:'Position / designation',a:["father's designation",'designation']},{g:'Father',k:'fqual',l:'Qualification',a:["father's qualification",'qualification of father']},
+  {g:'Mother',k:'mother',l:"Mother's name",a:["mother's name",'mothers name','mother name','name of mother']},{g:'Mother',k:'mmobile',l:"Mother's mobile",t:'tel',a:["mother's mobile",'mother mobile','mother contact']},{g:'Mother',k:'mocat',l:'Occupation (standard category)',t:'sel',o:OCC_CATS},{g:'Mother',k:'mocc',l:'Occupation (as written)',a:["mother's occupation",'mother occupation','occupation of mother']},{g:'Mother',k:'morg',l:'Organisation',a:["mother's organisation","mother's organization"]},{g:'Mother',k:'mpos',l:'Position / designation',a:["mother's designation"]},{g:'Mother',k:'mqual',l:'Qualification',a:["mother's qualification",'qualification of mother']}];
+ E.forEach(f=>{if(f.g==='Parents')f.g='Contact'});
+ E.splice(at,0,...P);F.enq.splice(0,F.enq.length,...E)}
+F.tc.forEach(f=>{if(f.k==='sec')f.t='secsel'});
+LIST.stu.sel=[['cls','All classes',CLASSES],['sec','All sections','SEC'],['house','All houses',HOUSES],['gender','All',GENDER],['focat','Father: any occupation',OCC_CATS],['mocat','Mother: any occupation',OCC_CATS]];
+{const flt=filtered;filtered=function(c,noChip){if(c!=='stu')return flt(c,noChip);const f=S.f||{},keep={focat:f.focat,mocat:f.mocat};f.focat='';f.mocat='';let a=flt(c,noChip);Object.assign(f,keep);
+  if(f.focat)a=a.filter(r=>fCat(r)===f.focat);if(f.mocat)a=a.filter(r=>mCat(r)===f.mocat);return a}}
+
+/* ---------- forms: grouped, expandable, father / mother one at a time, class-linked sections ---------- */
+{const inp=inputFor;inputFor=function(c,f,v){
+  if(f.r&&!seeRestricted())return `<input disabled value="Visible to Director / HR only" style="color:#94a3b8">`;
+  if(f.t==='multi'){const cur=String(v||'').split(',').map(s=>s.trim()).filter(Boolean);return `<div class="mchips" id="f_${f.k}">${f.o.map(o=>`<label class="mc ${cur.includes(o)?'on':''}"><input type="checkbox" value="${esc(o)}" ${cur.includes(o)?'checked':''}>${esc(o)}</label>`).join('')}</div>`}
+  if(f.t==='secsel'){return `<select id="f_${f.k}" data-secsel="1"><option value=""></option>${[...new Set(secsOfForm(c).concat(v?[String(v)]:[]))].map(s=>`<option ${String(v)===s?'selected':''}>${esc(s)}</option>`).join('')}</select>`}
+  if(f.t==='sel'&&f.k==='cls'){const o=CLASSES.includes(v)||!v?CLASSES:CLASSES.concat(v);return `<select id="f_cls" data-clssel="1"><option value=""></option>${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
+  return inp(c,f,v)}}
+let _formCls='';const secsOfForm=c=>_formCls?secsOf(_formCls):allSecs();
+formHTML=function(c,r){
+  _formCls=r.cls||'';
+  const groups=[...new Set(F[c].map(f=>f.g))];const many=groups.length>4;if(c==='stu'||c==='enq'){if(!r.focat&&(r.occ||r.forg||r.fpos)){const v=occCat(r.occ,r.forg,r.fpos);if(v)r.focat=v}if(!r.mocat&&(r.mocc||r.morg||r.mpos)){const v=occCat(r.mocc,r.morg,r.mpos);if(v)r.mocat=v}}
+  const card=(g,i)=>{const fs=F[c].filter(f=>f.g===g);const restr=fs.every(f=>f.r)&&!seeRestricted();
+    const filled=fs.filter(f=>r[f.k]!=null&&String(r[f.k]).trim()).length;
+    return `<details class="card fs fg2" ${!many||i<3?'open':''}><summary><h4>${g}</h4><span class="note">${restr?'Director / HR only':filled+' of '+fs.length+' filled'}</span></summary>${restr?'<div class="note">These details are kept private — only the Director and HR can see or change them.</div>':`<div class="fg">${fs.map(f=>`<div class="f${f.w?' w':''}"><label for="f_${f.k}">${f.l}</label>${inputFor(c,f,r[f.k])}</div>`).join('')}</div>`}</details>`};
+  let out='',i=0;
+  for(const g of groups){
+    if(g==='Mother'&&groups.includes('Father'))continue;
+    if(g==='Father'&&groups.includes('Mother')){const pick=S.ptog||'Father';
+      out+=`<div class="card fs ptog"><div class="ptoh"><h4>Parent details</h4><div class="seg">${['Father','Mother'].map(p=>`<button type="button" data-ptog="${p}" class="${pick===p?'on':''}">${p}</button>`).join('')}</div></div><div class="note" style="margin-bottom:8px">Choose a parent — only that parent's details show. Father's and mother's details are saved separately.</div>`+
+        ['Father','Mother'].map(p=>`<div class="ptp" data-pp="${p}" ${pick===p?'':'hidden'}><div class="fg">${F[c].filter(f=>f.g===p).map(f=>`<div class="f${f.w?' w':''}"><label for="f_${f.k}">${f.l}</label>${inputFor(c,f,r[f.k])}</div>`).join('')}</div>${f2hint(c,p,r)}</div>`).join('')+'</div>';i++;continue}
+    out+=card(g,i++)}
+  return out+`<datalist id="dl_subj">${SUBJ.map(s=>`<option value="${s}">`).join('')}</datalist>`;
+};
+function f2hint(c,p,r){if(c!=='stu'&&c!=='enq')return '';const cat=p==='Father'?occCat(r.occ,r.forg,r.fpos):occCat(r.mocc,r.morg,r.mpos);return cat&&cat===(p==='Father'?r.focat:r.mocat)&&!(p==='Father'?r._fset:r._mset)?`<div class="note" style="margin-top:8px">Category worked out from the recorded occupation, organisation and position — change it if it is wrong.</div>`:''}
+{const rf=readForm;readForm=function(c,r){
+  F[c].forEach(f=>{if(f.r&&!seeRestricted())return;const e=$('#f_'+f.k);if(!e)return;
+    if(f.t==='multi'){r[f.k]=[...e.querySelectorAll('input:checked')].map(x=>x.value).join(', ')}else r[f.k]=e.value.trim()})}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ptog]');if(!b)return;S.ptog=b.dataset.ptog;const box=b.closest('.ptog');$$('[data-ptog]',box).forEach(x=>x.classList.toggle('on',x===b));$$('[data-pp]',box).forEach(x=>{x.hidden=x.dataset.pp!==S.ptog})});
+document.addEventListener('change',e=>{const t=e.target;if(t.matches&&t.matches('.mchips input'))t.closest('.mc').classList.toggle('on',t.checked);
+  if(t.matches&&t.matches('[data-clssel]')){_formCls=t.value;const s=$('[data-secsel]');if(s){const cur=s.value;const L=secsOf(t.value);s.innerHTML='<option value=""></option>'+L.map(x=>`<option ${x===cur?'selected':''}>${esc(x)}</option>`).join('')}}});
+
+/* ---------- staff documents panel ---------- */
+docsPanel=function(W){
+  W.docs=W.docs||{};const box=$('#docs');if(!box)return;
+  const st=SDOCS.map(([k])=>[k,docState(W,k)]);const n=s=>st.filter(x=>x[1]===s).length;
+  box.innerHTML=`<div class="card fs"><h4>Documents</h4><div class="dsum"><span class="pill g">${n('sub')} submitted</span><span class="pill r">${n('due')} due</span><span class="pill">${n('opt')+n('na')} optional / not applicable</span></div>
+   <table class="tbl dtab"><thead><tr><th>Document</th><th>Required?</th><th>Status</th><th>Mark</th><th>File</th></tr></thead><tbody>${SDOCS.map(([k,l,req])=>{const d=docRaw(W,k),s=docState(W,k);
+     const rq=req==='req'?'Required':req==='ug'?(hasUG(W)?'Required':'Not held'):(s==='due'?'Required (holds it)':'Optional');
+     return `<tr><td><b>${l}</b></td><td>${rq}</td><td><span class="pill ${DSL[s][1]}">${DSL[s][0]}</span></td><td><div class="seg">${[['yes','Yes'],['no','No'],['na','N.A.']].map(([v,t])=>`<button type="button" data-doc="${k}" data-v="${v}" class="${(d.s||'')===v?'on':''}">${t}</button>`).join('')}</div></td><td>${d.f?`<a href="#" data-open="${k}">${esc(d.f.name||'open')}</a>`:''} <button type="button" class="btn sm" data-up="${k}">${ic('up',14)}</button></td></tr>`}).join('')}</tbody></table>
+   <input type="file" id="docf" hidden accept="image/*,.pdf"><div class="note">Yes = submitted · No = not submitted · N.A. = not applicable. Post Graduation and Professional Course are due only when the staff member holds that qualification (from the Qualifications section).</div></div>`;
+  $$('[data-doc]',box).forEach(b=>b.onclick=()=>{const k=b.dataset.doc;W.docs[k]=Object.assign({},docRaw(W,k),{s:b.dataset.v,by:S.name,at:today()});dirty=true;docsPanel(W)});
+  $$('[data-open]',box).forEach(a=>a.onclick=e=>{e.preventDefault();openFile(docRaw(W,a.dataset.open).f)});
+  let upk='';$$('[data-up]',box).forEach(b=>b.onclick=()=>{upk=b.dataset.up;$('#docf').click()});
+  $('#docf').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;
+    try{const r=await upload(fl,`${W.name||'staff'} - ${SDL[upk]}`);W.docs[upk]={s:'yes',f:r,by:S.name,at:today()};dirty=true;docsPanel(W);toast('Uploaded — press Save')}catch(err){toast(err.message,1)}};
+  const q=$('#f_degs');if(q&&!q.dataset.h){q.dataset.h=1;q.addEventListener('change',()=>{W.degs=[...q.querySelectorAll('input:checked')].map(x=>x.value).join(', ');docsPanel(W)})}
+};
+{const orc=openRec;openRec=function(c,id){orc(c,id);if(c==='staff'){const d=$('#docs');if(d){const fr=$('#frm');if(fr)fr.after(d)}}}}
+
+/* ---------- Staff Directory: documents due on top ---------- */
+LIST.staff.chips=[['all','Working',r=>working(r)],['due','Documents due',r=>working(r)&&docsDue(r).length>0],['dcomp','Documents complete',r=>working(r)&&!docsDue(r).length],['nohouse','No house',r=>working(r)&&!r.house],['bed','B.Ed',r=>working(r)&&degOf(r).includes('B.Ed')],['pg','Post graduate',r=>working(r)&&hasPG(r)],['left','Left FIS',r=>!working(r)]];
+LIST.staff.sel=[['dept','All departments','DEPT'],['house','All houses',HOUSES]];
+LIST.staff.row=r=>{const due=docsDue(r);return [r.name,`${r.desig||'—'}${r.dept?' · '+r.dept:''}${r.house?' · '+r.house:''}${r.doj?' · since '+fd(r.doj):''}`,`${due.length?`<span class="pill r">${due.length} document${due.length>1?'s':''} due</span>`:'<span class="pill g">Documents complete</span>'}<small>${esc(degOf(r).filter(d=>!['10th','12th'].includes(d)).join(' · ')||r.qual||'')}</small>`]};
+function vStaff(){
+  vList('staff');const f=S.f;const W=staffW(),due=W.filter(r=>docsDue(r).length);
+  const byDoc=SDOCS.map(([k,l])=>[k,l,W.filter(r=>docState(r,k)==='due')]);
+  const sel=f.dd||'';const L=sel?byDoc.find(x=>x[0]===sel)[2]:due;
+  const box=document.createElement('div');box.className='card panel dd';
+  box.innerHTML=`<h3>Documents due<em>${due.length} staff · ${byDoc.reduce((a,x)=>a+x[2].length,0)} documents</em></h3>
+   <div class="chips">${[['','All documents',due.length]].concat(byDoc.map(x=>[x[0],x[1].replace(/ \(.*\)/,''),x[2].length])).map(([k,l,n])=>`<button class="chip ${sel===k?'on':''}" data-dd="${k}">${esc(l)}<em>${n}</em></button>`).join('')}</div>
+   <div class="tw" style="max-height:340px"><table class="tbl"><thead><tr><th>Staff member</th><th>Designation</th><th>Document</th><th>Status</th></tr></thead><tbody>${L.flatMap(r=>(sel?[sel]:docsDue(r)).map(k=>`<tr data-sid="${esc(r.id)}" style="cursor:pointer"><td><b>${esc(r.name)}</b></td><td>${esc(r.desig||'')}</td><td>${esc(SDL[k])}</td><td><span class="pill r">${docRaw(r,k).s==='no'?'Not submitted':'Not recorded'}</span></td></tr>`)).join('')||'<tr><td colspan="4" class="na">No documents due.</td></tr>'}</tbody></table></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" id="ddx">${ic('down',14)} Download due list</button><span class="note">Tap a row to open the staff member and mark the document.</span></div>`;
+  const anchor=$('#view .tools');if(anchor)anchor.before(box);
+  $$('[data-dd]',box).forEach(b=>b.onclick=()=>{f.dd=b.dataset.dd;draw()});
+  $$('[data-sid]',box).forEach(t=>t.onclick=()=>openRec('staff',t.dataset.sid));
+  $('#ddx').onclick=()=>xlsx('FIS Staff Documents Due',L.flatMap(r=>(sel?[sel]:docsDue(r)).map(k=>({'Staff member':r.name,Designation:r.desig||'',Department:r.dept||'',Mobile:r.mobile||'',Document:SDL[k],Status:docRaw(r,k).s==='no'?'Not submitted':'Not recorded'}))),'Documents due');
+  const k=$('#view .kpis');
+}
+
+/* ---------- navigation: Front Desk holds FO Updates; Master Data gets Houses + Classes & Sections ---------- */
+NAV.splice(0,NAV.length,
+ ['home','Home','home',['home'],'Overview'],
+ ['adm','Admissions','enq',['adash','enq','seat'],'Departments'],
+ ['hr','HR','staff',['hrd','staff','mrep','mjoin','mleft','cand'],'Departments'],
+ ['meet','Office Meetings','meet',['meet'],'Departments'],
+ ['tc','Withdrawal & TC','tc',['tc','tcan'],'Departments'],
+ ['desk','Front Desk','desk',['fou','desk','cel'],'Departments'],
+ ['md','Master Data','md',['stu','house','fam','pcat','clsm'],'Data'],
+ ['rep','Reports','rep',['rep'],'Data'],
+ ['set','Settings','set',['set'],'Data']);
+Object.assign(VLBL,{fou:'FO Updates (Parent Connect)',desk:'Desk Information',cel:'Celebrations',house:'Houses',fam:'Siblings & Cousins',clsm:'Classes & Sections',stu:'Students',staff:'Staff Directory'});
+Object.assign(VCOL,{house:'stu',clsm:'stu'});
+{const dr=draw;draw=function(){syncClassList();
+  if(S.view==='staff'&&canView('staff')){$('#view').innerHTML='';vStaff();return}
+  if(S.view==='house'&&canView('house')){$('#view').innerHTML='';vHouse();return}
+  if(S.view==='clsm'&&canView('clsm')){$('#view').innerHTML='';vClsm();return}
+  dr()}}
+
+/* ---------- Houses ---------- */
+function vHouse(){
+  const f=S.f=S.f||{};const L=D('stu');
+  let h=head('Houses','Coral · Amber · Jade · Zircon — pick a house, a class or a section');
+  if(!L.length){$('#view').innerHTML=h+'<div class="card panel empty">The student list is empty. Load it from Master Data → Students → Load school data.</div>';return}
+  const H=f.h||'';const C=f.cls||'';const Sx=f.sec||'';
+  const base=L.filter(r=>(!C||r.cls===C)&&(!Sx||String(r.sec)===Sx));
+  h+=`<div class="hcards">${HOUSES.map(x=>{const n=base.filter(r=>r.house===x);return `<button class="hc ${H===x?'on':''}" data-h="${x}" style="--hc:${HCOL[x]}"><b>${x}</b><span>${n.length}</span><small>${n.filter(r=>r.gender==='Male').length} boys · ${n.filter(r=>r.gender==='Female').length} girls</small></button>`}).join('')}<button class="hc ${H==='none'?'on':''}" data-h="none" style="--hc:#94a3b8"><b>No house</b><span>${base.filter(r=>!r.house).length}</span><small>to allot</small></button></div>`;
+  h+=`<div class="tools"><select id="hcls"><option value="">All classes</option>${CLASSES.map(c=>`<option ${C===c?'selected':''}>${c}</option>`).join('')}</select><select id="hsec"><option value="">All sections</option>${(C?secsOf(C):allSecs()).map(s=>`<option ${Sx===s?'selected':''}>${s}</option>`).join('')}</select><label class="search">${ic('search',16)}<input id="hq" placeholder="Search a student" value="${esc(f.q||'')}"></label><button class="btn" id="hx">${ic('down',16)} Excel</button></div>`;
+  /* class × house */
+  const cl=CLASSES.filter(c=>L.some(r=>r.cls===c));
+  h+=`<div class="card panel" style="margin-bottom:16px"><h3>Class-wise house strength<em>tap a number for the names</em></h3><div class="tw"><table class="tbl ctbl"><thead><tr><th>Class</th>${HOUSES.map(x=>`<th style="color:${HCOL[x]}">${x}</th>`).join('')}<th>No house</th><th>Total</th></tr></thead><tbody>${cl.map(c=>{const R=L.filter(r=>r.cls===c&&(!Sx||String(r.sec)===Sx));return `<tr class="${C===c?'sel':''}"><td><b data-hcl="${c}" style="cursor:pointer">${c}</b></td>${HOUSES.map(x=>`<td data-hn="${c}|${x}" style="cursor:pointer">${R.filter(r=>r.house===x).length||'·'}</td>`).join('')}<td data-hn="${c}|none" style="cursor:pointer">${R.filter(r=>!r.house).length||'·'}</td><td><b>${R.length}</b></td></tr>`}).join('')}
+   <tr class="tot"><td>Total</td>${HOUSES.map(x=>`<td>${L.filter(r=>r.house===x&&(!Sx||String(r.sec)===Sx)).length}</td>`).join('')}<td>${L.filter(r=>!r.house).length}</td><td>${L.length}</td></tr></tbody></table></div></div>`;
+  if(C){h+=`<div class="card panel" style="margin-bottom:16px"><h3>${C} — section-wise<em>${base.length} students</em></h3><div class="tw"><table class="tbl ctbl"><thead><tr><th>Section</th>${HOUSES.map(x=>`<th style="color:${HCOL[x]}">${x}</th>`).join('')}<th>No house</th><th>Total</th></tr></thead><tbody>${secsOf(C).map(s=>{const R=L.filter(r=>r.cls===C&&String(r.sec)===s);return `<tr><td><b>${C} ${s}</b></td>${HOUSES.map(x=>`<td>${R.filter(r=>r.house===x).length||'·'}</td>`).join('')}<td>${R.filter(r=>!r.house).length||'·'}</td><td><b>${R.length}</b></td></tr>`}).join('')}</tbody></table></div></div>`}
+  let R=base.filter(r=>!H||(H==='none'?!r.house:r.house===H));if(f.q){const q=low(f.q);R=R.filter(r=>low([r.name,r.adm,r.father].join(' ')).includes(q))}
+  R.sort((a,b)=>clsIdx(a.cls)-clsIdx(b.cls)||String(a.sec).localeCompare(String(b.sec))||String(a.name).localeCompare(String(b.name)));
+  h+=`<p class="count">${R.length} students${H?' · '+(H==='none'?'no house':H):''}${C?' · '+C:''}${Sx?' '+Sx:''}</p><div class="rows">${R.slice(0,f.n||100).map(r=>`<div class="row" data-c="stu" data-id="${esc(r.id)}"><div class="av" style="background:${HCOL[r.house]||'#94a3b8'};color:#fff">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.cls||'')} ${esc(r.sec||'')} · Adm ${esc(r.adm||'—')}</small></div><div class="rt">${can('stu')?`<select data-hset="${esc(r.id)}" class="dt" onclick="event.stopPropagation()"><option value="">No house</option>${HOUSES.map(x=>`<option ${r.house===x?'selected':''}>${x}</option>`).join('')}</select>`:`<span class="pill">${esc(r.house||'—')}</span>`}</div></div>`).join('')}</div>`;
+  if(R.length>(f.n||100))h+=`<button class="btn more" id="hmore">Show more (${R.length-(f.n||100)})</button>`;
+  $('#view').innerHTML=h;bindLi();
+  $$('[data-h]').forEach(b=>b.onclick=()=>{f.h=f.h===b.dataset.h?'':b.dataset.h;draw()});
+  $('#hcls').onchange=e=>{f.cls=e.target.value;f.sec='';draw()};$('#hsec').onchange=e=>{f.sec=e.target.value;draw()};$('#hq').onchange=e=>{f.q=e.target.value.trim();draw()};
+  $$('[data-hcl]').forEach(b=>b.onclick=()=>{f.cls=f.cls===b.dataset.hcl?'':b.dataset.hcl;f.sec='';draw()});
+  $$('[data-hn]').forEach(t=>t.onclick=()=>{const[c,x]=t.dataset.hn.split('|');listSheet((x==='none'?'No house':x)+' — '+c,'stu',L.filter(r=>r.cls===c&&(!Sx||String(r.sec)===Sx)&&(x==='none'?!r.house:r.house===x)))});
+  $$('[data-hset]').forEach(s=>s.onchange=async()=>{const r=D('stu').find(x=>x.id===s.dataset.hset);if(!r)return;const n=JSON.parse(JSON.stringify(r));n.house=s.value;try{await save('stu',n);toast(n.name+' → '+(n.house||'no house'))}catch(e){}});
+  if($('#hmore'))$('#hmore').onclick=()=>{f.n=(f.n||100)+200;draw()};
+  $('#hx').onclick=()=>xlsx('FIS Houses'+(C?' '+C:''),R.map(r=>({House:r.house||'',Class:r.cls,Section:r.sec,'Admission no.':r.adm,Student:r.name,Gender:r.gender||'',Father:r.father||''})),'Houses');
+}
+
+/* ---------- Classes & Sections master ---------- */
+function vClsm(){
+  const canE=can('cfg');const M=JSON.parse(JSON.stringify(clsMaster()));const saved=!!cfgRec('classes');
+  let h=head('Classes & Sections','One list for the whole app — admissions, student records, houses, TC and reports all use it',canE?`<button class="btn pri" id="cmsave">Save list</button>`:'');
+  if(!saved)h+=`<div class="card panel note2" style="margin-bottom:12px">Not saved yet — the list below is read from the student database. Check it and press <b>Save list</b> to make it the master.</div>`;
+  h+=`<div class="card panel"><div class="tw"><table class="tbl cmt"><thead><tr><th>#</th><th>Class</th><th>Sections</th><th>Students</th>${canE?'<th></th>':''}</tr></thead><tbody>${M.map((x,i)=>`<tr><td>${i+1}</td><td><b>${esc(x.c)}</b></td><td>${x.s.map(s=>`<span class="pill b secp">${esc(s)} <small>${D('stu').filter(r=>r.cls===x.c&&String(r.sec)===s).length}</small>${canE?`<a href="#" data-rs="${i}|${esc(s)}" title="Remove">×</a>`:''}</span>`).join(' ')}${canE?` <input class="dt secin" data-as="${i}" placeholder="+ section" style="width:96px">`:''}</td><td>${D('stu').filter(r=>r.cls===x.c).length}</td>${canE?`<td><button class="btn sm" data-up2="${i}" ${i?'':'disabled'}>↑</button> <button class="btn sm red" data-rc="${i}">Remove</button></td>`:''}</tr>`).join('')}</tbody></table></div>
+   ${canE?`<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><input id="ncls" class="dt" placeholder="New class (e.g. Class 12)" style="width:220px"><button class="btn sm" id="addcls">Add class</button></div>`:''}
+   <p class="note" style="margin-top:10px">A section that still has students cannot be removed. Section lists in every form change with the class chosen.</p></div>`;
+  $('#view').innerHTML=h;if(!canE)return;
+  const put=async()=>{const rec=Object.assign({},cfgRec('classes')||{id:'classes'},{list:M});try{await save('cfg',rec);toast('Classes & sections saved');draw()}catch(e){}};
+  $('#cmsave').onclick=put;
+  $$('[data-as]').forEach(i=>i.onchange=()=>{const v=i.value.trim().toUpperCase();if(!v)return;const x=M[+i.dataset.as];if(!x.s.includes(v)){x.s.push(v);x.s.sort()}put()});
+  $$('[data-rs]').forEach(a=>a.onclick=e=>{e.preventDefault();const[i,s]=a.dataset.rs.split('|');const x=M[+i];if(D('stu').some(r=>r.cls===x.c&&String(r.sec)===s)){toast(x.c+' '+s+' still has students — move them first.',1);return}x.s=x.s.filter(y=>y!==s);put()});
+  $$('[data-rc]').forEach(b=>b.onclick=()=>{const x=M[+b.dataset.rc];if(D('stu').some(r=>r.cls===x.c)){toast(x.c+' still has students.',1);return}if(!confirm('Remove '+x.c+' from the list?'))return;M.splice(+b.dataset.rc,1);put()});
+  $$('[data-up2]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up2;[M[i-1],M[i]]=[M[i],M[i-1]];put()});
+  $('#addcls').onclick=()=>{const v=$('#ncls').value.trim();if(!v)return;const c=normClass(v)||v;if(M.some(x=>x.c===c)){toast(c+' is already in the list.',1);return}M.push({c,s:['A']});put()};
+}
+
+/* ---------- Siblings & Cousins — one consolidated, filterable report ---------- */
+vFam=function(){
+  const f=S.f=S.f||{};f.rel=f.rel||'all';
+  let h=head('Siblings & Cousins','From the Sibling / Cousin mapping, matched with the student database',`<button class="btn" id="ld">${ic('up',16)} Load data</button>`);
+  if(!D('fam').length){$('#view').innerHTML=h+`<div class="card panel empty">No mapping loaded yet. Tap <b>Load data</b> and choose "Sibling Cousin Mapping".</div>`;$('#ld').onclick=packFlow;return}
+  /* one row per student (duplicates in the mapping merged) */
+  const key=r=>nm(r.name)+'|'+normClass(r.cls)+'|'+String(r.sec||'').trim().toUpperCase().replace(/^.* /,'');
+  const P={};D('fam').forEach(r=>{const k=key(r);const p=P[k]=P[k]||{k,name:r.name,cls:normClass(r.cls),sec:String(r.sec||'').trim().toUpperCase().split(/\s+/).pop(),father:r.father,mother:r.mother,fmob:r.fmob,addr:r.addr,sib:new Set(),cous:new Set()};
+    (r.type==='cous'?p.cous:p.sib).add(r.grp+(r.type==='cous'&&r.unit?'#'+r.unit:''))});
+  const G={sib:{},cous:{}};D('fam').forEach(r=>{const t=r.type==='cous'?'cous':'sib';(G[t][r.grp]=G[t][r.grp]||new Set()).add(key(r))});
+  const rows=Object.values(P).map(p=>{const sibs=new Set(),cous=new Set();[...p.sib].forEach(g=>G.sib[g]&&G.sib[g].forEach(k=>{if(k!==p.k)sibs.add(k)}));
+    [...p.cous].forEach(gu=>{const[g,u]=gu.split('#');(G.cous[g]||new Set()).forEach(k=>{if(k===p.k)return;const o=P[k];const sameUnit=o&&[...o.cous].includes(gu);if(!sameUnit||!u)cous.add(k);else sibs.add(k)})});
+    sibs.forEach(k=>cous.delete(k));
+    const st=D('stu').find(s=>nm(s.name)===nm(p.name)&&s.cls===p.cls&&(!p.sec||String(s.sec)===p.sec))||D('stu').find(s=>nm(s.name)===nm(p.name)&&s.cls===p.cls);
+    return Object.assign(p,{sibs:[...sibs],cous:[...cous],rel:sibs.size&&cous.size?'Both':sibs.size?'Sibling':cous.size?'Cousin':'—',stu:st})}).filter(p=>p.sibs.length||p.cous.length);
+  const nmOf=k=>{const o=P[k];return o?`${o.name} (${o.cls.replace('Class ','')}${o.sec?' '+o.sec:''})`:k};
+  const unmatched=rows.filter(p=>!p.stu);
+  h+=`<div class="kpis">${kp('Students with a sibling',rows.filter(p=>p.sibs.length).length,`${Object.keys(G.sib).length} sibling families`,'var(--navy3)')}${kp('Students with a cousin',rows.filter(p=>p.cous.length).length,`${Object.keys(G.cous).length} cousin clusters`,'var(--gold)')}${kp('Both',rows.filter(p=>p.rel==='Both').length,'sibling and cousin','var(--green)')}${kp('Not found in student list',unmatched.length,'check name / class','var(--red)')}</div>`;
+  let R=rows;if(f.rel!=='all')R=R.filter(p=>f.rel==='sib'?p.sibs.length:f.rel==='cous'?p.cous.length:f.rel==='both'?p.rel==='Both':!p.stu);
+  if(f.cls)R=R.filter(p=>p.cls===f.cls);if(f.sec)R=R.filter(p=>p.sec===f.sec);
+  if(f.q){const q=low(f.q);R=R.filter(p=>low([p.name,p.father,p.mother,p.fmob].concat(p.sibs.map(nmOf),p.cous.map(nmOf)).join(' ')).includes(q))}
+  R.sort((a,b)=>clsIdx(a.cls)-clsIdx(b.cls)||String(a.sec).localeCompare(String(b.sec))||String(a.name).localeCompare(String(b.name)));
+  h+=`<div class="chips"><div class="seg">${[['all','All'],['sib','Siblings'],['cous','Cousins'],['both','Both'],['nf','Not matched']].map(([k,l])=>`<button data-rel="${k}" class="${f.rel===k?'on':''}">${l}</button>`).join('')}</div></div>
+   <div class="tools"><label class="search">${ic('search',16)}<input id="fs" placeholder="Student, parent, mobile" value="${esc(f.q||'')}"></label><select id="fcl"><option value="">All classes</option>${CLASSES.filter(c=>rows.some(p=>p.cls===c)).map(c=>`<option ${f.cls===c?'selected':''}>${c}</option>`).join('')}</select><select id="fsc"><option value="">All sections</option>${(f.cls?secsOf(f.cls):allSecs()).map(s=>`<option ${f.sec===s?'selected':''}>${s}</option>`).join('')}</select><button class="btn" id="fx">${ic('down',16)} Excel</button></div>`;
+  h+=`<p class="count">${R.length} students</p><div class="card reg"><div class="tw"><table class="tbl famt"><thead><tr><th>Student</th><th>Class</th><th>Relationship</th><th>Siblings in FIS</th><th>Cousins in FIS</th><th>Parents</th></tr></thead><tbody>${R.slice(0,f.n||150).map(p=>`<tr ${p.stu?`data-sid="${esc(p.stu.id)}" style="cursor:pointer"`:''}><td><b>${esc(p.name)}</b>${p.stu?'':' <span class="pill r">not matched</span>'}</td><td>${esc(p.cls)} ${esc(p.sec)}</td><td><span class="pill ${p.rel==='Sibling'?'b':p.rel==='Cousin'?'a':'g'}">${p.rel}</span></td><td>${p.sibs.map(k=>esc(nmOf(k))).join('<br>')||'—'}</td><td>${p.cous.map(k=>esc(nmOf(k))).join('<br>')||'—'}</td><td><small>${esc(p.father||'')}${p.mother?' & '+esc(p.mother):''}${p.fmob?'<br>'+esc(p.fmob):''}</small></td></tr>`).join('')}</tbody></table></div></div>`;
+  if(R.length>(f.n||150))h+=`<button class="btn more" id="more2">Show more</button>`;
+  $('#view').innerHTML=h;$('#ld').onclick=packFlow;
+  $$('[data-rel]').forEach(b=>b.onclick=()=>{f.rel=b.dataset.rel;draw()});
+  $('#fs').onchange=e=>{f.q=e.target.value.trim();draw()};$('#fcl').onchange=e=>{f.cls=e.target.value;f.sec='';draw()};$('#fsc').onchange=e=>{f.sec=e.target.value;draw()};
+  $$('[data-sid]').forEach(t=>t.onclick=()=>openRec('stu',t.dataset.sid));if($('#more2'))$('#more2').onclick=()=>{f.n=(f.n||150)+300;draw()};
+  $('#fx').onclick=()=>xlsx('FIS Siblings and Cousins',R.map(p=>({Student:p.name,Class:p.cls,Section:p.sec,Relationship:p.rel,'Siblings in FIS':p.sibs.map(nmOf).join('; '),'Cousins in FIS':p.cous.map(nmOf).join('; '),Father:p.father||'',Mother:p.mother||'',Mobile:p.fmob||'',Matched:p.stu?'Yes':'No'})),'Siblings & Cousins');
+};
+
+/* ---------- Parent categories on the standard occupation list ---------- */
+PCATS.splice(0,PCATS.length,
+ ['sib','Has sibling in school',r=>hasSib(r)],
+ ['fbus','Father — Business',r=>fCat(r)==='Business / Self-employed'],
+ ['fgov','Father — Government',r=>fCat(r)==='Government Service'],
+ ['fpvt','Father — Private service',r=>fCat(r)==='Private Service'],
+ ['fdoc','Father — Doctor',r=>fCat(r)==='Doctor'],
+ ['mdoc','Mother — Doctor',r=>mCat(r)==='Doctor'],
+ ['bdoc','Both parents doctors',r=>fCat(r)==='Doctor'&&mCat(r)==='Doctor'],
+ ['def','Defence parent',r=>fCat(r)==='Defence'||mCat(r)==='Defence'],
+ ['pol','Police parent',r=>fCat(r)==='Police'||mCat(r)==='Police'],
+ ['teach','Teaching parent',r=>fCat(r)==='Teaching / Academic'||mCat(r)==='Teaching / Academic'],
+ ['mwork','Mother working',r=>{const c=mCat(r);return c&&!['Homemaker','Not working'].includes(c)}],
+ ['mgov','Mother — Government',r=>mCat(r)==='Government Service'],
+ ['foth','Father — other / unclear',r=>fCat(r)==='Other']);
+{const vp=vPcat;vPcat=function(){vp();const v=$('#view');const g=v.querySelector('.grid2');if(!g)return;const L=D('stu');
+  g.innerHTML=bdBox("Father's occupation (standard)",'stu',L,fCat)+bdBox("Mother's occupation (standard)",'stu',L,mCat)+bdBox('Business — organisation / trade','stu',L.filter(r=>fCat(r)==='Business / Self-employed'),r=>(r.forg||'').trim().replace(/\s+/g,' ').replace(/\b\w/g,x=>x.toUpperCase())||'(not filled)',40)+bdBox('Government — organisation','stu',L.filter(r=>fCat(r)==='Government Service'),r=>(r.forg||'').trim().replace(/\b\w/g,x=>x.toUpperCase())||'(not filled)',30)+bdBox('Defence / Police — organisation','stu',L.filter(r=>['Defence','Police'].includes(fCat(r))||['Defence','Police'].includes(mCat(r))),r=>(r.forg||r.morg||'(not filled)').trim())+bdBox('Other / unclear — as recorded','stu',L.filter(r=>fCat(r)==='Other'||mCat(r)==='Other'),r=>fCat(r)==='Other'?'Father: '+(r.occ||''):'Mother: '+(r.mocc||''));bindRep()}}
+LIST.stu.row=r=>[r.name,`${r.cls||''} ${r.sec||''}${r.house?' · '+r.house:''} · Adm ${r.adm||'—'} · ${r.father||''}`,`<small>${esc(fCat(r)||'')}${mCat(r)&&mCat(r)!=='Homemaker'?' · M: '+esc(mCat(r)):''}</small><small>${r.mobile||''}</small>`];
+
+/* ---------- Admission enquiry: form photo kept, scanned fields highlighted, duplicate check ---------- */
+const ENQ_MUST=['name','cls','dob','father','mobile'];
+function enqDupes(W){const m=telN(W.mobile)||telN(W.fmob)||telN(W.mmobile),n=nm(W.name);return D('enq').filter(r=>r.id!==W.id&&!isDemo(r)&&((m&&[r.mobile,r.fmob,r.mmobile].map(telN).includes(m)&&(!n||nm(r.name)===n||!r.name))||(n&&nm(r.name)===n&&(!W.dob||!r.dob||r.dob===W.dob))))}
+function markScan(W,before){const filled=F.enq.filter(f=>!before[f.k]&&W[f.k]).map(f=>f.k);
+  filled.forEach(k=>{const e=$('#f_'+k);if(e){e.classList.add('scanned');e.title='Read from the form — please check'}});
+  ENQ_MUST.forEach(k=>{if(!W[k]){const e=$('#f_'+k);if(e){e.classList.add('missing');e.title='Not found on the form — please fill'}}});
+  const d=enqDupes(W);const box=$('#rawbox');if(box)box.insertAdjacentHTML('afterbegin',`<div class="card fs" style="border-left:4px solid var(--gold)"><b>Check before saving</b><div class="note">${filled.length} field${filled.length===1?'':'s'} filled from the form (yellow). ${ENQ_MUST.filter(k=>!W[k]).length?`Missing: ${ENQ_MUST.filter(k=>!W[k]).map(k=>fld('enq',k).l).join(', ')} (red).`:'All key fields found.'} Nothing is saved until you press Save.</div>${d.length?`<div class="note2" style="margin-top:8px"><b>Possible duplicate:</b> ${d.map(r=>`<a href="#" data-dup="${r.id}">${esc(r.name)} · ${esc(r.cls||'')} · ${fd(r.date)}</a>`).join(', ')}</div>`:''}</div>`);
+  $$('[data-dup]').forEach(a=>a.onclick=e=>{e.preventDefault();if(dirty&&!confirm('Leave this new enquiry without saving?'))return;dirty=false;closeSheet();openRec('enq',a.dataset.dup)})}
+{const ds=doScan;doScan=async function(c,W,file,wf){
+  if(c!=='enq')return ds(c,W,file,wf);
+  readForm(c,W);const before=Object.fromEntries(F.enq.map(f=>[f.k,W[f.k]]));
+  try{const b=await shrink(file,2200);W.formImg=await call('fileUp',`Pre-admission form ${today()} ${W.name||''}`.trim().slice(0,110),b.type||file.type,await toB64(b))}catch(e){}
+  await ds(c,W,file,wf);
+  /* parent occupations into the standard list */
+  if(W.cls&&!CLASSES.includes(W.cls)){const t=low(W.cls).replace(/.*:/,'');const m=CLASSES.find(c=>t.includes(low(c)))||normClass(t.trim());W.cls=CLASSES.includes(m)?m:''}if(W.occ&&!W.focat)W.focat=occCat(W.occ,W.forg,W.fpos);if(W.mocc&&!W.mocat)W.mocat=occCat(W.mocc,W.morg,W.mpos);
+  if(W.mobile&&!W.fmob)W.fmob=W.mobile;
+  $('#frm').innerHTML=formHTML(c,W);markScan(W,before);dirty=true;
+  if(W.formImg){const r=$('#rawbox');if(r)r.insertAdjacentHTML('beforeend',`<div class="note" style="margin-top:6px">Form photo kept with this enquiry · <a href="#" id="fimg">open</a></div>`);if($('#fimg'))$('#fimg').onclick=e=>{e.preventDefault();openFile(W.formImg)}}
+}}
+{const orc=openRec;openRec=function(c,id){orc(c,id);if(c!=='enq')return;const W0=id?D('enq').find(x=>x.id===id):null;
+  if(W0&&W0.formImg){const w=$('#wf');if(w)w.insertAdjacentHTML('beforebegin',`<div class="card fs"><b>Pre-admission form</b> <a href="#" id="fimg2">open the photo</a></div>`);if($('#fimg2'))$('#fimg2').onclick=e=>{e.preventDefault();openFile(W0.formImg)}}
+  const sv=$('#sv');if(!sv)return;const old=sv.onclick;sv.onclick=async()=>{const T={id:id||'_new'};readForm('enq',T);const d=enqDupes(T);
+    if(d.length&&!id&&!confirm(`Possible duplicate:\n${d.map(r=>r.name+' · '+(r.cls||'')+' · '+fd(r.date)+' · '+(r.mobile||'')).join('\n')}\n\nSave as a new enquiry anyway?`))return;
+    return old()}}}
+/* keep the enquiry's form photo when saving */
+{const rf=readForm;readForm=function(c,r){const keep=r.formImg;rf(c,r);if(keep)r.formImg=keep}}
+
+/* ---------- Excel import for staff: the full Studybase Members export incl. bank and ID columns ---------- */
+{const g0=guess;const RX=[[/nation(al)? ?identity|aadh?aa?r/i,'aadhaar'],[/\bpan\b/i,'pan'],[/bank ?name|^bank$/i,'bank'],[/ifsc/i,'ifsc'],[/account ?(number|no)|a\/c/i,'acno'],[/bank ?address|branch/i,'bankaddr'],[/religion/i,'relig'],[/^category$/i,'categ'],[/father\/spouse name|father ?\/ ?spouse name/i,'fname'],[/father\/spouse contact|spouse contact/i,'fcontact'],[/nationality/i,'nat'],[/pin ?code/i,'pin']];
+ guess=function(c,h,used){used=used||{};if(c==='staff'){const s=String(h).trim();for(const[rx,k]of RX){if(rx.test(s)&&!used[k])return k}}return g0(c,h,used)}}
+
+/* ---------- Front Desk header strip so the merged segment reads as one place ---------- */
+{const v0=vFou;vFou=function(){v0();const h=$('#view .vh');if(h&&!$('#fdnote'))h.insertAdjacentHTML('afterend','<div id="fdnote" class="note" style="margin:-6px 0 12px">Front Desk = FO Updates from Parent Connect + Desk Information you log here + Birthday celebrations. Notes you log under Desk Information appear here once, marked “from Desk Information”.</div>')}}
+
+
+{const mi=mergeInto;mergeInto=async function(c,plan){const n=await mi(c,plan);if(c==='staff'&&!seeRestricted())S.data.staff=D('staff').map(r=>{const o=Object.assign({},r);RESTRICTED.forEach(k=>delete o[k]);return o});return n}}
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
