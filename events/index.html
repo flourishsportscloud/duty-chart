@@ -413,6 +413,7 @@ body:has(.qa.inl) .wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0
 .pxe{font:600 12.5px var(--sans);color:#9aa3b8;padding:6px 0 6px 28px}
 .pxf{display:flex;gap:8px;padding:6px 18px 16px}.pxf input{flex:1;min-width:0;border:1.5px dashed #cfd5e6;border-radius:12px;padding:10px 12px;font:600 14px var(--sans);background:#fff}
 .pxf button{flex:none;border:0;border-radius:12px;background:#10264a;color:#fff;font:800 13px var(--sans);padding:0 16px;cursor:pointer}
+.pxc{position:relative;overflow:hidden;cursor:pointer}.pxc input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}.pxc.add{background:transparent;color:#a9b1c5}
 </style></head>
 <body>
 <div id="sync"></div><div id="chip" class="ok"></div><div class="wrap" id="app"></div>
@@ -571,7 +572,7 @@ function shD(s){if(!s)return '';var d=pdate(s);return d.getDate()+' '+MON[d.getM
 function plRow(t,names){
   var st=stOf(t),dn=st==='done',h=headOf(t),can=!dn&&st!=='declined';
   return '<div class="pxr'+(dn?' dn':'')+'" data-act="open" data-id="'+t.id+'"><button class="pxk" data-act="ck" data-id="'+t.id+'" aria-label="Done">'+(dn?'✓':'')+'</button>'+
-   '<span class="pxt">'+esc(t.title)+'</span>'+(t.date&&!dn?'<span class="pxc">'+esc(shD(t.date))+'</span>':'')+
+   '<span class="pxt">'+esc(t.title)+'</span>'+(can?'<label class="pxc'+(t.date?'':' add')+'" title="'+(t.date?'Change deadline':'Set deadline')+'">'+(t.date?esc(shD(t.date)):'📅')+'<input type="date" data-xchg="rdue" data-id="'+t.id+'" value="'+esc(t.date||'')+'" onclick="try{this.showPicker()}catch(e){}"></label>':'')+
    '<label class="pxm" title="Move under a heading">⠿<select data-xchg="mvh" data-id="'+t.id+'"><option value="" disabled selected>Move under…</option><option value="__g"'+(h?'':' disabled')+'>GENERAL</option>'+names.map(function(n,i){return '<option value="'+i+'"'+(n===h?' disabled':'')+'>'+esc(n)+'</option>'}).join('')+'</select></label></div>';
 }
 function planCard(L,pid,cn){
@@ -601,6 +602,8 @@ function headRewrite(o,n){
 }
 document.addEventListener('change',function(e){
   var el=e.target,k=el.dataset&&el.dataset.xchg;if(!k)return;
+  if(k==='rdue'){var rt=S.tasks.find(function(x){return x.id===el.dataset.id}),dv=el.value;if(!rt||!dv)return;var pd=rt.date;rt.date=dv;paint();
+    wapi('ev_act',[rt.id,'edit',{fields:{date:dv},force:true}]).then(function(d){upsert(d);paint();toast('Deadline set')},function(er){rt.date=pd;paint();toast(er.message||'Could not save')});return}
   if(k==='mvh'){var v=el.value;if(v==='')return;setHead(el.dataset.id,v==='__g'?'':XH.names[+v]);return}
   var i=+el.dataset.h,old=XH.names[i];
   if(k==='rnh'){var n=(el.value||'').trim();if(!n||n===old){el.value=old;return}if(XH.names.indexOf(n)>=0){el.value=old;toast('That heading already exists');return}
@@ -1339,7 +1342,7 @@ function arm(k){S.confirm=k;paint();if(S.redraw)S.redraw();clearTimeout(arm.t);a
 /* ---------- clicks ---------- */
 document.addEventListener('click',function(e){
   var a=e.target.closest('[data-act]');if(!a)return;var act=a.dataset.act,id=a.dataset.id,v=a.dataset.v;
-  if(e.target.closest('.pxm,.pxi,.pxd'))return;
+  if(e.target.closest('.pxm,.pxi,.pxd,.pxc'))return;
   if(act==='xhmv'){var i0=+a.dataset.h,j0=i0+(+v),l0=XH.names.slice();if(j0<0||j0>=l0.length)return;var tmp=l0[i0];l0[i0]=l0[j0];l0[j0]=tmp;xhSet(XH.key,l0);paint();return}
   if(act==='xhdel'){var nm0=XH.names[+a.dataset.h];if(!confirm('Delete the heading “'+nm0+'”? Its tasks move to GENERAL.'))return;xhSet(XH.key,XH.names.filter(function(x){return x!==nm0}));headRewrite(nm0,'');return}
   if(act==='open'){if(e.target.closest('button[data-act]')&&e.target.closest('button[data-act]')!==a)return;openTask(id);return}
@@ -1609,7 +1612,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261220210000',buildT=0;
+var BUILD='20261220220000',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
