@@ -340,6 +340,7 @@ body.selmode main.pg{padding-bottom:110px}
 .pl .plg.pdt,.pl .pit.pdt{background:#fff6e0;border-radius:10px}
 .pghost{position:fixed;z-index:99999;pointer-events:none;background:#10264a;color:#fff;border-radius:10px;padding:7px 12px;font:700 13px Manrope,system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.3);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.pdragging{user-select:none;cursor:grabbing}
+.selb{display:flex;gap:8px;flex-wrap:wrap}#selbar .btn.del{background:#fff;color:#c0392b;border-color:#e7b7b1}#selbar .btn.del.sure{background:#c0392b;color:#fff}
 </style>
 </head>
 <body>
@@ -384,7 +385,7 @@ function toast(m,undoable){document.querySelectorAll('.toast').forEach(x=>x.remo
 function defState(){return{cats:DEF_CATS.map((c,i)=>({id:'c'+i,name:c[0],color:c[1]})),people:[DIRECTOR],projects:[],tasks:[]}}
 function loadLocal(){try{if(!localStorage.getItem('fis-taskdesk-tok'))return defState();const s=JSON.parse(localStorage.getItem(LS));if(s&&s.cats&&s.tasks){s.people=s.people||[DIRECTOR];s.projects=s.projects||[];return s}}catch(e){}return defState()}
 const metaOf=s=>({cats:s.cats,people:s.people,projects:s.projects,seeded:!!s.seeded});
-let SEL=null;/* Set of task ids while choosing several tasks to move */
+let SELSURE=false;let SEL=null;/* Set of task ids while choosing several tasks to move */
 const catOf=id=>S.cats.find(c=>c.id===id)||{id:'',name:'Uncategorised',color:'#94a3b8'};
 const taskOf=id=>S.tasks.find(t=>t.id===id);
 
@@ -777,8 +778,8 @@ function pageBody(){
       +`<button class="addt" data-act="tabs" aria-label="Add or edit tabs">＋ Tab</button></div>`;
   }
   if(K&&(pTab!=='all'||!tabs.length))h+=evTabPlan(tpTabNow());
-  h+=SEL?`<div class="selh"><b>Tap tasks to choose them</b><button data-act="selAll">${all.length&&all.every(t=>SEL.has(t.id))?'Clear all':'Choose all '+all.length}</button></div>`
-   :`<div class="selh"><span class="hint">${page.k==='cat'?'Drag ⠿ onto a tab or a folder to move':'Drag ⠿ onto a folder or a name'} · swipe → done · tap ⠿ for details</span>${all.length?'<button data-act="selOn">☑ Select &amp; move</button>':''}</div>`;
+  h+=SEL?`<div class="selh"><b>Tap tasks to choose them</b><span class="selb"><button data-act="selDone">Choose all done</button><button data-act="selAll">${all.length&&all.every(t=>SEL.has(t.id))?'Clear all':'Choose all '+all.length}</button></span></div>`
+   :`<div class="selh"><span class="hint">${page.k==='cat'?'Drag ⠿ onto a tab or a folder to move':'Drag ⠿ onto a folder or a name'} · swipe → done · tap ⠿ for details</span>${all.length?'<button data-act="selOn">☑ Select · move / delete</button>':''}</div>`;
   if(planOn&&(op.length||dn.length))h+=`<div class="gh" data-drop="ph:"><span>•</span>GENERAL<em>${op.length+dn.length}</em></div>`;
   h+=op.length?`<div class="list">${op.map(t=>trow(t,{cat:page.k==='person',tag:pTab==='all'})).join('')}</div>`:`<div class="empty">${I.list.length?(dn.length?'All done here ✓':'Nothing in this tab'):'No tasks yet'}${page.v===NONE?'':'<br><small>Type below to add one</small>'}</div>`;
   if(page.k==='person'&&page.v!==NONE)h+=tpSection(page.v);
@@ -825,7 +826,7 @@ function render(){
   $('fab').style.display=inPage?'none':'grid';
   renderComposer();syncPhh();
   const sb=$('selbar');if(SEL&&inPage){const n=SEL.size;sb.style.display='flex';document.body.classList.add('selmode');
-    sb.innerHTML=`<span><b>${n}</b> chosen</span><button class="btn pri" data-act="selMove"${n?'':' disabled'}>Move to folder…</button>${page.k==='person'?`<button class="btn" data-act="selGive"${n?'':' disabled'}>Hand over…</button>`:''}<button class="btn" data-act="selOff">Cancel</button>`}
+    sb.innerHTML=`<span><b>${n}</b> chosen</span><button class="btn pri" data-act="selMove"${n?'':' disabled'}>Move to folder…</button><button class="btn del${SELSURE?' sure':''}" data-act="selDel"${n?'':' disabled'}>${SELSURE?'Tap again to delete '+n:'🗑 Delete'}</button>${page.k==='person'?`<button class="btn" data-act="selGive"${n?'':' disabled'}>Hand over…</button>`:''}<button class="btn" data-act="selOff">Cancel</button>`}
   else{sb.style.display='none';sb.innerHTML='';document.body.classList.remove('selmode')}
   window.scrollTo(0,y);
 }
@@ -1180,9 +1181,12 @@ const H={
  more(){sheet.more=true;renderSheet()},
  move(el,e){if(e&&e.stopPropagation)e.stopPropagation();openSheet({type:'move',id:el.dataset.id})},
  mvOpen(el){const t=taskOf(el.dataset.id);if(t)openSheet({type:'task',isNew:false,d:clone(t)})},
- selOn(){SEL=new Set();render()},
- selOff(){SEL=null;render()},
- selTog(el){const id=el.dataset.id;SEL.has(id)?SEL.delete(id):SEL.add(id);render()},
+ selOn(){SEL=new Set();SELSURE=false;render()},
+ selDel(){if(!SEL||!SEL.size)return;if(!SELSURE){SELSURE=true;render();setTimeout(()=>{if(SELSURE){SELSURE=false;if(SEL)render()}},4000);return}
+  const ids=new Set(SEL),n=ids.size;SELSURE=false;apply(st=>{st.tasks=st.tasks.filter(t=>!ids.has(t.id))});SEL=null;render();toast(n+' task'+(n>1?'s':'')+' deleted',true)},
+ selDone(){const ids=[...document.querySelectorAll('.list.dn [data-act=selTog]')].map(e=>e.dataset.id);if(!ids.length){toast('No done tasks here');return}ids.forEach(i=>SEL.add(i));render()},
+ selOff(){SEL=null;SELSURE=false;render()},
+ selTog(el){SELSURE=false;const id=el.dataset.id;SEL.has(id)?SEL.delete(id):SEL.add(id);render()},
  selAll(){const l=[...document.querySelectorAll('[data-act=selTog]')].map(e=>({id:e.dataset.id}));if(l.every(t=>SEL.has(t.id)))SEL.clear();else l.forEach(t=>SEL.add(t.id));render()},
  selMove(){if(SEL&&SEL.size)openSheet({type:'bulk'})},
  selGive(){if(SEL&&SEL.size)openSheet({type:'bulk',give:true})},
