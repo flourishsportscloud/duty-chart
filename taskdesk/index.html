@@ -952,7 +952,8 @@ const tpSnapSet=o=>lsSet('fis-taskdesk-tpsnap',JSON.stringify(o));
 const ids2=a=>(a||[]).slice().sort().join();
 const tpDis=()=>{try{return JSON.parse(localStorage.getItem('fis-taskdesk-tpdis')||'{}')||{}}catch(e){return {}}};
 const tpDisAdd=id=>{try{const d=tpDis();d[id]=1;localStorage.setItem('fis-taskdesk-tpdis',JSON.stringify(d))}catch(e){}};
-const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(tpTab(t)?' · Tab: '+tpTab(t):'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
+const tpHead=t=>{const c=S.cats.find(x=>x.id===t.cat);if(!c||!t.ph)return '';const tb=c.tabs||[],tn=tb.indexOf(t.tab)>=0?t.tab:'';const g=((c.plans||{})[tpKey(tn)]||[]).find(x=>x.id===t.ph);return g?String(g.h||'').replace(/·/g,'-'):''};
+const tpNote=(t,cn,dt)=>('From the Director\'s Desk'+(cn?' · '+cn:'')+(tpTab(t)?' · Tab: '+tpTab(t):'')+(tpHead(t)?' · Head: '+tpHead(t):'')+(dt?'':' · no deadline set in Desk')).slice(0,1000);
 const tpN=x=>String(x||'').trim().toLowerCase();
 /* Which person a whole Desk category belongs to in Tasks & Projects, and the tab (heading) it shows under there */
 const TPROUTE={'pre primary task':{p:'Neha',tab:'Pre Primary'},'transport':{p:'Harsh Yadav',tab:'Transport'},'events & programmes':{p:'Nahida',tab:'Events & Programmes'},'admin task':{p:'Vaishali',tab:'General'},'sports & co-curricular':{p:'Saurabh',tab:'Sports & Co-curricular'},'academics':{p:'Shubhangi',tab:'Academics',rev:0},'graphic':{p:'Prashant',tab:'Graphic Designer',rev:0,only:1},'graphic designer task':{p:'Prashant',tab:'Graphic Designer',rev:0,only:1},'cinematographer':{p:'Mukul',tab:'Cinematographer',rev:0,only:1},'posting':{p:'Mukul',tab:'Posting',rev:0,only:1},'pre reels':{p:'Mukul',tab:'Pre Reels',rev:0,only:1},'design':{p:'Mukul',tab:'Design',rev:0,only:1}};
@@ -1012,8 +1013,8 @@ async function tpAuto(){
       if(dCh.length){
         const fl={};
         if(dCh.indexOf('title')>=0&&D.title)fl.title=D.title;
-        if(dCh.indexOf('date')>=0&&D.date)fl.date=D.date;
-        if(dCh.indexOf('time')>=0&&D.time)fl.time=D.time;
+        if(dCh.indexOf('date')>=0)fl.date=D.date;
+        if(dCh.indexOf('time')>=0)fl.time=D.time;
         if(dCh.indexOf('pri')>=0)fl.priority=D.pri;
         if(isTp&&dCh.indexOf('ids')>=0&&dIds.length)fl.assignees=dIds;
         if(!isTp){if(dCh.indexOf('ids')>=0&&dIds.length)fl.assignees=dIds;const nn=tpNote(t,cn,dt);if(nn!==k.note&&/^From the Director's Desk/.test(k.note||''))fl.note=nn}
@@ -1038,6 +1039,20 @@ async function tpAuto(){
         else if(dtab!==snaps[bk]){
           const nn=tpNote(t,cn,dt);let okw=true;if(nn!==k.note){try{await tpApi('ev_act',[t.link,'edit',{fields:{note:nn},force:1}]);TP.rev=''}catch(e){okw=false}}
           if(okw){snaps[bk]=dtab;snapDirty=true}}
+      }
+      /* category, heading: Desk changes -> Tasks & Projects note; heading changed there -> same heading here */
+      if(!isTp&&/^From the Director's Desk/.test(k.note||'')){
+        const kh=((/ · Head: ([^·]+)/.exec(k.note||'')||[])[1]||'').trim(),dh=tpHead(t),hk='hd:'+t.link,ck='cn:'+t.link;
+        let push=false;
+        if(snaps[ck]===undefined){snaps[ck]=cn||'';snapDirty=true}else if((cn||'')!==snaps[ck])push='cn';
+        if(snaps[hk]===undefined){snaps[hk]=kh;snapDirty=true;if(dh!==kh){if(!dh&&kh)snaps[hk]=dh;else push='hd'}}
+        else if(kh!==snaps[hk]&&dh===snaps[hk]){
+          apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;const c=st.cats.find(z=>z.id===x.cat);if(!c)return;const tb=c.tabs||[],tn=tb.indexOf(x.tab)>=0?x.tab:'',kk=tpKey(tn);
+            if(!kh){x.ph='';return}c.plans=c.plans||{};if(!c.plans[kk])c.plans[kk]=tpDerived(c,tn)||[];let g=c.plans[kk].find(q=>q.h===kh);if(!g){g={id:pid2(),h:kh,items:[]};c.plans[kk].push(g)}x.ph=g.id},true);
+          snaps[hk]=kh;snapDirty=true}
+        else if(dh!==snaps[hk])push='hd';
+        if(push){const nn=tpNote(t,cn,dt);let okw=true;if(nn!==k.note){try{await tpApi('ev_act',[t.link,'edit',{fields:{note:nn},force:1}]);TP.rev=''}catch(e){okw=false}}
+          if(okw){snaps[hk]=dh;snaps[ck]=cn||'';snapDirty=true}}
       }
     }
     if(snapDirty)tpSnapSet(snaps);
