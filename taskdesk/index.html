@@ -1450,6 +1450,10 @@ window.addEventListener('pointermove',e=>{
   PD.ghost.style.left=Math.max(4,Math.min(innerWidth-230,e.clientX-20))+'px';PD.ghost.style.top=(e.clientY-18)+'px';
   pdClear();const el=document.elementFromPoint(e.clientX,e.clientY),grp=el&&el.closest&&el.closest('.plg'),it=el&&el.closest&&el.closest('.pit');
   PD.tg=grp?grp.dataset.gid:null;PD.ti=(PD.k==='i'&&it)?it.dataset.iid:null;PD.after=false;
+  document.querySelectorAll('.tabs2 .dropt').forEach(n=>n.classList.remove('dropt'));PD.tt=null;
+  if(PD.k==='g'){const tb=el&&el.closest&&el.closest('.tabs2');if(tb){const c=el.closest('button[data-act="ptab"]'),ad=el.closest('button.addt');
+    if(c&&c.dataset.v&&c.dataset.v!=='all'&&c.dataset.v!==tpTabNow()){PD.tt={t:'tab',v:c.dataset.v};c.classList.add('dropt')}
+    else if(ad||!c){PD.tt={t:'new'};const b=tb.querySelector('button.addt');if(b)b.classList.add('dropt')}}}
   if(grp){if(PD.k==='g'){const r=grp.getBoundingClientRect();PD.after=e.clientY>r.top+r.height/2;grp.classList.add(PD.after?'pdt-a':'pdt-b')}else{(it||grp).classList.add('pdt')}}
   if(e.clientY<90)window.scrollBy(0,-14);else if(e.clientY>innerHeight-90)window.scrollBy(0,14);
   e.preventDefault()},{passive:false});
@@ -1457,6 +1461,8 @@ function endPD(ok){
   if(!PD)return;const d=PD;PD=null;
   if(!d.on)return;
   document.body.classList.remove('pdragging');if(d.ghost)d.ghost.remove();pdClear();
+  document.querySelectorAll('.tabs2 .dropt').forEach(n=>n.classList.remove('dropt'));
+  if(ok&&d.k==='g'&&d.tt){headingToTab(d.g,d.tt.t==='tab'?d.tt.v:null);return}
   if(!ok||!d.tg)return;
   if(d.k==='g'){if(d.tg===d.g)return;tpMut(pl=>{const a=pl.findIndex(x=>x.id===d.g);if(a<0)return;const g=pl.splice(a,1)[0];let b=pl.findIndex(x=>x.id===d.tg);if(b<0){pl.push(g);return}pl.splice(d.after?b+1:b,0,g)})}
   else{if(d.tg===d.g&&(!d.ti||d.ti===d.i))return;tpMut(pl=>{const sg=pl.find(x=>x.id===d.g),tg=pl.find(x=>x.id===d.tg);if(!sg||!tg)return;const a=sg.items.findIndex(x=>x.id===d.i);if(a<0)return;const it=sg.items.splice(a,1)[0];let b=d.ti?tg.items.findIndex(x=>x.id===d.ti):-1;if(b<0)tg.items.push(it);else tg.items.splice(b,0,it)})}
@@ -1464,6 +1470,20 @@ function endPD(ok){
 window.addEventListener('pointerup',()=>endPD(true));
 window.addEventListener('pointercancel',()=>endPD(false));
 
+/* ===== drag a heading out onto the tab bar: new tab (or into an existing tab) ===== */
+function headingToTab(gid,dst){
+  const cid=page.id,src=tpTabNow(),ks=tpKey(src);let nm='';
+  apply(st=>{const c=st.cats.find(x=>x.id===cid);if(!c)return;c.plans=c.plans||{};
+    if(!c.plans[ks])c.plans[ks]=(tpDerived(c,src)||[]).slice();
+    const i=c.plans[ks].findIndex(x=>x.id===gid);if(i<0)return;const g=c.plans[ks].splice(i,1)[0];
+    c.tabs=c.tabs||[];
+    if(dst){nm=dst;const kd=tpKey(dst);if(!c.plans[kd])c.plans[kd]=[];c.plans[kd].push(g);
+      st.tasks.forEach(t=>{if(t.cat===cid&&t.ph===gid){t.tab=dst}});return}
+    nm=String(g.h||'').trim();if(!nm||nm==='General tasks')nm='New tab';
+    if(c.tabs.indexOf(nm)<0)c.tabs.push(nm);
+    st.tasks.forEach(t=>{if(t.cat===cid&&t.ph===gid){t.tab=nm;t.ph=''}});
+    if((g.items||[]).length){const kn=tpKey(nm);c.plans[kn]=(c.plans[kn]||[]).concat([{id:pid2(),h:nm,items:g.items}])}});
+  if(nm){pTab=nm;toast(dst?'\u201c'+nm+'\u201d heading moved into that tab':'Heading became the tab \u201c'+nm+'\u201d',true)}}
 /* ===== drag one tab onto another tab -> merge; the dragged tab becomes a heading ===== */
 let TD=null,TDsup=0;
 function mergeTab(src,dst){
