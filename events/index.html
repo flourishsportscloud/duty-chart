@@ -360,6 +360,7 @@ body:has(.qa) .wrap{padding-bottom:calc(250px + env(safe-area-inset-bottom,0px))
 .dlc b{font-size:12px}.dlc span{font-size:11.5px;color:var(--muted)}.dlc em{font-style:normal;font-size:12.5px;font-weight:800;color:var(--navy)}
 .dlc.warn{border-color:#d9801a}.dlc.warn em{color:#d9801a}.dlc.bad{border-color:#e11d48;background:#fff1f4}.dlc.bad em{color:#e11d48}
 #app>*{min-width:0;max-width:100%}.dls{overflow:hidden}
+.tmg{display:flex;gap:8px;align-items:center;margin:2px 0 8px}.tmg span{font-weight:800;font-size:12px;color:#475569;flex:1}.tmg button{border:1.5px solid #e2e5f0;background:#fff;border-radius:12px;padding:6px 12px;font-weight:800;font-size:12px;color:#475569}
 .atf{display:flex;gap:8px;margin:2px 0 10px}.atf input{flex:1;border:1px solid var(--line,#e2e5f0);border-radius:12px;padding:9px 12px;font-size:14px}.atf button{border:0;border-radius:12px;background:linear-gradient(135deg,#6A358F,#E8266B);color:#fff;font-weight:700;padding:0 16px}.chip.addt{border-style:dashed}
 .stabs::-webkit-scrollbar{display:none}.stabs .plus{border:1px dashed #cfd3e6;background:none}
 .pd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.pd div{background:#fff;border-radius:16px;padding:10px 6px;text-align:center;box-shadow:var(--sh)}.pd b{display:block;font-size:20px;font-family:Georgia,serif;color:var(--navy)}.pd span{font-size:10.5px;font-weight:700;color:var(--muted)}.pd .bad{background:#fff1f4}.pd .bad b{color:#e11d48}.pd .ok b{color:#16a34a}
@@ -522,6 +523,12 @@ function strip(cur){
   return '<div class="pstrip">'+ids.map(function(x){return '<button class="pst'+(x===cur?' on':'')+'" data-act="hperson" data-id="'+x+'">'+av(x,'')+'<span>'+esc(fn1(x))+'</span></button>'}).join('')+'</div>';
 }
 function tabOf(t){var m=/ · Tab: ([^·]+)/.exec(t.note||'');return m?m[1].trim():''}
+function tabRewrite(o,n){
+  var pid=S.dp,key=pid+'|'+(S.tcn||nm(pid));
+  try{var all=JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{},l=(all[key]||[]).filter(function(x){return x!==o});if(n&&l.indexOf(n)<0)l.push(n);all[key]=l;localStorage.setItem('fis-tp-xtabs',JSON.stringify(all))}catch(e){}
+  var list=S.tasks.filter(function(t){return has(t,pid)&&isDesk(t)&&tabOf(t)===o}),bad=0;
+  Promise.all(list.map(function(t){var note=String(t.note||'').replace(/ · Tab: [^·]+/,n?' · Tab: '+n:'');return wapi('ev_act',[t.id,'edit',{fields:{note:note},force:true}]).then(function(d){upsert(d)},function(){bad++})})).then(function(){S.ptab=n;paint();toast(n?'Tab renamed':'Tab deleted'+(bad?' · '+bad+' task(s) could not be moved':''))});
+}
 function xtabs(pid){try{return (JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{})[pid]||[]}catch(e){return []}}
 function addXtab(pid,n){try{var o=JSON.parse(localStorage.getItem('fis-tp-xtabs')||'{}')||{};o[pid]=o[pid]||[];if(o[pid].indexOf(n)<0)o[pid].push(n);localStorage.setItem('fis-tp-xtabs',JSON.stringify(o))}catch(e){}}
 function cnOf(t){var m=/^From the Director.s Desk · ([^·]+)/.exec(t.note||'');if(!m)return '';var c=m[1].trim();return /^(Tab:|no deadline)/.test(c)?'':c}
@@ -574,6 +581,8 @@ function personPage(pid){
     if(S.ptab&&tc[S.ptab]==null)S.ptab='';
     h+='<div class="scroll ptabs"><button class="chip" data-act="ptab" data-v="" aria-pressed="'+(!S.ptab)+'">All · '+cur[2].filter(function(t){return stOf(t)!=='declined'}).length+'</button>'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'<button class="chip addt" data-act="addsub">＋ Tab</button></div>';
     if(S.as)h+='<form id="asf" class="atf"><input id="asn" placeholder="New tab inside '+esc(cn)+'" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
+    S.tcn=cn;
+    if(S.ptab&&S.ptab!=='General')h+='<div class="tmg"><span>Tab “'+esc(S.ptab)+'”</span><button data-act="tabren">✎ Rename</button><button data-act="tabdel">🗑 Delete</button></div>';
     if(S.ptab)L=L.filter(function(t){return subOf(t,cn)===S.ptab});
   }
   if(me&&S.admin&&t3==='to'){var ap=S.tasks.filter(function(t){return stOf(t)==='review'});if(ap.length)h+='<div class="sh rev"><h3>Waiting for your approval</h3><span>'+ap.length+'</span></div><div class="trs">'+ap.map(pjRow).join('')+'</div>'}
@@ -1272,6 +1281,8 @@ document.addEventListener('click',function(e){
   if(act==='dperson'){S.dp=id;paint();window.scrollTo(0,0);return}
   if(act==='dback'){S.dp='';paint();return}
   if(act==='ptab'){S.ptab=v||'';paint();return}
+  if(act==='tabren'){var o1=S.ptab,n1=(prompt('Rename tab',o1)||'').trim();if(!n1||n1===o1||n1==='General')return;tabRewrite(o1,n1);return}
+  if(act==='tabdel'){var o2=S.ptab;if(!o2||!confirm('Delete the tab “'+o2+'”? Its tasks move to General.'))return;tabRewrite(o2,'');return}
   if(act==='addsub'){S.as=!S.as;paint();if(S.as){var i2=$('#asn');if(i2)i2.focus()}return}
   if(act==='addtab'){S.at=!S.at;paint();if(S.at){var i=$('#atn');if(i)i.focus()}return}
   if(act==='hperson'){if(S.dp!==id)S.ptab='';S.cp='';S.view='home';S.dp=id;S.hpf='all';S.pt='to';S.ptSet=false;paint();window.scrollTo(0,0);return}

@@ -69,6 +69,12 @@ h1,h2{font-family:Fraunces,Georgia,serif;margin:0}
 .tpr{display:flex;gap:10px;align-items:center;margin:0 12px 8px;background:#fff;border-radius:16px;box-shadow:var(--sh);padding:11px 13px;border-left:4px solid var(--c)}
 .tpr b{flex:1;font:700 13px Manrope,system-ui,sans-serif}.tpr small{display:block;color:var(--mute);font-weight:600;font-size:11px;margin-top:2px}
 .tpr i{font-style:normal;font:800 10.5px Manrope,system-ui,sans-serif;border-radius:20px;padding:3px 9px;background:#eef0f8;color:#475569;white-space:nowrap}.tpr i.d{background:#dcf5e4;color:#166534}.tpr i.l{background:#fee2e8;color:#be123c}.tpr i.w{background:#fff1d6;color:#92580a}
+.evp .pg{background:#f7f8fc;border-radius:14px;padding:10px;margin-bottom:10px;border-left:4px solid #6A358F}
+.evp .pgh{display:flex;gap:6px;align-items:center;margin-bottom:6px}.evp .pgh .inp{font-weight:800;text-transform:uppercase;letter-spacing:.4px;flex:1}
+.evp .pgh button,.evp .pit button.sm{border:0;background:#fff;border-radius:10px;min-width:34px;height:34px;font-weight:800;color:#64748b}
+.evp .pit{display:flex;gap:6px;align-items:center;margin-bottom:5px}.evp .pit .inp{flex:1;padding:8px 10px}.evp .pit.dn .inp{text-decoration:line-through;color:#94a3b8}
+.evp .pit .tk{width:26px;height:26px;border-radius:8px;border:2px solid #cbd0e0;background:#fff;font-weight:800;color:#fff;flex:none}.evp .pit.dn .tk{background:#22a05a;border-color:#22a05a}
+.evp .pa .inp{border-style:dashed;padding:8px 10px}.evp .l b{float:right;color:#166534;font-size:11px}
 .cg2{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px}
 .ct{position:relative;overflow:hidden;background:#fff;border:0;border-radius:20px;padding:14px 14px 12px;text-align:left;box-shadow:var(--sh);min-height:118px;display:flex;flex-direction:column;gap:3px;color:var(--ink)}
 .ct::after{content:'';position:absolute;right:-26px;bottom:-26px;width:96px;height:96px;border-radius:50%;background:var(--c);opacity:.13}
@@ -424,6 +430,24 @@ function softRender(){if(busyMain()){dirty=true;return}render();if(sheet&&sheet.
 /* ===== images ===== */
 function readImg(file,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const M=600,k=Math.min(1,M/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.6))};im.onerror=()=>toast('Could not read that image');im.src=r.result};r.readAsDataURL(file)}
 function chips(items,sel,act,multi){return items.map(i=>`<button class="cp${(multi?sel.includes(i.v):sel===i.v)?' on':''}"${i.c?` style="--c:${i.c}"`:''} data-act="${act}" data-v="${esc(i.v)}">${esc(i.l)}</button>`).join('')}
+const PLAN_TPL=[['Staff',['FO - 4','Operation - 6','Support staff - Guards - 10','Pre']],['Tent',['Entry Gate','Photo Booth','Tables - Chair - Red Black','Curtain Light','Red Carpet','Table With Prop','Truss','Sofa Table']],['Lights',['Curtains - Light','Lamp Lighting','Tree - Height','Entry Gate','Photo Booth - Elements','Parking']],['Flower',['Stage Border - Red Green','Lamp Lighting','Elements']],['Operations',['Fire Crackers','Memento Order','Podium','Bouquet']],['Vendor',['LED DJ','Food','Photo Video']],['Admin',['Notice - Design - Post - Story','SMS','Performer Transport','Performer - SMS']]];
+const isEvCat=t=>/event/i.test((S.cats.find(c=>c.id===t.cat)||{}).name||'');
+const pid2=()=>Math.random().toString(36).slice(2,8);
+const planFromTpl=()=>PLAN_TPL.map(g=>({id:pid2(),h:g[0],items:g[1].map(x=>({id:pid2(),t:x,done:false}))}));
+const planGrp=id=>(sheet.d.plan||[]).find(g=>g.id===id);
+function rsKeep(){const q=()=>document.querySelector('#sheet .sh-b'),y=q()?q().scrollTop:0;renderSheet();if(q())q().scrollTop=y}
+function planHtml(d){
+  if(!((d.plan&&d.plan.length)||isEvCat(d)))return '';
+  const pl=d.plan||[],tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0);
+  let h=`<div class="opt evp"><label class="l">Event plan · vendors &amp; teams${tot?`<b>${dn}/${tot} done</b>`:''}</label>`;
+  if(!pl.length)h+=`<button class="btn" data-act="planTpl" style="width:100%;margin-bottom:8px">＋ Add the Success Party plan (Staff, Tent, Lights, Flower, Operations, Vendor, Admin)</button>`;
+  pl.forEach((g,gi)=>{
+    h+=`<div class="pg"><div class="pgh"><input class="inp" data-chg="pgh" data-g="${g.id}" value="${esc(g.h)}" aria-label="Heading"><button data-act="pgMv" data-g="${g.id}" data-v="-1" aria-label="Move up"${gi?'':' disabled'}>▲</button><button data-act="pgMv" data-g="${g.id}" data-v="1" aria-label="Move down"${gi<pl.length-1?'':' disabled'}>▼</button><button data-act="pgDel" data-g="${g.id}" aria-label="Delete heading">🗑</button></div>`;
+    g.items.forEach(i=>{h+=`<div class="pit${i.done?' dn':''}"><button class="tk" data-act="piTog" data-g="${g.id}" data-i="${i.id}" aria-label="Done">${i.done?'✓':''}</button><input class="inp" data-chg="pit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}"><button class="sm" data-act="piDel" data-g="${g.id}" data-i="${i.id}" aria-label="Remove">✕</button></div>`});
+    h+=`<div class="pa"><input class="inp" data-chg="pia" data-g="${g.id}" placeholder="＋ Add under ${esc(g.h)}…" enterkeyhint="done"></div></div>`});
+  h+=`<input class="inp" data-chg="pga" placeholder="＋ New heading, e.g. Sound, Catering, Decor" enterkeyhint="done" style="border-style:dashed"></div>`;
+  return h;
+}
 function sheetTask(){
   const d=sheet.d,isNew=sheet.isNew,s=d.status;
   const opts=(arr,sel)=>arr.map(a=>`<option value="${esc(a.v)}"${a.v===sel?' selected':''}>${esc(a.l)}</option>`).join('');
@@ -431,6 +455,7 @@ function sheetTask(){
   <div class="sh-b">
    ${!isNew?linkNote(d):''}${(!isNew&&!d.link)?`<button class="btn" data-act="asOpen" data-id="${d.id}" style="width:100%">Assign to staff →</button>`:''}${d.sec?`<div class="note opt" style="margin:0">📌 From Director's Action Plan: ${esc(d.sec)}</div>`:''}<div><label class="l">Task</label><input class="inp" id="f-title" data-chg="title" value="${esc(d.title)}" placeholder="What needs to be done?"></div>
    <div><label class="l">Category</label><div class="cpick">${chips(S.cats.map(k=>({v:k.id,l:k.name,c:k.color})),d.cat,'fCatPick')}</div></div>
+   ${!isNew?planHtml(d):''}
    <div><label class="l">Assign to (tap several)</label><div class="cpick">${chips(S.people.map(p=>({v:p,l:p})),d.to,'fTo',true)}</div></div>
    <div class="opt"><label class="l">Assigned by</label><select class="inp" data-chg="by">${opts(S.people.map(p=>({v:p,l:p})),d.by)}</select></div>
    <div class="opt"><label class="l">Deadline</label><div class="qd"><button data-act="qd" data-v="0">Today 5 PM</button><button data-act="qd" data-v="1">Tomorrow</button><button data-act="qd" data-v="3">+3 days</button><button data-act="qd" data-v="7">+1 week</button></div><input class="inp" type="datetime-local" id="f-due" data-chg="due" value="${esc(d.due)}"></div>
@@ -823,6 +848,16 @@ async function tpAuto(){
         if(fl2.length){const due=(k.date||dt)+((k.date||dt)?'T'+(k.time||tm||'18:00'):'');
           apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;if(k.title)x.title=k.title;if(k.date)x.due=due;x.pri=k.priority==='high'?'High':(x.pri==='High'?'Medium':x.pri)},true)}
         snaps[t.link]=Object.assign({},T,{ids:D.ids});snapDirty=true}
+      /* tabs: renamed or removed in Tasks & Projects -> same here; changed here -> there */
+      if(!isTp&&/^From the Director's Desk/.test(k.note||'')){
+        const kt=((/ · Tab: ([^·]+)/.exec(k.note||'')||[])[1]||'').trim(),dtab=tpTab(t)||'',bk='tab:'+t.link;
+        if(snaps[bk]===undefined){snaps[bk]=kt;snapDirty=true}
+        else if(kt!==snaps[bk]&&dtab===snaps[bk]){
+          apply(st=>{const x=st.tasks.find(y=>y.id===t.id);if(!x)return;x.tab=kt;const c=st.cats.find(z=>z.id===x.cat);if(c&&kt&&(c.tabs||[]).indexOf(kt)<0)c.tabs=(c.tabs||[]).concat(kt)},true);snaps[bk]=kt;snapDirty=true}
+        else if(dtab!==snaps[bk]){
+          const nn=tpNote(t,cn,dt);let okw=true;if(nn!==k.note){try{await tpApi('ev_act',[t.link,'edit',{fields:{note:nn},force:1}]);TP.rev=''}catch(e){okw=false}}
+          if(okw){snaps[bk]=dtab;snapDirty=true}}
+      }
     }
     if(snapDirty)tpSnapSet(snaps);
     /* deleted in the Desk -> deleted in Tasks & Projects */
@@ -1035,6 +1070,11 @@ const H={
  fPri(el){setF('pri',el.dataset.v);renderSheet()},
  fStatus(el){const v=el.dataset.v;sheet.d.status=v;sheet.d.doneAt=v==='done'?(sheet.d.doneAt||toIso(new Date())):'';commitDraft();renderSheet()},
  qd(el){const n=+el.dataset.v;setF('due',n===0?addDays(0,17):addDays(n,17));renderSheet()},
+ planTpl(){sheet.d.plan=(sheet.d.plan||[]).concat(planFromTpl());commitDraft();rsKeep()},
+ pgMv(el){const pl=sheet.d.plan||[],i=pl.findIndex(g=>g.id===el.dataset.g),j=i+(+el.dataset.v);if(i<0||j<0||j>=pl.length)return;[pl[i],pl[j]]=[pl[j],pl[i]];commitDraft();rsKeep()},
+ pgDel(el){if(!el.dataset.s){el.dataset.s=1;el.textContent='Sure?';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.textContent='🗑'}},3000);return}sheet.d.plan=(sheet.d.plan||[]).filter(g=>g.id!==el.dataset.g);commitDraft();rsKeep()},
+ piTog(el){const g=planGrp(el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(!i)return;i.done=!i.done;commitDraft();rsKeep()},
+ piDel(el){const g=planGrp(el.dataset.g);if(!g)return;g.items=g.items.filter(x=>x.id!==el.dataset.i);commitDraft();rsKeep()},
  rmImg(){setF('img','');renderSheet()},rmDImg(){setF('doneImg','');renderSheet()},
  postRem(){const t=$('f-rem'),v=t&&t.value.trim();if(!v)return;const r={who:me,at:toIso(new Date()),text:v,problem:!!($('f-prob')&&$('f-prob').checked)};sheet.d.remarks=(sheet.d.remarks||[]).concat([r]);commitDraft();renderSheet()},
  addTask(){const d=sheet.d;if(!d.title.trim()){toast('Please type the task first');const f=$('f-title');if(f)f.focus();return}
@@ -1062,6 +1102,10 @@ document.addEventListener('change',e=>{
   if(k==='mvdt'){const id=sheet.id;apply(s=>{s.tasks.find(x=>x.id===id).due=v});renderSheet();return}
   if(k==='catname'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c&&v.trim())c.name=v.trim()});return}
   if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;renderSheet();return}
+  if(k==='pgh'){const g=planGrp(el.dataset.g);if(g&&v.trim()){g.h=v.trim();commitDraft()}else if(g)el.value=g.h;return}
+  if(k==='pit'){const g=planGrp(el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(i&&v.trim()){i.t=v.trim();commitDraft()}else if(i)el.value=i.t;return}
+  if(k==='pia'){const g=planGrp(el.dataset.g);if(!g||!v.trim())return;g.items.push({id:pid2(),t:v.trim(),done:false});commitDraft();rsKeep();const n=document.querySelector('[data-chg="pia"][data-g="'+g.id+'"]');if(n)n.focus();return}
+  if(k==='pga'){if(!v.trim())return;sheet.d.plan=(sheet.d.plan||[]).concat([{id:pid2(),h:v.trim(),items:[]}]);commitDraft();rsKeep();return}
   if(k==='catcol'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c)c.color=v});if(sheet)renderSheet();return}
   if(k==='pname'){const o=el.dataset.old,n=v.trim();if(!n||n===o||S.people.includes(n)){el.value=o;return}apply(s=>{s.people=s.people.map(p=>p===o?n:p);s.tasks.forEach(t=>{if(t.by===o)t.by=n;t.to=(t.to||[]).map(p=>p===o?n:p);(t.remarks||[]).forEach(r=>{if(r.who===o)r.who=n})});if(me===o){me=n}});renderSheet();return}
 });
