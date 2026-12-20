@@ -302,7 +302,7 @@ main{padding-left:clamp(12px,2.2vw,32px);padding-right:clamp(12px,2.2vw,32px)}
 .plf.sel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}.plf.sel .plbt{margin:0}
 .pdghost{position:fixed;z-index:500;pointer-events:none;background:#19345F;color:#fff;border-radius:10px;padding:8px 12px;font:600 13px/1.2 inherit;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plundo{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:600;background:#10264a;color:#fff;border-radius:14px;padding:10px 12px 10px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:14px}.plundo button{background:#C9962B;color:#10264a;border:0;border-radius:9px;padding:7px 14px;font-weight:800;cursor:pointer}
-.plms{display:flex;flex-direction:column;gap:8px;padding:6px 4px 14px}.plmb{border:1px solid #d5dbe6;background:#fff;border-radius:12px;padding:13px 14px;font:700 14px/1.2 inherit;color:#19345F;text-align:left;cursor:pointer}.plmb:hover{background:#fff6e0}
+.plms{display:flex;flex-direction:column;gap:8px;padding:6px 4px 14px}.plmb{border:1px solid #d5dbe6;background:#fff;border-radius:12px;padding:13px 14px;font:700 14px/1.2 inherit;color:#19345F;text-align:left;cursor:pointer}.plmb.cur{background:#fff6e0;border-color:#C9962B}.plmb:hover{background:#fff6e0}
 @media(max-width:640px){
  .top-in{padding:6px 10px}.hint,.page-h .sub{display:none}.page-h{margin-bottom:6px}.page-h h1{font-size:24px}
  main{padding-top:10px}.tgtabs{top:50px;gap:6px;padding-bottom:8px}.tgtabs button{padding:6px 11px;font-size:13px}
@@ -854,12 +854,12 @@ function planCard(sc,list){
   const nm=sc.ev?((plEv(sc)||{}).title||"Event"):tabName(sc.tab);
   const scA=sc.ev?`data-sc="e:${sc.ev}"`:`data-sc="t:${sc.tab}"`;
   const taskRowC=t=>{
-    const done=isDone(t)||t.status==="approved",d=String(t.due||"").slice(0,10),over=d&&!done&&d<today(),st=eff(t),pill=["todo","done","working"].indexOf(st)<0?`<span class="plst">${esc(STAT[st]||st)}</span>`:"";
+    const done=isDone(t)||t.status==="approved"||((sc.tab==="pedit"||sc.tab==="vedit")&&t.status==="ready"),d=String(t.due||"").slice(0,10),over=d&&!done&&d<today(),st=eff(t),pill=["todo","done","working"].indexOf(st)<0&&!(st==="ready"&&(sc.tab==="pedit"||sc.tab==="vedit"))?`<span class="plst">${esc(STAT[st]||st)}</span>`:"";
     const pk=isPk("t:"+t.id);
     return `<div class="plr${done?" dn":""}${pk?" pkd":""}" data-drop="t:${t.id}" data-tid="${t.id}">${sel?`<button class="pck${pk?" on":""}" data-act="plpick" data-k="t:${t.id}" aria-label="Select">${pk?"✓":""}</button>`:`<button class="ptk${done?" on":""}" data-act="pltick" data-id="${t.id}" aria-label="Done">${done?"✓":""}</button>`}
       <button class="plt" data-act="edtask" data-id="${t.id}">${esc(t.title)}</button>${pill}
       <label class="pdc${over?" ov":""}${d?"":" no"}" title="Deadline">${d?esc(dShort(d)):"📅"}<input type="date" data-ddl="${t.id}" value="${esc(d)}"></label>
-      ${sel?"":`<span class="pdg" data-pd="t" data-id="${t.id}" data-label="${esc(t.title)}" ${scA} title="Drag, or tap to move under a heading">⠿</span>`}</div>`};
+      ${sel?"":`<button class="plx" data-act="plmore" data-id="${t.id}" aria-label="Status">⋯</button><span class="pdg" data-pd="t" data-id="${t.id}" data-label="${esc(t.title)}" ${scA} title="Drag, or tap to move under a heading">⠿</span>`}</div>`};
   const itemRow=(g,i)=>{const pk=isPk("i:"+g.id+":"+i.id);
     return `<div class="plr${i.done?" dn":""}${pk?" pkd":""}" data-drop="i:${g.id}:${i.id}">${sel?`<button class="pck${pk?" on":""}" data-act="plpick" data-k="i:${g.id}:${i.id}" aria-label="Select">${pk?"✓":""}</button>`:`<button class="ptk${i.done?" on":""}" data-act="plitick" data-g="${g.id}" data-i="${i.id}" ${scA} aria-label="Done">${i.done?"✓":""}</button>`}
       <input class="pli" data-plit="${i.id}" data-g="${g.id}" ${scA} value="${esc(i.t)}" ${sel?"readonly":""}>
@@ -886,6 +886,27 @@ async function plNewTask(sc,title,grp){
   const g=sc.tab,nid="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   const d={title,role:(g==="design"||g==="dproj")?R_D:R_C,section:SEC_OF[g],status:(g==="pedit"||g==="vedit")?"editing":"todo",priority:"normal",given:today(),createdAt:Date.now(),by:me()||""};if(grp)d.grp=grp;
   try{setSync("busy","Saving");await db.doc("tasks/"+nid).set(d);setSync("live","Live");toast("Task added")}catch(e){setSync("err","Save failed");toast("Save failed")}
+}
+function plStatusSheet(id){
+  const t=tasks.find(x=>x.id===id);if(!t)return;const cur=eff(t);
+  openSheet(t.title,()=>`<div class="plms"><div class="dim" style="margin:0 4px 6px">Set status</div>
+    ${[["todo","To do"],["editing","Editing"],["approval","Needs approval"],["approved","Approved"],["rejected","Sent back"],["ready","Ready to post"],["done","Done"]].map(x=>`<button class="plmb${cur===x[0]?" cur":""}" data-act="plst" data-id="${id}" data-s="${x[0]}">${x[1]}${cur===x[0]?" ✓":""}</button>`).join("")}
+    ${F.tg==="shoot"?`<div class="dim" style="margin:8px 4px 2px">Send to editing (keeps this task here)</div><button class="plmb" data-act="plshoot" data-id="${id}" data-to="p">Photo Editing</button><button class="plmb" data-act="plshoot" data-id="${id}" data-to="v">Reel Editing</button>`:""}</div>`,false);
+}
+function plShootSheet(id,markDone){
+  const t=tasks.find(x=>x.id===id);if(!t)return;
+  openSheet("Shoot done",()=>`<div class="plms"><div class="dim" style="margin:0 4px 8px">${esc(t.title)} · send to editing</div>
+    <button class="plmb" data-act="plshoot" data-id="${id}" data-to="p" data-md="1">Photo Editing</button><button class="plmb" data-act="plshoot" data-id="${id}" data-to="v" data-md="1">Reel Editing</button><button class="plmb" data-act="plshoot" data-id="${id}" data-to="b" data-md="1">Both</button><button class="plmb" data-act="plshoot" data-id="${id}" data-to="n" data-md="1">Just mark done</button></div>`,false);
+}
+async function plShootDone(id,to,markDone){
+  const t=tasks.find(x=>x.id===id);if(!t||!db)return;const gs=to==="b"?["pedit","vedit"]:to==="p"?["pedit"]:to==="v"?["vedit"]:[];const made=[];
+  if(markDone)await patch(id,{status:"done"});
+  for(const g of gs){
+    if(tasks.some(x=>x.src===id&&tgOf(x)===g)){continue}
+    const nid="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+g;
+    try{await db.doc("tasks/"+nid).set({title:t.title,role:t.role||R_C,section:SEC_OF[g],status:"editing",src:id,due:t.due||"",project:t.project||"",priority:t.priority||"normal",given:today(),createdAt:Date.now(),by:me()||""});made.push(tabName(g))}catch(e){toast("Could not send to "+tabName(g))}
+  }
+  toast(made.length?"Sent to "+made.join(" + "):"Marked done");
 }
 function plMoveSheet(sc,what){
   PLMV={sc,what};
@@ -974,7 +995,13 @@ const cmpGlobal=g=>(a,b)=>{const oa=(a.ords||{})[g],ob=(b.ords||{})[g];return (o
 document.addEventListener("click",async e=>{
   const el=e.target.closest&&e.target.closest("[data-act]");if(!el)return;const a=el.dataset.act;if(a.slice(0,2)!=="pl"&&a!=="tabdel")return;
   const sc=el.dataset.sc?plScope(el):null;
-  if(a==="pltick"){const t=tasks.find(x=>x.id===el.dataset.id);if(!t)return;const done=isDone(t)||t.status==="approved";patch(t.id,done?{status:"todo"}:{status:"done"});return}
+  if(a==="pltick"){const t=tasks.find(x=>x.id===el.dataset.id);if(!t)return;const tab=F.tg,st=eff(t),done=isDone(t)||t.status==="approved";
+    if(tab==="shoot"){if(done){patch(t.id,{status:"todo"});return}plShootSheet(t.id,true);return}
+    if(tab==="pedit"||tab==="vedit"){if(st==="ready"){patch(t.id,{status:"editing"});return}if(done){toast("Already posted. Undo it from Posts.");return}patch(t.id,{status:"ready"});toast("Sent to Posts → Post ready");return}
+    patch(t.id,done?{status:"todo"}:{status:"done"});return}
+  if(a==="plmore"){plStatusSheet(el.dataset.id);return}
+  if(a==="plst"){const id=el.dataset.id,t=tasks.find(x=>x.id===id),n=el.dataset.s;closeSheet();if(!t)return;patch(id,{status:n});toast(STAT[n]);return}
+  if(a==="plshoot"){const id=el.dataset.id,to=el.dataset.to;closeSheet();await plShootDone(id,to,el.dataset.md==="1");return}
   if(a==="plitick"){plMut(sc,pl=>{const g=pl.find(x=>x.id===el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(i)i.done=!i.done});return}
   if(a==="plidel"){plMut(sc,pl=>{const g=pl.find(x=>x.id===el.dataset.g);if(g)g.items=g.items.filter(x=>x.id!==el.dataset.i)});return}
   if(a==="plgdel"){
@@ -1012,6 +1039,7 @@ document.addEventListener("change",async e=>{
     await Promise.all(tl.map(x=>db.doc("tasks/"+x.id).update({due:v||"",updatedAt:Date.now()})));toast(v?"Deadline set for "+tl.length+" task"+(tl.length===1?"":"s"):"Deadline cleared");return}
   if(ds.pltabname){const v=t.value.trim();if(v)plTabMeta(ds.pltabname,{name:v});return}
 });
+document.addEventListener("change",e=>{const t=e.target,d=t&&t.dataset&&t.dataset.pdate;if(!d||!t.value)return;const p=d.split(":");markPosted(p[0],p.slice(1).join(":"),t.value)});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target&&e.target.matches&&e.target.matches("[data-plia],[data-plgadd],[data-plnew],[data-plgh],[data-plit],[data-pltabname]")){e.preventDefault();e.target.blur()}});
 
 /* ---------- Event pipeline logic ---------- */
@@ -1372,7 +1400,7 @@ const kgSel=new Set(),KF={subj:"All",tab:"topics",st:"all",topic:"All",q:""};let
 const kgSt=c=>c.vid&&kgv.some(v=>v.id===c.vid)?"video":c.ed?"edited":"shot";
 const PH=[["shoot","Shoot"],["edit","Edit"],["appr","Approval"],["post","Post"]];
 const phOf=t=>t.ph||{};
-const phStage=t=>{const p=phOf(t);return p.post?"posted":p.appr?"ready":p.edit?"approval":p.shoot?"editing":"toshoot"};
+const phStage=t=>{const p=phOf(t);return p.post?"posted":(p.appr||p.edit)?"ready":p.shoot?"editing":"toshoot"};
 const topMore=new Set();
 function phRow(tk,full){
   const p=phOf(tk),st=phStage(tk),nm=String(tk.title).trim();
@@ -1585,17 +1613,36 @@ function postDetailHTML(id){
   <div class="card">${PLAT.map(([k,l])=>`<div class="row"><div class="main"><div class="t">${l}</div><div class="sub">${pl[k]?`<span>Posted${pl[k+"_t"]?" · "+esc(pl[k+"_t"]):""}</span>`:`<span class="late">Not posted</span>`}</div></div><div class="trail"><button class="btn sm ${pl[k]?"ghost":"ok"}" data-act="plat" data-k="${k}" data-id="${p.id}">${pl[k]?"Undo":"Mark posted"}</button></div></div>`).join("")}</div>
   <div class="form-actions" style="margin-top:14px"><button class="btn bad" data-act="delpost" data-id="${p.id}">${pendDel===p.id?"Tap again to remove":"Remove post"}</button></div>`;
 }
+const postedDate=t=>t.postedOn||(t.postedAt&&!isNaN(+t.postedAt)?localDate(new Date(+t.postedAt)):"");
+const srcLbl=t=>{const g=tgOf(t);return TTAB.indexOf(g)>=0?tabName(g):(t.section||"Task")};
+function postReadyItems(){
+  const a=tasks.filter(t=>t.status==="ready").map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t),at:t.readyAt&&!isNaN(+t.readyAt)?localDate(new Date(+t.readyAt)):""}));
+  const b=reelsReady().map(t=>({k:"p",id:t.id,title:t.title,src:"Pre-Primary",at:phOf(t).appr||phOf(t).edit||""}));
+  return [...a,...b].sort((x,y)=>(y.at||"").localeCompare(x.at||""));
+}
+function postDoneItems(){
+  const a=tasks.filter(t=>t.status==="done"&&postedDate(t)).map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t),date:postedDate(t),by:t.by}));
+  const b=reelTopics().filter(t=>phOf(t).post).map(t=>({k:"p",id:t.id,title:t.title,src:"Pre-Primary",date:phOf(t).post}));
+  const c=posts.map(p=>({k:"l",id:p.id,title:p.title,src:p.type||"Logged post",date:p.date||"",by:p.by}));
+  return [...a,...b,...c].filter(x=>x.date).sort((x,y)=>y.date.localeCompare(x.date)||String(x.title).localeCompare(String(y.title)));
+}
 function vPosts(){
-  const pw=backWin();const arr=posts.filter(p=>!pw||inWin(p.date,pw)).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||0)-(a.createdAt||0));
-  const pend=arr.filter(p=>missing(p).length);
-  if(F.postF==="tasks")F.postF="all";
-  const list=F.postF==="pending"?pend:arr;
-  return `<div class="page-h"><div><h1>Posts</h1><div class="sub">${arr.length} logged, ${pend.length} not on every platform</div></div><div class="sp"></div><button class="btn" data-act="newpost">Log a post</button></div>
-  <div class="bar"><div class="seg">${[["all","All posts"],["pending","Not fully posted ("+pend.length+")"]].map(x=>`<button class="${F.postF===x[0]?"on":""}" data-act="postf" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>
-  ${list.length?`<div class="card">${list.map(p=>{const pl=p.plat||{},n=PLAT.filter(([k])=>pl[k]).length,ms=missing(p);
-    return `<button class="row" data-act="postopen" data-id="${p.id}" style="align-items:flex-start;flex-direction:column;gap:6px;text-align:left;width:100%"><div style="display:flex;width:100%;gap:10px;align-items:baseline"><div class="t" style="font-weight:600;flex:1">${esc(p.title)}</div><span class="pill ${n===PLAT.length?"ok":"warn"}">${n}/${PLAT.length}</span></div>
-      <div class="dim" style="font-size:13px">${esc(p.type||"Post")} · ${fmtD(p.date)}${p.by?" · "+esc(p.by):""}</div>
-      ${ms.length?`<div class="chl"><b>Not posted on:</b> ${ms.map(esc).join(", ")}</div>`:`<div class="chl"><span class="y">✓ Posted everywhere</span></div>`}</button>`}).join("")}</div>`:`<div class="card"><div class="empty">${F.postF==="pending"?"Everything is posted everywhere.":"No posts logged yet."}</div></div>`}`;
+  const pf=F.postF==="done"?"done":"ready",rd=postReadyItems(),pw=backWin(),dn=postDoneItems().filter(x=>!pw||inWin(x.date,pw)),dnAll=postDoneItems();
+  let body="";
+  if(pf==="ready"){
+    body=rd.length?`<div class="card">${rd.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.title)}</div><div class="sub"><span>${esc(x.src)}</span>${x.at?`<span>Ready ${fmtD(x.at)}</span>`:""}</div></div><div class="trail"><label class="pdc" title="Posted on another date">📅<input type="date" data-pdate="${x.k}:${x.id}" max="${today()}"></label><button class="btn sm ok" data-act="mkposted" data-k="${x.k}" data-id="${x.id}">Mark posted</button></div></div>`).join("")}</div>`:`<div class="card"><div class="empty">Nothing is waiting to be posted. Finish a task in Photo Editing or Reel Editing, or edit a Pre-Primary reel, and it shows up here.</div></div>`;
+  }else{
+    const by=[];dn.forEach(x=>{let g=by.find(y=>y.d===x.date);if(!g){g={d:x.date,l:[]};by.push(g)}g.l.push(x)});
+    body=by.length?by.map(g=>`<div class="group"><h2>${fmtDW(g.d)}</h2><span class="n">${g.l.length}</span></div><div class="card">${g.l.map(x=>`<div class="row" ${x.k==="l"?`data-act="postopen" data-id="${x.id}" style="cursor:pointer"`:""}><div class="main"><div class="t">${esc(x.title)}</div><div class="sub"><span>${esc(x.src)}</span>${x.by?`<span>${esc(x.by)}</span>`:""}</div></div><div class="trail">${x.k==="l"?"":`<button class="btn sm ghost" data-act="unposted" data-k="${x.k}" data-id="${x.id}">Undo</button>`}</div></div>`).join("")}</div>`).join(""):`<div class="card"><div class="empty">Nothing was posted in this period. Use the date strip above to look at another day, week or month.</div></div>`;
+  }
+  return `<div class="page-h"><div><h1>Posts</h1><div class="sub">${rd.length} ready to post · ${dnAll.length} posted</div></div><div class="sp"></div><button class="btn" data-act="newpost">Log a post</button></div>
+  <div class="bar"><div class="seg">${[["ready","Post ready ("+rd.length+")"],["done","Post done ("+dn.length+")"]].map(x=>`<button class="${pf===x[0]?"on":""}" data-act="postf" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>
+  ${body}`;
+}
+async function markPosted(k,id,date){
+  if(!db)return;date=date||today();const ms=new Date(date+"T12:00:00").getTime();
+  if(k==="t"){await patch(id,{status:"done",postedAt:ms,postedOn:date});toast("Posted · "+fmtD(date));return}
+  if(k==="p"){const tk=tasks.find(x=>x.id===id);if(!tk)return;const ph=Object.assign({},phOf(tk));PH.forEach(x=>{if(!ph[x[0]])ph[x[0]]=date});ph.post=date;try{await db.doc("tasks/"+id).update({ph,status:"done",doneAt:Date.now(),updatedAt:Date.now()});toast("Posted · "+fmtD(date))}catch(e){toast("Save failed")}}
 }
 function postSheet(){
   openSheet("Log a post",()=>`<form class="form" data-act="savepost">
@@ -1765,7 +1812,7 @@ document.addEventListener("click",async e=>{
   if(a==="topmore"){topMore.has(id)?topMore.delete(id):topMore.add(id);render();return}
   if(a==="kgph"&&db){
     const tk=tasks.find(x=>x.id===id);if(!tk)return;const k=el.dataset.k,ph=Object.assign({},phOf(tk)),ks=PH.map(x=>x[0]),ix=ks.indexOf(k),d=today();
-    if(ph[k]){ks.slice(ix).forEach(x=>delete ph[x])}else{ks.slice(0,ix+1).forEach(x=>{if(!ph[x])ph[x]=d})}
+    if(ph[k]){ks.slice(ix).forEach(x=>delete ph[x])}else{ks.slice(0,ix+1).forEach(x=>{if(!ph[x])ph[x]=d});if(k==="edit"&&!ph.appr)ph.appr=ph.edit}
     const data={ph,updatedAt:Date.now(),status:ph.post?"done":"todo"};if(ph.post)data.doneAt=Date.now();
     try{await db.doc("tasks/"+id).update(data);toast(ph[k]?PH[ix][1]+" done · "+fmtD(ph[k]):PH[ix][1]+" cleared")}catch(x){toast("Save failed")}
     return}
@@ -1795,6 +1842,8 @@ document.addEventListener("click",async e=>{
     else{pendDel=id;refreshSheet()}return}
   if(a==="postopen"){openSheet("Post",()=>postDetailHTML(id)||"<div class=\"empty\">Removed</div>",true);return}
   if(a==="postf"){F.postF=el.dataset.v;render();return}
+  if(a==="mkposted"){markPosted(el.dataset.k,id);return}
+  if(a==="unposted"&&db){const k=el.dataset.k;if(k==="t")patch(id,{status:"ready",postedAt:"",postedOn:""});else{const tk=tasks.find(x=>x.id===id);if(tk){const ph=Object.assign({},phOf(tk));delete ph.post;await db.doc("tasks/"+id).update({ph,status:"todo",updatedAt:Date.now()})}}toast("Back to Post ready");return}
   if(a==="newpost"){postSheet();return}
   if(a==="plat"&&db){const p=posts.find(x=>x.id===id),k=el.dataset.k;if(!p)return;const plat=Object.assign({},p.plat||{}),on=!plat[k];plat[k]=on;if(on)plat[k+"_t"]=nowT();else delete plat[k+"_t"];
     try{await db.doc("posts/"+id).update({plat,updatedAt:Date.now()})}catch(x){toast("Save failed")}return}
