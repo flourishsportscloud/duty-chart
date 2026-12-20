@@ -575,7 +575,7 @@ function plRow(t,names){
   var st=stOf(t),dn=st==='done',h=headOf(t),can=!dn&&st!=='declined';
   return '<div class="pxr'+(dn?' dn':'')+'" data-act="open" data-id="'+t.id+'"><button class="pxk" data-act="ck" data-id="'+t.id+'" aria-label="Done">'+(dn?'✓':'')+'</button>'+
    '<span class="pxt">'+esc(t.title)+'</span>'+(can?'<label class="pxc'+(t.date?'':' add')+'" title="'+(t.date?'Change deadline':'Set deadline')+'">'+(t.date?esc(shD(t.date)):'📅')+'<input type="date" data-xchg="rdue" data-id="'+t.id+'" value="'+esc(t.date||'')+'" onclick="try{this.showPicker()}catch(e){}"></label>':'')+
-   '<label class="pxm" title="Move under a heading">⠿<select data-xchg="mvh" data-id="'+t.id+'"><option value="" disabled selected>Move under…</option><option value="__g"'+(h?'':' disabled')+'>GENERAL</option>'+names.map(function(n,i){return '<option value="'+i+'"'+(n===h?' disabled':'')+'>'+esc(n)+'</option>'}).join('')+'</select></label></div>';
+   '<label class="pxm" title="Move under a heading">⠿<select data-xchg="mvh" data-id="'+t.id+'"><option value="" disabled selected>Move under…</option><option value="__g"'+(h?'':' disabled')+'>GENERAL</option>'+names.map(function(n,i){return '<option value="'+i+'"'+(n===h?' disabled':'')+'>'+esc(n)+'</option>'}).join('')+((S.tabOpts||[]).length>1?'<optgroup label="Move to another tab">'+S.tabOpts.map(function(n){return '<option value="t|'+esc(n)+'"'+(n===(S.ptab||'')?' disabled':'')+'>'+esc(n||'General')+'</option>'}).join('')+'</optgroup>':'')+'</select></label></div>';
 }
 function planCard(L,pid,cn){
   var key=xhKey(pid,cn,S.ptab),names=xhNames(key,L);XH={key:key,names:names};
@@ -598,6 +598,12 @@ function setHead(id,name){
   t.note=note;paint();
   wapi('ev_act',[id,'edit',{fields:{note:note},force:true}]).then(function(d){upsert(d);paint();toast(name?'Moved under '+name:'Moved to General')},function(er){t.note=prev;paint();toast(er.message||'Could not save')});
 }
+function moveTab(id,n){
+  var t=S.tasks.find(function(x){return x.id===id});if(!t)return;if(n==='General')n='';var prev=t.note;
+  var note=String(t.note||'').replace(/ · Head: [^·]+/,'').replace(/ · Tab: [^·]+/,'')+(n?' · Tab: '+n:'');
+  t.note=note;paint();
+  wapi('ev_act',[id,'edit',{fields:{note:note},force:true}]).then(function(d){upsert(d);paint();toast('Moved to '+(n||'General'))},function(er){t.note=prev;paint();toast(er.message||'Could not save')});
+}
 function headRewrite(o,n){
   var pid=S.dp,list=S.tasks.filter(function(t){return has(t,pid)&&isDesk(t)&&headOf(t)===o}),bad=0;
   Promise.all(list.map(function(t){return wapi('ev_act',[t.id,'edit',{fields:{note:noteHead(t.note,n)},force:true}]).then(function(d){upsert(d)},function(){bad++})})).then(function(){paint();if(bad)toast(bad+' task'+(bad>1?'s':'')+' could not be updated')});
@@ -606,7 +612,7 @@ document.addEventListener('change',function(e){
   var el=e.target,k=el.dataset&&el.dataset.xchg;if(!k)return;
   if(k==='rdue'){var rt=S.tasks.find(function(x){return x.id===el.dataset.id}),dv=el.value;if(!rt||!dv)return;var pd=rt.date;rt.date=dv;paint();
     wapi('ev_act',[rt.id,'edit',{fields:{date:dv},force:true}]).then(function(d){upsert(d);paint();toast('Deadline set')},function(er){rt.date=pd;paint();toast(er.message||'Could not save')});return}
-  if(k==='mvh'){var v=el.value;if(v==='')return;setHead(el.dataset.id,v==='__g'?'':XH.names[+v]);return}
+  if(k==='mvh'){var v=el.value;if(v==='')return;if(v.indexOf('t|')===0){moveTab(el.dataset.id,v.slice(2));return}setHead(el.dataset.id,v==='__g'?'':XH.names[+v]);return}
   var i=+el.dataset.h,old=XH.names[i];
   if(k==='rnh'){var n=(el.value||'').trim();if(!n||n===old){el.value=old;return}if(XH.names.indexOf(n)>=0){el.value=old;toast('That heading already exists');return}
     var l=XH.names.slice();l[i]=n;xhSet(XH.key,l);headRewrite(old,n);return}
@@ -666,6 +672,7 @@ function personPage(pid){
     tn.sort(function(a,b){return a==='General'?-1:b==='General'?1:0});
     if(S.ptab&&tc[S.ptab]==null)S.ptab='';
     if(!S.ptab&&tn.length)S.ptab=tn[0];
+    S.tabOpts=tn.filter(function(k){return k!=='General'});S.tabOpts.unshift('General');
     h+='<div class="scroll ptabs">'+tn.map(function(k){return '<button class="chip" data-act="ptab" data-v="'+esc(k)+'" aria-pressed="'+(S.ptab===k)+'">'+esc(k)+' · '+tc[k]+'</button>'}).join('')+'<button class="chip addt" data-act="addsub">＋ Tab</button></div>';
     if(S.as)h+='<form id="asf" class="atf"><input id="asn" placeholder="New tab inside '+esc(cn)+'" maxlength="30" autocomplete="off"><button type="submit">Add</button></form>';
     S.tcn=cn;
@@ -1617,7 +1624,7 @@ window.addEventListener('unhandledrejection',function(e){reportErr((e.reason&&e.
 /* long press: no copy/callout menus on buttons and tiles, inputs stay selectable */
 document.addEventListener('contextmenu',function(e){var t=e.target;if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable]'))return;e.preventDefault()});
 /* new version banner */
-var BUILD='20261221100000',buildT=0;
+var BUILD='20261221113000',buildT=0;
 function checkBuild(){if(S.demo||Date.now()-buildT<600000)return;buildT=Date.now();
   try{fetch('build.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){t=(t||'').trim();if(t&&t!==BUILD&&!$('#upd')){var d=document.createElement('div');d.id='upd';d.innerHTML='<span>New version available</span><button type="button" id="upd-b">Tap to refresh</button>';document.body.appendChild(d);$('#upd-b').onclick=function(){if(Q.length){toast('Sending your changes first…');return}location.reload()}}}).catch(function(){})}catch(e){}}
 /* Director backup */
