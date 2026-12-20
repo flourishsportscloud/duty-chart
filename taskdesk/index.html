@@ -445,9 +445,54 @@ function planHtml(d){
     h+=`<div class="pg"><div class="pgh"><input class="inp" data-chg="pgh" data-g="${g.id}" value="${esc(g.h)}" aria-label="Heading"><button data-act="pgMv" data-g="${g.id}" data-v="-1" aria-label="Move up"${gi?'':' disabled'}>▲</button><button data-act="pgMv" data-g="${g.id}" data-v="1" aria-label="Move down"${gi<pl.length-1?'':' disabled'}>▼</button><button data-act="pgDel" data-g="${g.id}" aria-label="Delete heading">🗑</button></div>`;
     g.items.forEach(i=>{h+=`<div class="pit${i.done?' dn':''}"><button class="tk" data-act="piTog" data-g="${g.id}" data-i="${i.id}" aria-label="Done">${i.done?'✓':''}</button><input class="inp" data-chg="pit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}"><button class="sm" data-act="piDel" data-g="${g.id}" data-i="${i.id}" aria-label="Remove">✕</button></div>`});
     h+=`<div class="pa"><input class="inp" data-chg="pia" data-g="${g.id}" placeholder="＋ Add under ${esc(g.h)}…" enterkeyhint="done"></div></div>`});
-  h+=`<input class="inp" data-chg="pga" placeholder="＋ New heading, e.g. Sound, Catering, Decor" enterkeyhint="done" style="border-style:dashed"></div>`;
-  return h;
+  h+=`<input class="inp" data-chg="pga" placeholder="＋ New heading, e.g. Sound, Catering, Decor" enterkeyhint="done" style="border-style:dashed">`;
+  if(tot)h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1" data-act="evCopy">📋 Copy for WhatsApp</button><button class="btn" style="flex:1" data-act="evImg">🖼 Share as image</button></div>`;
+  return h+'</div>';
 }
+
+function evDate(d){if(!d.due)return '';const x=new Date(d.due);if(isNaN(x))return '';return x.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+function evText(d){
+  const pl=d.plan||[],T=(d.title||'').replace(/^★\s*/,'');
+  let o='*'+T.toUpperCase()+'*\n';const dt=evDate(d);if(dt)o+='📅 '+dt+'\n';
+  if((d.to||[]).length)o+='👤 '+d.to.join(', ')+'\n';
+  pl.forEach(g=>{o+='\n*'+g.h.toUpperCase()+'*\n';g.items.forEach(i=>{o+=(i.done?'✅ ':'▫️ ')+i.t+'\n'})});
+  return o+'\n_Flourish International School_'}
+function evCanvas(d){
+  const pl=d.plan||[],T=(d.title||'').replace(/^★\s*/,''),W=1080,P=48,CW=W-2*P,FT='"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+  const c=document.createElement('canvas'),x=c.getContext('2d');
+  const wrap=(t,w,f)=>{x.font=f;const ws=t.split(' '),ls=[];let l='';ws.forEach(q=>{const n=l?l+' '+q:q;if(x.measureText(n).width>w&&l){ls.push(l);l=q}else l=n});if(l)ls.push(l);return ls};
+  const tl=wrap(T,CW-20,'bold 56px '+FT),dt=evDate(d),who=(d.to||[]).join(', ');
+  const HEAD=60+tl.length*68+(dt?50:0)+(who?44:0)+40;
+  const blocks=pl.map(g=>({h:g.h,rows:g.items.map(i=>({d:i.done,ls:wrap(i.t,CW-120,'34px '+FT)}))}));
+  let H=HEAD+P;blocks.forEach(b=>{H+=86;b.rows.forEach(r=>{H+=r.ls.length*44+16});H+=28+20});H+=90;
+  c.width=W;c.height=H;
+  x.fillStyle='#f4efe6';x.fillRect(0,0,W,H);
+  x.fillStyle='#8c1d2c';x.fillRect(0,0,W,HEAD);
+  let y=64;x.fillStyle='#f7d9a0';x.font='bold 26px '+FT;x.fillText('FLOURISH INTERNATIONAL SCHOOL',P,y);y+=30;
+  x.fillStyle='#fff';x.font='bold 56px '+FT;tl.forEach(l=>{y+=68;x.fillText(l,P,y)});
+  x.font='30px '+FT;if(dt){y+=50;x.fillText('📅 '+dt,P,y)}if(who){y+=44;x.font='26px '+FT;x.fillStyle='#f7d9a0';x.fillText('👤 '+who,P,y)}
+  y=HEAD+P;
+  const rr=(a,b,w,h,r)=>{x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()};
+  blocks.forEach(b=>{
+    let bh=86;b.rows.forEach(r=>{bh+=r.ls.length*44+16});bh+=28;
+    x.fillStyle='#fff';rr(P,y,CW,bh,22);x.fill();
+    x.fillStyle='#8c1d2c';x.font='bold 36px '+FT;x.fillText(b.h.toUpperCase(),P+28,y+56);
+    x.fillStyle='#e6d9c2';x.fillRect(P+28,y+70,CW-56,3);
+    let yy=y+86;
+    b.rows.forEach(r=>{
+      x.strokeStyle=r.d?'#2e7d32':'#8c1d2c';x.lineWidth=4;rr(P+28,yy+14,30,30,7);if(r.d){x.fillStyle='#2e7d32';x.fill()}x.stroke();
+      if(r.d){x.strokeStyle='#fff';x.lineWidth=5;x.beginPath();x.moveTo(P+34,yy+30);x.lineTo(P+41,yy+38);x.lineTo(P+53,yy+22);x.stroke()}
+      x.fillStyle=r.d?'#7a7a7a':'#222';x.font='34px '+FT;r.ls.forEach((l,k)=>x.fillText(l,P+86,yy+44+k*44));
+      yy+=r.ls.length*44+16});
+    y+=bh+20});
+  x.fillStyle='#8a7d68';x.font='24px '+FT;x.textAlign='center';x.fillText('Event plan · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}),W/2,H-36);
+  return c}
+async function evShareImg(d){
+  const c=evCanvas(d),nm=((d.title||'event').replace(/^★\s*/,'').replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')||'event')+'_plan.png';
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const f=new File([blob],nm,{type:'image/png'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:d.title});return}}catch(e){if(e&&e.name==='AbortError')return}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Image saved – send it on WhatsApp')}
 function sheetTask(){
   const d=sheet.d,isNew=sheet.isNew,s=d.status;
   const opts=(arr,sel)=>arr.map(a=>`<option value="${esc(a.v)}"${a.v===sel?' selected':''}>${esc(a.l)}</option>`).join('');
@@ -1070,6 +1115,8 @@ const H={
  fPri(el){setF('pri',el.dataset.v);renderSheet()},
  fStatus(el){const v=el.dataset.v;sheet.d.status=v;sheet.d.doneAt=v==='done'?(sheet.d.doneAt||toIso(new Date())):'';commitDraft();renderSheet()},
  qd(el){const n=+el.dataset.v;setF('due',n===0?addDays(0,17):addDays(n,17));renderSheet()},
+ evCopy(){const t=evText(sheet.d);const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>{prompt('Copy this text',t)});else prompt('Copy this text',t)},
+ evImg(){evShareImg(sheet.d)},
  planTpl(){sheet.d.plan=(sheet.d.plan||[]).concat(planFromTpl());commitDraft();rsKeep()},
  pgMv(el){const pl=sheet.d.plan||[],i=pl.findIndex(g=>g.id===el.dataset.g),j=i+(+el.dataset.v);if(i<0||j<0||j>=pl.length)return;[pl[i],pl[j]]=[pl[j],pl[i]];commitDraft();rsKeep()},
  pgDel(el){if(!el.dataset.s){el.dataset.s=1;el.textContent='Sure?';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.textContent='🗑'}},3000);return}sheet.d.plan=(sheet.d.plan||[]).filter(g=>g.id!==el.dataset.g);commitDraft();rsKeep()},
