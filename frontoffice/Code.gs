@@ -29,6 +29,10 @@ const ACCESS = {
   hr: ["staff", "onb", "cand"]
 };
 const TAB = { enq: "Admission Enquiries", cand: "Careers", meet: "Office Meetings", desk: "Desk Information", cel: "Celebrations", stu: "Students", tc: "TC Cases", staff: "Staff", onb: "Joining & Exit", fam: "Siblings & Cousins", cfg: "Settings" };
+/* staff fields only the Director (admin) and HR may read: bank, ID numbers, religion, category */
+const RESTRICTED = ["aadhaar", "pan", "bank", "ifsc", "acno", "bankaddr", "relig", "categ"];
+const canSeeRestricted = me => me.role === "admin" || me.role === "hr";
+function stripRestricted(r) { const o = Object.assign({}, r); RESTRICTED.forEach(k => { delete o[k]; }); return o; }
 const TOKEN_DAYS = 30, MAX_CHARS = 45000, MAX_FILE = 12 * 1024 * 1024;
 
 function setupFrontOffice() {
@@ -138,7 +142,7 @@ function get(me, haveRev) {
   if (me.role === "admin") base.users = users();
   if (haveRev && String(haveRev) === rev) { base.same = true; return base; }
   base.data = {};
-  ACCESS[me.role].forEach(c => { base.data[c] = readCol(c); });
+  ACCESS[me.role].forEach(c => { base.data[c] = readCol(c); if (c === "staff" && !canSeeRestricted(me)) base.data[c] = base.data[c].map(stripRestricted); });
   return base;
 }
 /* ops: [{c:<module>, k:"s", id, d:<record>} | {c, k:"d", id}] — one module may hold many ops; applied together */
@@ -161,6 +165,11 @@ function put(me, ops) {
         const id = String(op.id || ""); if (!id) fail("bad data");
         if (op.k === "s") {
           if (!op.d || typeof op.d !== "object" || String(op.d.id) !== id) fail("bad data");
+          if (c === "staff" && !canSeeRestricted(me) && pos[id] != null) {
+            /* someone who cannot see the private fields saves the record: keep what is stored, take only new values */
+            let old = {}; try { old = JSON.parse(rows[pos[id]][3]); } catch (e) {}
+            RESTRICTED.forEach(k => { if ((op.d[k] == null || op.d[k] === "") && old[k] != null) op.d[k] = old[k]; });
+          }
           const body = JSON.stringify(op.d); if (body.length > MAX_CHARS) fail("A record is too large to save.");
           const row = [id, now, me.name, body];
           if (pos[id] != null) rows[pos[id]] = row; else { pos[id] = rows.length; rows.push(row); }
