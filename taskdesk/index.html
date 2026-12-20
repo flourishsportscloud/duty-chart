@@ -341,6 +341,7 @@ body.selmode main.pg{padding-bottom:110px}
 .pghost{position:fixed;z-index:99999;pointer-events:none;background:#10264a;color:#fff;border-radius:10px;padding:7px 12px;font:700 13px Manrope,system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.3);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.pdragging{user-select:none;cursor:grabbing}
 .selb{display:flex;gap:8px;flex-wrap:wrap}#selbar .btn.del{background:#fff;color:#c0392b;border-color:#e7b7b1}#selbar .btn.del.sure{background:#c0392b;color:#fff}
+.tmgb{display:flex;align-items:center;gap:8px;margin:6px 12px 10px}.tmgb span{font:800 11px Manrope,system-ui,sans-serif;letter-spacing:1px;text-transform:uppercase;color:#8a93ab}.tmgb .inp{flex:1;min-height:0;height:36px;font-weight:700}.tmgb .btn{flex:none;min-height:0;height:36px;padding:0 12px;color:#c0392b;border:1.5px solid #e7b7b1;background:#fff}.tmgb .btn.sure{background:#c0392b;color:#fff}
 </style>
 </head>
 <body>
@@ -777,6 +778,7 @@ function pageBody(){
       +tabs.map(n=>`<button class="${pTab===n?'on':''}" data-act="ptab" data-v="${esc(n)}" data-drop="tab:${esc(n)}">${esc(n)}<b>${cnt(t=>t.tab===n)}</b></button>`).join('')
       +`<button class="addt" data-act="tabs" aria-label="Add or edit tabs">＋ Tab</button></div>`;
   }
+  if(K&&pTab!==''&&pTab!=='all'&&tabs.indexOf(pTab)>=0)h+=`<div class="tmgb"><span>Tab</span><input class="inp" value="${esc(pTab)}" data-chg="tabname" data-old="${esc(pTab)}" data-id="${K.id}" aria-label="Rename tab"><button class="btn del" data-act="delTab" data-bar="1" data-v="${esc(pTab)}" data-id="${K.id}">🗑 Delete tab</button></div>`;
   if(K&&(pTab!=='all'||!tabs.length))h+=evTabPlan(tpTabNow());
   h+=SEL?`<div class="selh"><b>Tap tasks to choose them</b><span class="selb"><button data-act="selDone">Choose all done</button><button data-act="selAll">${all.length&&all.every(t=>SEL.has(t.id))?'Clear all':'Choose all '+all.length}</button></span></div>`
    :`<div class="selh"><span class="hint">${page.k==='cat'?'Drag ⠿ onto a tab or a folder to move':'Drag ⠿ onto a folder or a name'} · swipe → done · tap ⠿ for details</span>${all.length?'<button data-act="selOn">☑ Select · move / delete</button>':''}</div>`;
@@ -1239,7 +1241,7 @@ const H={
  ptab(el){pTab=el.dataset.v;TPSEL=null;render()},
  tabs(){openSheet({type:'tabs',id:page.id})},
  addTab(el){const n=($('nt').value||'').trim();if(!n)return;const id=el.dataset.id;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=c.tabs||[];if(c.tabs.indexOf(n)<0)c.tabs.push(n)});renderSheet()},
- delTab(el){const id=el.dataset.id,n=el.dataset.v;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);if(c.plans)delete c.plans[n];s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';renderSheet()},
+ delTab(el){const id=el.dataset.id,n=el.dataset.v;if(el.dataset.bar&&!el.dataset.s){el.dataset.s=1;el.classList.add('sure');el.textContent='Tap again to delete';setTimeout(()=>{try{el.dataset.s='';el.classList.remove('sure');el.textContent='🗑 Delete tab'}catch(e){}},3500);return}apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);if(c.plans)delete c.plans[n];s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';sheet?renderSheet():render();toast('Tab deleted — its tasks moved to General',true)},
  mvCat(el){const id=sheet.id,v=el.dataset.v;apply(s=>{const t=s.tasks.find(x=>x.id===id);t.cat=v;t.tab=''});renderSheet()},
  mvTab(el){const id=sheet.id,v=el.dataset.v;apply(s=>{s.tasks.find(x=>x.id===id).tab=v});renderSheet()},
  addCat(){const n=$('nc').value.trim();if(!n)return;apply(s=>{s.cats.push({id:'c'+uid(),name:n,color:$('nc-col').value})});renderSheet()},
@@ -1255,7 +1257,7 @@ document.addEventListener('change',e=>{
   if(k==='img'||k==='doneImg'){const f=el.files&&el.files[0];if(f)readImg(f,url=>{setF(k,url);renderSheet()});return}
   if(k==='mvdt'){const id=sheet.id;apply(s=>{s.tasks.find(x=>x.id===id).due=v});renderSheet();return}
   if(k==='catname'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c&&v.trim())c.name=v.trim()});return}
-  if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);if(c.plans&&c.plans[o]){c.plans[n]=c.plans[o];delete c.plans[o]}s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;renderSheet();return}
+  if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);if(c.plans&&c.plans[o]){c.plans[n]=c.plans[o];delete c.plans[o]}s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;sheet?renderSheet():render();return}
   if(k==='tpgh'){const id=el.dataset.g,t=v.trim();if(!t){const g=tpGet(catOf(page.id),tpTabNow()).find(x=>x.id===id);el.value=g?g.h:'';return}tpMut(pl=>{const g=pl.find(x=>x.id===id);if(g)g.h=t});return}
   if(k==='tpit'){const gi=el.dataset.g,ii=el.dataset.i,t=v.trim();if(!t){const g=tpGet(catOf(page.id),tpTabNow()).find(x=>x.id===gi),i=g&&g.items.find(x=>x.id===ii);el.value=i?i.t:'';return}tpMut(pl=>{const g=pl.find(x=>x.id===gi),i=g&&g.items.find(x=>x.id===ii);if(i)i.t=t});return}
   if(k==='tpia'){const gi=el.dataset.g,t=v.trim();if(!t)return;tpMut(pl=>{const g=pl.find(x=>x.id===gi);if(g)g.items.push({id:pid2(),t:t,done:false})});const n=document.querySelector('[data-chg="tpia"][data-g="'+gi+'"]');if(n)n.focus();return}
@@ -1275,7 +1277,7 @@ document.addEventListener('keydown',e=>{const el=e.target;if(!el||!el.dataset)re
   if(el.dataset.ttl&&e.key==='Enter'){e.preventDefault();el.blur();return}
   if(el.id==='cmp'&&e.key==='Enter'){e.preventDefault();addFromComposer();return}
   if(el.id==='f-title'&&e.key==='Enter'&&sheet&&sheet.isNew){H.addTask();return}
-  if(/^(catname|pia|pga|tpia|tpga|tpna|tpit|tpgh|pit|pgh)$/.test(el.dataset.chg||'')&&e.key==='Enter'){el.blur()}});
+  if(/^(catname|tabname|pia|pga|tpia|tpga|tpna|tpit|tpgh|pit|pgh)$/.test(el.dataset.chg||'')&&e.key==='Enter'){el.blur()}});
 
 /* ===== swipe on a task: right = Done, left = quick edit ===== */
 let sw=null;
