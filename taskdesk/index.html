@@ -280,6 +280,13 @@ body.selmode main.pg{padding-bottom:110px}
 .dzh{flex:1 1 100%;color:#cdd6ea;font:800 11px Manrope,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;margin-top:4px}
 .cp small{opacity:.6;font-weight:700;margin-left:4px}
 @media (min-width:900px){#selbar{left:50%;right:auto;transform:translateX(-50%);bottom:18px;border-radius:18px;width:min(760px,94vw)}}
+
+.evtab{background:#fff;border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 1px 0 #0001;border-left:5px solid #8c1d2c}
+.evtab .eh b{font-size:16px;display:block}.evtab .eh small{color:#7a6f60}
+.evtab .eg{margin-top:10px}.evtab h4{margin:0 0 5px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8c1d2c}
+.evtab .ei{display:flex;flex-wrap:wrap;gap:6px}.evtab .ei span{background:#f4efe6;border-radius:999px;padding:5px 11px;font-size:13px}
+.evtab .ei span.dn{background:#e4f3e5;color:#2e7d32;text-decoration:line-through}
+.evtab .eb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.evtab .eb button{flex:1;min-width:120px;border:1px solid #d9cdb8;background:#fffaf0;border-radius:12px;padding:10px 8px;font:600 13px inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -493,6 +500,15 @@ async function evShareImg(d){
   const f=new File([blob],nm,{type:'image/png'});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:d.title});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Image saved – send it on WhatsApp')}
+
+function evTabPlan(tab){
+  const k=tab.toLowerCase().trim();if(!k)return '';
+  const ev=S.tasks.filter(t=>/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&isEvCat(t));
+  return ev.map(t=>{
+    const pl=t.plan||[],tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0),dt=evDate(t);
+    return `<div class="evtab"><div class="eh"><div><b>${esc((t.title||'').replace(/^★\s*/,''))}</b><small>${dt?esc(dt)+' · ':''}${tot?dn+'/'+tot+' done':'No plan yet'}</small></div></div>`
+     +(pl.length?pl.map(g=>`<div class="eg"><h4>${esc(g.h)}</h4><div class="ei">${g.items.map(i=>`<span class="${i.done?'dn':''}">${i.done?'✓ ':''}${esc(i.t)}</span>`).join('')}</div></div>`).join(''):'<div class="eg"><small>Open the plan to add the headings.</small></div>')
+     +`<div class="eb"><button data-act="evEdit" data-id="${t.id}">✎ Edit plan</button><button data-act="evCopyT" data-id="${t.id}">📋 Copy for WhatsApp</button><button data-act="evImgT" data-id="${t.id}">🖼 Share as image</button></div></div>`}).join('')}
 function sheetTask(){
   const d=sheet.d,isNew=sheet.isNew,s=d.status;
   const opts=(arr,sel)=>arr.map(a=>`<option value="${esc(a.v)}"${a.v===sel?' selected':''}>${esc(a.l)}</option>`).join('');
@@ -687,6 +703,7 @@ function pageBody(){
       +tabs.map(n=>`<button class="${pTab===n?'on':''}" data-act="ptab" data-v="${esc(n)}" data-drop="tab:${esc(n)}">${esc(n)}<b>${cnt(t=>t.tab===n)}</b></button>`).join('')
       +`<button class="addt" data-act="tabs" aria-label="Add or edit tabs">＋ Tab</button></div>`;
   }
+  if(K&&pTab&&pTab!=='all')h+=evTabPlan(pTab);
   h+=SEL?`<div class="selh"><b>Tap tasks to choose them</b><button data-act="selAll">${all.length&&all.every(t=>SEL.has(t.id))?'Clear all':'Choose all '+all.length}</button></div>`
    :`<div class="selh"><span class="hint">${page.k==='cat'?'Drag ⠿ onto a tab or a folder to move':'Drag ⠿ onto a folder or a name'} · swipe → done · tap ⠿ for details</span>${all.length?'<button data-act="selOn">☑ Select &amp; move</button>':''}</div>`;
   h+=op.length?`<div class="list">${op.map(t=>trow(t,{cat:page.k==='person',tag:pTab==='all'})).join('')}</div>`:`<div class="empty">${I.list.length?(dn.length?'All done here ✓':'Nothing in this tab'):'No tasks yet'}${page.v===NONE?'':'<br><small>Type below to add one</small>'}</div>`;
@@ -1115,6 +1132,9 @@ const H={
  fPri(el){setF('pri',el.dataset.v);renderSheet()},
  fStatus(el){const v=el.dataset.v;sheet.d.status=v;sheet.d.doneAt=v==='done'?(sheet.d.doneAt||toIso(new Date())):'';commitDraft();renderSheet()},
  qd(el){const n=+el.dataset.v;setF('due',n===0?addDays(0,17):addDays(n,17));renderSheet()},
+ evEdit(el){const t=taskOf(el.dataset.id);if(!t)return;openSheet({type:'task',isNew:false,d:clone(t)});setTimeout(()=>{const b=document.querySelector('#sheet .sh-b'),e=document.querySelector('.evp');if(b&&e)b.scrollTop=e.offsetTop-60},250)},
+ evCopyT(el){const t=taskOf(el.dataset.id);if(!t)return;const x=evText(t);const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(x).then(done,()=>{prompt('Copy this text',x)});else prompt('Copy this text',x)},
+ evImgT(el){const t=taskOf(el.dataset.id);if(t)evShareImg(t)},
  evCopy(){const t=evText(sheet.d);const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>{prompt('Copy this text',t)});else prompt('Copy this text',t)},
  evImg(){evShareImg(sheet.d)},
  planTpl(){sheet.d.plan=(sheet.d.plan||[]).concat(planFromTpl());commitDraft();rsKeep()},
