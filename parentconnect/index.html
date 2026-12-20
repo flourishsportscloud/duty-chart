@@ -350,6 +350,10 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .card h3{font-size:14.5px}
 .pillrow{display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .pillrow::-webkit-scrollbar{display:none}.pillrow .chip{flex:none}
+.pillrow.dpr{flex-wrap:wrap;overflow:visible;row-gap:6px}
+.wrap2{display:flex;flex-wrap:wrap;gap:6px}.wrap2 .chip{flex:0 0 auto}
+#sq::placeholder{color:#1f2a44;opacity:1;font-weight:600}#sq{border:1.5px solid #1f2a44}
+.ocb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px;padding:7px 10px;border-radius:10px;background:#f4f6fa;font-size:12.5px;color:#475069}.ocb>span{flex:1;min-width:120px}.ocb.op{background:#fff4e0;color:#8a5a00}.ocb.cl{background:#e9f7ef;color:#15803d}
 .chip{padding:5px 11px!important}
 .find{margin-bottom:10px}.find input{padding:10px 12px}
 .fc{padding:10px 12px!important;margin-bottom:8px!important}
@@ -1139,7 +1143,7 @@ function fuVisible(id){const r=D.byId[id];if(!r||!inScope(r))return false;if(ME.
 /* ---------- dates in plain words ---------- */
 function range(){
   const t=todayISO();
-  switch(F.per){case'today':return[t,t];case'yest':{const y=addDays(t,-1);return[y,y]}case'7':return[addDays(t,-6),t];case'10':return[addDays(t,-9),t];case'15':return[addDays(t,-14),t];case'month':return[t.slice(0,8)+'01',t];case'pick':return[F.from||'0000',F.to||F.from||'9999'];case'day':return[F.from,F.from];default:return['0000','9999']}
+  switch(F.per){case'today':return[t,t];case'yest':{const y=addDays(t,-1);return[y,y]}case'2':return[addDays(t,-1),t];case'7':return[addDays(t,-6),t];case'10':return[addDays(t,-9),t];case'15':return[addDays(t,-14),t];case'month':return[t.slice(0,8)+'01',t];case'pick':return[F.from||'0000',F.to||F.from||'9999'];case'day':return[F.from,F.from];default:return['0000','9999']}
 }
 function perLabel(){const[a,b]=range();if(F.per==='all')return'All dates';if(a===b)return fmtD(a)+' '+dOf(a).getFullYear();return fmtD(a)+' to '+fmtD(b)}
 /* ---------- calendar & dates ---------- */
@@ -1154,15 +1158,14 @@ function calHTML(){
 }
 let COPEN=false;
 function dateBar(){
-  const per=[['today','Today'],['yest','Yesterday'],['7','7 days'],['10','10 days'],['15','15 days'],['month','This month'],['all','All']];
+  const per=[['today','Today'],['yest','Yesterday'],['2','2 days'],['7','7 days'],['10','10 days'],['15','15 days'],['month','This month'],['all','All']];
   const isPick=F.per==='pick'||F.per==='day';
   let h='<div class="pillrow dpr">'+per.map(p=>'<button class="chip '+(F.per===p[0]?'on':'')+'" data-a="per" data-v="'+p[0]+'">'+p[1]+'</button>').join('')+'<button class="chip calbtn '+(isPick||COPEN?'on':'')+'" data-a="copen" aria-label="Pick dates">&#128197; '+(isPick?esc(perLabel()):'Dates')+'</button></div>';
-  h+='<div class="mut dline">Showing <b>'+esc(perLabel())+'</b> · data up to '+fmtD(D.last)+(LIVE.dat?' · checked '+new Date(LIVE.dat).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')+'</div>';
   if(COPEN)h+='<div class="calpop">'+calHTML()+'<div class="calft"><button class="btn sm" data-a="per" data-v="today">Today</button><button class="btn sm navy" data-a="copen">Done</button></div></div>';
   return'<div class="card dcc">'+h+'</div>';
 }
 function noDataHint(n){
-  if(n)return'';const[a,b]=range();if(b<D.last||F.per==='all')return'';
+  if(n)return'';const[a,b]=range();if(b<D.last||F.per==='all'||isSun(b))return'';
   if(a<=D.last&&D.f.some(r=>r.d>=a&&r.d<=b)&&ME&&ME.role!=='director'&&ME.role!=='admin')return'<div class="hint">No feedback for '+esc(perLabel())+' is assigned to you. You see feedback for: <b>'+esc(scopeLabel())+'</b>. Other feedback exists for this period but is not tagged to your subject or class. If you should see more, ask Administration.</div>';
   return'<div class="hint">Nothing for '+esc(perLabel())+' yet. The latest data is from '+fmtD(D.last)+'. <a style="color:#0e5f8a;font-weight:700;cursor:pointer" data-a="day" data-v="'+D.last+'">Show '+fmtS(D.last)+'</a></div>';
 }
@@ -1269,11 +1272,23 @@ function akMini(r){
   const it=akItems(r.id),slots=['teacher','pl','admin'].concat(it.some(x=>x.role==='director')?['director']:[]);
   return'<div class="akm">'+slots.map(k=>{const x=it.filter(z=>z.role===k);return x.length?'<span class="a ok">'+AK[k]+' ✓ <i>'+esc(x[x.length-1].by.split(' ')[0])+'</i> · '+fmtT(x[x.length-1].at)+'</span>':'<span class="a w">'+AK[k]+' waiting</span>'}).join('')+'</div>';
 }
+/* Case status: Open (still pending, e.g. PDF to be sent in 2 days) or Closed. Saved with the retag record; open cases show on top of Home. */
+function ocOf(id){const t=RT[id];return t&&t.oc?t:null}
+function ocStrip(r){const o=ocOf(r.id),b=(v,l,c)=>'<button class="btn sm '+(c||'')+'" data-a="ocset" data-id="'+r.id+'" data-v="'+v+'">'+l+'</button>';
+  if(o&&o.oc==='open')return'<div class="ocb op"><span><b>● Open</b> since '+esc(fmtS(new Date(o.ocAt).toISOString().slice(0,10)))+' · '+esc(o.ocBy||'')+'</span>'+b('closed','Close case','navy')+'</div>';
+  if(o&&o.oc==='closed')return'<div class="ocb cl"><span><b>✓ Closed</b> '+esc(fmtS(new Date(o.ocAt).toISOString().slice(0,10)))+' · '+esc(o.ocBy||'')+'</span>'+b('open','Reopen')+'</div>';
+  return'<div class="ocb"><span>Case</span>'+b('open','Keep open')+b('closed','Close')+'</div>'}
+function ocSet(id,v){RT[id]=Object.assign({},RT[id],{oc:v,ocBy:ME.name,ocAt:Date.now()});saveRT(id);toast(v==='open'?'Kept open. It shows on top of Home until closed.':'Case closed');render(true)}
+function openCases(){return D.f.filter(r=>{const o=ocOf(r.id);return o&&o.oc==='open'&&inScope(r)}).sort((a,b)=>RT[b.id].ocAt-RT[a.id].ocAt)}
+function openCard(){const L=openCases();if(!L.length)return'';
+  return'<div class="card oc-card" style="margin-bottom:16px"><h3>Open cases<small>'+L.length+'</small></h3><div class="fu-dt" style="margin:-4px 0 8px">Still pending. Close each one when it is done.</div>'
+   +L.map((r,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="ovw" data-id="'+r.id+'"><div class="b"><b>'+esc(r.n)+' · '+esc(r.c)+'</b><div class="fu-dt">Posted '+esc(fmtS(r.d))+' ('+ago(r.d)+') · kept open by '+esc(RT[r.id].ocBy||'')+'</div><small>'+esc(String(r.t||'').slice(0,110))+'</small></div><div class="x"><span class="st warn">Open</span></div></div>').join('')
+   +(L.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+L.length+'</button>':'')+'</div>'}
 function fbCard(r){
   const nr=remItems(r.id).length;
   return'<div class="fc '+esc(r.p)+'"><div class="hd"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b><span class="st nu">'+esc(r.c)+'</span>'+srcP(r.m)+'<span class="dt">'+esc(postT(r))+'</span></div>'
   +'<div class="tx" data-a="open" data-id="'+r.id+'">'+esc(r.t)+'</div>'+imgsH(r)+akMini(r)+sbStrip(r)
-  +'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button>'+(r.m==='Studybase'?'<button class="btn sm '+(sbOf(r.id)?'':'navy')+'" data-a="sbresp" data-id="'+r.id+'">'+(sbOf(r.id)?'SB response ✓':'SB response')+'</button>':'')+(canEditFb(r)?'<button class="btn sm" data-a="fbedit" data-id="'+r.id+'">Edit</button>':'')+'</div>'+thread(r.id)+'</div>';
+  +ocStrip(r)+'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button>'+(r.m==='Studybase'?'<button class="btn sm '+(sbOf(r.id)?'':'navy')+'" data-a="sbresp" data-id="'+r.id+'">'+(sbOf(r.id)?'SB response ✓':'SB response')+'</button>':'')+(canEditFb(r)?'<button class="btn sm" data-a="fbedit" data-id="'+r.id+'">Edit</button>':'')+'</div>'+thread(r.id)+'</div>';
 }
 function ovwModal(id){
   const r=D.byId[id],v=FU[id];
@@ -1420,7 +1435,7 @@ function vHome(){
   const need='<div class="sect">What needs you</div><div class="tiles">'+tile('fu','sug',sug,'Needs follow-up','Start a follow-up','w')+tile('fu','chk',pend.length,'Check today','Due for a check','w')+tile('fu','over',ended.length,'Follow-ups ended','Extend or close','b')+(canCalls()?tile('go','ca',nCalls,'Calls to make','Parents to call','w'):'')+'</div>';
   h+=stuFinder();
   h+='<div class="sect">View</div>';
-  h+='<div class="scroll" style="margin-bottom:10px">'+HV.map(x=>'<button class="chip '+(hv===x[0]?'on':'')+'" data-a="hv" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+  h+='<div class="wrap2" style="margin-bottom:10px">'+HV.map(x=>'<button class="chip '+(hv===x[0]?'on':'')+'" data-a="hv" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
   const src=tally(L,r=>r.m);
   if(hv==='cat')h+=mx('Type',tally(L,r=>r.ct).map(x=>[x[0],x[0],L.filter(r=>r.ct===x[0])]),COLS,'flt','ct');
   else if(hv==='dep')h+=mx('Department',tally(L,r=>r.dp).map(x=>[x[0],x[0],L.filter(r=>r.dp===x[0])]),COLS,'flt','dp');
@@ -1436,10 +1451,11 @@ function vHome(){
     L.filter(r=>r.p==='High'&&!FU[r.id]).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0).slice(0,6).forEach(r=>attn.push({r,tag:'<span class="st warn">High priority</span>',i:'<div class="fu-dt">Posted <b>'+fmtD(r.d)+'</b> ('+ago(r.d)+')</div>'}));
     const rems=[];Object.keys(REM).forEach(id=>{const r=D.byId[id];if(r&&inScope(r))remItems(id).forEach(x=>rems.push({r,x}))});rems.sort((a,b)=>b.x.at-a.x.at);
     if(hv==='sum'){
-      h+='<div class="grid g21"><div><div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+(attn.length?attn.map((x,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+(attn.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+attn.length+'</button>':''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
+      h+='<div class="grid g21"><div>'+openCard()+'<div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+(attn.length?attn.map((x,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+(attn.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+attn.length+'</button>':''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
       +'<div class="card" style="margin-top:16px"><h3>Latest remarks<small>'+rems.length+'</small></h3>'+(rems.length?rems.slice(0,6).map(z=>'<div class="att" data-a="open" data-id="'+z.r.id+'"><div class="m"><b>'+esc(z.r.n)+'</b> <span class="st nu">'+esc(z.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(z.x.by)+': '+esc(z.x.text.slice(0,110))+'</div></div><div class="x mut" style="font-size:12px">'+fmtT(z.x.at)+'</div></div>').join(''):'<div class="empty">No remarks written yet.</div>')+'</div></div>'
       +'<div class="card"><h3>By type</h3>'+bars(tally(L,r=>r.ct).slice(0,8),'flt','ct','#572686')+'<h3 style="margin-top:16px">By source</h3>'+bars(src,'flt','m','#2B9BD6')+'<h3 style="margin-top:16px">By department</h3>'+bars(tally(L,r=>r.dp).slice(0,8),'flt','dp','#EFA11D')+'<h3 style="margin-top:16px">By class</h3>'+bars(Object.entries(Object.fromEntries(Object.entries(groupBy(L,r=>r.cb)).sort((a,b)=>brank(a[0])-brank(b[0])).map(e=>[e[0]==='—'?'Enquiries':e[0],e[1].length]))),'flt','cl','#1B3156')+'</div></div>';
     }else{
+      h+=openCard();
       if(attn.length)h+='<div class="card" style="margin-bottom:16px"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+attn.map((x,i)=>'<div class="att'+(i>=8?' hc-more':'')+'" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span> '+srcP(x.r.m)+'<div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,110))+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+(attn.length>8?'<button class="btn sm hc-all" data-a="hcmore">Show all '+attn.length+'</button>':'')+'</div>';
       h+='<div class="cgrid">'+CASES.map(k=>caseCard(k,L)).join('');
       if(canCalls()){const rg=range(),H=D.h.filter(r=>r.d>=rg[0]&&r.d<=rg[1]&&cScope(r)).sort((x,y)=>y.d<x.d?-1:1);
@@ -1452,7 +1468,7 @@ function vHome(){
 }
 
 /* ---------- student ---------- */
-function stuFinder(){return'<div class="find"><input type="search" id="sq" placeholder="Find a student. See all feedback in one place" autocomplete="off"><div id="sugs"></div></div>'}
+function stuFinder(){return'<div class="find"><input type="search" id="sq" placeholder="Find a student · all feedback" autocomplete="off"><div id="sugs"></div></div>'}
 function stuList(q){const m={};D.f.forEach(r=>{if(inScope(r)&&r.n&&r.n.toLowerCase().includes(q)){const k=stKey(r);m[k]=(m[k]||0)+1}});return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,10)}
 function vStudent(){
   const[n,c]=STK.split('|'),f=D.f.filter(r=>r.n===n&&r.c===c&&inScope(r)),ca=D.c.filter(x=>x.n===n&&x.c===c&&callScope(x)),ch=D.h.filter(x=>x.n===n&&x.c===c&&cScope(x)&&canCalls());
@@ -1791,7 +1807,7 @@ const CGRP=[['health','Health','#D93A4B',['Health','Injury']],['acad','Academics
 const CGK={};CGRP.forEach(g=>g[3].forEach(c=>CGK[c]=g[0]));
 const OLDK={health:'health',acad:'acad',dist:'books',stay:'trans'};
 function ccGrp(r){let c='';try{c=window.PCcat?PCcat(r):''}catch(e){}if(c&&CGK[c])return CGK[c];const o=careOf(r);return OLDK[o]||'info'}
-let CC={per:7,cl:[],sec:[],con:[],fd:'',fc:''};
+let CC={per:2,cl:[],sec:[],con:[],fd:'',fc:''};
 const secOf=c=>{const m=(c||'').match(/([A-D])$/i);return m?m[1].toUpperCase():''};
 function ccDays(){const t=todayISO();return CC.per===0?[t]:CC.per===1?[addDays(t,-1)]:Array.from({length:CC.per},(_,i)=>addDays(t,i-CC.per+1))}
 function ccDetail(r){const it=remItems(r.id).slice().sort((a,b)=>a.at-b.at),f=FU[r.id];
@@ -1807,7 +1823,7 @@ function vCare(){
   const want=new Set(inSec.map(x=>x.r.c+'|'+x.r.n.trim().toLowerCase()));
   const hist={},seen2=new Set();D.f.forEach(r=>{if(!r.n||!want.has(r.c+'|'+r.n.trim().toLowerCase())||!inScope(r))return;{const k=r.n.trim().toLowerCase()+'|'+r.c+'|'+r.d+'|'+String(r.t||'').trim().toLowerCase().slice(0,120);if(seen2.has(k))return;seen2.add(k)}const k=r.c+'|'+r.n.trim().toLowerCase()+'|'+ccGrp(r);(hist[k]=hist[k]||[]).push(r)});
   let h='<div class="ccw">'
-  +'<div class="lab">Period</div><div class="row2">'+[[0,'Today'],[1,'Yesterday'],[7,'7 days'],[10,'10 days'],[15,'15 days'],[30,'30 days']].map(x=>'<button class="chip '+(CC.per===x[0]?'on':'')+'" data-a="ccper" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'
+  +'<div class="lab">Period</div><div class="row2">'+[[0,'Today'],[1,'Yesterday'],[2,'2 days'],[7,'7 days'],[10,'10 days'],[15,'15 days'],[30,'30 days']].map(x=>'<button class="chip '+(CC.per===x[0]?'on':'')+'" data-a="ccper" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'
   +'<div class="lab">Class <a data-a="ccclr">All classes</a></div><div class="row2">'+clsAll.map(c=>'<button class="chip '+(CC.cl.includes(c)?'on':'')+'" data-a="cccl" data-v="'+c+'">'+c+'</button>').join('')+'</div>'
   +(CC.cl.length?'<div class="lab">Section</div><div class="row2">'+['A','B','C','D'].map(c=>'<button class="chip '+(CC.sec.includes(c)?'on':'')+'" data-a="ccsec" data-v="'+c+'">Section '+c+'</button>').join('')+'</div>':'')
   +'<div class="lab">Concern <a data-a="cccon" data-v="">All</a></div><div class="row2">'+CGRP.filter(g=>cnt(g[0])).map(g=>'<button class="chip '+(CC.con.includes(g[0])?'on':'')+'" data-a="cccon" data-v="'+g[0]+'"><span class="cdot" style="background:'+g[2]+'"></span>'+g[1]+' · '+cnt(g[0])+'</button>').join('')+'</div>';
@@ -1922,6 +1938,8 @@ document.addEventListener('click',e=>{
     case'cft':{const k=t.dataset.k;if(k==='clear')CF={st:'',src:'',dp:'',stu:'',q:''};else CF[k]=(CF[k]===v&&k==='stu')?'':v;shown=30;render(true);break}
     case'actrec':actModal(id);break;
     case'mvreq':mvReqModal(id);break;
+    case'ocset':ocSet(id,v);break;
+    case'clgr':{CLG=v;const S=myClasses().filter(c=>grOf(c)===v);if(S.length&&!S.includes(CLS)){CLS=S[0];CST='';loadIns(CLS)}render(true);break}
     case'va':viewAsModal();break;
     case'vaback':ME=REAL;REAL=null;F=newF();view='ov';fuSeg='';render();break;
     case'prlist':printList();break;case'prstu':printStudent();break;
@@ -2091,12 +2109,18 @@ const stuKey=(c,n)=>n==='__class'?'K:'+insKey(c):'S:'+insKey(c)+':'+nk(n);
 const stuNames=c=>Object.keys(rosterOf(c)).sort((x,y)=>(slRoll(c,x)||999)-(slRoll(c,y)||999)||x.localeCompare(y));
 const stuActs=(c,n)=>{const L=remItems(stuKey(c,n)).slice(),seen=new Set(L.map(z=>z.id));[...(VARIDX[c+'|'+n]||[])].forEach(k=>remItems(k).forEach(z=>{if(!seen.has(z.id)){seen.add(z.id);L.push(z)}}));return L.sort((x,y)=>(y.when||y.at)-(x.when||x.at))};
 const canEditAct=x=>x.by===ME.name||ME.role==='director'||ME.role==='admin';
+const grOf=c=>String(c).replace(/\s*[A-Z]$/,'').trim()||c;
+let CLG='';
+function clPick(L){const G=[...new Set(L.map(grOf))];if(!CLG||!G.includes(CLG))CLG=grOf(CLS)||G[0];
+  if(L.length<=4)return'<div class="wrap2" style="margin-bottom:10px">'+L.map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  return'<div class="wrap2" style="margin-bottom:6px">'+G.map(g=>'<button class="chip '+(g===CLG?'on':'')+'" data-a="clgr" data-v="'+esc(g)+'">'+esc(g)+'</button>').join('')+'</div>'
+   +'<div class="mut" style="font-size:12px;margin:2px 0 4px">Section</div><div class="wrap2" style="margin-bottom:10px">'+L.filter(c=>grOf(c)===CLG).map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>'}
 function vClass(){
   const L=myClasses();
   if(!L.length)return'<div class="empty card">No class found for your login yet.'+(ME.scope&&ME.scope.length?' Your access: '+esc(scopeTxt(ME.scope))+'.':'')+' Tap the sync button at the top right to refresh the data.</div>';
   if(!CLS||!L.includes(CLS)){CLS=L[0];CST=''}
   loadIns(CLS);
-  let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div><div class="scroll" style="margin-bottom:10px">'+L.map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
+  let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div>'+clPick(L);
   h+='<div class="sect">2 · What to see</div><div class="scroll" style="margin-bottom:10px"><button class="chip '+(CLM!=='ac'?'on':'')+'" data-a="clm" data-v="ov">Students</button><button class="chip '+(CLM==='ac'?'on':'')+'" data-a="clm" data-v="ac">Cases and actions</button></div>';
   if(INS_ID[insKey(CLS)])h+='<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center"><div><b>Parent Insight chart · Class '+esc(CLS)+'</b><div class="mut" style="font-size:12px">The full PDF for this section: every child, OHM and daily feedback</div></div><span class="sp"></span><button class="btn pri" data-a="inspdf" data-v="'+esc(CLS)+'">Open PDF</button></div></div>';
   h+=classActs()+clConfirm();
@@ -2272,7 +2296,7 @@ function mvReqModal(id){
   formModal(cur?'Change request category':'Move to Requests','<div class="quote" style="margin:0 0 6px;max-height:90px;overflow:auto">'+esc(r.t)+'</div>'
     +lab('Request category',sel('rc',[['','Not a request (remove from Requests)']].concat(RQCATS.map(x=>[x,x])),cur||reqCat(Object.assign({},r,{rc:'',ct:'Request'}))))
     +'<div class="mut" style="font-size:12.5px;margin-top:10px">Saved with date and time by '+esc(ME.name)+'. The original feedback stays as it is.</div>','Save',v=>{
-      RT[id]=v.rc?{ct:'Request',rc:v.rc,by:ME.name,at:Date.now()}:{ct:'',rc:'',by:ME.name,at:Date.now()};
+      RT[id]=Object.assign({},RT[id],v.rc?{ct:'Request',rc:v.rc,by:ME.name,at:Date.now()}:{ct:'',rc:'',by:ME.name,at:Date.now()});
       if(!v.rc&&r._ct0!==undefined){r.ct=r._ct0;r.rc=''}applyRT();saveRT(id);toast(v.rc?'Moved to Requests: '+v.rc:'Removed from Requests')},dr(id));
 }
 
