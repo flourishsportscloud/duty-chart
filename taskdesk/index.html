@@ -393,6 +393,7 @@ body.pdragging{user-select:none;cursor:grabbing}
  .hint{display:none}.selh{margin:2px 0 6px;padding:0 10px}.selh button{padding:6px 12px;font-size:12px}
  .plc{margin:6px 8px;border-radius:16px;padding:4px 10px 8px}.plc .gh{margin:6px 0 2px}.plt .pit{padding-top:6px;padding-bottom:6px}
 }
+.tabs2 button[data-act=ptab]{touch-action:none;-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
@@ -1462,6 +1463,38 @@ function endPD(ok){
 }
 window.addEventListener('pointerup',()=>endPD(true));
 window.addEventListener('pointercancel',()=>endPD(false));
+
+/* ===== drag one tab onto another tab -> merge; the dragged tab becomes a heading ===== */
+let TD=null,TDsup=0;
+function mergeTab(src,dst){
+  const cid=page.id;pTab=dst;
+  apply(st=>{const c=st.cats.find(x=>x.id===cid);if(!c)return;c.plans=c.plans||{};
+    const kd=tpKey(dst),ks=tpKey(src);
+    if(!c.plans[kd])c.plans[kd]=(tpDerived(c,dst)||[]).slice();
+    let g=c.plans[kd].find(x=>String(x.h||'').toLowerCase()===src.toLowerCase());
+    if(!g){g={id:pid2(),h:src,items:[]};c.plans[kd].push(g)}
+    (c.plans[ks]||[]).forEach(sg=>(sg.items||[]).forEach(it=>g.items.push(it)));
+    st.tasks.forEach(t=>{if(t.cat===cid&&t.tab===src){t.tab=dst;t.ph=g.id}});
+    c.tabs=(c.tabs||[]).filter(n=>n!==src);delete c.plans[ks];if(c.genName)delete c.genName[ks]});
+  toast('\u201c'+src+'\u201d merged into \u201c'+dst+'\u201d as a heading',true)}
+document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.tabs2 button[data-act="ptab"]');if(!b||!b.dataset.v||b.dataset.v==='all')return;
+  TD={v:b.dataset.v,x:e.clientX,y:e.clientY,on:false}});
+window.addEventListener('pointermove',e=>{
+  if(!TD)return;
+  if(!TD.on){if(Math.hypot(e.clientX-TD.x,e.clientY-TD.y)<9)return;TD.on=true;document.body.classList.add('pdragging');
+    const g=document.createElement('div');g.className='pghost';g.textContent='\u21c4 '+TD.v;document.body.appendChild(g);TD.ghost=g}
+  TD.ghost.style.left=Math.max(4,Math.min(innerWidth-230,e.clientX-20))+'px';TD.ghost.style.top=(e.clientY-18)+'px';
+  document.querySelectorAll('.tabs2 .dropt').forEach(n=>n.classList.remove('dropt'));
+  const el=document.elementFromPoint(e.clientX,e.clientY),b=el&&el.closest&&el.closest('.tabs2 button[data-act="ptab"]');
+  TD.t=(b&&b.dataset.v&&b.dataset.v!=='all'&&b.dataset.v!==TD.v)?b.dataset.v:null;if(TD.t)b.classList.add('dropt');
+  e.preventDefault()},{passive:false});
+function endTD(ok){
+  if(!TD)return;const d=TD;TD=null;if(!d.on)return;
+  TDsup=Date.now();document.body.classList.remove('pdragging');if(d.ghost)d.ghost.remove();document.querySelectorAll('.tabs2 .dropt').forEach(n=>n.classList.remove('dropt'));
+  if(ok&&d.t)mergeTab(d.v,d.t)}
+window.addEventListener('pointerup',()=>endTD(true));
+window.addEventListener('pointercancel',()=>endTD(false));
+window.addEventListener('click',e=>{if(TDsup&&Date.now()-TDsup<500){e.stopPropagation();e.preventDefault()}},true);
 
 /* ===== start ===== */
 render();
