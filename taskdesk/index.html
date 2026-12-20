@@ -282,6 +282,7 @@ body.selmode main.pg{padding-bottom:110px}
 @media (min-width:900px){#selbar{left:50%;right:auto;transform:translateX(-50%);bottom:18px;border-radius:18px;width:min(760px,94vw)}}
 
 .evtab{background:#fff;border-radius:18px;padding:14px;margin:12px 0;box-shadow:0 1px 0 #0001;border-left:5px solid #8c1d2c}
+.evtab .nohd{font-weight:700;color:#8a7d68;font-size:13px}
 .evtab .eh b{font-size:16px;display:block}.evtab .eh small{color:#7a6f60}
 .evtab .eg{margin-top:10px}.evtab h4{margin:0 0 5px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8c1d2c}
 .evtab .ei{display:flex;flex-wrap:wrap;gap:6px}.evtab .ei span{background:#f4efe6;border-radius:999px;padding:5px 11px;font-size:13px}
@@ -462,7 +463,7 @@ function evText(d){
   const pl=d.plan||[],T=(d.title||'').replace(/^★\s*/,'');
   let o='*'+T.toUpperCase()+'*\n';const dt=evDate(d);if(dt)o+='📅 '+dt+'\n';
   if((d.to||[]).length)o+='👤 '+d.to.join(', ')+'\n';
-  pl.forEach(g=>{o+='\n*'+g.h.toUpperCase()+'*\n';g.items.forEach(i=>{o+=(i.done?'✅ ':'▫️ ')+i.t+'\n'})});
+  pl.forEach(g=>{o+=g.h?'\n*'+g.h.toUpperCase()+'*\n':'\n';g.items.forEach(i=>{o+=(i.done?'✅ ':'▫️ ')+i.t+'\n'})});
   return o+'\n_Flourish International School_'}
 function evCanvas(d){
   const pl=d.plan||[],T=(d.title||'').replace(/^★\s*/,''),W=1080,P=48,CW=W-2*P,FT='"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
@@ -471,7 +472,7 @@ function evCanvas(d){
   const tl=wrap(T,CW-20,'bold 56px '+FT),dt=evDate(d),who=(d.to||[]).join(', ');
   const HEAD=60+tl.length*68+(dt?50:0)+(who?44:0)+40;
   const blocks=pl.map(g=>({h:g.h,rows:g.items.map(i=>({d:i.done,ls:wrap(i.t,CW-120,'34px '+FT)}))}));
-  let H=HEAD+P;blocks.forEach(b=>{H+=86;b.rows.forEach(r=>{H+=r.ls.length*44+16});H+=28+20});H+=90;
+  let H=HEAD+P;blocks.forEach(b=>{H+=(b.h?86:24);b.rows.forEach(r=>{H+=r.ls.length*44+16});H+=28+20});H+=90;
   c.width=W;c.height=H;
   x.fillStyle='#f4efe6';x.fillRect(0,0,W,H);
   x.fillStyle='#8c1d2c';x.fillRect(0,0,W,HEAD);
@@ -481,11 +482,11 @@ function evCanvas(d){
   y=HEAD+P;
   const rr=(a,b,w,h,r)=>{x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()};
   blocks.forEach(b=>{
-    let bh=86;b.rows.forEach(r=>{bh+=r.ls.length*44+16});bh+=28;
+    let bh=(b.h?86:24);b.rows.forEach(r=>{bh+=r.ls.length*44+16});bh+=28;
     x.fillStyle='#fff';rr(P,y,CW,bh,22);x.fill();
-    x.fillStyle='#8c1d2c';x.font='bold 36px '+FT;x.fillText(b.h.toUpperCase(),P+28,y+56);
-    x.fillStyle='#e6d9c2';x.fillRect(P+28,y+70,CW-56,3);
-    let yy=y+86;
+    if(b.h){x.fillStyle='#8c1d2c';x.font='bold 36px '+FT;x.fillText(b.h.toUpperCase(),P+28,y+56);
+    x.fillStyle='#e6d9c2';x.fillRect(P+28,y+70,CW-56,3)}
+    let yy=y+(b.h?86:24);
     b.rows.forEach(r=>{
       x.strokeStyle=r.d?'#2e7d32':'#8c1d2c';x.lineWidth=4;rr(P+28,yy+14,30,30,7);if(r.d){x.fillStyle='#2e7d32';x.fill()}x.stroke();
       if(r.d){x.strokeStyle='#fff';x.lineWidth=5;x.beginPath();x.moveTo(P+34,yy+30);x.lineTo(P+41,yy+38);x.lineTo(P+53,yy+22);x.stroke()}
@@ -501,14 +502,26 @@ async function evShareImg(d){
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:d.title});return}}catch(e){if(e&&e.name==='AbortError')return}
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Image saved – send it on WhatsApp')}
 
+
+const tpKey=t=>t===''?'_':t;
+function tpDerived(c,tab){const k=(tab||'').toLowerCase().trim();if(!k||!c)return null;const t=S.tasks.find(t=>t.cat===c.id&&/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&t.plan&&t.plan.length);return t?clone(t.plan):null}
+function tpGet(c,tab){const m=(c.plans||{})[tpKey(tab)];return m||tpDerived(c,tab)||[]}
+function tpMut(fn){const cid=page.id,tab=pTab,y=window.scrollY;apply(st=>{const c=st.cats.find(x=>x.id===cid);if(!c)return;c.plans=c.plans||{};const k=tpKey(tab);if(!c.plans[k])c.plans[k]=tpDerived(c,tab)||[];fn(c.plans[k])},true);window.scrollTo(0,y)}
+function tpDate(c,tab){const k=(tab||'').toLowerCase().trim();const t=k&&S.tasks.find(t=>t.cat===c.id&&/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&t.due);return t?t.due:''}
+function tpPseudo(c,tab){return {title:(tab||c.name),plan:tpGet(c,tab),due:tpDate(c,tab),to:[]}}
 function evTabPlan(tab){
-  const k=tab.toLowerCase().trim();if(!k)return '';
-  const ev=S.tasks.filter(t=>/^★/.test(t.title||'')&&(t.title||'').toLowerCase().indexOf(k)>=0&&isEvCat(t));
-  return ev.map(t=>{
-    const pl=t.plan||[],tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0),dt=evDate(t);
-    return `<div class="evtab"><div class="eh"><div><b>${esc((t.title||'').replace(/^★\s*/,''))}</b><small>${dt?esc(dt)+' · ':''}${tot?dn+'/'+tot+' done':'No plan yet'}</small></div></div>`
-     +(pl.length?pl.map(g=>`<div class="eg"><h4>${esc(g.h)}</h4><div class="ei">${g.items.map(i=>`<span class="${i.done?'dn':''}">${i.done?'✓ ':''}${esc(i.t)}</span>`).join('')}</div></div>`).join(''):'<div class="eg"><small>Open the plan to add the headings.</small></div>')
-     +`<div class="eb"><button data-act="evEdit" data-id="${t.id}">✎ Edit plan</button><button data-act="evCopyT" data-id="${t.id}">📋 Copy for WhatsApp</button><button data-act="evImgT" data-id="${t.id}">🖼 Share as image</button></div></div>`}).join('')}
+  if(!page||page.k!=='cat')return '';const c=catOf(page.id);if(!c)return '';
+  const pl=tpGet(c,tab),tot=pl.reduce((n,g)=>n+g.items.length,0),dn=pl.reduce((n,g)=>n+g.items.filter(i=>i.done).length,0),nm=tab===''?'General':tab;
+  let h=`<div class="evtab evp"><div class="eh"><b>📋 Plan · ${esc(nm)}</b><small>${tot?dn+'/'+tot+' done':'Add headings (vendor / team) and tasks under them – or just tasks'}</small></div>`;
+  pl.forEach((g,gi)=>{
+    h+=`<div class="pg"><div class="pgh">`+(g.h===''?`<span class="nohd">Tasks (no heading)</span><span style="flex:1"></span>`:`<input class="inp" data-chg="tpgh" data-g="${g.id}" value="${esc(g.h)}" aria-label="Heading">`)
+      +`<button data-act="tpMv" data-g="${g.id}" data-v="-1"${gi?'':' disabled'} aria-label="Up">▲</button><button data-act="tpMv" data-g="${g.id}" data-v="1"${gi<pl.length-1?'':' disabled'} aria-label="Down">▼</button><button data-act="tpGDel" data-g="${g.id}" aria-label="Delete heading">🗑</button></div>`;
+    g.items.forEach(i=>{h+=`<div class="pit${i.done?' dn':''}"><button class="tk" data-act="tpTog" data-g="${g.id}" data-i="${i.id}" aria-label="Done">${i.done?'✓':''}</button><input class="inp" data-chg="tpit" data-g="${g.id}" data-i="${i.id}" value="${esc(i.t)}"><button class="sm" data-act="tpIDel" data-g="${g.id}" data-i="${i.id}" aria-label="Remove">✕</button></div>`});
+    h+=`<div class="pa"><input class="inp" data-chg="tpia" data-g="${g.id}" placeholder="＋ Add task${g.h?' under '+esc(g.h):''}…" enterkeyhint="done"></div></div>`});
+  h+=`<input class="inp" data-chg="tpga" placeholder="＋ New heading, e.g. Tent, Flower, Sound, Catering" enterkeyhint="done" style="border-style:dashed;margin-top:10px">`
+    +`<input class="inp" data-chg="tpna" placeholder="＋ Add a task without any heading" enterkeyhint="done" style="border-style:dashed;margin-top:8px">`
+    +`<div class="eb">`+(tot?`<button data-act="tpCopy">📋 Copy for WhatsApp</button><button data-act="tpImg">🖼 Share as image</button>`:'')+(pl.length?'':`<button data-act="tpTpl">Start from the Success Party list</button>`)+`</div></div>`;
+  return h}
 function sheetTask(){
   const d=sheet.d,isNew=sheet.isNew,s=d.status;
   const opts=(arr,sel)=>arr.map(a=>`<option value="${esc(a.v)}"${a.v===sel?' selected':''}>${esc(a.l)}</option>`).join('');
@@ -1132,9 +1145,13 @@ const H={
  fPri(el){setF('pri',el.dataset.v);renderSheet()},
  fStatus(el){const v=el.dataset.v;sheet.d.status=v;sheet.d.doneAt=v==='done'?(sheet.d.doneAt||toIso(new Date())):'';commitDraft();renderSheet()},
  qd(el){const n=+el.dataset.v;setF('due',n===0?addDays(0,17):addDays(n,17));renderSheet()},
- evEdit(el){const t=taskOf(el.dataset.id);if(!t)return;openSheet({type:'task',isNew:false,d:clone(t)});setTimeout(()=>{const b=document.querySelector('#sheet .sh-b'),e=document.querySelector('.evp');if(b&&e)b.scrollTop=e.offsetTop-60},250)},
- evCopyT(el){const t=taskOf(el.dataset.id);if(!t)return;const x=evText(t);const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(x).then(done,()=>{prompt('Copy this text',x)});else prompt('Copy this text',x)},
- evImgT(el){const t=taskOf(el.dataset.id);if(t)evShareImg(t)},
+ tpMv(el){tpMut(pl=>{const i=pl.findIndex(g=>g.id===el.dataset.g),j=i+(+el.dataset.v);if(i<0||j<0||j>=pl.length)return;[pl[i],pl[j]]=[pl[j],pl[i]]})},
+ tpGDel(el){if(!el.dataset.s){el.dataset.s=1;el.textContent='Sure?';setTimeout(()=>{if(el.isConnected){delete el.dataset.s;el.textContent='🗑'}},3000);return}const id=el.dataset.g;tpMut(pl=>{const i=pl.findIndex(g=>g.id===id);if(i>=0)pl.splice(i,1)})},
+ tpTog(el){tpMut(pl=>{const g=pl.find(x=>x.id===el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(i)i.done=!i.done})},
+ tpIDel(el){tpMut(pl=>{const g=pl.find(x=>x.id===el.dataset.g);if(g)g.items=g.items.filter(x=>x.id!==el.dataset.i)})},
+ tpTpl(){tpMut(pl=>{planFromTpl().forEach(g=>pl.push(g))})},
+ tpCopy(){const c=catOf(page.id),x=evText(tpPseudo(c,pTab));const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(x).then(done,()=>{prompt('Copy this text',x)});else prompt('Copy this text',x)},
+ tpImg(){evShareImg(tpPseudo(catOf(page.id),pTab))},
  evCopy(){const t=evText(sheet.d);const done=()=>toast('Copied – paste it in the WhatsApp group');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>{prompt('Copy this text',t)});else prompt('Copy this text',t)},
  evImg(){evShareImg(sheet.d)},
  planTpl(){sheet.d.plan=(sheet.d.plan||[]).concat(planFromTpl());commitDraft();rsKeep()},
@@ -1152,7 +1169,7 @@ const H={
  ptab(el){pTab=el.dataset.v;render()},
  tabs(){openSheet({type:'tabs',id:page.id})},
  addTab(el){const n=($('nt').value||'').trim();if(!n)return;const id=el.dataset.id;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=c.tabs||[];if(c.tabs.indexOf(n)<0)c.tabs.push(n)});renderSheet()},
- delTab(el){const id=el.dataset.id,n=el.dataset.v;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';renderSheet()},
+ delTab(el){const id=el.dataset.id,n=el.dataset.v;apply(s=>{const c=s.cats.find(x=>x.id===id);c.tabs=(c.tabs||[]).filter(x=>x!==n);if(c.plans)delete c.plans[n];s.tasks.forEach(t=>{if(t.cat===id&&t.tab===n)t.tab=''})});if(pTab===n)pTab='all';renderSheet()},
  mvCat(el){const id=sheet.id,v=el.dataset.v;apply(s=>{const t=s.tasks.find(x=>x.id===id);t.cat=v;t.tab=''});renderSheet()},
  mvTab(el){const id=sheet.id,v=el.dataset.v;apply(s=>{s.tasks.find(x=>x.id===id).tab=v});renderSheet()},
  addCat(){const n=$('nc').value.trim();if(!n)return;apply(s=>{s.cats.push({id:'c'+uid(),name:n,color:$('nc-col').value})});renderSheet()},
@@ -1168,7 +1185,12 @@ document.addEventListener('change',e=>{
   if(k==='img'||k==='doneImg'){const f=el.files&&el.files[0];if(f)readImg(f,url=>{setF(k,url);renderSheet()});return}
   if(k==='mvdt'){const id=sheet.id;apply(s=>{s.tasks.find(x=>x.id===id).due=v});renderSheet();return}
   if(k==='catname'){apply(s=>{const c=s.cats.find(x=>x.id===el.dataset.id);if(c&&v.trim())c.name=v.trim()});return}
-  if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;renderSheet();return}
+  if(k==='tabname'){const o=el.dataset.old,n=v.trim(),id=el.dataset.id;if(!n||n===o){el.value=o;return}apply(s=>{const c=s.cats.find(x=>x.id===id);if(c.tabs.indexOf(n)>=0)return;c.tabs=c.tabs.map(x=>x===o?n:x);if(c.plans&&c.plans[o]){c.plans[n]=c.plans[o];delete c.plans[o]}s.tasks.forEach(t=>{if(t.cat===id&&t.tab===o)t.tab=n})});if(pTab===o)pTab=n;renderSheet();return}
+  if(k==='tpgh'){const id=el.dataset.g,t=v.trim();if(!t){const g=tpGet(catOf(page.id),pTab).find(x=>x.id===id);el.value=g?g.h:'';return}tpMut(pl=>{const g=pl.find(x=>x.id===id);if(g)g.h=t});return}
+  if(k==='tpit'){const gi=el.dataset.g,ii=el.dataset.i,t=v.trim();if(!t){const g=tpGet(catOf(page.id),pTab).find(x=>x.id===gi),i=g&&g.items.find(x=>x.id===ii);el.value=i?i.t:'';return}tpMut(pl=>{const g=pl.find(x=>x.id===gi),i=g&&g.items.find(x=>x.id===ii);if(i)i.t=t});return}
+  if(k==='tpia'){const gi=el.dataset.g,t=v.trim();if(!t)return;tpMut(pl=>{const g=pl.find(x=>x.id===gi);if(g)g.items.push({id:pid2(),t:t,done:false})});const n=document.querySelector('[data-chg="tpia"][data-g="'+gi+'"]');if(n)n.focus();return}
+  if(k==='tpga'){const t=v.trim();if(!t)return;tpMut(pl=>{pl.push({id:pid2(),h:t,items:[]})});return}
+  if(k==='tpna'){const t=v.trim();if(!t)return;tpMut(pl=>{let g=pl.find(x=>x.h==='');if(!g){g={id:pid2(),h:'',items:[]};pl.unshift(g)}g.items.push({id:pid2(),t:t,done:false})});const n=document.querySelector('[data-chg="tpna"]');if(n)n.focus();return}
   if(k==='pgh'){const g=planGrp(el.dataset.g);if(g&&v.trim()){g.h=v.trim();commitDraft()}else if(g)el.value=g.h;return}
   if(k==='pit'){const g=planGrp(el.dataset.g),i=g&&g.items.find(x=>x.id===el.dataset.i);if(i&&v.trim()){i.t=v.trim();commitDraft()}else if(i)el.value=i.t;return}
   if(k==='pia'){const g=planGrp(el.dataset.g);if(!g||!v.trim())return;g.items.push({id:pid2(),t:v.trim(),done:false});commitDraft();rsKeep();const n=document.querySelector('[data-chg="pia"][data-g="'+g.id+'"]');if(n)n.focus();return}
@@ -1183,7 +1205,7 @@ document.addEventListener('keydown',e=>{const el=e.target;if(!el||!el.dataset)re
   if(el.dataset.ttl&&e.key==='Enter'){e.preventDefault();el.blur();return}
   if(el.id==='cmp'&&e.key==='Enter'){e.preventDefault();addFromComposer();return}
   if(el.id==='f-title'&&e.key==='Enter'&&sheet&&sheet.isNew){H.addTask();return}
-  if(el.dataset.chg==='catname'&&e.key==='Enter'){el.blur()}});
+  if(/^(catname|pia|pga|tpia|tpga|tpna|tpit|tpgh|pit|pgh)$/.test(el.dataset.chg||'')&&e.key==='Enter'){el.blur()}});
 
 /* ===== swipe on a task: right = Done, left = quick edit ===== */
 let sw=null;
