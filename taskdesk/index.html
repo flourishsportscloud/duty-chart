@@ -455,7 +455,7 @@ const TOK='fis-taskdesk-tok',OB='fis-taskdesk-outbox';
 let TOKEN=null,WHO='',outbox={},revSeen='',flushing=false,backoff=1000,pollT=null,kT=null;
 try{TOKEN=localStorage.getItem(TOK)}catch(e){}
 try{outbox=JSON.parse(localStorage.getItem(OB)||'{}')||{}}catch(e){outbox={}}
-let metaOK=false;try{delete outbox.m}catch(e){}   /* category/heading data is only ever written after this page has loaded the server copy */
+const BGMODE=/[?&]bg=1/.test(location.search);let metaOK=false;try{delete outbox.m}catch(e){}   /* category/heading data is only ever written after this page has loaded the server copy */
 async function api(fn,args){
   if(!API)throw Object.assign(new Error('Server not connected yet'),{code:'noapi'});
   let r;try{r=await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],code:TOKEN})})}
@@ -472,12 +472,12 @@ function persist(prev,next){
   const pm=new Map(prev.tasks.map(t=>[t.id,JSON.stringify(t)])),nm=new Map(next.tasks.map(t=>[t.id,t]));
   nm.forEach((t,id)=>{if(pm.get(id)!==JSON.stringify(t))outbox['t:'+id]={k:'t',id:id,d:t}});
   pm.forEach((j,id)=>{if(!nm.has(id))outbox['t:'+id]={k:'d',id:id}});
-  if(metaOK&&JSON.stringify(metaOf(prev))!==JSON.stringify(metaOf(next)))outbox.m={k:'m',d:metaOf(next)};
+  if(metaOK&&!BGMODE&&JSON.stringify(metaOf(prev))!==JSON.stringify(metaOf(next)))outbox.m={k:'m',d:metaOf(next)};
   saveOutbox();kick();if(TP.tok){clearTimeout(tpT);tpT=setTimeout(()=>tpSync(),1500)}}
 function kick(){clearTimeout(kT);kT=setTimeout(flush,60)}
 async function flush(){
   if(flushing||!TOKEN)return;
-  const keys=Object.keys(outbox).filter(k=>k!=='m'||metaOK);if(!keys.length)return;
+  const keys=Object.keys(outbox).filter(k=>k!=='m'||(metaOK&&!BGMODE));if(!keys.length)return;
   flushing=true;const sent=keys.map(k=>[k,outbox[k]]);
   try{
     const r=await api('put',[sent.map(x=>x[1])]);
