@@ -953,9 +953,11 @@ const TPK='fis-taskdesk-tptok';
 const TP={tok:'',members:[],tasks:{},rev:'',ok:false,busy:false};
 try{TP.tok=localStorage.getItem(TPK)||''}catch(e){}
 async function tpApi(fn,args,tok){
-  let r;try{r=await fetch(TPAPI,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],token:tok===undefined?TP.tok:tok})})}
-  catch(e){throw new Error('No connection.')}
-  let j;try{j=await r.json()}catch(e){throw new Error('Tasks & Projects did not answer.')}
+  let r;const ac=(typeof AbortController!=='undefined')?new AbortController():null,tmo=ac?setTimeout(()=>ac.abort(),30000):0;
+  try{r=await fetch(TPAPI,{method:'POST',redirect:'follow',signal:ac?ac.signal:undefined,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args||[],token:tok===undefined?TP.tok:tok})})}
+  catch(e){if(tmo)clearTimeout(tmo);throw new Error('No connection.')}
+  let j;try{j=await r.json()}catch(e){if(tmo)clearTimeout(tmo);throw new Error('Tasks & Projects did not answer.')}
+  if(tmo)clearTimeout(tmo);
   if(!j.ok){const er=new Error(j.err||'Could not reach Tasks & Projects');er.login=!!j.login;throw er}
   return j.v}
 async function tpLogin(n,p){try{const v=await tpApi('login_diary',[n,p],'');TP.tok=v.token;try{localStorage.setItem(TPK,TP.tok)}catch(e){}}catch(e){TP.tok=''}}
