@@ -1013,7 +1013,8 @@ async function tpAuto(){
     /* Desk plan items (the checklist lines under each heading) -> Tasks & Projects tasks, so the same content shows there under the same tab and heading.
        One-way: Desk is the source. Ids 'dp-<item id>' are fixed, so two open browsers never duplicate. Done items are not sent. */
     {let PI={};try{PI=JSON.parse(localStorage.getItem('fis-taskdesk-pitems')||'{}')||{}}catch(e){}
-     let pd=false,cnt=0;
+     let PE={};try{PE=JSON.parse(localStorage.getItem('fis-taskdesk-pierr')||'{}')||{}}catch(e){}
+     let pd=false,pe=false,cnt=0;
      for(const c of S.cats){const r=TPROUTE[tpRKey(c.name)];if(!r)continue;
        const pids=[];r.p.forEach(n=>{const m=tpMember(n);if(m&&pids.indexOf(m.id)<0)pids.push(m.id)});if(!pids.length)continue;
        for(const tk of Object.keys(c.plans||{})){const tab=tk==='_'?r.tab:tk;
@@ -1025,15 +1026,16 @@ async function tpAuto(){
                dt0=(h.due&&String(h.due).slice(0,10))||'',
                dt=dt0||(S.tasks.filter(x=>x.cat===c.id&&x.status!=='done'&&(x.tab||'_')===(tk==='_'?'_':tk)&&x.due).map(x=>x.due.slice(0,10)).filter(d=>d>=today).sort()[0])||toIso(new Date(Date.now()+30*864e5)).slice(0,10),
                sig=it.t+'|'+note+'|'+dt0+'|'+(dt0?'':dt);
-             if(PI[it.id]===sig)continue;
+             if(PI[it.id]===sig||PE[it.id])continue;
              try{
                if(!PI[it.id]){
                  try{await tpApi('ev_set',['tasks/'+key,{title:String(it.t).slice(0,200),note:note+(dt0?'':' · no deadline set in Desk'),date:dt,time:'',assignees:pids,priority:'normal',approval:false}])}
                  catch(e){if(!/exist|already|taken/i.test(e.message||''))throw e}
                }else{await tpApi('ev_act',[key,'edit',{fields:{title:String(it.t).slice(0,200),note:note+(dt0?'':' · no deadline set in Desk'),date:dt},force:1}])}
                PI[it.id]=sig;pd=true;cnt++;
-             }catch(e){cnt++}
+             }catch(e){cnt++;PE[it.id]=String(e&&e.message||e).slice(0,120);pe=true}
            }}}}
+     if(pe){try{localStorage.setItem('fis-taskdesk-pierr',JSON.stringify(PE))}catch(e){}}
      if(pd){try{localStorage.setItem('fis-taskdesk-pitems',JSON.stringify(PI))}catch(e){}TP.rev=''}}
     /* Tasks & Projects -> Desk (given by the Director's team admins) */
     const have={};S.tasks.forEach(x=>{if(x.link)have[x.link]=1;have[x.id]=1});
