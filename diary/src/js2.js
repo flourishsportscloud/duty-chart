@@ -153,7 +153,7 @@ function reportFor(c, withNames){
     const k = counts(c, s), label = (PRE_NAME[c] ? PRE_NAME[c] : "Class " + ORD[c]) + " " + s;
     lines.push("*" + label + " - Present - " + k.present + "/" + k.total + "*" + (secDone(c, s) ? "" : " _(not submitted yet)_"));
     const rem = [];
-    (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.r && m.r.trim()) rem.push(firstName(n) + " - " + m.r.trim().replace(/\s+/g," ")); });
+    (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.r && m.r.trim()) rem.push(firstName(n, c) + " - " + m.r.trim().replace(/\s+/g," ")); });
     if (rem.length) rem.forEach((t,i) => lines.push((i+1) + ". " + t)); else lines.push("NA");
     const extra = [];
     DCATS.filter(x => !["def","nb"].includes(x.k)).forEach(x => { const n = (ROSTER[c][s] || []).filter((nm,i) => x.test(mark(c,s,i))).length; if (n) extra.push(x.l + ": " + n); });
@@ -210,7 +210,8 @@ function rpLogoImg(){ if (rpLogo) return rpLogo; rpLogo = new Image(); rpLogo.on
 function rpData(c, only){
   return sections(c).filter(s => (ROSTER[c][s] || []).length && (!only || s === only)).map(s => {
     const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [], abs = [];
-    names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0]; if (m.a === 1) abs.push(fn);
+    const dup = sameFirst(c);
+    names.forEach((n, i) => { const m = mark(c, s, i), fn = shortName(n, c, dup); if (m.a === 1) abs.push(fn);
       DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({i, n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
       if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
         rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });

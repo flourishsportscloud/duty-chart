@@ -131,7 +131,7 @@ function renderSms(box, all){
   const h2 = el("h2", null, open.length + " SMS to send"); h2.appendChild(el("small", null, (all.length - open.length) + " sent · counted up to " + nice(date) + " · Diary not brought after 2 days, others after 3")); hp.appendChild(h2);
   hp.appendChild(btn("btn ghost sm", "Copy for Excel", () => {
     const rows = [["Class","Section","Roll","Name","Category","Days in a row","SMS","Status","Sent time"].join("\t")];
-    all.forEach(it => rows.push([it.c, it.s, it.i + 1, it.nm, LABEL[it.cat], it.n, smsText(firstName(it.nm), it.cat, it.n).replace(/\n/g, " "), it.sent ? "Sent" : "To send", it.sent && it.rec.sentAt ? fmtT(it.rec.sentAt) : ""].join("\t")));
+    all.forEach(it => rows.push([it.c, it.s, it.i + 1, it.nm, LABEL[it.cat], it.n, smsText(firstName(it.nm, it.c), it.cat, it.n).replace(/\n/g, " "), it.sent ? "Sent" : "To send", it.sent && it.rec.sentAt ? fmtT(it.rec.sentAt) : ""].join("\t")));
     copyText(rows.join("\n"), all.length + " rows copied");
   }));
   head.appendChild(hp); box.appendChild(head);
@@ -145,7 +145,7 @@ function renderSms(box, all){
     h.appendChild(el("span","pill " + (it.sent ? "t-ok" : "t-bad"), it.sent ? "Sent" : "To send"));
     card.appendChild(h);
     const m = el("div","rc-m"); m.appendChild(el("span","tag t-" + CAT[it.cat].tone, LABEL[it.cat])); m.appendChild(el("span", null, it.n + " days in a row")); card.appendChild(m);
-    const msg = smsText(firstName(it.nm), it.cat, it.n);
+    const msg = smsText(firstName(it.nm, it.c), it.cat, it.n);
     card.appendChild(el("div","sms-q", msg));
     if (it.sent) card.appendChild(el("div","rc-m", "Sent " + (it.rec.sentAt ? fmtT(it.rec.sentAt) : dmy(it.rec.sentOn)) + (it.rec.by ? " by " + it.rec.by : "") + (it.rec.remark ? " · " + it.rec.remark : "")));
     const a = el("div","sms-a");

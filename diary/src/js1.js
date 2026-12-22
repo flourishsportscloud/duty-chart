@@ -78,7 +78,19 @@ function getDoc(c){ const id = docId(c); if (!docs[id]) docs[id] = {date, cls:c,
 function sections(c){ return Object.keys(ROSTER[c] || {}); }
 function key(s, i){ return s + "-" + (i+1); }
 function mark(c, s, i, dt){ const d = docs[docId(c, dt)]; return (d && d.m[key(s,i)]) || {}; }
-function firstName(n){ return n.trim().split(/\s+/)[0].toUpperCase(); }
+/* Two students in one class with the same first name – same or different spelling (Ram / Raam) – are shown with their
+   last name too (Ram Bishnoi, Raam Vashisht). Everyone else is shown by first name only. (Director, 22 Dec 2026) */
+function nameKey(f){ let s = String(f || "").toLowerCase().replace(/[^a-z]/g, "");
+  if (/^(md|mohd|moh?amm?[ae]d|muh?amm?[ae]d)$/.test(s)) return "muhamad";
+  s = s.replace(/ph/g, "f").replace(/([bcdgjkt])h/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/q/g, "k").replace(/y/g, "i")
+       .replace(/ee/g, "i").replace(/oo/g, "u").replace(/(.)\1+/g, "$1");
+  return s.length > 2 ? s.replace(/a$/, "") : s; }
+function sameFirst(c){ const all = [], cnt = {}; sections(c).forEach(s => (ROSTER[c][s] || []).forEach(n => all.push(n)));
+  all.forEach(n => { const k = nameKey(n.trim().split(/\s+/)[0]); cnt[k] = (cnt[k] || 0) + 1; });
+  return new Set(all.filter(n => cnt[nameKey(n.trim().split(/\s+/)[0])] > 1).map(n => n.trim().toLowerCase())); }
+function shortName(n, c, dup){ const p = String(n || "").trim().split(/\s+/); if (p.length < 2 || c == null || !ROSTER[c]) return p[0];
+  return (dup || sameFirst(c)).has(String(n).trim().toLowerCase()) ? p[0] + " " + p[p.length - 1] : p[0]; }
+function firstName(n, c){ return shortName(n, c).toUpperCase(); }
 function title(n){ return n.trim().split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
 
 /* ---------- saving marks ---------- */
