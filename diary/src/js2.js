@@ -153,7 +153,7 @@ function reportFor(c, withNames){
     const k = counts(c, s), label = (PRE_NAME[c] ? PRE_NAME[c] : "Class " + ORD[c]) + " " + s;
     lines.push("*" + label + " - Present - " + k.present + "/" + k.total + "*" + (secDone(c, s) ? "" : " _(not submitted yet)_"));
     const rem = [];
-    (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.r && m.r.trim()) rem.push(firstName(n) + " - " + m.r.trim().replace(/\s+/g," ")); });
+    (ROSTER[c][s] || []).forEach((n,i) => { const m = mark(c,s,i); if (m.r && m.r.trim()) rem.push(firstName(n, c) + " - " + m.r.trim().replace(/\s+/g," ")); });
     if (rem.length) rem.forEach((t,i) => lines.push((i+1) + ". " + t)); else lines.push("NA");
     const extra = [];
     DCATS.filter(x => !["def","nb"].includes(x.k)).forEach(x => { const n = (ROSTER[c][s] || []).filter((nm,i) => x.test(mark(c,s,i))).length; if (n) extra.push(x.l + ": " + n); });
@@ -210,7 +210,8 @@ function rpLogoImg(){ if (rpLogo) return rpLogo; rpLogo = new Image(); rpLogo.on
 function rpData(c, only){
   return sections(c).filter(s => (ROSTER[c][s] || []).length && (!only || s === only)).map(s => {
     const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [], abs = [];
-    names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0]; if (m.a === 1) abs.push(fn);
+    const dup = sameFirst(c);
+    names.forEach((n, i) => { const m = mark(c, s, i), fn = shortName(n, c, dup); if (m.a === 1) abs.push(fn);
       DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
       if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
         rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });
@@ -275,7 +276,7 @@ function rpCanvas(c, only){
             if (z.sms) R(L - 12, yy2, inner + 24, h, 20, "#FFF4E6"); else if (i && paint) { x.fillStyle = "#ECE6D8"; for (let q = L; q < L + inner; q += 12) x.fillRect(q, yy2, 6, 2); }
             T((i + 1) + ".", L, yy2 + 35, f("700", 27), "#9AA0AC");
             T(z.n, L + 50, yy2 + 35, f("700", 28), z.sms ? "#C2410C" : "#1B2433");
-            chip(z.l, L + 240, yy2 + 5, f("700", 23), col[0], col[1]);
+            chip(z.l, L + Math.max(240, 70 + d.items.reduce((w, q) => Math.max(w, tw(q.n, f("700", 28))), 0)), yy2 + 5, f("700", 23), col[0], col[1]);
             T((z.sms ? "📩 SMS · " : "") + "(" + z.d + (z.d > 1 ? " days)" : " day)"), L + inner, yy2 + 35, f(z.sms ? "800" : "600", 24), z.sms ? "#C2410C" : "#6B7280", "right");
             yy2 += h + 2;
           });
