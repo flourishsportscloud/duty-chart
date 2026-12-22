@@ -582,6 +582,8 @@ function byLine(r,e){ const j=DOCS[r.dp], k=slotOf(r,e); if(!j||!j[k+'_by']) ret
 const VIEWERS=['1hpkpdjxaf105','1vut0erx8m94h','1hkv5s2x5ymsg','wj56ym193nows','wixt2s193dbkm','1svlg0a1imaq08','1km2jdpxojekf','14sca5akd6lrw','wj4eyr193sw0x','1hkvo5ox5z20e','7ire5c1vbmuki','19icgwg1nunenm','17uw0dvkup68h','82fqvh1vvbdtb','7pnndb1va8iul','1hpns37xai3pt','1vv9pknx964d1','7ngdnb1v812lx','1cvl39e11w0srk','rgj2s61dk0i44','1xx3j1kd5du6i','86831w1vqvo7q'];
 const canDash=()=>ROLE==='admin'||ROLE==='pl'||VIEWERS.indexOf(h36('v|'+ME.trim().toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g,'')))>=0;
 function askName(){ lock(); }
+/* the tab a task is listed under comes from its own class (Hindi stays with Hindi), not from the tab that was open when it was added */
+const fixG=(g,cs,s)=>(g==='Hindi'||isHindi(s))?'Hindi':(!g||ORDER.indexOf(g)>=0)?'Class '+String(cs).slice(0,-1):g;
 function records(){
   OV={subAdd:[],subRm:{}};
   const out=[];
@@ -589,7 +591,7 @@ function records(){
   Object.keys(DOCS).forEach(p=>{ const n=noteOf(p); if(!n) return;
     if(p.indexOf('status/'+PFX+'s.')===0){ if(n.rm&&!(n.w==='mid'&&n.k==='English'&&PFX==='t6.'&&Number((DOCS[p]||{}).note_at||0)<SUB_VOID_BEFORE)) OV.subRm[n.w+'|'+n.k]=1; else if(!n.rm) OV.subAdd.push({k:n.k,wing:n.w}); return; }
     if(p.indexOf('status/'+PFX+'a.')!==0||n.rm||!n.d) return;
-    const kd=n.k==='check'?'check':'prep', r=mkRec(kd,n.d,n.c,n.s,n.l,null,(kd==='check'&&n.i)?String(n.i).split('|'):null); if(kd==='prep'&&n.i){ const ks=String(n.i).split(','); r.els=ELEMS.filter(x=>ks.indexOf(x[0])>=0).map(x=>({name:x[1],due:r.due})); } r.id='a|'+p; r.els.forEach(e=>e.id=r.id+'|'+e.name); if(n.e){ r.due=n.e; r.els.forEach(e=>e.due=n.e); } r.dp=p; r.added=true; r.t=n.t||r.t; r.g=n.g||r.g; r.wing=n.w||r.wing; out.push(r); });
+    const kd=n.k==='check'?'check':'prep', r=mkRec(kd,n.d,n.c,n.s,n.l,null,(kd==='check'&&n.i)?String(n.i).split('|'):null); if(kd==='prep'&&n.i){ const ks=String(n.i).split(','); r.els=ELEMS.filter(x=>ks.indexOf(x[0])>=0).map(x=>({name:x[1],due:r.due})); } r.id='a|'+p; r.els.forEach(e=>e.id=r.id+'|'+e.name); if(n.e){ r.due=n.e; r.els.forEach(e=>e.due=n.e); } r.dp=p; r.added=true; r.t=n.t||r.t; r.g=fixG(n.g,r.cs,r.s); r.wing=n.w||r.wing; out.push(r); });
   return out
   .sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(+a.c)-(+b.c)||(a.cs<b.cs?-1:1)); }
 const hash=s=>{let h=7;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return h};
@@ -749,7 +751,7 @@ function renderManage(all){
     el('p',{class:'note',text:'To reassign, move or remove a lesson, select "Change" on it below. Every change is saved for all staff with your name.'}),
     el('b',{text:'Add a lesson for '+kindWord}),
     el('div',{class:'form'},el('label',{},'Class',fCls),el('label',{},'Subject',fSb),el('label',{},'Lesson',fLes),el('label',{},seg==='prep'?'Lesson start date':'Date received',fDate),el('label',{},'Staff',fT),el('label',{},'Or a new staff name',fNew),
-      el('button',{type:'button',class:'btn',onclick:()=>{ if(!fSb.value.trim()){fSb.focus();return} if(!fLes.value.trim()||!fDate.value){fLes.focus();return} pushAdd({kind:seg,d:fDate.value,cs:fCls.value,s:fSb.value.trim(),g:subj,l:fLes.value.trim(),t:fNew.value.trim()||fT.value});fLes.value=''}},'Add lesson')),
+      el('button',{type:'button',class:'btn',onclick:()=>{ if(!fSb.value.trim()){fSb.focus();return} if(!fLes.value.trim()||!fDate.value){fLes.focus();return} pushAdd({kind:seg,d:fDate.value,cs:fCls.value,s:fSb.value.trim(),g:fixG(subj,fCls.value,fSb.value.trim()),l:fLes.value.trim(),t:fNew.value.trim()||fT.value});fLes.value=''}},'Add lesson')),
     el('b',{text:'Groups'}),
     el('div',{class:'form'},el('label',{},'New group name',fSub),
       el('button',{type:'button',class:'btn',onclick:()=>{const k=fSub.value.trim(); if(!k){fSub.focus();return} subj=k;teacher='All';pushSub(k,wing,0)}},'Add group'),
@@ -900,7 +902,7 @@ function renderDocs(){
 /* ===== v2: own-work view for teachers, remarks, change history, quick add, dashboard with WhatsApp ===== */
 const firstOf=n=>String(n||'').trim().toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g,'');
 const isMe=n=>!!ME&&(firstOf(n)===firstOf(ME)||String(n).trim().toLowerCase()===ME.trim().toLowerCase());
-function applyNote(r,n){ if(!n||(!n.t&&!n.e&&!n.i&&!n.l&&!n.s&&!n.c)) return r; const c=Object.assign({},r); if(n.l) c.l=n.l; if(n.s) c.s=n.s; if(n.c&&/^(?:[1-9]|1[01])[A-C]$/.test(n.c)){ c.cs=n.c; c.c=n.c.replace(/[A-C]$/,''); } if(n.t){c.t=n.t;c.g=n.g||r.g;c.wing=n.w||r.wing} if(n.i&&r.kind==='check'){ c.els=String(n.i).split('|').filter(Boolean).map(nm=>r.els.find(e=>e.name===nm)||{id:r.id+'|'+nm,name:nm,due:r.due,fresh:1}); } if(n.e){c.due=n.e;c.els=c.els.map(e=>Object.assign({},e,{due:n.e}))} return c; }
+function applyNote(r,n){ if(!n||(!n.t&&!n.e&&!n.i&&!n.l&&!n.s&&!n.c)) return r; const c=Object.assign({},r); if(n.l) c.l=n.l; if(n.s) c.s=n.s; if(n.c&&/^(?:[1-9]|1[01])[A-C]$/.test(n.c)){ c.cs=n.c; c.c=n.c.replace(/[A-C]$/,''); } if(n.t){c.t=n.t;c.g=fixG(n.g||r.g,c.cs,c.s);c.wing=n.w||r.wing} if(n.i&&r.kind==='check'){ c.els=String(n.i).split('|').filter(Boolean).map(nm=>r.els.find(e=>e.name===nm)||{id:r.id+'|'+nm,name:nm,due:r.due,fresh:1}); } if(n.e){c.due=n.e;c.els=c.els.map(e=>Object.assign({},e,{due:n.e}))} return c; }
 function edItems(r){ if(r.kind!=='check') return undefined; const t=ticks('ed-items'); return (t.length?t:r.els.map(e=>e.name)).join('|'); }
 function stamp(ms){ const d=new Date(ms); let h=d.getHours(); const ap=h<12?'AM':'PM'; h=h%12||12; return d.getDate()+' '+MO[d.getMonth()]+', '+h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap; }
 /* change history: last few changes per item, with time and name */
@@ -948,7 +950,7 @@ function renderManage2(all){
       const s=cut(fS.value,22), l=cut(fL.value,30), ss=ticks('qa-secs'); let it=ticks('qa-items'); if(!prep&&cut(fO.value,18)) it=it.concat(cut(fO.value,18).replace(/[|]/g,' '));
       if(!s){fS.focus();return} if(!l){fL.focus();return} if(!it.length){toast('Tick at least one item.',1);return} if(!ss.length){toast('Tick at least one section.',1);return} if(!fD.value){fD.focus();return}
       const jobs=[]; let toCm=0;
-      ss.forEach(cs=>{ const cm=CMGR[cs.slice(0,-1)], auto=!fT.value||(fT.value===myName&&myName!==cm), nb=(!prep&&!isHindi(s)&&cm&&auto)?it.filter(cmItem):[], rest=it.filter(x=>nb.indexOf(x)<0), mk=(t,items)=>({c:cs,k:seg,d:fD.value,s,l,t,g:subj,w:wing,i:items.join(prep?',':'|'),e:fE.value||''});
+      ss.forEach(cs=>{ const cm=CMGR[cs.slice(0,-1)], auto=!fT.value||(fT.value===myName&&myName!==cm), nb=(!prep&&!isHindi(s)&&cm&&auto)?it.filter(cmItem):[], rest=it.filter(x=>nb.indexOf(x)<0), mk=(t,items)=>({c:cs,k:seg,d:fD.value,s,l,t,g:fixG(subj,cs,s),w:wing,i:items.join(prep?',':'|'),e:fE.value||''});
         if(rest.length) jobs.push(mk(fT.value,rest)); if(nb.length){ jobs.push(mk(cm,nb)); toCm++; } });
       if(jobs.some(j=>JSON.stringify(j).length>198)){toast('Please shorten the lesson name or tick fewer items.',1);return}
       jobs.forEach((j,i)=>push('status/'+PFX+'a.'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),{note:JSON.stringify(j)},i===jobs.length-1?'Added for '+ss.join(', ')+(toCm?'. Notebooks given to the class manager.':''):''));
