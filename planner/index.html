@@ -1071,7 +1071,7 @@ async function dayImage(dates){
   y+=14;});
  const fy=H-FOOT+10;c.fillStyle='#e4c46a';c.fillRect(PAD,fy,W-PAD*2,3);
  c.fillStyle='#19345F';c.font='700 32px '+SERIF;c.textAlign='center';c.fillText('Flourish International School, Bikaner',W/2,fy+54);
- c.fillStyle='#6b7390';c.font='500 24px '+SANS;c.fillText('Activity Planner  ·  Office of the Director',W/2,fy+94);c.textAlign='left';
+ c.fillStyle='#6b7390';c.font='500 24px '+SANS;c.fillText('Activity Planner  ·  Office of the Dean of Academics',W/2,fy+94);c.textAlign='left';
  return cv;
 }
 
@@ -1309,12 +1309,39 @@ async function poll(){
  if(document.hidden||!TOKEN||!RS.ready||RS.busy||RS.t||document.querySelector('.modal-bg'))return;
  try{const d=await api('get',[RS.rev]);if(d.same||!d.doc||d.doc.rev===RS.rev)return;
   if(applyRemote(d.doc)){RS.srv=d.rev;toast('Plan updated');}}catch(e){if(e.code==='auth')signOut(true);}}
+
+/* 22 Dec 2026 one-time admin patch: new Pre-Board Part B dates (Class 10) + 9B Maths/Sanskrit dates (PA-2 sheet) */
+const PB_SYL_SC='Chemistry L 3, 4 · Biology L 7, 8, 13 · Physics L 11, 12';const PB_SYL_HI='संचयन पाठ 1, 2, 3 · रचनात्मक लेखन, व्यावहारिक व्याकरण, अपठित गद्यांश';
+const PARTB=[
+ ['2026-12-23','S.St. (10A & 10B)','Geography L 1–7 · Economics L 1–4'],
+ ['2026-12-26','Computer (10A & 10B)','Part A Unit 3, 4, 5 · Part B Unit 3, 4'],
+ ['2026-12-30','10A Science · 10B Hindi','10A Science: '+PB_SYL_SC+' · 10B Hindi: '+PB_SYL_HI],
+ ['2027-01-06','English (10A & 10B)','FF Lessons & Poems 5, 6, 7, 8, 9 · FP Lessons 6, 7, 8, 9 · Analytical Paragraph, Order Letter, Letter of Enquiry, Tenses & Conditionals, Modals, Subject-verb Concord, Reported Speech, Determiners'],
+ ['2027-01-11','Maths (10A & 10B)','Lessons 8, 9, 10, 11, 12, 13, 14'],
+ ['2027-01-14','10A Hindi · 10B Science','10A Hindi: '+PB_SYL_HI+' · 10B Science: '+PB_SYL_SC]];
+function applyDec22Patch(){
+ let ch=false;
+  events.forEach(e=>{
+  if(e.title!=='PA2 Exam'||!e.subj||!e.subj['9'])return;
+  if(e.date==='2026-12-19'&&/9B Maths/.test(e.subj['9'])){
+   e.subj['9']='9A English · 9B Sanskrit';
+   e.syl['9']='9A English I: Kaveri Lessons 6, 7, Poems 6, 7 · English II: Letter to the Editor, Reported Speech, Active & Passive Voice, Non-Finites, Conditional Clauses · 9B Sanskrit: L 1, 2, 3, पठ्, चल्, लिख्, गम् धातुरूप लट्, लृट्, लङ् लकार, ब्रह्मन्, गुणिन् पुल्लिंग शब्द रूप';ch=true;}
+  if(e.date==='2026-12-22'&&/9B Sanskrit/.test(e.subj['9'])){
+   e.subj['9']='9A Maths · 9B Maths';
+   e.syl['9']='9A & 9B Maths: Part 1 Lessons 7, 8 · Part 2 Lessons 9, 10';ch=true;}
+ });
+ if(!events.some(e=>e.pb)){
+  for(let i=events.length-1;i>=0;i--){const e=events[i];if(e.title==='Pre-Board Exam'&&e.date>='2026-12-19'&&(e.classes||[]).join()==='10'){events.splice(i,1);ch=true;}}
+  PARTB.forEach(r=>{events.push({id:newId(),date:r[0],title:'Pre-Board Exam – Part B',type:'exam',classes:['10'],note:'',subj:{'10':r[1]},syl:{'10':r[2]},pb:true});});
+  ch=true;}
+ return ch;}
 async function boot(){
  if(!API){applyMe(null);setSync('off');return;}
  if(!TOKEN){showLogin();return;}
  try{setSync('loading');const d=await api('get',[]);applyMe(d.me);RS.srv=d.rev||'';
   if(d.doc&&d.doc.events){applyRemote(d.doc);RS.ready=true;setSync(VIEW?'ro':'saved');
-   if(!VIEW){const g=events.find(e=>e.id==='e51'&&!e.p1&&e.title==='Graduation Day');if(g){g.classes=['UKG'];g.note='Graduation – UKG (Mar 2027)';g.p1=true;save();render();}}}
+   if(!VIEW){const g=events.find(e=>e.id==='e51'&&!e.p1&&e.title==='Graduation Day');if(g){g.classes=['UKG'];g.note='Graduation – UKG (Mar 2027)';g.p1=true;save();render();}
+    if(applyDec22Patch()){save();render();}}}
   else if(!VIEW){try{const sd=await(await fetch('seed.json',{cache:'no-store'})).json();if(sd&&sd.events)applyRemote(sd);}catch(e){}RS.ready=true;await doPush();}
   else{RS.ready=true;setSync('ro');}
   startPoll();
