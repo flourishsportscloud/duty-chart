@@ -412,10 +412,13 @@ function renderDutyVeh(){
    '<div class="stick"><label class="f" style="margin:0">Arrival time</label><input type="time" id="arrT" value="'+esc(vd.arr||'')+'"><button class="btn" id="saveV" '+(c.U&&!dirty?'':'')+'>'+(vd.submitted?(dirty?'Update Attendance':'Saved ✓'):'Submit Attendance')+'</button><span class="muted">'+(dirty?'Changes not yet submitted':'')+'</span></div>';
 }
 /* 18 Dec: a child added to ANOTHER vehicle's "Today only" list is shown on his own vehicle too ("Today in Auto 8") */
-function exAway(id){const k=KID[id];if(!k)return null;for(const v of VEH){if(v.k===k.v)continue;const vd=S.veh[v.k]||{};for(const x in (vd.extra||{})){const e=vd.extra[x];if(e&&e.id===id&&(vd.marks||{})[x]!=='A')return v.l}}return null}
+/* 23 Dec: a child typed by name (not picked from the list) into another vehicle's "Today only" list is matched by name (+ class) */
+const exNorm=s=>String(s||'').toLowerCase().replace(/[^a-z]/g,'');
+function exKidId(e){if(!e)return null;if(e.id&&KID[e.id])return e.id;const n=exNorm(e.name);if(!n)return null;let L=Object.values(KID).filter(k=>exNorm(k.name)===n);if(L.length>1&&e.cls)L=L.filter(k=>k.cls===e.cls);return L.length===1?L[0].id:null}
+function exAway(id){const k=KID[id];if(!k)return null;for(const v of VEH){if(v.k===k.v)continue;const vd=S.veh[v.k]||{};for(const x in (vd.extra||{})){const e=vd.extra[x];if(e&&exKidId(e)===id&&(vd.marks||{})[x]!=='A')return v.l}}return null}
 function extraHtml(v,ex){const keys=Object.keys(ex);
   return '<h3 style="margin-top:14px">Today only'+(keys.length?' ('+keys.length+')':'')+'</h3>'+keys.map(x=>{const e=ex[x];const st=draft[x]||'U';
-      return '<div class="kid" style="background:#f6f8ff"><div class="n">+</div><div class="nm"><div>'+esc(e.name)+' <span class="tag t-LATE">Today only</span></div><span>'+esc(e.cls||'')+(e.from?' · usually '+esc(e.from):'')+'</span></div><div style="display:flex;gap:6px;align-items:center"><button class="tg '+st+'" data-tg="'+x+'">'+(st==='P'?'Present':st==='A'?'Absent':'—')+'</button><button class="btn ghost sm" data-exdel="'+x+'">×</button></div></div>'}).join('')+
+      return '<div class="kid" style="background:#f6f8ff"><div class="n">+</div><div class="nm"><div>'+esc(e.name)+' <span class="tag t-LATE">Today only</span></div><span>'+esc(e.cls||'')+(e.from?' · usually '+esc(e.from):(exKidId(e)&&KID[exKidId(e)].v!==v.k?' · usually '+esc(VBY[KID[exKidId(e)].v].l):''))+'</span></div><div style="display:flex;gap:6px;align-items:center"><button class="tg '+st+'" data-tg="'+x+'">'+(st==='P'?'Present':st==='A'?'Absent':'—')+'</button><button class="btn ghost sm" data-exdel="'+x+'">×</button></div></div>'}).join('')+
     '<div class="row" style="margin-top:6px"><select id="exPick" style="flex:1"><option value="">Add a student travelling today only…</option>'+Object.values(KID).filter(k=>k.v!==v.k).sort((a,b)=>a.name.localeCompare(b.name)).map(k=>'<option value="'+k.id+'">'+esc(k.name)+' – '+esc(k.cls)+' ('+esc(VBY[k.v].l)+')</option>').join('')+'</select></div>'+
     '<div class="row" style="margin-top:6px"><input type="text" id="exName" placeholder="Or new student name" style="flex:2;min-width:140px"><select id="exCls" style="flex:1"><option value="">Class</option>'+CLASSES.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><button class="btn sm" id="exAdd">Add</button></div>';}
 function sortObj(o){const r={};Object.keys(o).sort().forEach(k=>r[k]=o[k]);return r}
@@ -1967,7 +1970,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.tg){const n=t.dataset.tg;const auto=VBY[S.openVeh].t==='Auto'&&!/^x/.test(n);draft[n]=draft[n]==='P'?'A':(draft[n]==='A'&&auto)?'PD':'P';if(draft[n]!=='PD'&&mDraft.depBy)delete mDraft.depBy[n];renderDutyVeh();return}
   if(t.dataset.depby){const [n,w]=t.dataset.depby.split(':');mDraft.depBy=mDraft.depBy||{};if(w==='PARENT')mDraft.depBy[n]='PARENT';else delete mDraft.depBy[n];renderDutyVeh();return}
   if(t.dataset.exdel){delete mDraft.extra[t.dataset.exdel];delete draft[t.dataset.exdel];renderDutyVeh();return}
-  if(t.id==='exAdd'){const nm=$('exName').value.trim();if(!nm){toast('Type the student name');return}const x='x'+Date.now().toString(36);mDraft.extra[x]={name:nm,cls:$('exCls').value||''};draft[x]='P';renderDutyVeh();return}
+  if(t.id==='exAdd'){const nm=$('exName').value.trim();if(!nm){toast('Type the student name');return}const x='x'+Date.now().toString(36);mDraft.extra[x]={name:nm,cls:$('exCls').value||''};{const kid=exKidId(mDraft.extra[x]);if(kid&&KID[kid].v!==S.openVeh)Object.assign(mDraft.extra[x],{id:kid,from:VBY[KID[kid].v].l})}draft[x]='P';renderDutyVeh();return}
   if(t.id==='allP'){VBY[S.openVeh].kids.forEach(k=>{if(!draft[k[0]])draft[k[0]]='P'});Object.keys(mDraft.extra||{}).forEach(x=>{if(!draft[x])draft[x]='P'});renderDutyVeh();return}
   if(t.id==='clrV'){draft={};if(mDraft)mDraft.depBy={};renderDutyVeh();return}
   if(t.id==='saveV'){const v=VBY[S.openVeh];const un=v.kids.filter(k=>!draft[k[0]]).length;
