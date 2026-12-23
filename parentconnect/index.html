@@ -354,6 +354,7 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .wrap2{display:flex;flex-wrap:wrap;gap:6px}.wrap2 .chip{flex:0 0 auto}
 #sq::placeholder{color:#1f2a44;opacity:1;font-weight:600}#sq{border:1.5px solid #1f2a44}
 .oc-card .att{display:flex;align-items:flex-start;gap:10px}.oc-card .att .b{flex:1}.oc-card .att .x{margin-left:auto;flex:none}
+.btn.del{color:#b91c1c;border-color:#f3c4c4}
 .ocb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px;padding:7px 10px;border-radius:10px;background:#f4f6fa;font-size:12.5px;color:#475069}.ocb>span{flex:1;min-width:120px}.ocb.op{background:#fff4e0;color:#8a5a00}.ocb.cl{background:#e9f7ef;color:#15803d}
 .chip{padding:5px 11px!important}
 .find{margin-bottom:10px}.find input{padding:10px 12px}
@@ -735,6 +736,13 @@ const fmtT=ms=>{const d=new Date(ms);return d.getDate()+' '+MON[d.getMonth()]+',
 const todayISO=()=>isoOf(new Date());
 const tmS=ms=>{const d=new Date(ms);return (d.getHours()%12||12)+':'+pad(d.getMinutes())+(d.getHours()<12?' am':' pm')};
 const postT=r=>fmtD(r.d)+(r.at?', '+tmS(r.at):'')+(r.edited?' · edited':'');
+/* Administration and Director can delete any update. It disappears for everyone; a copy stays in the backend so it can be brought back if needed. */
+const canDelFb=()=>!!ME&&(ME.role==='director'||ME.role==='admin');
+function delFb(id){const r=D.byId[id];if(!r||!canDelFb())return;
+  formModal('Delete this update?','<div class="mut"><b>'+esc(r.n)+' · '+esc(r.c)+'</b> · '+esc(fmtS(r.d))+'<br>'+esc(String(r.t||'').slice(0,160))+'</div><div class="mut" style="margin-top:8px">It will be removed for everyone. A copy is kept in the backend.</div>','Delete',()=>{
+    const st={del:1,delBy:ME.name,delAt:Date.now()};
+    if(r.add){const k=id.replace(/^X/,'');if(!ADD[k])return;ADD[k]=Object.assign({},ADD[k],st);saveADD(k)}else{RT[id]=Object.assign({},RT[id],st);saveRT(id)}
+    mergeAdded();toast('Update deleted');render(true)})}
 const canEditFb=r=>!!r.add&&(r.by===ME.name||ME.role==='director'||ME.role==='admin');
 /* Studybase response: kept inside the acknowledgement record so it syncs with no server change */
 const sbOf=id=>ACK[id]&&ACK[id].sb||null;
@@ -964,7 +972,7 @@ const saveFU=id=>save('followups',FU,'pc2_fu',id),saveCS=id=>save('calls',CS,'pc
 function grpOf(c){const b=cbase(c);if(['PG','Nur','LKG','UKG'].includes(b))return'Pre-Primary';const n=+b;return!n?'':n<=2?'Class 1-2':n<=5?'Class 3-5':n<=7?'Class 6-7':n<=9?'Class 8-9':n<=11?'Class 10-11':''}
 function mergeCalls(){D.c=D.c.filter(x=>!x.app);Object.keys(CQ).forEach(k=>{const q=CQ[k];if(!q)return;D.c.push({id:'Q'+k,d:q.d,n:q.n,c:q.c,g:grpOf(q.c),dp:q.reason,t:q.t,rq:q.rqBy+' ('+q.role+')',rqBy:q.rqBy,mk:'',by:'',st:'',rm:'',app:1,urg:q.urg,due:q.due,at:q.at,imgs:q.imgs||[],cb:cbase(q.c),fb:q.fb})});D.cById={};D.c.forEach(c=>D.cById[c.id]=c);fixAll()}
 function onCQ(m){const first=!SEENI;Object.keys(m).forEach(k=>{if(!SEEN.has(k)){SEEN.add(k);if(!first&&ME&&m[k].rqBy!==ME.name&&ME.role!=='teacher')toast('New call request: '+m[k].n+' ('+m[k].c+')'+(m[k].urg==='Urgent'?' · URGENT':'')+' · by '+m[k].rqBy,7000)}});SEENI=1;mergeCalls()}
-function mergeAdded(){D.f=D.f.filter(r=>!r.add);D.x=[];Object.keys(ADD).forEach(k=>{const a=ADD[k];if(!a)return;if(a.k==='hr'||a.k==='adm'){D.x.push(Object.assign({id:'X'+k,key:k},a));return}const r={id:'X'+k,d:a.d,n:a.n,c:a.c,g:grpOf(a.c),dp:a.dp,ct:a.ct,m:a.m,t:a.t,imgs:a.imgs||[],rc:a.rc||'',p:a.p,fu:a.p==='High'?1:0,ar:0,s:'',sub:a.sub?[a.sub]:[],weak:0,open:0,by:a.by,add:1,at:a.at,edited:a.edited};r.why=reasons(r);r.cb=cbase(r.c);if(r.m==='Other')r.m='Desk';r.cs=caseOf(r);D.f.push(r)});D.byId={};D.f.forEach(r=>D.byId[r.id]=r);fixAll();applyRT()}
+function mergeAdded(){D.f=D.f.filter(r=>!r.add);D.x=[];Object.keys(ADD).forEach(k=>{const a=ADD[k];if(!a||a.del)return;if(a.k==='hr'||a.k==='adm'){D.x.push(Object.assign({id:'X'+k,key:k},a));return}const r={id:'X'+k,d:a.d,n:a.n,c:a.c,g:grpOf(a.c),dp:a.dp,ct:a.ct,m:a.m,t:a.t,imgs:a.imgs||[],rc:a.rc||'',p:a.p,fu:a.p==='High'?1:0,ar:0,s:'',sub:a.sub?[a.sub]:[],weak:0,open:0,by:a.by,add:1,at:a.at,edited:a.edited};r.why=reasons(r);r.cb=cbase(r.c);if(r.m==='Other')r.m='Desk';r.cs=caseOf(r);D.f.push(r)});D.f=D.f.filter(r=>!(RT[r.id]&&RT[r.id].del));D.byId={};D.f.forEach(r=>D.byId[r.id]=r);fixAll();applyRT()}
 
 /* ---- live data from Google Drive (read-only) ---- */
 let SNAP={fb:[],calls:[],changes:[],diary:[]},LIVE={st:'idle',at:0,n:0,msg:'',busy:0};
@@ -1293,7 +1301,7 @@ function fbCard(r){
   const nr=remItems(r.id).length;
   return'<div class="fc '+esc(r.p)+'"><div class="hd"><b class="lk" data-a="stu" data-v="'+esc(stKey(r))+'">'+esc(r.n||'—')+'</b><span class="st nu">'+esc(r.c)+'</span>'+srcP(r.m)+'<span class="dt">'+esc(postT(r))+'</span></div>'
   +'<div class="tx" data-a="open" data-id="'+r.id+'">'+esc(r.t)+'</div>'+imgsH(r)+akMini(r)+sbStrip(r)
-  +ocStrip(r)+'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button>'+(r.m==='Studybase'?'<button class="btn sm '+(sbOf(r.id)?'':'navy')+'" data-a="sbresp" data-id="'+r.id+'">'+(sbOf(r.id)?'SB response ✓':'SB response')+'</button>':'')+(canEditFb(r)?'<button class="btn sm" data-a="fbedit" data-id="'+r.id+'">Edit</button>':'')+'</div>'+thread(r.id)+'</div>';
+  +ocStrip(r)+'<div class="acts">'+akBtn(r)+'<button class="btn sm" data-a="rto" data-id="'+r.id+'">Remark'+(nr?' ('+nr+')':'')+'</button><button class="btn sm" data-a="ovw" data-id="'+r.id+'">Details</button>'+(r.m==='Studybase'?'<button class="btn sm '+(sbOf(r.id)?'':'navy')+'" data-a="sbresp" data-id="'+r.id+'">'+(sbOf(r.id)?'SB response ✓':'SB response')+'</button>':'')+(canEditFb(r)?'<button class="btn sm" data-a="fbedit" data-id="'+r.id+'">Edit</button>':'')+(canDelFb()?'<button class="btn sm del" data-a="fbdel" data-id="'+r.id+'">Delete</button>':'')+'</div>'+thread(r.id)+'</div>';
 }
 function ovwModal(id){
   const r=D.byId[id],v=FU[id];
@@ -1944,6 +1952,7 @@ document.addEventListener('click',e=>{
     case'actrec':actModal(id);break;
     case'mvreq':mvReqModal(id);break;
     case'ocset':ocSet(id,v);break;
+    case'fbdel':delFb(id);break;
     case'clgr':{CLG=v;const S=myClasses().filter(c=>grOf(c)===v);if(S.length&&!S.includes(CLS)){CLS=S[0];CST='';loadIns(CLS)}render(true);break}
     case'va':viewAsModal();break;
     case'vaback':ME=REAL;REAL=null;F=newF();view='ov';fuSeg='';render();break;
@@ -2295,7 +2304,7 @@ function normCls(v){let s=String(v).replace(/\./g,'').replace(/\s+/g,'').toUpper
 /* ===== Move a feedback to Requests ===== */
 let RT=LS.get('pc2_rt')||{};
 const saveRT=id=>save('retag',RT,'pc2_rt',id);
-function applyRT(){Object.keys(RT).forEach(id=>{const r=D.byId&&D.byId[id];if(!r)return;const t=RT[id];if(r._ct0===undefined)r._ct0=r.ct;if(t&&t.ct==='Request'){r.ct='Request';r.rc=t.rc||''}else{r.ct=r._ct0;r.rc=''}})}
+function applyRT(){if(Object.keys(RT).some(id=>RT[id]&&RT[id].del)&&D.f.some(r=>RT[r.id]&&RT[r.id].del)){D.f=D.f.filter(r=>!(RT[r.id]&&RT[r.id].del))}Object.keys(RT).forEach(id=>{const r=D.byId&&D.byId[id];if(!r)return;const t=RT[id];if(r._ct0===undefined)r._ct0=r.ct;if(t&&t.ct==='Request'){r.ct='Request';r.rc=t.rc||''}else{r.ct=r._ct0;r.rc=''}})}
 function mvReqModal(id){
   const r=D.byId[id],cur=RT[id]&&RT[id].ct==='Request'?RT[id].rc:'';
   formModal(cur?'Change request category':'Move to Requests','<div class="quote" style="margin:0 0 6px;max-height:90px;overflow:auto">'+esc(r.t)+'</div>'
