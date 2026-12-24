@@ -2838,46 +2838,71 @@ Object.assign(FDCOL,{'Program Leaders':'#8A3FA0','Class Managers':'#2E7DAF'});
 {const f0=fdeptOf;fdeptOf=function(r){if(r.fdept&&FDEPTS.includes(r.fdept))return r.fdept;const d=low(r.desig);
   if(/program(me)? leader|\bpl\b/.test(d))return 'Program Leaders';if(/class manager|\bcm\b/.test(d))return 'Class Managers';return f0(r)}}
 const TEACH_D=['Program Leaders','Pre-Primary','Primary Teachers','Maths Department','English','Computer','Hindi & Sanskrit','Science','Social Science','Commerce','Foreign Languages'];
+/* ================= Qualifications & metrics — rebuilt 24 Dec 2026 ================= */
+/* degree reading fixes: "M.B.A" is not a B.A.; "Post Graduation" is not also a graduation */
+{const fix={'B.A.':/(?<![m]\.?)\bb\.?\s?a\b(?!\w)|bachelor of arts/,'Graduate (stream not stated)':/(?<!post ?|post-)\bgraduat|\bgradution/};DEGREES.forEach(d=>{if(fix[d[0]])d[1]=fix[d[0]]})}
 const TRAINED=['B.Ed','D.El.Ed','NTT','M.Ed','B.P.Ed','M.P.Ed'];
-const isTrained=r=>degOf(r).some(d=>TRAINED.includes(d))||r.bed==='Yes';
-const ctetOf=r=>r.ctet==='Yes'||degOf(r).includes('CTET / REET')?'Yes':r.ctet==='No'?'No':'';
+const hasDeg=(r,d)=>degOf(r).includes(d)||(d==='B.Ed'&&r.bed==='Yes')||(d==='CTET / REET'&&r.ctet==='Yes');
+const isTrained=r=>TRAINED.some(d=>hasDeg(r,d));
+const ctetOf=r=>hasDeg(r,'CTET / REET')?'Yes':r.ctet==='No'?'No':'';
+const qLevel=r=>{const d=degOf(r);if(d.some(x=>PG_DEG.includes(x)))return 'Post graduate';if(d.some(x=>UG_DEG.includes(x)||['B.Ed','B.P.Ed','D.El.Ed'].includes(x)))return 'Graduate';if(d.includes('12th')||d.includes('Diploma')||d.includes('NTT'))return '12th / diploma';return qText(r)?'Other':'Not recorded'};
+/* a value counts as present if it is in ANY field where it can be stored */
+const hasVal=v=>v!=null&&String(v).trim()!==''&&!/^(-|na|n\/a|nil|none|0)$/i.test(String(v).trim());
+const qText=r=>[r.qual,r.degs,r.grad,r.pg,r.q12,r.gsub,r.oq,r.net].filter(hasVal).join(', ');
+const PRESENT={mobile:r=>[r.mobile,r.mobile2,r.mob,r.phone,r.contact].some(hasVal),dob:r=>hasVal(r.dob),doj:r=>hasVal(r.doj),qual:r=>hasVal(qText(r))||degOf(r).length>0||r.bed==='Yes',addr:r=>[r.addr,r.address].some(hasVal)};
 const GAPS=[['mobile','Mobile'],['dob','Date of birth'],['doj','Date of joining'],['qual','Qualification'],['addr','Address']];
-const gapsOf=r=>GAPS.filter(([k])=>!r[k]).map(x=>x[1]);
+/* a profile that was never filled from the Studybase Members export (it stopped at 100 names) */
+const notImported=r=>!['fname','addr','nat','bio','pin','gender','fcontact'].some(k=>hasVal(r[k]))&&!PRESENT.qual(r);
+const gapsOf=r=>notImported(r)?[]:GAPS.filter(([k])=>!PRESENT[k](r)).map(x=>x[1]);
+const QCHIPS=[['Professional',['B.Ed','D.El.Ed','NTT','M.Ed','B.P.Ed','CTET / REET','LLB','BHMS','GNM / Nursing']],['Post graduation',['M.A.','M.Sc.','M.Com','MBA','MCA','M.Tech / M.E.','M.Phil','Ph.D.','MD','Post Graduate (stream not stated)']],['Graduation',['B.A.','B.Sc.','B.Com','BBA','BCA','B.Tech / B.E.','Graduate (stream not stated)']],['School / diploma',['12th','Diploma']]];
 function vStaffIns(f,W){
-  const T=W.filter(r=>TEACH_D.includes(fdeptOf(r)));
-  const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
-  const svc=L=>{const v=L.filter(r=>r.doj);return v.length?(v.reduce((a,r)=>a+(Date.now()-new Date(r.doj+'T00:00:00'))/31557600000,0)/v.length).toFixed(1):'—'};
-  const inc=W.filter(r=>gapsOf(r).length);
-  let h=`<div class="dd-sum ins">${[[T.length,'teaching staff',`of ${W.length} in all`],[pct(T.filter(isTrained).length,T.length),'teachers professionally trained',`${T.filter(isTrained).length} with B.Ed / D.El.Ed / NTT`],[W.filter(hasPG).length,'post graduates',pct(W.filter(hasPG).length,W.length)+' of staff'],[T.filter(r=>ctetOf(r)==='Yes').length,'teachers with CTET / REET',`${T.filter(r=>!ctetOf(r)).length} not recorded yet`],[svc(W),'average years at FIS',`${W.filter(r=>r.doj&&yearsSince(r.doj)<1).length} joined in the last year`],[inc.length,'profiles incomplete','tap the table below']].map(([b,s,x])=>`<div><b>${b}</b><span>${s}</span><small>${x}</small></div>`).join('')}</div>`;
-  /* department table */
   const ds=FDEPTS.filter(d=>W.some(r=>fdeptOf(r)===d));
-  h+=`<div class="card panel" style="margin-bottom:14px"><h3>Department-wise<em>tap a number for the names</em></h3><div class="tw"><table class="tbl ctbl ins-t"><thead><tr><th>Department</th><th>Staff</th><th>Trained</th><th>PG</th><th>CTET</th><th>Avg yrs</th><th>New &lt;1 yr</th><th>Gaps</th></tr></thead><tbody>${ds.map(d=>{const L=W.filter(r=>fdeptOf(r)===d);const c=(k,fn)=>{const n=L.filter(fn).length;return `<td>${n?`<a href="#" data-il="${esc(d)}|${k}">${n}</a>`:'·'}</td>`};
-    return `<tr><td><b style="color:${FDCOL[d]}">${esc(d)}</b></td><td>${L.length}</td>${c('tr',isTrained)}${c('pg',hasPG)}${c('ct',r=>ctetOf(r)==='Yes')}<td>${svc(L)}</td>${c('new',r=>r.doj&&yearsSince(r.doj)<1)}${c('gap',r=>gapsOf(r).length)}</tr>`}).join('')}</tbody></table></div><p class="note">Trained = B.Ed, D.El.Ed, NTT, M.Ed or B.P.Ed in the qualification. CTET / REET is counted only where it is recorded in the profile.</p></div>`;
-  h+=`<div class="card panel" style="margin-bottom:14px"><h3>Missing in profiles<em>${inc.length} staff</em></h3><div class="chips">${GAPS.map(([k,l])=>{const n=W.filter(r=>!r[k]).length;return n?`<button class="chip" data-ig="${k}">${l}<em>${n}</em></button>`:''}).join('')}</div></div>`;
-  /* qualification finder (the old B.Ed / CTET search) */
-  const q12=low(f.q12),qg=low(f.qg),qpg=low(f.qpg);
-  let R=W.filter(r=>(!f.qd||fdeptOf(r)===f.qd)&&(!f.bed||(isTrained(r)?'Yes':'No')===f.bed)&&(!f.ct||(f.ct==='nr'?!ctetOf(r):ctetOf(r)===f.ct))&&(!f.pgo||hasPG(r))&&(!q12||low(r.q12).includes(q12))&&(!qg||low([r.grad,r.gsub,r.qual,r.degs].join(' ')).includes(qg))&&(!qpg||low([r.pg,r.qual,r.degs].join(' ')).includes(qpg)));
+  const q12=low(f.q12).trim(),qg=low(f.qg).trim(),qpg=low(f.qpg).trim();
+  let R=W.filter(r=>(!f.qd||fdeptOf(r)===f.qd)&&(!f.deg||hasDeg(r,f.deg))&&(!f.bed||(hasDeg(r,'B.Ed')?'Yes':'No')===f.bed)&&(!f.ct||(f.ct==='nr'?!ctetOf(r):ctetOf(r)===f.ct))&&(!f.lv||qLevel(r)===f.lv)
+    &&(!q12||low([r.q12,r.qual].join(' ')).includes(q12))&&(!qg||low([r.grad,r.gsub,r.qual,r.degs].join(' ')).includes(qg))&&(!qpg||low([r.pg,r.qual,r.degs].join(' ')).includes(qpg)));
   R.sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));f._insR=R;
-  h+=`<div class="card panel"><h3>Qualification search<em>${R.length} staff</em></h3><div class="qgrid">
+  const base=W.filter(r=>!f.qd||fdeptOf(r)===f.qd);
+  const any=f.deg||f.bed||f.ct||f.lv||f.q12||f.qg||f.qpg||f.qd;
+  let h=`<div class="card panel" style="margin-bottom:14px"><h3>Find staff by qualification<em>${R.length} of ${W.length}</em></h3>
+   ${QCHIPS.map(([g,L])=>{const c=L.map(d=>[d,base.filter(r=>hasDeg(r,d)).length]).filter(x=>x[1]);return c.length?`<div class="qrow"><span>${g}</span><div class="chips">${c.map(([d,n])=>`<button class="chip ${f.deg===d?'on':''}" data-qdeg="${esc(d)}">${esc(d.replace(' (stream not stated)',' (not stated)'))}<em>${n}</em></button>`).join('')}</div></div>`:''}).join('')}
+   <div class="qgrid" style="margin-top:8px">
     <select data-if="qd"><option value="">All departments</option>${ds.map(d=>`<option ${f.qd===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
-    <select data-if="bed"><option value="">B.Ed / D.El.Ed / NTT: any</option><option value="Yes" ${f.bed==='Yes'?'selected':''}>Trained</option><option value="No" ${f.bed==='No'?'selected':''}>Not trained</option></select>
+    <select data-if="bed"><option value="">B.Ed: any</option><option ${f.bed==='Yes'?'selected':''}>Yes</option><option ${f.bed==='No'?'selected':''}>No</option></select>
     <select data-if="ct"><option value="">CTET / REET: any</option><option value="Yes" ${f.ct==='Yes'?'selected':''}>Yes</option><option value="No" ${f.ct==='No'?'selected':''}>No</option><option value="nr" ${f.ct==='nr'?'selected':''}>Not recorded</option></select>
-    <select data-if="pgo"><option value="">Any level</option><option value="1" ${f.pgo?'selected':''}>Post graduates only</option></select>
-    <input data-if="q12" placeholder="12th subject (e.g. Economics)" value="${esc(f.q12||'')}"><input data-if="qg" placeholder="Graduation (e.g. B.Com, B.Sc)" value="${esc(f.qg||'')}"><input data-if="qpg" placeholder="PG subject (e.g. English)" value="${esc(f.qpg||'')}"></div>
-    <div class="tools" style="margin-top:8px"><button class="btn sm" id="iqx">${ic('down',14)} Download</button></div>
-    <div class="dd-list">${R.slice(0,f.n||80).map((r,i)=>`<button class="dd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small><div class="dd-tags">${degOf(r).filter(d=>!['10th','12th'].includes(d)).map(d=>`<span class="${TRAINED.includes(d)?'tr':''}">${esc(d)}</span>`).join('')||`<span>${esc(r.qual||'qualification not recorded')}</span>`}${ctetOf(r)==='Yes'?'<span class="tr">CTET / REET</span>':''}</div></div></button>`).join('')||'<div class="empty">No one matches.</div>'}</div>${R.length>(f.n||80)?`<button class="btn more" id="iqm">Show more (${R.length-(f.n||80)})</button>`:''}</div>`;
+    <select data-if="lv"><option value="">Highest level: any</option>${['Post graduate','Graduate','12th / diploma','Other','Not recorded'].map(l=>`<option ${f.lv===l?'selected':''}>${l}</option>`).join('')}</select>
+    <input data-if="q12" placeholder="12th subject (e.g. Economics)" value="${esc(f.q12||'')}"><input data-if="qg" placeholder="Graduation (e.g. B.Com, Fine Arts)" value="${esc(f.qg||'')}"><input data-if="qpg" placeholder="PG subject (e.g. English)" value="${esc(f.qpg||'')}"></div>
+   <div class="tools" style="margin-top:8px">${any?'<button class="btn sm" id="iqc">Clear filters</button>':''}<button class="btn sm" id="iqx">${ic('down',14)} Download this list</button></div>
+   <div class="dd-list">${R.slice(0,f.n||100).map((r,i)=>{const dg=degOf(r).filter(d=>d!=='10th');return `<button class="dd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small><div class="dd-tags">${dg.map(d=>`<span class="${d===f.deg?'hl2':TRAINED.includes(d)?'tr':''}">${esc(d.replace(' (stream not stated)',''))}</span>`).join('')||`<span>${esc(qText(r)||(notImported(r)?'not loaded from Studybase':'qualification not recorded'))}</span>`}</div></div></button>`}).join('')||'<div class="empty">No one matches these filters.</div>'}</div>${R.length>(f.n||100)?`<button class="btn more" id="iqm">Show more (${R.length-(f.n||100)})</button>`:''}</div>`;
+  /* metrics */
+  const T=W.filter(r=>TEACH_D.includes(fdeptOf(r)));const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
+  const svc=L=>{const v=L.filter(r=>r.doj);return v.length?(v.reduce((a,r)=>a+(Date.now()-new Date(r.doj+'T00:00:00'))/31557600000,0)/v.length).toFixed(1):'—'};
+  const cols=[['B.Ed',r=>hasDeg(r,'B.Ed')],['D.El.Ed',r=>hasDeg(r,'D.El.Ed')],['NTT',r=>hasDeg(r,'NTT')],['PG',hasPG],['CTET',r=>ctetOf(r)==='Yes'],['New <1 yr',r=>r.doj&&yearsSince(r.doj)<1]];
+  h+=`<div class="dd-sum ins">${[[W.length,'working staff',`${T.length} teaching`],[T.filter(r=>hasDeg(r,'B.Ed')).length,'teachers with B.Ed',pct(T.filter(r=>hasDeg(r,'B.Ed')).length,T.length)+' of teachers'],[W.filter(hasPG).length,'post graduates',pct(W.filter(hasPG).length,W.length)+' of staff'],[svc(W),'average years at FIS',`${W.filter(r=>r.doj&&yearsSince(r.doj)<1).length} joined in the last year`]].map(([b,s,x])=>`<div><b>${b}</b><span>${s}</span><small>${x}</small></div>`).join('')}</div>`;
+  h+=`<div class="card panel" style="margin-bottom:14px"><h3>Department-wise qualifications<em>tap a number for the names</em></h3><div class="tw"><table class="tbl ctbl ins-t"><thead><tr><th>Department</th><th>Staff</th>${cols.map(c=>`<th>${esc(c[0])}</th>`).join('')}<th>Avg yrs</th></tr></thead><tbody>${ds.map(d=>{const L=W.filter(r=>fdeptOf(r)===d);
+    return `<tr><td><b style="color:${FDCOL[d]}">${esc(d)}</b></td><td>${L.length}</td>${cols.map(([l,fn],j)=>{const n=L.filter(fn).length;return `<td>${n?`<a href="#" data-il="${esc(d)}|${j}">${n}</a>`:'·'}</td>`}).join('')}<td>${svc(L)}</td></tr>`}).join('')}</tbody></table></div><p class="note">Counted from the qualification written in each profile (and the B.Ed / CTET boxes). CTET / REET shows only where it has been recorded.</p></div>`;
+  /* completeness: only what is really empty */
+  const NI=W.filter(notImported),IM=W.filter(r=>!notImported(r)),gapN=GAPS.map(([k,l])=>[k,l,IM.filter(r=>!PRESENT[k](r))]);
+  h+=`<div class="card panel"><h3>Details genuinely missing<em>${IM.filter(r=>gapsOf(r).length).length} of ${IM.length} profiles</em></h3>
+   <p class="note">Checked across every field where the detail can be saved. Nothing that is already on record is listed here.</p>
+   <div class="chips">${gapN.map(([k,l,L])=>`<button class="chip" data-ig="${k}" ${L.length?'':'disabled'}>${l}<em>${L.length}</em></button>`).join('')}</div>
+   ${NI.length?`<div class="ni"><b>${NI.length} staff not yet loaded from Studybase</b><span>The Studybase Members export stops at 100 names (up to "Saroj"), so these profiles have only name, designation, birthday and joining date. They are not counted as missing above. Export the next page of Members from Studybase and load it in Staff Directory → Upload Excel to fill them.</span><button class="btn sm" id="ini">See the ${NI.length} names</button></div>`:''}</div>`;
+  f._cols=cols;f._ni=NI;f._gap=gapN;
   return h}
 function bindIns(f,W){
-  $$('[data-il]').forEach(a=>a.onclick=e=>{e.preventDefault();const[d,k]=a.dataset.il.split('|');const fn={tr:isTrained,pg:hasPG,ct:r=>ctetOf(r)==='Yes',new:r=>r.doj&&yearsSince(r.doj)<1,gap:r=>gapsOf(r).length}[k];
-    const L=W.filter(r=>fdeptOf(r)===d&&fn(r));insSheet(d+' — '+{tr:'professionally trained',pg:'post graduates',ct:'CTET / REET',new:'joined in the last year',gap:'missing details'}[k],L,k==='gap')});
-  $$('[data-ig]').forEach(b=>b.onclick=()=>{const k=b.dataset.ig,l=GAPS.find(x=>x[0]===k)[1];insSheet('No '+l.toLowerCase()+' on record',W.filter(r=>!r[k]))});
-  $$('[data-if]').forEach(e=>{const ev=e.tagName==='INPUT'?'change':'change';e.addEventListener(ev,()=>{f[e.dataset.if]=e.value;draw()})});
-  if($('#iqm'))$('#iqm').onclick=()=>{f.n=(f.n||80)+100;draw()};
-  $('#iqx').onclick=()=>xlsx('FIS Staff Qualifications',(f._insR||[]).map((r,i)=>({'S.No':i+1,Name:r.name,Designation:r.desig||'',Department:fdeptOf(r),Qualification:r.qual||'',Degrees:degOf(r).join(', '),'Trained (B.Ed/D.El.Ed/NTT)':isTrained(r)?'Yes':'No','Post graduate':hasPG(r)?'Yes':'No','CTET / REET':ctetOf(r)||'Not recorded','Years at FIS':r.doj?yearsSince(r.doj):''})),'Qualifications');
+  $$('[data-qdeg]').forEach(b=>b.onclick=()=>{f.deg=f.deg===b.dataset.qdeg?'':b.dataset.qdeg;f.n=0;draw()});
+  $$('[data-if]').forEach(e=>e.addEventListener('change',()=>{f[e.dataset.if]=e.value;f.n=0;draw()}));
+  if($('#iqc'))$('#iqc').onclick=()=>{['deg','bed','ct','lv','q12','qg','qpg','qd'].forEach(k=>f[k]='');draw()};
+  if($('#iqm'))$('#iqm').onclick=()=>{f.n=(f.n||100)+100;draw()};
+  $$('[data-il]').forEach(a=>a.onclick=e=>{e.preventDefault();const[d,j]=a.dataset.il.split('|');const[l,fn]=f._cols[+j];insSheet(d+' — '+l,W.filter(r=>fdeptOf(r)===d&&fn(r)))});
+  $$('[data-ig]').forEach(b=>b.onclick=()=>{const g=f._gap.find(x=>x[0]===b.dataset.ig);insSheet(g[1]+' not on record',g[2])});
+  if($('#ini'))$('#ini').onclick=()=>insSheet('Not yet loaded from Studybase',f._ni);
+  $('#iqx').onclick=()=>xlsx('FIS Staff Qualifications',(f._insR||[]).map((r,i)=>({'S.No':i+1,Name:r.name,Designation:r.desig||'',Department:fdeptOf(r),Mobile:r.mobile||'',Qualification:qText(r),Degrees:degOf(r).join(', '),'Highest level':qLevel(r),'B.Ed':hasDeg(r,'B.Ed')?'Yes':'No','D.El.Ed':hasDeg(r,'D.El.Ed')?'Yes':'No',NTT:hasDeg(r,'NTT')?'Yes':'No','Post graduate':hasPG(r)?'Yes':'No','CTET / REET':ctetOf(r)||'Not recorded','Years at FIS':r.doj?yearsSince(r.doj):''})),'Qualifications');
 }
-function insSheet(title,L,gap){L=L.slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
-  sheet(title,L.length+' staff',`<div class="card fs">${L.map((r,i)=>`<button class="sd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(gap?'Missing: '+gapsOf(r).join(', '):(r.desig||'')+' · '+fdeptOf(r))}</small></div></button>`).join('')||'<div class="empty">None.</div>'}</div>`,`<button class="btn" id="cnl">Close</button>`);
+function insSheet(title,L){L=L.slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
+  sheet(title,L.length+' staff',`<div class="card fs">${L.map((r,i)=>`<button class="sd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc((r.desig||'')+' · '+fdeptOf(r))}${gapsOf(r).length?' · missing: '+esc(gapsOf(r).join(', ')):''}</small></div></button>`).join('')||'<div class="empty">None.</div>'}</div>`,`<button class="btn" id="cnl">Close</button>`);
   $('#cnl').onclick=closeSheet;$$('#sbd [data-sv]').forEach(b=>b.onclick=()=>staffView(b.dataset.sv))}
+{const st=document.createElement('style');st.textContent=`.qrow{display:flex;gap:8px;align-items:flex-start;margin:6px 0}.qrow>span{flex:none;width:110px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;padding-top:7px}.qrow .chips{margin:0}@media(max-width:560px){.qrow{flex-direction:column;gap:2px}.qrow>span{width:auto;padding:0}}
+.dd-tags span.hl2{background:var(--navy);color:#fff}.ni{margin-top:12px;background:#f6f7fa;border:1px dashed #cbd2e0;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}.ni span{font-size:13px;color:#475569}.ni .btn{align-self:flex-start}.chip[disabled]{opacity:.45}`;document.head.appendChild(st)}
 {const st=document.createElement('style');st.textContent=`
 .sd-sum{display:flex;gap:10px;align-items:stretch;margin-bottom:14px}.sd-tot{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--navy);color:#fff;border-radius:14px;padding:10px 16px;min-width:96px}.sd-tot b{font-size:30px;line-height:1}.sd-tot span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.8;margin-top:4px;text-align:center}
 .sd-tiles{flex:1;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}.sd-tiles a{display:flex;align-items:center;gap:6px;text-decoration:none;color:#334155;background:#fff;border:1px solid #e6e8ef;border-left:3px solid var(--dc);border-radius:8px;padding:4px 8px;font-size:11.5px;font-weight:700;line-height:1.2}.sd-tiles a b{color:var(--dc);font-size:15px;min-width:20px}
