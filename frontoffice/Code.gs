@@ -175,7 +175,7 @@ function put(me, ops) {
           if (pos[id] != null) rows[pos[id]] = row; else { pos[id] = rows.length; rows.push(row); }
           delete gone[id];
         } else if (op.k === "d") {
-          if (me.role !== "admin" && c !== "enq" && c !== "cand" && c !== "fam" && c !== "onb") fail("Only the Director can delete here.");
+          if (me.role !== "admin" && c !== "enq" && c !== "cand" && c !== "fam" && c !== "onb" && !(c === "staff" && me.role === "fo")) fail("Only the Director can delete here.");
           gone[id] = 1;
         } else fail("bad data");
       });
