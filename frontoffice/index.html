@@ -2684,7 +2684,7 @@ function vStaff(){
   const W=all.filter(working),due=W.filter(r=>docsDue(r).length);
   const act=`<button class="btn" id="imp">${ic('up',16)} Upload Excel</button><button class="btn" id="exp">${ic('down',16)} Download</button><button class="btn pri" id="add">${ic('plus',16)} New member</button>`;
   let h=head('Staff Directory',`${W.length} working staff · arranged department-wise`,act);
-  h+=`<div class="seg sd-tabs"><button data-tab="dir" class="${f.tab==='dir'?'on':''}">Directory <em>${W.length}</em></button><button data-tab="due" class="${f.tab==='due'?'on':''}">Documents due <em>${due.length}</em></button></div>`;
+  h+=`<div class="seg sd-tabs"><button data-tab="dir" class="${f.tab==='dir'?'on':''}">Directory <em>${W.length}</em></button><button data-tab="due" class="${f.tab==='due'?'on':''}">Documents due <em>${due.length}</em></button><button data-tab="ins" class="${f.tab==='ins'?'on':''}">Qualifications &amp; metrics</button></div>`;
   if(f.tab==='dir'){
     const base=f.left?all.filter(r=>!working(r)):W;
     const q=low(f.q).trim();const hit=r=>!q||q.split(/\s+/).every(w=>low([r.name,r.desig,r.mobile,fdeptOf(r),r.qual,r.teach].join(' ')).includes(w));
@@ -2692,11 +2692,11 @@ function vStaff(){
     h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search name, designation, mobile…" value="${esc(f.q||'')}"></label>
       <select id="sdd"><option value="">All departments</option>${FDEPTS.filter(d=>cnt(d)).map(d=>`<option ${f.d===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
       <button class="chip ${f.left?'on':''}" id="sdl">${f.left?'Showing staff who left':'Show staff who left'}</button></div>`;
-    h+=`<div class="sd-jump">${FDEPTS.filter(d=>cnt(d)).map(d=>`<a href="#" data-jd="${esc(d)}" style="--dc:${FDCOL[d]}">${esc(d)} <em>${cnt(d)}</em></a>`).join('')}</div>`;
+    h+=`<div class="sd-sum"><div class="sd-tot"><b>${L.length}</b><span>${f.left?'staff who left':'total team'}</span></div><div class="sd-tiles">${FDEPTS.filter(d=>cnt(d)).map(d=>`<a href="#" data-jd="${esc(d)}" style="--dc:${FDCOL[d]}"><b>${cnt(d)}</b>${esc(d)}</a>`).join('')}</div></div>`;
     const ds=FDEPTS.filter(d=>(!f.d||f.d===d)&&cnt(d));
     h+=ds.map(d=>{const R=L.filter(r=>fdeptOf(r)===d).sort(deptSort);
       return `<section class="sd-dept" id="sd_${FDEPTS.indexOf(d)}" style="--dc:${FDCOL[d]}"><h3><span>${esc(d)}</span><em>${R.length}</em></h3><div class="sd-grid">${R.map((r,i)=>`<button class="sd-p" data-sv="${esc(r.id)}"><i>${i+1}</i><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'—')}</small></div>${r.mobile?`<span class="mb">${esc(r.mobile)}</span>`:''}</button>`).join('')}</div></section>`}).join('')||'<div class="card panel empty">No one matches.</div>';
-  } else {
+  } else if(f.tab==='ins'){h+=vStaffIns(f,W)} else {
     const sel=f.dd||'';const byDoc=SDOCS.map(([k,l])=>[k,l.replace(/ \(.*\)/,''),W.filter(r=>docState(r,k)==='due')]);
     const L=(sel?byDoc.find(x=>x[0]===sel)[2]:due).slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
     const tot=byDoc.reduce((a,x)=>a+x[2].length,0);
@@ -2715,7 +2715,7 @@ function vStaff(){
     $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
     $('#sdd').onchange=e=>{f.d=e.target.value;draw()};$('#sdl').onclick=()=>{f.left=!f.left;draw()};
     $$('[data-jd]').forEach(a=>a.onclick=e=>{e.preventDefault();if(f.d){f.d='';draw()}const s=$('#sd_'+FDEPTS.indexOf(a.dataset.jd));if(s)s.scrollIntoView({behavior:'smooth',block:'start'})});
-  } else {
+  } else if(f.tab==='ins'){bindIns(f,W)} else {
     $$('[data-dd]').forEach(b=>b.onclick=()=>{f.dd=b.dataset.dd;draw()});
     const L=f._ddL||[];
     $('#ddx').onclick=()=>xlsx('FIS Staff Documents Due',L.map((r,i)=>({'S.No':i+1,'Staff member':r.name,Designation:r.desig||'',Department:fdeptOf(r),Mobile:r.mobile||'','Documents due':docsDue(r).map(k=>SDL[k].replace(/ \(.*\)/,'')).join(', '),Count:docsDue(r).length})),'Documents due');
@@ -2831,6 +2831,62 @@ function vMeet(){
 
 /* tapping a staff name anywhere opens the profile first (Edit from there) */
 {const bl=bindLi;bindLi=function(root=document){bl(root);$$('[data-c="staff"][data-id]',root).forEach(e=>e.onclick=()=>staffView(e.dataset.id))}}
+
+/* ================= v6.1 (24 Dec 2026): Program Leaders and Class Managers as own departments · compact directory with team totals · Qualifications & metrics tab ================= */
+FDEPTS.splice(FDEPTS.indexOf('Operations')+1,0,'Program Leaders','Class Managers');
+Object.assign(FDCOL,{'Program Leaders':'#8A3FA0','Class Managers':'#2E7DAF'});
+{const f0=fdeptOf;fdeptOf=function(r){if(r.fdept&&FDEPTS.includes(r.fdept))return r.fdept;const d=low(r.desig);
+  if(/program(me)? leader|\bpl\b/.test(d))return 'Program Leaders';if(/class manager|\bcm\b/.test(d))return 'Class Managers';return f0(r)}}
+const TEACH_D=['Program Leaders','Pre-Primary','Primary Teachers','Maths Department','English','Computer','Hindi & Sanskrit','Science','Social Science','Commerce','Foreign Languages'];
+const TRAINED=['B.Ed','D.El.Ed','NTT','M.Ed','B.P.Ed','M.P.Ed'];
+const isTrained=r=>degOf(r).some(d=>TRAINED.includes(d))||r.bed==='Yes';
+const ctetOf=r=>r.ctet==='Yes'||degOf(r).includes('CTET / REET')?'Yes':r.ctet==='No'?'No':'';
+const GAPS=[['mobile','Mobile'],['dob','Date of birth'],['doj','Date of joining'],['qual','Qualification'],['addr','Address']];
+const gapsOf=r=>GAPS.filter(([k])=>!r[k]).map(x=>x[1]);
+function vStaffIns(f,W){
+  const T=W.filter(r=>TEACH_D.includes(fdeptOf(r)));
+  const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
+  const svc=L=>{const v=L.filter(r=>r.doj);return v.length?(v.reduce((a,r)=>a+(Date.now()-new Date(r.doj+'T00:00:00'))/31557600000,0)/v.length).toFixed(1):'—'};
+  const inc=W.filter(r=>gapsOf(r).length);
+  let h=`<div class="dd-sum ins">${[[T.length,'teaching staff',`of ${W.length} in all`],[pct(T.filter(isTrained).length,T.length),'teachers professionally trained',`${T.filter(isTrained).length} with B.Ed / D.El.Ed / NTT`],[W.filter(hasPG).length,'post graduates',pct(W.filter(hasPG).length,W.length)+' of staff'],[T.filter(r=>ctetOf(r)==='Yes').length,'teachers with CTET / REET',`${T.filter(r=>!ctetOf(r)).length} not recorded yet`],[svc(W),'average years at FIS',`${W.filter(r=>r.doj&&yearsSince(r.doj)<1).length} joined in the last year`],[inc.length,'profiles incomplete','tap the table below']].map(([b,s,x])=>`<div><b>${b}</b><span>${s}</span><small>${x}</small></div>`).join('')}</div>`;
+  /* department table */
+  const ds=FDEPTS.filter(d=>W.some(r=>fdeptOf(r)===d));
+  h+=`<div class="card panel" style="margin-bottom:14px"><h3>Department-wise<em>tap a number for the names</em></h3><div class="tw"><table class="tbl ctbl ins-t"><thead><tr><th>Department</th><th>Staff</th><th>Trained</th><th>PG</th><th>CTET</th><th>Avg yrs</th><th>New &lt;1 yr</th><th>Gaps</th></tr></thead><tbody>${ds.map(d=>{const L=W.filter(r=>fdeptOf(r)===d);const c=(k,fn)=>{const n=L.filter(fn).length;return `<td>${n?`<a href="#" data-il="${esc(d)}|${k}">${n}</a>`:'·'}</td>`};
+    return `<tr><td><b style="color:${FDCOL[d]}">${esc(d)}</b></td><td>${L.length}</td>${c('tr',isTrained)}${c('pg',hasPG)}${c('ct',r=>ctetOf(r)==='Yes')}<td>${svc(L)}</td>${c('new',r=>r.doj&&yearsSince(r.doj)<1)}${c('gap',r=>gapsOf(r).length)}</tr>`}).join('')}</tbody></table></div><p class="note">Trained = B.Ed, D.El.Ed, NTT, M.Ed or B.P.Ed in the qualification. CTET / REET is counted only where it is recorded in the profile.</p></div>`;
+  h+=`<div class="card panel" style="margin-bottom:14px"><h3>Missing in profiles<em>${inc.length} staff</em></h3><div class="chips">${GAPS.map(([k,l])=>{const n=W.filter(r=>!r[k]).length;return n?`<button class="chip" data-ig="${k}">${l}<em>${n}</em></button>`:''}).join('')}</div></div>`;
+  /* qualification finder (the old B.Ed / CTET search) */
+  const q12=low(f.q12),qg=low(f.qg),qpg=low(f.qpg);
+  let R=W.filter(r=>(!f.qd||fdeptOf(r)===f.qd)&&(!f.bed||(isTrained(r)?'Yes':'No')===f.bed)&&(!f.ct||(f.ct==='nr'?!ctetOf(r):ctetOf(r)===f.ct))&&(!f.pgo||hasPG(r))&&(!q12||low(r.q12).includes(q12))&&(!qg||low([r.grad,r.gsub,r.qual,r.degs].join(' ')).includes(qg))&&(!qpg||low([r.pg,r.qual,r.degs].join(' ')).includes(qpg)));
+  R.sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));f._insR=R;
+  h+=`<div class="card panel"><h3>Qualification search<em>${R.length} staff</em></h3><div class="qgrid">
+    <select data-if="qd"><option value="">All departments</option>${ds.map(d=>`<option ${f.qd===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
+    <select data-if="bed"><option value="">B.Ed / D.El.Ed / NTT: any</option><option value="Yes" ${f.bed==='Yes'?'selected':''}>Trained</option><option value="No" ${f.bed==='No'?'selected':''}>Not trained</option></select>
+    <select data-if="ct"><option value="">CTET / REET: any</option><option value="Yes" ${f.ct==='Yes'?'selected':''}>Yes</option><option value="No" ${f.ct==='No'?'selected':''}>No</option><option value="nr" ${f.ct==='nr'?'selected':''}>Not recorded</option></select>
+    <select data-if="pgo"><option value="">Any level</option><option value="1" ${f.pgo?'selected':''}>Post graduates only</option></select>
+    <input data-if="q12" placeholder="12th subject (e.g. Economics)" value="${esc(f.q12||'')}"><input data-if="qg" placeholder="Graduation (e.g. B.Com, B.Sc)" value="${esc(f.qg||'')}"><input data-if="qpg" placeholder="PG subject (e.g. English)" value="${esc(f.qpg||'')}"></div>
+    <div class="tools" style="margin-top:8px"><button class="btn sm" id="iqx">${ic('down',14)} Download</button></div>
+    <div class="dd-list">${R.slice(0,f.n||80).map((r,i)=>`<button class="dd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small><div class="dd-tags">${degOf(r).filter(d=>!['10th','12th'].includes(d)).map(d=>`<span class="${TRAINED.includes(d)?'tr':''}">${esc(d)}</span>`).join('')||`<span>${esc(r.qual||'qualification not recorded')}</span>`}${ctetOf(r)==='Yes'?'<span class="tr">CTET / REET</span>':''}</div></div></button>`).join('')||'<div class="empty">No one matches.</div>'}</div>${R.length>(f.n||80)?`<button class="btn more" id="iqm">Show more (${R.length-(f.n||80)})</button>`:''}</div>`;
+  return h}
+function bindIns(f,W){
+  $$('[data-il]').forEach(a=>a.onclick=e=>{e.preventDefault();const[d,k]=a.dataset.il.split('|');const fn={tr:isTrained,pg:hasPG,ct:r=>ctetOf(r)==='Yes',new:r=>r.doj&&yearsSince(r.doj)<1,gap:r=>gapsOf(r).length}[k];
+    const L=W.filter(r=>fdeptOf(r)===d&&fn(r));insSheet(d+' — '+{tr:'professionally trained',pg:'post graduates',ct:'CTET / REET',new:'joined in the last year',gap:'missing details'}[k],L,k==='gap')});
+  $$('[data-ig]').forEach(b=>b.onclick=()=>{const k=b.dataset.ig,l=GAPS.find(x=>x[0]===k)[1];insSheet('No '+l.toLowerCase()+' on record',W.filter(r=>!r[k]))});
+  $$('[data-if]').forEach(e=>{const ev=e.tagName==='INPUT'?'change':'change';e.addEventListener(ev,()=>{f[e.dataset.if]=e.value;draw()})});
+  if($('#iqm'))$('#iqm').onclick=()=>{f.n=(f.n||80)+100;draw()};
+  $('#iqx').onclick=()=>xlsx('FIS Staff Qualifications',(f._insR||[]).map((r,i)=>({'S.No':i+1,Name:r.name,Designation:r.desig||'',Department:fdeptOf(r),Qualification:r.qual||'',Degrees:degOf(r).join(', '),'Trained (B.Ed/D.El.Ed/NTT)':isTrained(r)?'Yes':'No','Post graduate':hasPG(r)?'Yes':'No','CTET / REET':ctetOf(r)||'Not recorded','Years at FIS':r.doj?yearsSince(r.doj):''})),'Qualifications');
+}
+function insSheet(title,L,gap){L=L.slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
+  sheet(title,L.length+' staff',`<div class="card fs">${L.map((r,i)=>`<button class="sd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(gap?'Missing: '+gapsOf(r).join(', '):(r.desig||'')+' · '+fdeptOf(r))}</small></div></button>`).join('')||'<div class="empty">None.</div>'}</div>`,`<button class="btn" id="cnl">Close</button>`);
+  $('#cnl').onclick=closeSheet;$$('#sbd [data-sv]').forEach(b=>b.onclick=()=>staffView(b.dataset.sv))}
+{const st=document.createElement('style');st.textContent=`
+.sd-sum{display:flex;gap:10px;align-items:stretch;margin-bottom:14px}.sd-tot{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--navy);color:#fff;border-radius:14px;padding:10px 16px;min-width:96px}.sd-tot b{font-size:30px;line-height:1}.sd-tot span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.8;margin-top:4px;text-align:center}
+.sd-tiles{flex:1;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}.sd-tiles a{display:flex;align-items:center;gap:6px;text-decoration:none;color:#334155;background:#fff;border:1px solid #e6e8ef;border-left:3px solid var(--dc);border-radius:8px;padding:4px 8px;font-size:11.5px;font-weight:700;line-height:1.2}.sd-tiles a b{color:var(--dc);font-size:15px;min-width:20px}
+@media(max-width:560px){.sd-sum{flex-direction:column;gap:6px}.sd-tot{flex-direction:row;gap:10px;padding:6px 14px}.sd-tot b{font-size:24px}.sd-tot span{margin:0}.sd-tiles a{font-size:11px;padding:3px 7px}.sd-tiles a b{font-size:13px;min-width:0}}
+.sd-dept{margin-bottom:12px}.sd-dept h3{font-size:13px;margin-bottom:5px}.sd-grid{gap:5px}.sd-p{padding:5px 10px;gap:8px;border-radius:9px}.sd-p .av{width:28px;height:28px;font-size:11px}.sd-p b{font-size:13.5px}.sd-p small{font-size:11.5px}
+.dd-sum.ins{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.dd-sum small{display:block;font-size:11px;color:#94a3b8;margin-top:2px}
+.ins-t td a{font-weight:800;color:var(--navy);text-decoration:underline}.dd-tags span.tr{background:#e7f4ec;color:#2E8C5E}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}.qgrid input,.qgrid select{border:1px solid #dcdfe8;border-radius:9px;padding:8px;font:inherit;background:#fff}
+`;document.head.appendChild(st)}
 
 /* ---------- start ---------- */
 async function start(){
