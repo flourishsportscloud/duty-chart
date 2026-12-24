@@ -2586,6 +2586,252 @@ function markScan(W,before){const filled=F.enq.filter(f=>!before[f.k]&&W[f.k]).m
 
 
 {const mi=mergeInto;mergeInto=async function(c,plan){const n=await mi(c,plan);if(c==='staff'&&!seeRestricted())S.data.staff=D('staff').map(r=>{const o=Object.assign({},r);RESTRICTED.forEach(k=>delete o[k]);return o});return n}}
+/* ================= v6 (24 Dec 2026): Office Meetings redesign · this-week WhatsApp text · Staff Directory by department · documents due grouped per person · Houses removed ================= */
+
+/* ---------- departments (Director's order) ---------- */
+const FDEPTS=['Administration','Operations','Pre-Primary','Primary Teachers','Maths Department','English','Computer','Hindi & Sanskrit','Sports','Music','Dance','Science','Social Science','Commerce','Foreign Languages','Art & Skill Courses','Support Staff','Other Teachers & Staff'];
+const FDCOL={'Administration':'#1F2D5A','Operations':'#5F3585','Pre-Primary':'#C77A1E','Primary Teachers':'#2E8C5E','Maths Department':'#1F6E9E','English':'#B5452F','Computer':'#3A7F8C','Hindi & Sanskrit':'#B24A7A','Sports':'#C2562B','Music':'#7A45C9','Dance':'#D23D63','Science':'#2F7D4F','Social Science':'#8A6A1F','Commerce':'#45618F','Foreign Languages':'#0A76A3','Art & Skill Courses':'#9B4F96','Support Staff':'#5F6B7A','Other Teachers & Staff':'#5F6B7A'};
+/* class teachers whose designation is only "Teacher" — taken from the Leaves & Duty Cover team list */
+const PREP_N=['anamika shrimali','dilshad','juhi ahuja','komal damani','mahak chaudhary','nandini shekhawat','poojal shekhawat','poonam rathore','priya bagri','priyanka sand','rekha','shivangi gupta','sonika lalwani','mamta wadhwani','mamta wadhvani'];
+const PRIM_N=['anuradha chaudhary','chhavi vinaik','deepali tiwari','deepmala rathore','devanshi saini','gauri adhana','kanika gahlot','pooja sharma','priya shekhawat','priyanshi bhojak','reema tiwari','saroj','sunita nirban','tina sangtani','vahnisvari bika'];
+const nkey=n=>low(n).replace(/^(dr|mr|mrs|ms)\.?\s+/,'').replace(/[^a-z ]/g,'').replace(/\s+/g,' ').trim();
+function fdeptOf(r){
+  if(r.fdept&&FDEPTS.includes(r.fdept))return r.fdept;
+  const n=nkey(r.name),d=low(r.desig),dp=low(r.dept);
+  if(PREP_N.includes(n)||/pre-?\s?primary|nursery|\bnur\b|lkg|ukg|playgroup/.test(d))return 'Pre-Primary';
+  if(PRIM_N.includes(n)||/primary teacher/.test(d))return 'Primary Teachers';
+  if(/guard|driver|helper|nanny|cleaner|gardener|water ?man|peon|sweeper|maid|aaya|ayah/.test(d)||dp==='support')return 'Support Staff';
+  if(/hindi|sanskrit/.test(d))return 'Hindi & Sanskrit';
+  if(/math/.test(d))return 'Maths Department';
+  if(/english/.test(d))return 'English';
+  if(/computer|informatics|\bit\b|coding|robotic/.test(d))return 'Computer';
+  if(/social/.test(d))return 'Social Science';
+  if(/science|physics|chemistry|biology/.test(d))return 'Science';
+  if(/accountan(cy)|economics|commerce|business stud/.test(d))return 'Commerce';
+  if(/french|german|spanish|foreign/.test(d))return 'Foreign Languages';
+  if(/dance/.test(d)||dp==='dance')return 'Dance';
+  if(/guitar|keyboard|ukulele|tabla|harmonium|music|vocal|piano|violin|drum|flute/.test(d)||dp==='music')return 'Music';
+  if(/coach|\bsports?\b|archery|skating|cricket|tennis|basketball|karate|taekwondo|wushu|shooting|yoga|fitness|athlet|swim|football|chess/.test(d)||dp==='sports & fitness')return 'Sports';
+  if(/\bart\b|abacus|acting|culinary|photograph|craft|theatre|drama/.test(d)||dp==='skill courses')return 'Art & Skill Courses';
+  if(/operation|floor manager|primary manager|program(me)? leader|class manager|coordinator/.test(d)||dp==='operations'||dp==='notebook checking')return 'Operations';
+  if(/principal|director|chair|dean|account|office|front|relation|medical|nurse|designer|content|transport|head of|store|admin|hr|reception|counsel|manager|staff/.test(d)||dp==='admin')return 'Administration';
+  return 'Other Teachers & Staff';
+}
+const DRANK=r=>{const d=low(r.desig);return /chair/.test(d)?0:/director/.test(d)?1:/principal/.test(d)?2:/dean/.test(d)?3:/head|manager|leader|incharge|in-charge|mentor/.test(d)?4:5};
+const deptSort=(a,b)=>DRANK(a)-DRANK(b)||String(a.name).localeCompare(String(b.name));
+
+/* staff form: FIS department instead of house; Studybase department kept as written */
+{const i=F.staff.findIndex(f=>f.k==='house');if(i>=0)F.staff.splice(i,1);
+ const j=F.staff.findIndex(f=>f.k==='dept');if(j>=0){F.staff[j].l='Department (as in Studybase)';F.staff.splice(j,0,{g:'Professional Details',k:'fdept',l:'Department (FIS directory)',t:'sel',o:FDEPTS})}}
+LIST.staff.chips=LIST.staff.chips.filter(x=>x[0]!=='nohouse');
+LIST.staff.sel=[['dept','All departments','DEPT']];
+LIST.staff.row=r=>[r.name,`${r.desig||'—'} · ${fdeptOf(r)}${r.doj?' · since '+fd(r.doj):''}`,`<small>${esc(r.mobile||'')}</small>`];
+
+/* ---------- Houses removed for now (data kept) ---------- */
+{const md=NAV.find(x=>x[0]==='md');if(md)md[3]=md[3].filter(v=>v!=='house');}
+{const i=F.stu.findIndex(f=>f.k==='house');if(i>=0)F.stu.splice(i,1);}
+LIST.stu.sel=LIST.stu.sel.filter(x=>x[0]!=='house');
+LIST.stu.row=r=>[r.name,`${r.cls||''} ${r.sec||''} · Adm ${r.adm||'—'} · ${r.father||''}`,`<small>${esc(fCat(r)||'')}${mCat(r)&&mCat(r)!=='Homemaker'?' · M: '+esc(mCat(r)):''}</small><small>${r.mobile||''}</small>`];
+
+/* ---------- copy / WhatsApp helper ---------- */
+function shareText(title,txt){
+  sheet(title,'Copy and paste into any WhatsApp chat',`<div class="card fs"><textarea id="shtx" style="width:100%;min-height:260px;font:14px/1.5 system-ui;border:1px solid #dcdfe8;border-radius:10px;padding:10px">${esc(txt)}</textarea></div>`,
+   `<button class="btn" id="cnl">Close</button><a class="btn" id="shwa" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn pri" id="shcp">Copy text</button>`);
+  $('#cnl').onclick=closeSheet;
+  $('#shcp').onclick=()=>{const t=$('#shtx').value;const ok=()=>toast('Copied — paste it in WhatsApp');
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,()=>{$('#shtx').select();document.execCommand('copy');ok()});else{$('#shtx').select();document.execCommand('copy');ok()}};
+  $('#shtx').oninput=e=>{$('#shwa').href='https://wa.me/?text='+encodeURIComponent(e.target.value)};
+}
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const dlong=s=>{const d=new Date(s+'T00:00:00');return DOW[d.getDay()]+', '+d.getDate()+' '+MON[d.getMonth()]};
+
+/* ---------- Member Reports: this week's birthdays + work anniversaries as text ---------- */
+function weekItems(){const t=today(),y=+t.slice(0,4);const M=D('staff').filter(r=>working(r));const out=[];
+  for(let i=0;i<7;i++){const d=addDays(t,i);M.forEach(p=>{
+    if(p.dob&&p.dob.slice(5,10)===d.slice(5))out.push({d,p,type:'Birthday'});
+    if(p.doj&&p.doj.slice(5,10)===d.slice(5)&&+d.slice(0,4)>+p.doj.slice(0,4)){const n=+d.slice(0,4)-+p.doj.slice(0,4);out.push({d,p,type:'Work anniversary',n})}})}
+  return out}
+function weekText(){const t=today(),e=addDays(t,6),L=weekItems();
+  let s=`*FIS — Birthdays & Work Anniversaries*\n*${fds(t)} – ${fd(e)}*\n`;
+  if(!L.length)return s+'\nNo birthdays or work anniversaries this week.';
+  let last='';L.forEach(x=>{if(x.d!==last){s+=`\n*${dlong(x.d)}*${x.d===t?' (Today)':''}\n`;last=x.d}
+    s+=`${x.type==='Birthday'?'🎂':'🎉'} ${x.p.name}${x.p.desig?' ('+x.p.desig+')':''} — ${x.type==='Birthday'?'Birthday':'Work anniversary · '+x.n+' year'+(x.n>1?'s':'')+' at FIS'}\n`});
+  return s.trim()}
+{const vm=vMemRep;vMemRep=function(){vm();const p=$('#view .wk .panel');if(!p)return;const L=weekItems();
+  const bar=document.createElement('div');bar.className='wkbar';
+  bar.innerHTML=`<div><b>This week, both lists</b><small>${L.filter(x=>x.type==='Birthday').length} birthdays · ${L.filter(x=>x.type!=='Birthday').length} work anniversaries · ${fds(today())} – ${fds(addDays(today(),6))}</small></div><button class="btn gold sm" id="wkcp">WhatsApp text</button>`;
+  p.prepend(bar);$('#wkcp').onclick=()=>shareText('This week — birthdays & work anniversaries',weekText())}}
+
+/* ---------- Staff profile (read view) ---------- */
+function staffView(id){const r=D('staff').find(x=>x.id===id);if(!r)return;const dpt=fdeptOf(r),col=FDCOL[dpt]||'#5F6B7A';
+  const yrs=r.doj?Math.floor((Date.now()-new Date(r.doj+'T00:00:00'))/31557600000):null;
+  const val=f=>{if(f.r&&!seeRestricted())return '<i class="na">Director / HR only</i>';const v=r[f.k];if(v==null||v==='')return '';return esc(f.t==='date'?fd(v):String(v))};
+  const groups=[...new Set(F.staff.map(f=>f.g))];
+  const sect=groups.map(g=>{const rows=F.staff.filter(f=>f.g===g&&f.k!=='fdept').map(f=>[f.l,val(f)]).filter(x=>x[1]);if(!rows.length)return '';
+    return `<div class="card fs sv-sec"><h4>${esc(g)}</h4><dl>${rows.map(([l,v])=>`<dt>${esc(l)}</dt><dd>${v}</dd>`).join('')}</dl></div>`}).join('');
+  const docs=SDOCS.map(([k,l])=>{const s=docState(r,k);return `<div class="sv-doc ${s}"><span>${esc(l.replace(/ \(.*\)/,''))}</span><b>${{sub:'Submitted',due:'Due',na:'Not applicable',opt:'Optional'}[s]}</b></div>`}).join('');
+  const body=`<div class="sv-hero" style="--dc:${col}"><div class="av">${esc(initials(r.name))}</div><div><h3>${esc(r.name)}</h3><p>${esc(r.desig||'')}</p><span class="sv-dp">${esc(dpt)}</span></div></div>
+   <div class="sv-quick">${r.mobile?`<a href="tel:${esc(r.mobile)}"><small>Mobile</small><b>${esc(r.mobile)}</b></a>`:''}${r.doj?`<div><small>Joined</small><b>${fd(r.doj)}</b>${yrs!=null?`<em>${yrs} yr${yrs===1?'':'s'} at FIS</em>`:''}</div>`:''}${r.dob?`<div><small>Birthday</small><b>${fds(r.dob)}</b></div>`:''}${r.email?`<div><small>Email</small><b>${esc(r.email)}</b></div>`:''}</div>
+   <div class="card fs"><h4>Documents</h4><div class="sv-docs">${docs}</div></div>${sect||'<div class="card panel empty">No other details on record yet.</div>'}`;
+  sheet(r.name,esc([r.desig,dpt].filter(Boolean).join(' · ')),body,`<button class="btn" id="cnl">Close</button>${can('staff')?'<button class="btn pri" id="sved">Edit details</button>':''}`);
+  $('#cnl').onclick=closeSheet;if($('#sved'))$('#sved').onclick=()=>openRec('staff',r.id);
+}
+
+/* ---------- Staff Directory ---------- */
+function vStaff(){
+  const f=S.f=S.f||{};f.tab=f.tab||'dir';
+  const all=D('staff').filter(r=>!NOT_WITH_SCHOOL.includes(low(r.name).trim()));
+  const W=all.filter(working),due=W.filter(r=>docsDue(r).length);
+  const act=`<button class="btn" id="imp">${ic('up',16)} Upload Excel</button><button class="btn" id="exp">${ic('down',16)} Download</button><button class="btn pri" id="add">${ic('plus',16)} New member</button>`;
+  let h=head('Staff Directory',`${W.length} working staff · arranged department-wise`,act);
+  h+=`<div class="seg sd-tabs"><button data-tab="dir" class="${f.tab==='dir'?'on':''}">Directory <em>${W.length}</em></button><button data-tab="due" class="${f.tab==='due'?'on':''}">Documents due <em>${due.length}</em></button></div>`;
+  if(f.tab==='dir'){
+    const base=f.left?all.filter(r=>!working(r)):W;
+    const q=low(f.q).trim();const hit=r=>!q||q.split(/\s+/).every(w=>low([r.name,r.desig,r.mobile,fdeptOf(r),r.qual,r.teach].join(' ')).includes(w));
+    const L=base.filter(hit);const cnt=d=>L.filter(r=>fdeptOf(r)===d).length;
+    h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search name, designation, mobile…" value="${esc(f.q||'')}"></label>
+      <select id="sdd"><option value="">All departments</option>${FDEPTS.filter(d=>cnt(d)).map(d=>`<option ${f.d===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
+      <button class="chip ${f.left?'on':''}" id="sdl">${f.left?'Showing staff who left':'Show staff who left'}</button></div>`;
+    h+=`<div class="sd-jump">${FDEPTS.filter(d=>cnt(d)).map(d=>`<a href="#" data-jd="${esc(d)}" style="--dc:${FDCOL[d]}">${esc(d)} <em>${cnt(d)}</em></a>`).join('')}</div>`;
+    const ds=FDEPTS.filter(d=>(!f.d||f.d===d)&&cnt(d));
+    h+=ds.map(d=>{const R=L.filter(r=>fdeptOf(r)===d).sort(deptSort);
+      return `<section class="sd-dept" id="sd_${FDEPTS.indexOf(d)}" style="--dc:${FDCOL[d]}"><h3><span>${esc(d)}</span><em>${R.length}</em></h3><div class="sd-grid">${R.map((r,i)=>`<button class="sd-p" data-sv="${esc(r.id)}"><i>${i+1}</i><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'—')}</small></div>${r.mobile?`<span class="mb">${esc(r.mobile)}</span>`:''}</button>`).join('')}</div></section>`}).join('')||'<div class="card panel empty">No one matches.</div>';
+  } else {
+    const sel=f.dd||'';const byDoc=SDOCS.map(([k,l])=>[k,l.replace(/ \(.*\)/,''),W.filter(r=>docState(r,k)==='due')]);
+    const L=(sel?byDoc.find(x=>x[0]===sel)[2]:due).slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
+    const tot=byDoc.reduce((a,x)=>a+x[2].length,0);
+    h+=`<div class="dd-sum"><div><b>${due.length}</b><span>staff with documents due</span></div><div><b>${tot}</b><span>documents due in all</span></div><div><b>${W.length-due.length}</b><span>staff complete</span></div></div>`;
+    h+=`<div class="chips">${[['','All',due.length]].concat(byDoc.map(x=>[x[0],x[1],x[2].length])).map(([k,l,n])=>`<button class="chip ${sel===k?'on':''}" data-dd="${k}">${esc(l)}<em>${n}</em></button>`).join('')}</div>`;
+    h+=`<div class="tools"><button class="btn sm" id="ddx">${ic('down',14)} Download list</button><button class="btn sm gold" id="ddw">WhatsApp text</button><span class="note">Tap a name to open the profile and mark the document.</span></div>`;
+    h+=`<div class="dd-list">${L.map((r,i)=>{const ks=docsDue(r);return `<button class="dd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small><div class="dd-tags">${ks.map(k=>`<span class="${k===sel?'hl':''}">${esc(SDL[k].replace(/ \(.*\)/,'').replace(/ Degree.*| Marksheet| Card| Certificate/,''))}</span>`).join('')}</div></div><em>${ks.length}</em></button>`}).join('')||'<div class="card panel empty">No documents due.</div>'}</div>`;
+    f._ddL=L;
+  }
+  $('#view').innerHTML=h;
+  $$('[data-tab]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.tab;draw()});
+  $$('[data-sv]').forEach(b=>b.onclick=()=>staffView(b.dataset.sv));
+  $('#add').onclick=()=>openRec('staff',null);$('#imp').onclick=()=>importFlow('staff');
+  $('#exp').onclick=()=>xlsx('FIS Staff Directory',W.slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b)).map((r,i)=>({'S.No':i+1,Department:fdeptOf(r),Name:r.name,Designation:r.desig||'',Mobile:r.mobile||'',Email:r.email||'',DOB:fd(r.dob),DOJ:fd(r.doj),Qualification:r.qual||''})),'Staff');
+  if(f.tab==='dir'){
+    $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+    $('#sdd').onchange=e=>{f.d=e.target.value;draw()};$('#sdl').onclick=()=>{f.left=!f.left;draw()};
+    $$('[data-jd]').forEach(a=>a.onclick=e=>{e.preventDefault();if(f.d){f.d='';draw()}const s=$('#sd_'+FDEPTS.indexOf(a.dataset.jd));if(s)s.scrollIntoView({behavior:'smooth',block:'start'})});
+  } else {
+    $$('[data-dd]').forEach(b=>b.onclick=()=>{f.dd=b.dataset.dd;draw()});
+    const L=f._ddL||[];
+    $('#ddx').onclick=()=>xlsx('FIS Staff Documents Due',L.map((r,i)=>({'S.No':i+1,'Staff member':r.name,Designation:r.desig||'',Department:fdeptOf(r),Mobile:r.mobile||'','Documents due':docsDue(r).map(k=>SDL[k].replace(/ \(.*\)/,'')).join(', '),Count:docsDue(r).length})),'Documents due');
+    $('#ddw').onclick=()=>{let s=`*FIS — Staff documents due* (${fd(today())})\nPlease submit these documents at the Front Office.\n`;let dl='';
+      L.forEach((r,i)=>{const d=fdeptOf(r);if(d!==dl){s+=`\n*${d}*\n`;dl=d}s+=`${i+1}. ${r.name} — ${docsDue(r).map(k=>SDL[k].replace(/ \(.*\)/,'')).join(', ')}\n`});shareText('Documents due — WhatsApp text',s.trim())};
+  }
+}
+
+/* ---------- Office Meetings ---------- */
+{const drop=['tin','tout'];for(const k of drop){const i=F.meet.findIndex(f=>f.k===k);if(i>=0)F.meet.splice(i,1)}
+ const get=k=>F.meet.find(f=>f.k===k);
+ const order=[['Student','sname','Student name'],['Student','cls','Class'],['Student','sec','Section'],['Visitor','rel','Who came'],['Visitor','pname','Parent / visitor name'],['Visitor','mobile','Mobile']];
+ const rest=F.meet.filter(f=>!order.some(o=>o[1]===f.k));
+ const head6=order.map(([g,k,l])=>Object.assign({},get(k),{g,l}));
+ const sec=head6.find(f=>f.k==='sec');if(sec)sec.t='secsel';
+ F.meet.splice(0,F.meet.length,...head6,...rest);
+ const w=F.meet.find(f=>f.k==='with');if(w)w.l='Met with';
+ const ag=F.meet.find(f=>f.k==='agenda');if(ag)ag.l='Purpose of visit';
+}
+const meetStu=W=>D('stu').find(s=>W.adm&&String(s.adm)===String(W.adm))||D('stu').find(s=>W.sname&&low(s.name)===low(W.sname)&&(!W.cls||s.cls===W.cls));
+function relFill(W,force){const s=meetStu(W);if(!s)return false;const pn=[s.father,s.mother].map(low);
+  const curIsParent=!W.pname||pn.includes(low(W.pname));if(!force&&!curIsParent)return false;
+  if(W.rel==='Father'){W.pname=s.father||'';W.mobile=s.fmob||s.mobile||W.mobile||''}
+  else if(W.rel==='Mother'){W.pname=s.mother||'';W.mobile=s.mmobile||s.mmob||s.mobile2||s.mobile||''}
+  else if(curIsParent){W.pname='';}
+  return true}
+{const sp=stuPick;stuPick=function(c,W,v){if(c!=='meet')return sp(c,W,v);
+  const adm=v.split(' · ')[0].trim();const s=D('stu').find(x=>adm&&String(x.adm)===adm)||D('stu').find(x=>v.includes(' · '+x.name+' · '));if(!s)return false;
+  const oldS=meetStu(W),pn=oldS?[oldS.father,oldS.mother].map(low):[];if(W.pname&&pn.includes(low(W.pname)))W.pname='';
+  Object.assign(W,{sname:s.name,cls:s.cls,sec:s.sec,adm:s.adm});if(W.rel)relFill(W,true);return true}}
+function meetTop(W){const s=meetStu(W);let b=$('#mtop');if(!b){b=document.createElement('div');b.id='mtop';const wf=$('#wf');if(wf)wf.before(b);else return}
+  if(!W.sname){b.innerHTML='';return}
+  const n=visitNo(W);
+  b.innerHTML=`<div class="m-hero"><div class="av">${esc(initials(W.sname))}</div><div class="tx"><small>Student</small><h3>${esc(W.sname)}</h3><p>${esc([W.cls,W.sec].filter(Boolean).join(' '))}${W.adm?' · Adm '+esc(W.adm):''}</p></div>${n>1?`<span class="pill n">${ordn(n)} visit</span>`:''}</div>
+   ${s?`<div class="m-par"><button type="button" data-mrel="Father" class="${W.rel==='Father'?'on':''}"><small>Father</small><b>${esc(s.father||'—')}</b><span>${esc(s.fmob||s.mobile||'')}</span></button><button type="button" data-mrel="Mother" class="${W.rel==='Mother'?'on':''}"><small>Mother</small><b>${esc(s.mother||'—')}</b><span>${esc(s.mmobile||s.mmob||'')}</span></button><button type="button" data-mrel="Guardian" class="${['Guardian','Other'].includes(W.rel)?'on':''}"><small>Someone else</small><b>Guardian / other</b><span>type the name below</span></button></div><div class="note">Tap who came — the name and mobile fill in by themselves.</div>`:''}`;
+  $$('[data-mrel]',b).forEach(x=>x.onclick=()=>{readForm('meet',W);W.rel=x.dataset.mrel;relFill(W,true);$('#frm').innerHTML=formHTML('meet',W);meetBind(W);meetTop(W);dirty=true;if(W.rel==='Guardian'){const e=$('#f_pname');if(e)e.focus()}});
+  const t=$('.sheet .sh h2');if(t)t.textContent=W.sname+(W.cls?' · '+[W.cls,W.sec].filter(Boolean).join(' '):'');
+}
+function meetBind(W){
+  const r=$('#f_rel');if(r)r.onchange=()=>{readForm('meet',W);relFill(W,true);$('#frm').innerHTML=formHTML('meet',W);meetBind(W);meetTop(W);dirty=true};
+  const sn=$('#f_sname');if(sn)sn.onchange=()=>{readForm('meet',W);meetTop(W)};
+  const wi=$('#f_with');if(wi){wi.setAttribute('list','dl_with');if(!$('#dl_with')){const dl=document.createElement('datalist');dl.id='dl_with';dl.innerHTML=['Director Sir','Principal','Dean - Academics','Class teacher','Program Leader','Floor Manager','Transport Manager','Accountant'].concat(staffW().map(s=>s.name)).map(x=>`<option value="${esc(x)}">`).join('');document.body.appendChild(dl)}}
+}
+{const mf=meetFlow;meetFlow=function(W){mf(W);window._mW=W;meetTop(W);meetBind(W)}}
+{const or=openRec;openRec=function(c,id){window._mW=null;or(c,id);if(c!=='meet'||!$('#ov'))return;const W=window._mW;if(!W)return;
+  if(!id&&!W.sname){W.rel='';const e=$('#f_rel');if(e)e.value=''}
+  const pk=$('#stpick');if(pk)pk.addEventListener('change',()=>setTimeout(()=>{meetTop(W);meetBind(W)},0));}}
+
+/* meetings list: child's name on top, grouped by day */
+const meetWho=r=>r.pname?`${r.pname}${r.rel?' ('+r.rel+')':''}`:(r.rel||'Visitor');
+LIST.meet.row=r=>[r.sname||r.pname||'Visitor',`${r.sname?([r.cls,r.sec].filter(Boolean).join(' ')||'')+' · ':''}${meetWho(r)} · ${r.agenda||'purpose not set'}${r.with?' · met '+r.with:''}`,`<span class="pill ${meetOpen(r)?(meetLate(r)?'r':'a'):'g'}">${meetOpen(r)?(meetLate(r)?'Overdue':'Open'):'Closed'}</span><small>${fds(r.date)}</small>`];
+function vMeet(){
+  const f=S.f=S.f||{};f.chip=f.chip||'all';const t=today(),L0=D('meet');
+  const chips=[['all','All',()=>1],['today','Today',r=>r.date===t],['open','Open cases',meetOpen],['late','Action overdue',meetLate],['dir','Director Sir',r=>DIR_RE.test(r.with||'')],['closed','Closed',r=>r.st==='Closed']];
+  let h=head('Office Meetings','Every parent visit — child, who came, whom they met, what was decided and the follow-up',`<button class="btn" id="exp">${ic('down',16)} Download</button><button class="btn pri" id="add">${ic('plus',16)} New meeting</button>`);
+  const wk=addDays(t,-6);
+  h+=`<div class="kpis">${[['Today',L0.filter(r=>r.date===t).length,'visits','var(--navy3)','today'],['Open cases',L0.filter(meetOpen).length,'need follow-up','var(--gold)','open'],['Overdue',L0.filter(meetLate).length,'past the action date','var(--red)','late'],['Last 7 days',L0.filter(r=>r.date>=wk&&r.date<=t).length,'visits','var(--green)','all']].map(k=>`<button class="kpi" data-kc="${k[4]}" style="--c:${k[3]}"><span>${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></button>`).join('')}</div>`;
+  const q=low(f.q).trim();
+  const base=L0.filter(r=>(!f.ag||r.agenda===f.ag)&&(!q||q.split(/\s+/).every(w=>low([r.sname,r.pname,r.mobile,r.cls,r.sec,r.adm,r.agenda,r.with,r.details,r.remark,r.action,r.owner].join(' ')).includes(w))));
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search child, parent, mobile, class…" value="${esc(f.q||'')}"></label><select id="mag"><option value="">All purposes</option>${AGENDA.map(a=>`<option ${f.ag===a?'selected':''}>${esc(a)}</option>`).join('')}</select><button class="btn sm gold" id="mwa">Today's summary for WhatsApp</button></div>`;
+  h+=`<div class="chips">${chips.map(([k,l,fn])=>`<button class="chip ${f.chip===k?'on':''}" data-chip="${k}">${l}<em>${base.filter(fn).length}</em></button>`).join('')}</div>`;
+  const ch=chips.find(x=>x[0]===f.chip)||chips[0];
+  const R=base.filter(ch[2]).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.upd||'').localeCompare(String(a.upd||'')));
+  const n=f.n||80;let last='';
+  h+=R.length?'<div class="m-list">'+R.slice(0,n).map(r=>{let g='';if(r.date!==last){last=r.date;g=`<div class="m-day">${r.date===t?'Today':r.date===addDays(t,-1)?'Yesterday':dlong(r.date||t)}${r.date&&r.date.slice(0,4)!==t.slice(0,4)?' '+r.date.slice(0,4):''}</div>`}
+      const v=visitNo(r),late=meetLate(r),open=meetOpen(r),acts=((r.p||{}).acts||[]);const latest=acts.length?acts[acts.length-1].n:(r.remark||r.action||r.details||'');
+      return g+`<button class="m-card ${late?'late':open?'open':'closed'}" data-c="meet" data-id="${esc(r.id)}"><div class="m-l"><b>${esc(r.sname||r.pname||'Visitor')}</b>${r.sname&&(r.cls||r.sec)?`<span class="m-cls">${esc([r.cls,r.sec].filter(Boolean).join(' '))}</span>`:''}${v>1?`<span class="m-cls v">${ordn(v)} visit</span>`:''}
+        <small>${esc(meetWho(r))}${r.mobile?' · '+esc(r.mobile):''}</small>
+        <div class="m-tags">${r.agenda?`<span>${esc(r.agenda)}</span>`:''}${r.with?`<span class="${DIR_RE.test(r.with)?'dir':''}">Met ${esc(r.with)}</span>`:''}${r.owner&&open?`<span>Action: ${esc(r.owner)}${r.due?' by '+fds(r.due):''}</span>`:''}</div>
+        ${latest?`<p>${esc(String(latest).slice(0,140))}</p>`:''}</div><span class="pill ${open?(late?'r':'a'):'g'}">${open?(late?'Overdue':'Open'):'Closed'}</span></button>`}).join('')+'</div>':'<div class="card panel empty">No meetings here yet.</div>';
+  if(R.length>n)h+=`<button class="btn more" id="more">Show more (${R.length-n})</button>`;
+  $('#view').innerHTML=h;bindLi();
+  $('#add').onclick=()=>openRec('meet',null);$('#exp').onclick=()=>exportX('Office Meetings','meet',R);
+  $$('[data-chip]').forEach(b=>b.onclick=()=>{f.chip=b.dataset.chip;draw()});$$('[data-kc]').forEach(b=>b.onclick=()=>{f.chip=b.dataset.kc;draw()});
+  $('#mag').onchange=e=>{f.ag=e.target.value;draw()};if($('#more'))$('#more').onclick=()=>{f.n=n+100;draw()};
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $('#mwa').onclick=()=>{const T=L0.filter(r=>r.date===t);let s=`*FIS — Office meetings, ${dlong(t)}*\n${T.length} visit${T.length===1?'':'s'}\n`;
+    T.forEach((r,i)=>{s+=`\n${i+1}. *${r.sname||r.pname||'Visitor'}*${r.sname?' ('+[r.cls,r.sec].filter(Boolean).join(' ')+')':''}\n   ${meetWho(r)} · ${r.agenda||''}${r.with?' · met '+r.with:''}\n${r.details?'   '+r.details+'\n':''}${r.action?'   Action: '+r.action+(r.owner?' — '+r.owner:'')+(r.due?' by '+fds(r.due):'')+'\n':''}   Status: ${meetOpen(r)?'Open':'Closed'}\n`});
+    shareText("Today's office meetings",T.length?s.trim():'No office meetings recorded today.')};
+}
+
+/* ---------- routing ---------- */
+{const dr=draw;draw=function(){
+  if(S.view==='house'){S.view='stu'}
+  if(S.view==='meet'&&canView('meet')){syncClassList();$('#view').innerHTML='';vMeet();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}
+  dr()}}
+
+/* ---------- styles ---------- */
+{const st=document.createElement('style');st.textContent=`
+.wkbar{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#fbf6e9;border:1px solid #efe2bd;border-radius:12px;padding:10px 12px;margin:0 0 10px}.wkbar small{display:block;color:#7a6a3a;font-size:12px;margin-top:2px}
+.sd-tabs{margin:4px 0 14px}.sd-tabs button em{font-style:normal;opacity:.7;margin-left:4px}
+.sd-jump{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}.sd-jump a{flex:none;text-decoration:none;font-size:12px;font-weight:800;color:var(--dc);background:#fff;border:1px solid #e6e8ef;border-left:4px solid var(--dc);border-radius:10px;padding:6px 10px}.sd-jump a em{font-style:normal;color:#94a3b8;margin-left:3px}
+.sd-dept{margin:0 0 18px;scroll-margin-top:70px}.sd-dept h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:15px;color:var(--dc);text-transform:uppercase;letter-spacing:.06em}.sd-dept h3:after{content:'';flex:1;height:2px;background:linear-gradient(90deg,var(--dc),transparent);opacity:.35}.sd-dept h3 em{font-style:normal;background:var(--dc);color:#fff;border-radius:20px;padding:1px 9px;font-size:12px;letter-spacing:0}
+.sd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px}
+.sd-p,.dd-p{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:9px 12px;cursor:pointer;font:inherit;color:inherit}.sd-p:hover,.dd-p:hover{border-color:var(--dc);box-shadow:0 2px 10px rgba(20,30,60,.07)}
+.sd-p>i,.dd-p>i{font-style:normal;font-size:11px;color:#a5abb9;width:16px;text-align:right;flex:none}.sd-p .av,.m-hero .av,.sv-hero .av{display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:800;flex:none}.sd-p .av{width:36px;height:36px;font-size:13px;background:var(--dc);color:#fff}.sd-p .tx,.dd-p .tx{flex:1;min-width:0}.sd-p b,.dd-p b{display:block;font-size:14px}.sd-p small,.dd-p small{display:block;color:#64748b;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sd-p .mb{font-size:12px;color:#64748b;flex:none}
+@media(max-width:560px){.sd-p .mb{display:none}.sd-grid{grid-template-columns:1fr;gap:0;background:#fff;border:1px solid #e6e8ef;border-radius:14px;overflow:hidden}.sd-grid .sd-p{border:0;border-bottom:1px solid #eef0f5;border-radius:0;padding:8px 12px}.sd-grid .sd-p:last-child{border-bottom:0}}
+.dd-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.dd-sum div{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:10px 12px}.dd-sum b{display:block;font-size:22px;color:var(--navy)}.dd-sum span{font-size:12px;color:#64748b}
+.dd-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px}@media(max-width:560px){.dd-list{grid-template-columns:1fr}}
+.dd-p{border-left:4px solid var(--dc)}.dd-p>em{font-style:normal;flex:none;background:#fdecec;color:#b42318;font-weight:800;border-radius:20px;min-width:26px;text-align:center;padding:2px 8px;font-size:13px}
+.dd-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dd-tags span{font-size:11px;font-weight:700;background:#f1f3f8;color:#475569;border-radius:6px;padding:2px 7px}.dd-tags span.hl{background:#fdecec;color:#b42318}
+.sv-hero{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,var(--dc),#1F2D5A);color:#fff;border-radius:16px;padding:16px;margin-bottom:12px}.sv-hero .av{width:56px;height:56px;font-size:20px;background:rgba(255,255,255,.18);color:#fff}.sv-hero h3{margin:0;font-size:19px}.sv-hero p{margin:2px 0 6px;opacity:.85}.sv-dp{font-size:11px;font-weight:800;background:rgba(255,255,255,.2);border-radius:20px;padding:2px 10px;text-transform:uppercase;letter-spacing:.05em}
+.sv-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}.sv-quick>*{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:9px 12px;text-decoration:none;color:inherit}.sv-quick small{display:block;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}.sv-quick b{font-size:14px;word-break:break-word}.sv-quick em{display:block;font-style:normal;font-size:12px;color:#2E8C5E}
+.sv-docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}.sv-doc{display:flex;justify-content:space-between;gap:8px;border-radius:10px;padding:7px 10px;font-size:13px;background:#f6f7fa}.sv-doc b{font-size:12px}.sv-doc.sub b{color:#2E8C5E}.sv-doc.due{background:#fdecec}.sv-doc.due b{color:#b42318}.sv-doc.na b,.sv-doc.opt b{color:#94a3b8}
+.sv-sec dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:6px 12px;margin:0}.sv-sec dt{color:#64748b;font-size:13px}.sv-sec dd{margin:0;font-weight:600;font-size:14px;word-break:break-word}@media(max-width:560px){.sv-sec dl{grid-template-columns:1fr}.sv-sec dd{margin-bottom:6px}}
+.m-hero{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#1F2D5A,#3b4f8f);color:#fff;border-radius:16px;padding:14px 16px}.m-hero .av{width:50px;height:50px;font-size:18px;background:rgba(255,255,255,.18);color:#fff;flex:none}.m-hero .tx{flex:1}.m-hero small{opacity:.7;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.m-hero h3{margin:0;font-size:20px}.m-hero p{margin:2px 0 0;opacity:.85}
+.m-par{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 4px}.m-par button{text-align:left;background:#fff;border:1.5px solid #e6e8ef;border-radius:12px;padding:8px 10px;cursor:pointer;font:inherit}.m-par button small{display:block;font-size:11px;color:#94a3b8;text-transform:uppercase}.m-par button b{display:block;font-size:13px}.m-par button span{font-size:12px;color:#64748b}.m-par button.on{border-color:var(--navy);background:#eef1fa;box-shadow:inset 0 0 0 1px var(--navy)}
+@media(max-width:560px){.m-par{grid-template-columns:1fr}}#mtop{margin-bottom:12px}
+.m-list{display:flex;flex-direction:column;gap:8px}.m-day{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#64748b;margin:10px 2px 0}
+.m-card{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;background:#fff;border:1px solid #e6e8ef;border-left:4px solid #2E8C5E;border-radius:12px;padding:11px 13px;cursor:pointer;font:inherit;color:inherit}.m-card.open{border-left-color:#C99A2E}.m-card.late{border-left-color:#D23D3D}.m-card .m-l{flex:1;min-width:0}.m-card b{font-size:15px}.m-cls{display:inline-block;margin-left:6px;font-size:11px;font-weight:800;background:#eef1fa;color:#1F2D5A;border-radius:6px;padding:1px 7px;vertical-align:2px}.m-cls.v{background:#f3ecfa;color:#5F3585}
+.m-card small{display:block;color:#64748b;font-size:12px;margin-top:2px}.m-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.m-tags span{font-size:11px;font-weight:700;background:#f1f3f8;color:#475569;border-radius:6px;padding:2px 7px}.m-tags span.dir{background:#fbf3dc;color:#8a6a1f}.m-card p{margin:6px 0 0;font-size:13px;color:#334155}
+`;document.head.appendChild(st)}
+
+/* tapping a staff name anywhere opens the profile first (Edit from there) */
+{const bl=bindLi;bindLi=function(root=document){bl(root);$$('[data-c="staff"][data-id]',root).forEach(e=>e.onclick=()=>staffView(e.dataset.id))}}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
