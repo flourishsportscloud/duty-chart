@@ -790,10 +790,11 @@ function detailCard(r,all){
 }
 
 /* ---------- Edit list: reassign, move, remove, add ---------- */
-function staffSelect(id,all,cur){ const s=el('select',{id}); allStaff(all).forEach(p=>s.append(el('option',{value:p.n,selected:p.n===cur?'':null},p.n+' — '+p.subs.join(', ')))); return s; }
+/* staff who are not heads may hand a task only to someone of the same group (same subject in the grade group, or same class) */
+function staffSelect(id,all,cur,g,w){ const s=el('select',{id}), ok=(canDash()||!g)?null:new Set(all.filter(r=>r.g===g&&r.wing===w).map(r=>r.t).filter(n=>n!=='To be assigned'&&n!==g).concat([cur])); allStaff(all).filter(p=>!ok||ok.has(p.n)).forEach(p=>s.append(el('option',{value:p.n,selected:p.n===cur?'':null},p.n+' — '+p.subs.join(', ')))); return s; }
 function editBox(r,all){
   const subs=[...new Set(ORDER.concat(all.map(x=>x.g)).concat(OV.subAdd.map(x=>x.k)))];
-  const sE=el('input',{id:'ed-due',type:'date',value:r.due}), sT=staffSelect('ed-staff',all,r.t), sNew=el('input',{id:'ed-new',type:'text',placeholder:'Type a name'});
+  const sE=el('input',{id:'ed-due',type:'date',value:r.due}), sT=staffSelect('ed-staff',all,r.t,r.g,r.wing), sNew=el('input',{id:'ed-new',type:'text',placeholder:'Type a name'});
   const sG=el('select',{id:'ed-dept'},...subs.map(k=>el('option',{value:k,selected:k===r.g?'':null},k)));
   const sW=el('select',{id:'ed-wing'},el('option',{value:'mid',selected:r.wing==='mid'?'':null},'Middle grades (6–8)'),el('option',{value:'sen',selected:r.wing==='sen'?'':null},'Senior grades (9–11)'));
   const ck='rm|'+r.id;
@@ -1012,9 +1013,9 @@ function renderManage2(all){
   const fD=el('input',{id:'qa-date',type:'date',value:TODAY}), fE=el('input',{id:'qa-due',type:'date',value:prep?addWork(TODAY,-1):addWork(TODAY,2)});
   fD.addEventListener('change',()=>{ if(fD.value) fE.value=prep?addWork(fD.value,-1):addWork(fD.value,2); });
   const fO=el('input',{id:'qa-other',type:'text',maxlength:'18',placeholder:'Any other item'});
-  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=canDash()?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):(()=>{ /* a teacher can add for the others of the same group (this subject in this grade group, or this class): their names come first, and one entry can go to each section's own teacher */
+  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=canDash()?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):(()=>{ /* a teacher can add for the others of the same group (this subject in this grade group, or this class): only their names are offered, and one entry can go to each section's own teacher */
     const grp=[...new Set(all.filter(r=>r.g===subj&&r.wing===wing).map(r=>r.t))].filter(n=>n&&n!==myName&&n!=='To be assigned'&&n!==subj).sort(), op=n=>el('option',{value:n},n);
-    return el('select',{id:'qa-staff'},el('option',{value:myName},myName+' (myself)'),el('option',{value:''},'Teacher of each section (automatic)'),grp.length?el('optgroup',{label:subj+' group'},...grp.map(op)):null,el('optgroup',{label:'Other staff'},...allStaff(all).filter(p=>p.n!==myName&&grp.indexOf(p.n)<0).map(p=>op(p.n)))); })();
+    return el('select',{id:'qa-staff'},el('option',{value:myName},myName+' (myself)'),el('option',{value:''},'Teacher of each section (automatic)'),grp.length?el('optgroup',{label:subj+' group'},...grp.map(op)):null); })();
   const fSub=el('input',{id:'ad-sub',type:'text',placeholder:'e.g. Art'});
   const secs=SECTIONS[wing].filter(cs=>grade==='All'||cs.replace(/[A-C]$/,'')===grade);
   box.replaceChildren(
