@@ -1012,7 +1012,9 @@ function renderManage2(all){
   const fD=el('input',{id:'qa-date',type:'date',value:TODAY}), fE=el('input',{id:'qa-due',type:'date',value:prep?addWork(TODAY,-1):addWork(TODAY,2)});
   fD.addEventListener('change',()=>{ if(fD.value) fE.value=prep?addWork(fD.value,-1):addWork(fD.value,2); });
   const fO=el('input',{id:'qa-other',type:'text',maxlength:'18',placeholder:'Any other item'});
-  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=canDash()?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):el('select',{id:'qa-staff'},el('option',{value:myName},myName+' (myself)'),...allStaff(all).filter(p=>p.n!==myName).map(p=>el('option',{value:p.n},p.n)));
+  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=canDash()?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):(()=>{ /* a teacher can add for the others of the same group (this subject in this grade group, or this class): their names come first, and one entry can go to each section's own teacher */
+    const grp=[...new Set(all.filter(r=>r.g===subj&&r.wing===wing).map(r=>r.t))].filter(n=>n&&n!==myName&&n!=='To be assigned'&&n!==subj).sort(), op=n=>el('option',{value:n},n);
+    return el('select',{id:'qa-staff'},el('option',{value:myName},myName+' (myself)'),el('option',{value:''},'Teacher of each section (automatic)'),grp.length?el('optgroup',{label:subj+' group'},...grp.map(op)):null,el('optgroup',{label:'Other staff'},...allStaff(all).filter(p=>p.n!==myName&&grp.indexOf(p.n)<0).map(p=>op(p.n)))); })();
   const fSub=el('input',{id:'ad-sub',type:'text',placeholder:'e.g. Art'});
   const secs=SECTIONS[wing].filter(cs=>grade==='All'||cs.replace(/[A-C]$/,'')===grade);
   box.replaceChildren(
@@ -1029,6 +1031,7 @@ function renderManage2(all){
       if(JSON.stringify(Object.assign({c:'10A'},base)).length>198){toast('Please shorten the lesson name or tick fewer items.',1);return}
       ss.forEach((cs,i)=>push('status/'+PFX+'a.'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),{note:JSON.stringify(Object.assign({c:cs},base))},i===ss.length-1?'Added for '+ss.join(', '):''));
       fL.value=''; }},'Add')),
+    canDash()?null:el('p',{class:'note',text:'To add a task for a colleague in your group, choose their name under Staff. "Teacher of each section" gives every ticked section to its own teacher.'}),
     el('p',{class:'note',text:'To change the items, teacher or deadline of an existing task, or to remove it, select "Change" on it in the list.'}),
     el('b',{text:'Subjects'}),
     el('div',{class:'form'},el('label',{},'New name',fSub),
