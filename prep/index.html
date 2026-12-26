@@ -145,6 +145,7 @@ td:not(.c) .meta{margin-inline:0;max-width:none}
 .rtag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;border-radius:4px;padding:0 4px;color:#fff;background:var(--brand)}
 .rtag.dean{background:#7A3E9D}
 .rtag.pl{background:#0E6E8C}
+.alloc{margin-top:5px}.alloc .rtag{font-size:11px;padding:3px 8px;border:0;cursor:pointer;color:#fff}.alloc span.rtag{cursor:default}.rtag.none{background:#8A94A6}
 .flag{display:inline-block;margin-top:3px;font-size:10.5px;font-weight:700;color:var(--pend-ink);border:1px solid var(--pend-line);border-radius:4px;padding:0 5px}
 .flag.late{color:var(--prog-ink);border-color:var(--prog-ink)}
 .activity{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
@@ -581,7 +582,7 @@ function render(){
           tr.appendChild(el('td',{style:'padding-left:16px;white-space:nowrap;font-size:13px'},[el('a',{href:'#',class:'dlink',onclick:(e)=>{e.preventDefault();view='date';month=monthOf(r.date);sel=r.date;wing='all';try{localStorage.setItem('apt-view','date')}catch(x){};render();window.scrollTo(0,0);}},[document.createTextNode(dShort(r.date))]),el('div',null,[el('span',{class:'when '+when[0],text:when[1]})])]));
         } else tr.appendChild(el('td',{style:'padding-left:16px;white-space:nowrap;font-size:13px;color:var(--muted)',text:r.dlabel}));
       }
-      tr.appendChild(el('td',{class:'sl',style:'padding-left:12px'},[el('div',{style:'display:flex;gap:8px;align-items:flex-start'},[el('span',{class:'cls',text:r.c}),el('div',{style:'min-width:0'},[el('div',null,[el('span',{class:'subj',text:r.s+' '}),el('span',{class:'les',text:r.l})]),r.t?el('div',{class:'plan',text:r.t}):null])])]));
+      tr.appendChild(el('td',{class:'sl',style:'padding-left:12px'},[el('div',{style:'display:flex;gap:8px;align-items:flex-start'},[el('span',{class:'cls',text:r.c}),el('div',{style:'min-width:0'},[el('div',null,[el('span',{class:'subj',text:r.s+' '}),el('span',{class:'les',text:r.l})]),r.t?el('div',{class:'plan',text:r.t}):null,allocTag(r)])])]));
       VIS.forEach(([k,n])=>tr.appendChild(el('td',{class:'c'},cellKids(r,k,n))));
       tr.appendChild(el('td',null,[noteInput(r,'obsNote','Observation remark'),noteMeta(r,'obsNote')]));
       const rd=readyOf(r); const overdue=!!r.date && rd.d<rd.a && todayISO()>r.date;
@@ -590,6 +591,17 @@ function render(){
       tb.appendChild(tr);
     });
   });
+}
+// who prepares the lesson: Dean or PL (Dean / Director can switch it with a tap)
+function allocTag(r){ if(!r.a&&!canEdit) return null; const a=r.a||'';
+  const txt=a?('Prepared by '+a):'Allocate';
+  if(!canEdit) return el('div',{class:'alloc'},[el('span',{class:'rtag '+a.toLowerCase(),text:txt})]);
+  return el('div',{class:'alloc'},[el('button',{type:'button',class:'rtag '+(a?a.toLowerCase():'none'),'aria-label':'Class '+r.c+' '+r.s+' '+r.l+': '+(a?('allocated to '+a):'not allocated')+'. Tap to change.',onclick:()=>setAlloc(r,a==='Dean'?'PL':'Dean')},[document.createTextNode(txt+' ⇄')])]); }
+async function setAlloc(r,v){
+  const work=JSON.parse(JSON.stringify(planDocs)), touched=new Set();
+  Object.keys(work).forEach(k=>{ const p=work[k]; (p.undated||[]).forEach(x=>{ if(x.id===r.id){ x.a=v; touched.add(k); } }); (p.dates||[]).forEach(d=>d.rows.forEach(x=>{ if(x.id===r.id){ x.a=v; touched.add(k); } })); });
+  try{ for(const k of touched) await db.doc('plan/'+k).set(work[k]); showMsg(''); }
+  catch(e){ showMsg('Could not change the allocation ('+((e&&e.message)||'error')+'). Only the Dean or the Director can allocate.'); }
 }
 function cellKids(r,k,n){
   const s=st(r,k);
@@ -616,8 +628,8 @@ function docForMonth(work,m){ let id=Object.keys(work).find(k=>(work[k].month===
 // move undated lessons (keeps their id, so marks already made stay) onto a start date; also used by planner upload
 async function moveToDate(list,extraRows){
   const work=JSON.parse(JSON.stringify(planDocs)), touched=new Set();
-  const take=id=>{ for(const k of Object.keys(work)){ const u=work[k].undated||[]; const i=u.findIndex(x=>x.id===id); if(i>=0){ touched.add(k); return u.splice(i,1)[0]; } } return null; };
-  const put=(row,iso)=>{ const k=docForMonth(work,monthOf(iso)); touched.add(k); const p=work[k]; p.dates=p.dates||[]; let day=p.dates.find(d=>d.d===iso); if(!day){ day=dayObj(iso); p.dates.push(day); p.dates.sort((a,b)=>a.d<b.d?-1:1); } const o={id:row.id,c:row.c,s:row.s,l:row.l||'',t:row.t||''}; day.rows.push(o); day.rows.sort((a,b)=>cIdx(a.c)-cIdx(b.c)||a.s.localeCompare(b.s)); };
+  const take=id=>{ let got=null; for(const k of Object.keys(work).sort().reverse()){ const u=work[k].undated||[]; let i; while((i=u.findIndex(x=>x.id===id))>=0){ touched.add(k); const x=u.splice(i,1)[0]; if(!got) got=x; } } return got; };
+  const put=(row,iso)=>{ const k=docForMonth(work,monthOf(iso)); touched.add(k); const p=work[k]; p.dates=p.dates||[]; let day=p.dates.find(d=>d.d===iso); if(!day){ day=dayObj(iso); p.dates.push(day); p.dates.sort((a,b)=>a.d<b.d?-1:1); } const o={id:row.id,c:row.c,s:row.s,l:row.l||'',t:row.t||''}; if(row.a) o.a=row.a; day.rows.push(o); day.rows.sort((a,b)=>cIdx(a.c)-cIdx(b.c)||a.s.localeCompare(b.s)); };
   list.forEach(x=>{ const row=take(x.id); if(row) put(row,x.date); });
   (extraRows||[]).forEach(x=>put(x,x.date));
   try{ for(const k of touched) await db.doc('plan/'+k).set(work[k]); showMsg(''); return true; }
@@ -790,6 +802,10 @@ renderRole();
     const dates=[], off=[], undated=[];
     Object.values(planDocs).forEach(p=>{ (p.dates||[]).forEach(x=>dates.push(x)); (p.off||[]).forEach(x=>off.push(x)); (p.undated||[]).forEach(x=>undated.push(x)); });
     dates.sort((a,b)=>a.d<b.d?-1:1);
+    // a lesson carried into a later month is listed once: the dated copy wins, then the latest month's copy
+    { const dated=new Set(); dates.forEach(d=>d.rows.forEach(r=>dated.add(r.id))); const best={};
+      undated.forEach(r=>{ if(dated.has(r.id)) return; const b=best[r.id]; if(!b||String(r.m||'')>String(b.m||'')) best[r.id]=r; });
+      undated.length=0; Object.values(best).forEach(r=>undated.push(r)); }
     if(!dates.length&&!undated.length){ plan=null; $('dayTitle').textContent='No planner loaded yet'; $('daySub').textContent='Use "Add lessons from planner" to load one.'; renderUploadGate(); return; }
     plan={dates,off,undated};
     if(pendingJump&&dates.some(d=>d.d===pendingJump)){ month=monthOf(pendingJump); sel=pendingJump; pendingJump=null; }
