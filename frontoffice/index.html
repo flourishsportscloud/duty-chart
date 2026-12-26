@@ -3255,6 +3255,101 @@ vMeet=function(){
 .m2-line{font-size:12.5px;color:#475569;margin-top:3px}.m2-area{font-weight:800;color:#1F2D5A}.m2-out{margin-top:7px;padding-top:6px;border-top:1px dashed #e6e8ef;font-size:12.5px;color:#334155}.m2-out i{color:#94a3b8}
 `;document.head.appendChild(st)}
 
+/* ================= Students Master Data: Students & Parents · Birthdays · Siblings · Professions (26 Dec 2026) ================= */
+{const md=NAV.find(x=>x[0]==='md');if(md){md[1]='Students Master Data';md[3]=['stu','sbd','fam','pcat','clsm']}}
+Object.assign(VLBL,{stu:'Students & Parents',sbd:'Birthdays',fam:'Siblings',pcat:'Professions',clsm:'Classes & Sections'});Object.assign(VCOL,{sbd:'stu'});
+LIST.stu.chips=LIST.stu.chips.filter(x=>!['bday','new','sib'].includes(x[0]));
+LIST.stu.sel=LIST.stu.sel.filter(x=>!['gender','focat','mocat','house'].includes(x[0]));
+
+/* ---------- Birthdays ---------- */
+function vSbd(){const f=S.f=S.f||{};f.w=f.w||'today';const t=today(),S2=D('stu').filter(s=>s.dob);
+  const md=s=>s.dob.slice(5,10);const inW=s=>{for(let i=0;i<7;i++)if(addDays(t,i).slice(5)===md(s))return true;return false};
+  const W={today:s=>md(s)===t.slice(5),week:inW,month:s=>md(s).slice(0,2)===t.slice(5,7)};
+  const base=S2.filter(W[f.w]);const L=base.filter(s=>!f.cls||s.cls===f.cls).sort((a,b)=>md(a).localeCompare(md(b))||clsIdx(a.cls)-clsIdx(b.cls)||a.name.localeCompare(b.name));
+  const age=s=>{const y=+t.slice(0,4)-+s.dob.slice(0,4);return md(s)<t.slice(5)&&f.w!=='today'?y:y};
+  let h=head('Birthdays','Students whose birthday falls today, this week or this month',`<button class="btn gold" id="sbw">WhatsApp list</button><button class="btn" id="sbx">${ic('down',16)} Download</button>`);
+  h+=`<div class="m-lens" style="grid-template-columns:repeat(3,1fr)">${[['today','Today'],['week','Next 7 days'],['month','This month ('+MON[+t.slice(5,7)-1]+')']].map(([k,l])=>`<button data-sbw="${k}" class="${f.w===k?'on':''}"><b>${S2.filter(W[k]).length}</b><span>${l}</span></button>`).join('')}</div>`;
+  h+=clsBar(f,base,s=>s.cls);
+  let last='';h+=L.length?`<div class="sb-list">${L.map(s=>{let g='';const d=t.slice(0,4)+'-'+md(s);if(f.w!=='today'&&d!==last){last=d;g=`<div class="m-day">${d===t?'Today':dlong(d)}</div>`}
+    return g+`<div class="sb-c" data-c="stu" data-id="${esc(s.id)}"><div class="av">${esc(initials(s.name))}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc(shortC(s.cls)+' '+(s.sec||''))} · turns ${+t.slice(0,4)-+s.dob.slice(0,4)} · ${fds(s.dob)}</small></div><span class="m-cls">${esc(shortC(s.cls)+' '+(s.sec||''))}</span></div>`}).join('')}</div>`:'<div class="card panel empty">No birthdays here.</div>';
+  $('#view').innerHTML=h;bindLi();clsBind(f);
+  $$('[data-sbw]').forEach(b=>b.onclick=()=>{f.w=b.dataset.sbw;draw()});
+  $('#sbx').onclick=()=>xlsx('FIS Student Birthdays',L.map((s,i)=>({'S.No':i+1,Name:s.name,Class:shortC(s.cls)+' '+(s.sec||''),'Birth date':fd(s.dob),Turns:+t.slice(0,4)-+s.dob.slice(0,4),Father:s.father||'',Mobile:s.mobile||''})),'Birthdays');
+  $('#sbw').onclick=()=>{let s=`*FIS — Student birthdays (${f.w==='today'?dlong(t):f.w==='week'?'next 7 days':MON[+t.slice(5,7)-1]})*\n`;let dl='';L.forEach(x=>{const d=t.slice(0,4)+'-'+md(x);if(d!==dl){s+=`\n*${dlong(d)}*\n`;dl=d}s+=`- ${x.name} (${shortC(x.cls)} ${x.sec||''})\n`});shareText('Student birthdays',L.length?s.trim():'No birthdays.')};
+}
+
+/* ---------- Siblings: class first, child ↔ sibling side by side ---------- */
+vFam=function(){
+  const f=S.f=S.f||{};f.rel=f.rel==='cous'?'cous':'sib';
+  let h=head('Siblings',f.rel==='sib'?'Brothers and sisters studying at FIS — pick a class to see whose sibling is where':'Cousins studying at FIS',`<button class="btn" id="ld">${ic('up',16)} Load mapping</button><button class="btn" id="fx">${ic('down',16)} Download</button>`);
+  if(!D('fam').length){$('#view').innerHTML=h+`<div class="card panel empty">No mapping loaded yet. Tap <b>Load mapping</b>.</div>`;$('#ld').onclick=packFlow;return}
+  const key=r=>nm(r.name)+'|'+normClass(r.cls)+'|'+String(r.sec||'').trim().toUpperCase().split(/\s+/).pop();
+  const P={};D('fam').forEach(r=>{const k=key(r);P[k]=P[k]||{k,name:r.name,cls:normClass(r.cls),sec:String(r.sec||'').trim().toUpperCase().split(/\s+/).pop()}});
+  const G={};D('fam').filter(r=>(r.type==='cous')===(f.rel==='cous')).forEach(r=>{const g=r.grp+(f.rel==='cous'?'':'');(G[g]=G[g]||new Set()).add(key(r))});
+  const fams=Object.values(G).map(s=>[...s].map(k=>P[k]).sort((a,b)=>clsIdx(a.cls)-clsIdx(b.cls)||String(a.sec).localeCompare(String(b.sec)))).filter(m=>m.length>1);
+  const allM=fams.flat();const cnt=c=>fams.filter(m=>m.some(x=>x.cls===c)).length;
+  h+=`<div class="seg sd-tabs"><button data-rel="sib" class="${f.rel==='sib'?'on':''}">Siblings</button><button data-rel="cous" class="${f.rel==='cous'?'on':''}">Cousins</button></div>`;
+  const cs=CLASSES.filter(c=>cnt(c));
+  h+=`<div class="clsbar"><button data-cls="" class="${!f.cls?'on':''}">All classes <em>${fams.length}</em></button>${cs.map(c=>`<button data-cls="${esc(c)}" class="${f.cls===c?'on':''}">${esc(shortC(c))} <em>${cnt(c)}</em></button>`).join('')}</div>`;
+  if(f.cls){const ss=[...new Set(allM.filter(x=>x.cls===f.cls).map(x=>x.sec))].sort();if(ss.length>1)h+=`<div class="clsbar">${['',...ss].map(s=>`<button data-fsec="${s}" class="${(f.sec||'')===s?'on':''}">${s?shortC(f.cls)+' '+s:'All sections'}</button>`).join('')}</div>`}
+  const q=low(f.q).trim();
+  let rows=[];fams.forEach(m=>{const focus=f.cls?m.filter(x=>x.cls===f.cls&&(!f.sec||x.sec===f.sec)):[m[0]];focus.forEach(x=>rows.push([x,m.filter(y=>y!==x)]))});
+  if(q)rows=rows.filter(([x,o])=>low([x.name].concat(o.map(y=>y.name)).join(' ')).includes(q));
+  rows.sort((a,b)=>clsIdx(a[0].cls)-clsIdx(b[0].cls)||String(a[0].sec).localeCompare(String(b[0].sec))||a[0].name.localeCompare(b[0].name));
+  const pill=x=>`<span class="sbn"><b>${esc(x.name)}</b><em>${esc(shortC(x.cls)+(x.sec?' '+x.sec:''))}</em></span>`;
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="fs" placeholder="Search a child's name" value="${esc(f.q||'')}"></label></div><p class="count">${rows.length} ${f.cls?'children in '+shortC(f.cls)+(f.sec?' '+f.sec:''):'families'}</p>`;
+  h+=`<div class="sb-pairs">${rows.slice(0,f.n||200).map(([x,o])=>`<div class="sbp">${pill(x)}<i>${f.rel==='sib'?'⇄':'↔'}</i><div class="sbo">${o.map(pill).join('')}</div></div>`).join('')||'<div class="card panel empty">None.</div>'}</div>${rows.length>(f.n||200)?'<button class="btn more" id="more2">Show more</button>':''}`;
+  $('#view').innerHTML=h;$('#ld').onclick=packFlow;
+  $$('[data-rel]').forEach(b=>b.onclick=()=>{f.rel=b.dataset.rel;f.cls='';f.sec='';draw()});
+  $$('[data-cls]').forEach(b=>b.onclick=()=>{f.cls=b.dataset.cls;f.sec='';draw()});$$('[data-fsec]').forEach(b=>b.onclick=()=>{f.sec=b.dataset.fsec;draw()});
+  $('#fs').onchange=e=>{f.q=e.target.value.trim();draw()};if($('#more2'))$('#more2').onclick=()=>{f.n=(f.n||200)+300;draw()};
+  $('#fx').onclick=()=>xlsx('FIS '+(f.rel==='sib'?'Siblings':'Cousins'),rows.map(([x,o],i)=>({'S.No':i+1,Student:x.name,Class:shortC(x.cls)+' '+(x.sec||''),[f.rel==='sib'?'Siblings':'Cousins']:o.map(y=>y.name+' ('+shortC(y.cls)+' '+(y.sec||'')+')').join(', ')})),'List');
+};
+
+/* ---------- Professions ---------- */
+const IND=[['Defence',/army|air ?force|navy|\bbsf\b|crpf|cisf|itbp|military|defen[cs]e|regiment|\bmes\b/],['Police',/police|\bips\b|thana/],['Railways',/rail/],['Hospital / Healthcare',/hospital|medical|aiims|clinic|health|nursing|dental|pbm|pharma/],['Education',/education|school|college|universit|polytechnic|academy|institute|vidyalaya|coaching/],['Banking / Insurance',/bank|\bsbi\b|\blic\b|insurance|finance|financial/],['Judiciary / Legal',/court|judici|advocate|\blaw\b|legal|bar council/],['Government department',/government|govt|\bpwd\b|electric|vidyut|jvvnl|avvnl|jdvvnl|municipal|nagar|collector|income tax|customs|\bgst\b|forest|post|irrigation|phed|revenue|secretariat|panchayat|rajasthan|ministry|department|ias|ras|\bdm\b/],['Media / IT / Corporate',/ltd|limited|pvt|private|technolog|software|infotech|\bit\b|tcs|infosys|wipro|corporation|company|industries/],['Own business / Firm',/traders|enterprise|agency|agencies|store|shop|mart|jewel|textile|motors|builders|construction|hotel|restaurant|farm|& sons|co\.|firm/]];
+const indOf=(org,pos,occ)=>{const o=low(org);if(o){for(const[n,re] of IND)if(re.test(o))return n;return 'Other organisation'}const p=low(pos+' '+occ);if(/owner|proprietor|partner|business|bussiness/.test(p))return 'Own business / Firm';if(/army|defen/.test(p))return 'Defence';if(/doctor/.test(p))return 'Hospital / Healthcare';return 'Not stated'};
+const DESG=[['IAS / IPS / RAS / officer',/\bias\b|\bips\b|\bras\b|\birs\b|collector|commissioner|\bsdm\b|tehsildar|officer|\bbdo\b|secretary/],['Doctor / medical',/doctor|\bdr\b|medical officer|consultant|surgeon|dentist|physician|\bmo\b|gynae|paediatric|ortho|radiolog|anaesth|\bmd\b|\bms\b/],['Army rank',/colonel|\bcol\b|major|captain|\bcapt\b|lieutenant|\blt\b|brigadier|subedar|havildar|naik|sepoy|jco|wing commander|squadron/],['Police rank',/constable|inspector|\bsi\b|\basi\b|\bsp\b|\bdsp\b|\bsho\b|head constable/],['Owner / partner',/owner|proprietor|partner|founder/],['Director / CEO / MD',/director|\bceo\b|\bmd\b|managing|chairman|president|\bcfo\b|\bcoo\b/],['Professor / lecturer / teacher',/professor|lecturer|teacher|principal|tutor|faculty|\bhod\b/],['Engineer',/engineer|\bje\b|\baen\b|\bxen\b|technical/],['Manager',/manager|\bgm\b|\bagm\b|head\b|incharge|in-charge|supervisor/],['Advocate / judge',/advocate|lawyer|judge|\bcj\b|magistrate/],['Clerk / assistant / staff',/clerk|assistant|\blda\b|\buda\b|staff|operator|executive|accountant|cashier|technician/]];
+const desOf=p=>{const x=low(p);if(!x)return 'Not stated';for(const[n,re] of DESG)if(re.test(x))return n;return 'Other designation'};
+const qualOf=q=>{const x=low(q);if(!x)return 'Not stated';if(/ph\.?d|doctorate/.test(x))return 'Ph.D.';if(/mbbs|\bmd\b|\bms\b|bds|mds|bams|bhms|medical/.test(x))return 'Medical (MBBS / MD / BDS)';if(/\bca\b|chartered|\bcs\b|icwa|cma/.test(x))return 'CA / CS';if(/llb|llm|law/.test(x))return 'Law (LLB / LLM)';if(/mba|pgdm/.test(x))return 'MBA';if(/b\.?\s?tech|b\.?\s?e\b|engineer|m\.?\s?tech/.test(x))return 'Engineering';if(/b\.?\s?ed|m\.?\s?ed/.test(x))return 'B.Ed / M.Ed';if(/\bm\.?\s?(a|sc|com)\b|post ?grad|\bpg\b|master|mca|m\.?phil/.test(x))return 'Post graduate';if(/\bb\.?\s?(a|sc|com)\b|grad|bachelor|bca|bba/.test(x))return 'Graduate';if(/12|xii|higher sec|senior sec|inter/.test(x))return '12th';if(/10|x\b|matric|high school|8th|5th|illiterate/.test(x))return 'Up to 10th';return 'Other'};
+function parentsList(){const out={};D('stu').forEach(s=>{
+  [['Father',s.father,s.fmob||s.mobile,s.occ,s.forg,s.fpos,s.fqual,fCat(s)],['Mother',s.mother,s.mmobile||'',s.mocc,s.morg,s.mpos,s.mqual,mCat(s)]].forEach(([who,n,mob,occ,org,pos,qual,cat])=>{if(!n)return;
+    const k=who+'|'+low(n)+'|'+String(mob||'').slice(-10);const p=out[k]=out[k]||{who,name:n,mob:mob||'',occ:occ||'',org:org||'',pos:pos||'',qual:qual||'',cat:cat||'Not stated',addr:s.addr||'',kids:[]};
+    p.kids.push(s);if(!p.org&&org)p.org=org;if(!p.pos&&pos)p.pos=pos})});
+  return Object.values(out).map(p=>Object.assign(p,{ind:indOf(p.org,p.pos,p.occ),des:desOf(p.pos||p.occ),ql:qualOf(p.qual)}))}
+function vPro(){const f=S.f=S.f||{};f.pw=f.pw||'both';
+  const A=parentsList().filter(p=>f.pw==='both'||p.who===(f.pw==='f'?'Father':'Mother'));
+  const fl=[['cat','Profession'],['ind','Industry / organisation'],['des','Designation'],['ql','Qualification']];
+  const pass=(p,skip)=>fl.every(([k])=>k===skip||!f['p_'+k]||p[k]===f['p_'+k]);
+  const q=low(f.q).trim();const L=A.filter(p=>pass(p)&&(!q||low([p.name,p.org,p.pos,p.occ,p.qual,p.kids.map(k=>k.name).join(' ')].join(' ')).includes(q))).filter(p=>!f.cls||p.kids.some(k=>k.cls===f.cls));
+  let h=head('Professions','Which parents we have, from which field — pick a profession, then narrow by organisation, designation or qualification',`<button class="btn" id="prx">${ic('down',16)} Download</button>`);
+  h+=`<div class="seg sd-tabs">${[['both','Fathers & mothers'],['f','Fathers'],['m','Mothers']].map(([k,l])=>`<button data-pw="${k}" class="${f.pw===k?'on':''}">${l}</button>`).join('')}</div>`;
+  fl.forEach(([k,l])=>{const B=A.filter(p=>pass(p,k));const c={};B.forEach(p=>{c[p[k]]=(c[p[k]]||0)+1});const E=Object.entries(c).sort((a,b)=>(a[0]==='Not stated')-(b[0]==='Not stated')||b[1]-a[1]);
+    h+=`<div class="m-facet pf"><span>${l}</span><div class="chips">${E.slice(0,f['x_'+k]?99:14).map(([v,n])=>`<button class="chip ${f['p_'+k]===v?'on':''}" data-pf="${k}|${esc(v)}">${esc(v)}<em>${n}</em></button>`).join('')}${E.length>14&&!f['x_'+k]?`<button class="chip" data-px="${k}">+${E.length-14} more</button>`:''}</div></div>`});
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search organisation, designation, name…" value="${esc(f.q||'')}"></label>${fl.some(([k])=>f['p_'+k])||f.q?'<button class="btn sm" id="pclr">Clear filters</button>':''}</div>`;
+  h+=`<p class="count">${L.length} parent${L.length===1?'':'s'}</p><div class="pr-list">${L.slice(0,f.n||120).map(p=>`<div class="pr-c ${p.who==='Mother'?'m':''}"><div class="pr-h"><span class="pr-w">${p.who}</span><b>${esc(p.name)}</b></div>
+    <div class="pr-g">${[['Organisation',p.org],['Designation',p.pos],['Profession',p.occ||p.cat],['Qualification',p.qual],['Mobile',p.mob?`<a href="tel:${esc(p.mob)}">${esc(p.mob)}</a>`:''],['Address',p.addr]].filter(x=>x[1]).map(([l,v])=>`<div><small>${l}</small><span>${l==='Mobile'?v:esc(v)}</span></div>`).join('')}</div>
+    <div class="pr-k">${p.kids.map(k=>`<a href="#" data-c="stu" data-id="${esc(k.id)}">${esc(k.name)} <em>${esc(shortC(k.cls)+' '+(k.sec||''))}</em></a>`).join('')}</div></div>`).join('')||'<div class="card panel empty">No parents match.</div>'}</div>${L.length>(f.n||120)?`<button class="btn more" id="more">Show more (${L.length-(f.n||120)})</button>`:''}`;
+  $('#view').innerHTML=h;bindLi();
+  $$('[data-pw]').forEach(b=>b.onclick=()=>{f.pw=b.dataset.pw;draw()});
+  $$('[data-pf]').forEach(b=>b.onclick=()=>{const[k,v]=b.dataset.pf.split('|');f['p_'+k]=f['p_'+k]===v?'':v;draw()});
+  $$('[data-px]').forEach(b=>b.onclick=()=>{f['x_'+b.dataset.px]=1;draw()});
+  if($('#pclr'))$('#pclr').onclick=()=>{fl.forEach(([k])=>f['p_'+k]='');f.q='';draw()};if($('#more'))$('#more').onclick=()=>{f.n=(f.n||120)+200;draw()};
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},300)};
+  $('#prx').onclick=()=>xlsx('FIS Parent Professions',L.map((p,i)=>({'S.No':i+1,Parent:p.who,Name:p.name,Mobile:p.mob,Organisation:p.org,Designation:p.pos,Profession:p.occ||p.cat,'Profession group':p.cat,Industry:p.ind,'Designation group':p.des,Qualification:p.qual,Address:p.addr,Children:p.kids.map(k=>k.name+' ('+shortC(k.cls)+' '+(k.sec||'')+')').join(', ')})),'Parents');
+}
+{const dr=draw;draw=function(){const V={sbd:vSbd,pcat:vPro};if(V[S.view]&&canView('stu')){syncClassList();$('#view').innerHTML='';V[S.view]();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.sb-list{display:flex;flex-direction:column;gap:6px}.sb-c{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:8px 12px;cursor:pointer}.sb-c .av{width:34px;height:34px;border-radius:50%;background:#fbf3dc;color:#8a6a1f;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex:none}.sb-c .tx{flex:1;min-width:0}.sb-c small{display:block;color:#64748b;font-size:12px}
+.sb-pairs{display:flex;flex-direction:column;gap:6px}.sbp{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:8px 12px}.sbp>i{font-style:normal;font-size:20px;color:#C99A2E;flex:none}.sbo{display:flex;flex-wrap:wrap;gap:6px}
+.sbn{display:inline-flex;align-items:center;gap:6px;background:#eef1fa;border-radius:10px;padding:5px 9px}.sbn b{font-size:14px;color:#1F2D5A}.sbn em{font-style:normal;font-size:12px;font-weight:900;background:#1F2D5A;color:#fff;border-radius:6px;padding:1px 7px}.sbo .sbn{background:#fbf3dc}.sbo .sbn em{background:#8a6a1f}
+@media(max-width:560px){.sbp{flex-direction:column;align-items:flex-start;gap:4px}.sbp>i{transform:rotate(90deg)}}
+.m-facet.pf>span{width:120px}@media(max-width:560px){.m-facet.pf{flex-direction:column;gap:2px}.m-facet.pf>span{width:auto;padding:4px 0 0}}
+.pr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:9px}@media(max-width:560px){.pr-list{grid-template-columns:1fr}}
+.pr-c{background:#fff;border:1px solid #e6e8ef;border-left:4px solid #1F6E9E;border-radius:13px;padding:10px 12px}.pr-c.m{border-left-color:#B24A7A}.pr-h{display:flex;align-items:center;gap:8px}.pr-h b{font-size:15px}.pr-w{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:#1F6E9E;border-radius:6px;padding:2px 7px}.pr-c.m .pr-w{background:#B24A7A}
+.pr-g{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin:8px 0}.pr-g small{display:block;font-size:10.5px;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em}.pr-g span{font-size:13px;font-weight:600;word-break:break-word}.pr-k{display:flex;flex-wrap:wrap;gap:5px;border-top:1px dashed #e6e8ef;padding-top:7px}.pr-k a{font-size:12.5px;font-weight:700;text-decoration:none;color:#1F2D5A;background:#f1f3f8;border-radius:8px;padding:3px 8px}.pr-k em{font-style:normal;color:#64748b}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
