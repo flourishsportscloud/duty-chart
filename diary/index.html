@@ -703,7 +703,7 @@ async function pcLoad(cl){
   } catch(e){ pcOk = false; }
 }
 /* plain-English issue names for the picture */
-const RP_LABEL = {sig:"Parent signature due", def:"Feedback not shared", nb:"Diary not brought", eng:"Not speaking English", beh:"Behaviour not good", tv:"Watched TV over 1 hr", study:"Studied under 2 hrs", play:"Played under 1 hr", playm:"Played over 2 hrs"};
+const RP_LABEL = {sig:"Sign due", def:"No feedback", nb:"No diary", eng:"No English", beh:"Behaviour", tv:"TV over 1 hr", study:"Study under 2 hrs", play:"Play under 1 hr", playm:"Play over 2 hrs"};
 const RP_TAG = {abs:["Absent","#B42318","#FDE7E7"], nb:["#9A6400","#FFF1D6"], def:["#9A6400","#FFF1D6"], sig:["#B42318","#FDE7E7"], eng:["#6B3FA0","#F1E9FB"], beh:["#B42318","#FDE7E7"], tv:["#175CD3","#E6F1FB"], study:["#175CD3","#E6F1FB"], play:["#175CD3","#E6F1FB"], playm:["#175CD3","#E6F1FB"]};
 let rpLogo = null;
 function rpLogoImg(){ if (rpLogo) return rpLogo; rpLogo = new Image(); rpLogo.onload = () => { if (view === "rep") renderRep(); }; rpLogo.src = "../fis/fis-logo-512.png"; return rpLogo; }
@@ -711,7 +711,7 @@ function rpData(c, only){
   return sections(c).filter(s => (ROSTER[c][s] || []).length && (!only || s === only)).map(s => {
     const names = ROSTER[c][s], k = counts(c, s), items = [], rems = [], abs = [];
     names.forEach((n, i) => { const m = mark(c, s, i), fn = n.trim().split(/\s+/)[0]; if (m.a === 1) abs.push(fn);
-      DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
+      DCATS.forEach(x => { if (x.test(m)) { const d = Math.max(1, streak(c, s, i, x.k).n); items.push({i, n:fn, k:x.k, l:RP_LABEL[x.k] || x.l, d, sms: d >= smsAfter(x.k)}); } });
       if (m.r && m.r.trim()) { const a = pcAck[pcId(c, s, i)] || {}, it = (a.acks && a.acks.items) || [], rm = (a.remarks && a.remarks.items) || [];
         rems.push({n:fn, t:m.r.trim().replace(/\s+/g, " "), ak: PC_ROLES.map(([r, l]) => { const z = it.filter(q => q.role === r).pop(); return [l, z ? String(z.by).split(" ")[0] : ""]; }), act: (rm.filter(q => q.act).pop() || {}).st || ""}); } });
     items.sort((a, b) => (b.sms - a.sms) || ((a.k === "abs") - (b.k === "abs")) || a.n.localeCompare(b.n));
@@ -770,13 +770,20 @@ function rpCanvas(c, only){
         const head = t => { T(t, L, yy2 + 24, f("800", 22), "#1C2F63"); if (paint) { x.fillStyle = "#EFE6C8"; x.fillRect(L, yy2 + 34, inner, 4); } yy2 += 44; };
         if (marked) {
           head("D E F A U L T E R S");
-                    d.items.forEach((z, i) => {
-            const h = 50, tg = RP_TAG[z.k] || ["#475569", "#E2E8F0"], col = z.k === "abs" ? [RP_TAG.abs[1], RP_TAG.abs[2]] : [tg[0], tg[1]];
+                    /* one row per child: all the child's issues as short chips in that row; days = longest run, SMS if any issue needs one */
+          const studs = []; d.items.forEach(z => { let st = studs.find(q => q.i === z.i); if (!st) studs.push(st = {i:z.i, n:z.n, iss:[], sms:false, d:0}); st.iss.push(z); st.sms = st.sms || z.sms; st.d = Math.max(st.d, z.d); });
+          studs.sort((a, b) => (b.sms - a.sms) || a.n.localeCompare(b.n));
+          const CF = f("700", 23), CX = L + Math.max(240, 70 + studs.reduce((w, q) => Math.max(w, tw(q.n, f("700", 28))), 0));
+          studs.forEach((z, i) => {
+            const right = (z.sms ? "📩 SMS · " : "") + "(" + z.d + (z.d > 1 ? " days)" : " day)"), rw = tw(right, f(z.sms ? "800" : "600", 24)) + 16;
+            const lim = L + inner - rw, rows = [[]]; let cx = CX;
+            z.iss.forEach(q => { const t = q.l + (q.d !== z.d ? " (" + q.d + ")" : ""), w = tw(t, CF) + 28; if (cx + w > lim && rows[rows.length - 1].length) { rows.push([]); cx = CX; } rows[rows.length - 1].push([t, q, cx]); cx += w + 8; });
+            const h = 50 + (rows.length - 1) * 46;
             if (z.sms) R(L - 12, yy2, inner + 24, h, 20, "#FFF4E6"); else if (i && paint) { x.fillStyle = "#ECE6D8"; for (let q = L; q < L + inner; q += 12) x.fillRect(q, yy2, 6, 2); }
             T((i + 1) + ".", L, yy2 + 35, f("700", 27), "#9AA0AC");
             T(z.n, L + 50, yy2 + 35, f("700", 28), z.sms ? "#C2410C" : "#1B2433");
-            chip(z.l, L + 240, yy2 + 5, f("700", 23), col[0], col[1]);
-            T((z.sms ? "📩 SMS · " : "") + "(" + z.d + (z.d > 1 ? " days)" : " day)"), L + inner, yy2 + 35, f(z.sms ? "800" : "600", 24), z.sms ? "#C2410C" : "#6B7280", "right");
+            rows.forEach((r, ri) => r.forEach(([t, q, X]) => { const tg = RP_TAG[q.k] || ["#475569", "#E2E8F0"]; chip(t, X, yy2 + 5 + ri * 46, CF, tg[0], tg[1]); }));
+            T(right, L + inner, yy2 + 35, f(z.sms ? "800" : "600", 24), z.sms ? "#C2410C" : "#6B7280", "right");
             yy2 += h + 2;
           });
           if (!d.items.length) { T("No diary defaulters – all diaries in order.", L, yy2 + 28, f("italic 400", 25), "#6B7280"); yy2 += 44; }
@@ -1626,7 +1633,7 @@ setInterval(() => { if (document.visibilityState === "visible" && me && view !==
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && me) { retryDirty(); refresh(); } });
 
 /* ---------- auto-update: if a newer page is published, reload into it ---------- */
-const BUILD = "202612151729";
+const BUILD = "202612260639";
 (function(){
   const run = () => fetch(location.pathname + "?v=" + Date.now(), {cache:"no-store"}).then(r => r.text()).then(t => {
     const m = t.match(/const BUILD = "(\d+)"/);
