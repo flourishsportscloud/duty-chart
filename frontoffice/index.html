@@ -3441,6 +3441,67 @@ function wishMsg(id){const r=D('staff').find(x=>x.id===id);if(!r)return;const t=
 .wishb{margin-left:auto;flex:none}
 `;document.head.appendChild(st)}
 
+/* ================= Admissions: Enquiries → Admissions (post-admission checklist) (26 Dec 2026) ================= */
+{const a=NAV.find(x=>x[0]==='adm');if(a)a[3]=['adash','enq','admx'];}
+Object.assign(VLBL,{adash:'Admission Dashboard',enq:'Enquiries',admx:'Admissions'});Object.assign(VCOL,{admx:'enq'});
+/* Enquiries: logical tabs, no source / stage dropdowns */
+LIST.enq.chips=[['act','Call / follow-up due',r=>enqOpen(r)&&due(r)],['new','New — not contacted',r=>enqOpen(r)&&enqReach(r)===0],['pipe','Meeting / test in process',r=>enqOpen(r)&&enqReach(r)>=1&&enqReach(r)<4],['form','Form issued — not admitted',r=>enqOpen(r)&&enqReach(r)>=4&&!confirmedAdm(r)],['adm','Admitted',confirmedAdm],['lost','Lost',r=>enqState(r)==='Lost'],['all','All enquiries',()=>1]];
+LIST.enq.sel=[['cls','All classes',CLASSES]];
+/* admission steps */
+const ADM_BASE=[['sec','Section allocated'],['house','House allocated'],['idt','Temporary ID card'],['idp','Permanent ID card'],['book','Book set issued'],['diary','Diary issued'],['uni','Uniform issued'],['trans','Transport arranged'],['visit','Home visit done'],['welcome','Welcome message sent'],['sb','Data uploaded on Studybase']];
+const admSteps=()=>{const c=cfgRec('admsteps');return ADM_BASE.concat(((c&&c.list)||[]).map(x=>[x.k,x.l]))};
+const admV=(r,k)=>k==='sec'?(r.allot?{d:r.allotd||'',v:r.allot}:null):(((r.p||{}).ad||{})[k]||null);
+const admLeft=r=>admSteps().filter(([k])=>!admV(r,k));
+const admDone=r=>admSteps().length-admLeft(r).length;
+function vAdmx(){const f=S.f=S.f||{};const A=D('enq').filter(confirmedAdm);const ST=admSteps();
+  const inCal=A.filter(r=>calHit(f,[((r.p||{}).fin||{}).at||r.date]));
+  const base=inCal.filter(r=>(!f.cls||r.cls===f.cls));
+  const L=base.filter(r=>(!f.miss||!admV(r,f.miss))&&(!f.done||!admLeft(r).length)&&(!f.q||low([r.name,r.father,r.mobile].join(' ')).includes(low(f.q)))).sort((a,b)=>admDone(a)-admDone(b)||clsIdx(a.cls)-clsIdx(b.cls)||String(a.name).localeCompare(String(b.name)));
+  let h=head('Admissions','Everything after a child is admitted — section, house, ID cards, book set, diary, uniform, transport, home visit, welcome message, Studybase. Tap a step to mark it.',`${can('cfg')?`<button class="btn" id="axs">${ic('plus',16)} Add a step</button>`:''}<button class="btn" id="axx">${ic('down',16)} Download</button>`);
+  h+=`<div class="m-lens" style="grid-template-columns:repeat(3,1fr)"><button data-axd="" class="${!f.done&&!f.miss?'on':''}"><b>${base.length}</b><span>Admitted</span></button><button data-axd="pend" class=""><b>${base.filter(r=>admLeft(r).length).length}</b><span>Something pending</span></button><button data-axd="1" class="${f.done?'on':''}"><b>${base.filter(r=>!admLeft(r).length).length}</b><span>All steps done</span></button></div>`;
+  h+=calBar(f)+clsBar(f,inCal,r=>r.cls);
+  h+=`<div class="m-facet pf"><span>Not done yet</span><div class="chips">${ST.map(([k,l])=>{const n=base.filter(r=>!admV(r,k)).length;return n?`<button class="chip ${f.miss===k?'on':''}" data-axm="${k}">${esc(l)}<em>${n}</em></button>`:''}).join('')||'<span class="note">Everything done.</span>'}</div></div>`;
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search child, father, mobile…" value="${esc(f.q||'')}"></label></div>`;
+  const cap=cfgGet().cap;
+  h+=L.length?`<div class="tc-list">${L.map(r=>{const d=admDone(r);return `<div class="tc-card ${d===ST.length?'done':''}"><div class="tc-top"><div class="tc-nm" data-c="enq" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><span class="m-cls">${esc(shortC(r.cls||''))}${r.allot?' '+esc(r.allot):''}</span><small>${esc(r.father||'')}${r.mobile?' · '+esc(r.mobile):''}</small></div><span class="pill ${d===ST.length?'g':'a'}">${d}/${ST.length}</span></div>
+    <div class="ax-steps">${ST.map(([k,l])=>{const v=admV(r,k);return `<button class="axs ${v?'on':''}" data-axs="${esc(r.id)}|${k}"><i>${v?'✓':''}</i><span>${esc(l)}${k==='sec'&&r.allot?': '+esc(r.allot):''}${v&&v.v&&k!=='sec'?': '+esc(v.v):''}</span>${v&&v.d?`<small>${fds(v.d)}</small>`:''}</button>`}).join('')}</div></div>`}).join('')}</div>`:'<div class="card panel empty">No admitted children here.</div>';
+  $('#view').innerHTML=h;bindLi();calBind(f);clsBind(f);
+  $$('[data-axd]').forEach(b=>b.onclick=()=>{f.done=b.dataset.axd==='1';f.miss=b.dataset.axd==='pend'?'':f.miss;if(b.dataset.axd==='')f.miss='';if(b.dataset.axd==='pend'){f.done=false}draw()});
+  $$('[data-axm]').forEach(b=>b.onclick=()=>{f.miss=f.miss===b.dataset.axm?'':b.dataset.axm;draw()});
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $$('[data-axs]').forEach(b=>b.onclick=()=>{const[id,k]=b.dataset.axs.split('|');admStep(id,k)});
+  if($('#axs'))$('#axs').onclick=admAddStep;
+  $('#axx').onclick=()=>xlsx('FIS Admissions checklist',L.map((r,i)=>Object.assign({'S.No':i+1,Name:r.name,Class:shortC(r.cls||''),Section:r.allot||'',Father:r.father||'',Mobile:r.mobile||''},Object.fromEntries(ST.map(([k,l])=>{const v=admV(r,k);return [l,v?(v.v&&k!=='sec'?v.v+' ':'')+(v.d?fd(v.d):'Done'):'']})))),'Admissions');
+}
+function admStep(id,k){const r0=D('enq').find(x=>x.id===id);if(!r0)return;const st=admSteps().find(x=>x[0]===k);const v=admV(r0,k);
+  let extra='';
+  if(k==='sec'){const secs=secsOf(r0.cls);const cap=cfgGet().cap;extra=`<div class="f"><label>Section</label><select id="axv"><option value="">Choose</option>${secs.map(s=>{const cp=+cap[r0.cls+'|'+s]||0;const on=onRoll(r0.cls,s).length+D('enq').filter(x=>x.cls===r0.cls&&x.allot===s&&x.id!==r0.id).length;return `<option value="${esc(s)}" ${r0.allot===s?'selected':''}>${esc(s)} — ${on} on roll${cp?' · '+(cp-on)+' free':''}</option>`}).join('')}</select></div>`}
+  else if(k==='house')extra=`<div class="f"><label>House</label><input id="axv" value="${esc((v&&v.v)||'')}" placeholder="House name"></div>`;
+  else if(k==='trans')extra=`<div class="f"><label>Transport</label><input id="axv" value="${esc((v&&v.v)||'')}" placeholder="Bus / van no. or Own"></div>`;
+  else extra=`<div class="f"><label>Note (optional)</label><input id="axv" value="${esc((v&&v.v)||'')}"></div>`;
+  sheet(st[1]+' — '+r0.name,v?'Change or undo':'Mark this step',`<div class="card fs"><div class="fg"><div class="f"><label>Date</label><input type="date" id="axd" value="${(v&&v.d)||today()}"></div>${extra}</div></div>`,`<button class="btn" id="cnl">Cancel</button>${v?'<button class="btn red" id="axu">Undo</button>':''}<button class="btn pri" id="axok">Save</button>`);
+  $('#cnl').onclick=closeSheet;
+  const apply=async on=>{const r=JSON.parse(JSON.stringify(r0));r.p=r.p||{};r.p.ad=r.p.ad||{};const d=$('#axd').value||today(),val=($('#axv')||{}).value||'';
+    if(k==='sec'){if(on&&!val){toast('Choose a section',1);return}r.allot=on?val:'';r.allotd=on?d:''}else{if(on)r.p.ad[k]={d,v:val,by:S.name,at:today()};else delete r.p.ad[k]}
+    await save('enq',r);toast(on?st[1]+' saved':st[1]+' undone');closeSheet();draw()};
+  $('#axok').onclick=()=>apply(true);if($('#axu'))$('#axu').onclick=()=>apply(false)}
+function admAddStep(){const c=cfgRec('admsteps')||{id:'admsteps',name:'Admission steps',list:[]};
+  sheet('Admission steps','Add your own steps — they appear for every admitted child',`<div class="card fs">${ADM_BASE.map(([,l])=>`<div class="li"><div class="tx"><b>${esc(l)}</b><small>standard</small></div></div>`).join('')}${(c.list||[]).map((x,i)=>`<div class="li"><div class="tx"><b>${esc(x.l)}</b><small>added</small></div><button class="btn sm" data-axdel="${i}">Remove</button></div>`).join('')}<div style="display:flex;gap:8px;margin-top:10px"><input id="axnew" placeholder="e.g. Parent orientation attended" style="flex:1;border:1px solid #dcdfe8;border-radius:10px;padding:9px;font:inherit"><button class="btn pri" id="axadd">Add</button></div></div>`,`<button class="btn" id="cnl">Close</button>`);
+  $('#cnl').onclick=closeSheet;
+  $('#axadd').onclick=async()=>{const l=$('#axnew').value.trim();if(!l)return;const n=JSON.parse(JSON.stringify(c));n.list=(n.list||[]).concat({k:'x'+Date.now().toString(36),l});await save('cfg',n);toast('Step added');closeSheet();draw()};
+  $$('[data-axdel]').forEach(b=>b.onclick=async()=>{const n=JSON.parse(JSON.stringify(c));n.list.splice(+b.dataset.axdel,1);await save('cfg',n);toast('Step removed');closeSheet();draw()})}
+/* dashboard: post-admission progress */
+{const va=vAdash;vAdash=function(){va();const A=D('enq').filter(confirmedAdm);if(!A.length)return;const ST=admSteps();const vh=$('#view .vh');if(!vh)return;
+  const html=`<div class="card panel ax-dash"><h3>After admission — what is still pending<em>${A.length} admitted · tap to open the list</em></h3><div class="ax-bars">${ST.map(([k,l])=>{const n=A.filter(r=>!admV(r,k)).length;return `<button data-axgo="${k}"><span>${esc(l)}</span><i style="--w:${Math.round((A.length-n)*100/A.length)}%"></i><b>${n?n+' pending':'all done'}</b></button>`}).join('')}</div></div>`;
+  const k=$('#view .kpis');(k||vh).insertAdjacentHTML('afterend',html);
+  $$('[data-axgo]').forEach(b=>b.onclick=()=>{S.view='admx';S.f={miss:b.dataset.axgo};draw();nav()})}}
+{const dr=draw;draw=function(){if(S.view==='seat')S.view='admx';if(S.view==='admx'&&can('enq')){syncClassList();$('#view').innerHTML='';vAdmx();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.ax-steps{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}.axs{display:inline-flex;align-items:center;gap:5px;border:1px solid #e6e8ef;background:#f8f9fc;border-radius:9px;padding:5px 8px;font:inherit;font-size:12px;font-weight:700;color:#475569;cursor:pointer}.axs i{width:16px;height:16px;border-radius:50%;border:1.5px solid #cbd2e0;font-style:normal;font-size:10px;display:inline-flex;align-items:center;justify-content:center}.axs small{color:#1f6b45;font-weight:600}
+.axs.on{background:#e9f6ef;border-color:#b7e1c8;color:#1f6b45}.axs.on i{background:#2E8C5E;border-color:#2E8C5E;color:#fff}
+.ax-dash{margin-bottom:14px}.ax-bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.ax-bars button{display:grid;grid-template-columns:1fr auto;gap:3px 8px;text-align:left;background:#fff;border:1px solid #e6e8ef;border-radius:10px;padding:7px 10px;font:inherit;cursor:pointer}.ax-bars span{font-size:13px;font-weight:700}.ax-bars b{font-size:12px;color:#b45309}.ax-bars i{grid-column:1/-1;height:5px;border-radius:5px;background:linear-gradient(90deg,#2E8C5E var(--w),#eef0f5 var(--w))}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
