@@ -2919,6 +2919,86 @@ function insSheet(title,L){L=L.slice().sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FD
 /* names marked "not with the school" are kept in the private data (cfg record 'nws'), never in this public file */
 function syncNws(){const r=cfgRec('nws');((r&&r.names)||[]).forEach(n=>{n=low(n).trim();if(n&&!NOT_WITH_SCHOOL.includes(n))NOT_WITH_SCHOOL.push(n)})}
 {const dr=draw;draw=function(){syncNws();dr()}}
+/* ================= Contracts — upcoming expiring contracts (26 Dec 2026) =================
+   Saved on each staff record: cstart, cend (YYYY-MM-DD), crn {st,note,by,at} = renewal tracking,
+   chist [{start,end,st,note,by,at}] = earlier contracts / renewal history. */
+{const hr=NAV.find(x=>x[0]==='hr');if(hr&&!hr[3].includes('ctr'))hr[3].splice(hr[3].indexOf('mleft')+1,0,'ctr');}
+Object.assign(VLBL,{ctr:'Contracts'});Object.assign(VCOL,{ctr:'staff'});
+const RN_ST=['Not discussed','Discussed','Pending','Approved','Declined'];
+const ctrDays=r=>r.cend?Math.round((new Date(r.cend+'T00:00:00')-new Date(today()+'T00:00:00'))/86400000):null;
+function ctrStatus(r){const d=ctrDays(r),rn=(r.crn||{}).st||'';
+  if(d==null)return 'No contract date';
+  if(d<=90&&['Discussed','Pending','Approved'].includes(rn))return 'Renewal initiated';
+  if(d<0)return 'Expired';if(d<=90)return 'Expiring soon';
+  return rn==='Renewed'?'Renewed':'Active'}
+const CT_COL={'Expired':'r','Expiring soon':'a','Renewal initiated':'n','Renewed':'g','Active':'g','No contract date':'n'};
+/* needs HR now: expired or within 30 days, and no decision (approved / declined) yet */
+const ctrUrgent=r=>{const d=ctrDays(r),rn=(r.crn||{}).st||'';return d!=null&&d<=30&&!['Approved','Declined'].includes(rn)};
+const ctrId=r=>r.empcode||r.bio||'';
+{const bg=badge;badge=function(v){if(v==='ctr')return staffW().filter(ctrUrgent).length;return bg(v)}}
+function vCtr(){
+  const f=S.f=S.f||{};f.w=f.w||'all';const W=staffW(),t=today();
+  const win=[['exp','Expired',r=>ctrDays(r)!=null&&ctrDays(r)<0,'var(--red)'],['7','Within 7 days',r=>{const d=ctrDays(r);return d!=null&&d>=0&&d<=7},'var(--red)'],['15','Within 15 days',r=>{const d=ctrDays(r);return d!=null&&d>=0&&d<=15},'var(--amber)'],['30','Within 30 days',r=>{const d=ctrDays(r);return d!=null&&d>=0&&d<=30},'var(--amber)'],['60','Within 60 days',r=>{const d=ctrDays(r);return d!=null&&d>=0&&d<=60},'var(--gold)'],['90','Within 90 days',r=>{const d=ctrDays(r);return d!=null&&d>=0&&d<=90},'var(--gold)'],['later','After 90 days',r=>ctrDays(r)>90,'var(--green)'],['none','No contract date',r=>!r.cend,'var(--navy3)']];
+  const urg=W.filter(ctrUrgent).sort((a,b)=>ctrDays(a)-ctrDays(b));
+  let h=head('Contracts','Upcoming expiring contracts — tap a name to record renewal talks or a new contract',`<button class="btn" id="cti">${ic('up',16)} Upload contract dates</button><button class="btn" id="ctx">${ic('down',16)} Download</button>`);
+  h+=`<div class="ct-win">${win.map(([k,l,fn,c])=>`<button class="${f.w===k?'on':''}" data-cw="${k}" style="--c:${c}"><b>${W.filter(fn).length}</b><span>${l}</span></button>`).join('')}</div>`;
+  if(urg.length)h+=`<div class="card panel ct-urg"><h3>Needs HR attention now<em>${urg.length} — expired or ending within 30 days with no decision yet</em></h3>${urg.map(r=>{const d=ctrDays(r);return `<button class="ct-row" data-ct="${esc(r.id)}"><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small></div><div class="rt"><b class="${d<0?'neg':''}">${d<0?Math.abs(d)+' days ago':d===0?'Today':d+' days left'}</b><small>ends ${fd(r.cend)} · ${esc((r.crn||{}).st||'Not discussed')}</small></div></button>`}).join('')}</div>`;
+  const q=low(f.q).trim(),wf=(win.find(x=>x[0]===f.w)||[0,0,()=>1])[2];
+  let L=W.filter(r=>(f.w==='all'||wf(r))&&(!f.st||ctrStatus(r)===f.st)&&(!f.rn||((r.crn||{}).st||'Not discussed')===f.rn)&&(!f.d||fdeptOf(r)===f.d)&&(!q||low([r.name,r.desig,fdeptOf(r),ctrId(r)].join(' ')).includes(q)));
+  L.sort((a,b)=>(a.cend?0:1)-(b.cend?0:1)||String(a.cend||'').localeCompare(String(b.cend||''))||a.name.localeCompare(b.name));f._ctL=L;
+  const sts=['Expired','Expiring soon','Renewal initiated','Renewed','Active','No contract date'];
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search name, designation, ID…" value="${esc(f.q||'')}"></label>
+   <select id="cts"><option value="">All statuses</option>${sts.map(s=>`<option ${f.st===s?'selected':''}>${s}</option>`).join('')}</select>
+   <select id="ctr"><option value="">Renewal: any</option>${RN_ST.concat('Renewed').map(s=>`<option ${f.rn===s?'selected':''}>${s}</option>`).join('')}</select>
+   <select id="ctd"><option value="">All departments</option>${FDEPTS.filter(d=>W.some(r=>fdeptOf(r)===d)).map(d=>`<option ${f.d===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
+   ${f.w!=='all'||f.st||f.rn||f.d||f.q?'<button class="btn sm" id="ctc">Show all</button>':''}</div>`;
+  h+=`<div class="card"><div class="tw"><table class="tbl ct-t"><thead><tr><th>#</th><th>Staff</th><th>Emp. ID</th><th>Department</th><th>Start</th><th>Ends</th><th>Days left</th><th>Status</th><th>Renewal</th></tr></thead><tbody>${L.map((r,i)=>{const d=ctrDays(r),s=ctrStatus(r);return `<tr data-ct="${esc(r.id)}" class="${ctrUrgent(r)?'urg':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b><small>${esc(r.desig||'')}</small></td><td>${esc(ctrId(r))}</td><td>${esc(fdeptOf(r))}</td><td>${fd(r.cstart)}</td><td>${fd(r.cend)}</td><td class="${d!=null&&d<0?'neg':''}">${d==null?'—':d<0?d:d}</td><td><span class="pill ${CT_COL[s]}">${s}</span></td><td>${esc((r.crn||{}).st||'—')}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">No one here.</td></tr>'}</tbody></table></div></div>`;
+  $('#view').innerHTML=h;
+  $$('[data-cw]').forEach(b=>b.onclick=()=>{f.w=f.w===b.dataset.cw?'all':b.dataset.cw;draw()});
+  $$('[data-ct]').forEach(b=>b.onclick=()=>ctrSheet(b.dataset.ct));
+  $('#cts').onchange=e=>{f.st=e.target.value;draw()};$('#ctr').onchange=e=>{f.rn=e.target.value;draw()};$('#ctd').onchange=e=>{f.d=e.target.value;draw()};
+  if($('#ctc'))$('#ctc').onclick=()=>{f.w='all';f.st=f.rn=f.d=f.q='';draw()};
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $('#ctx').onclick=()=>xlsx('FIS Staff Contracts',L.map((r,i)=>({'S.No':i+1,Name:r.name,'Emp. ID':ctrId(r),Department:fdeptOf(r),Designation:r.desig||'','Contract start':fd(r.cstart),'Contract end':fd(r.cend),'Days left':ctrDays(r)??'',Status:ctrStatus(r),Renewal:(r.crn||{}).st||'',Note:(r.crn||{}).note||'','Earlier contracts':(r.chist||[]).map(x=>fd(x.start)+' – '+fd(x.end)).join('; ')})),'Contracts');
+  $('#cti').onclick=ctrImport;
+}
+function ctrSheet(id){const r=D('staff').find(x=>x.id===id);if(!r)return;const d=ctrDays(r),s=ctrStatus(r),rn=r.crn||{};const H=(r.chist||[]).slice().reverse();
+  sheet(r.name,esc([r.desig,fdeptOf(r),ctrId(r)&&'ID '+ctrId(r)].filter(Boolean).join(' · ')),`
+   <div class="card fs"><div class="ct-sum"><div><small>Contract</small><b>${fd(r.cstart)||'—'} – ${fd(r.cend)||'—'}</b></div><div><small>Days left</small><b class="${d!=null&&d<0?'neg':''}">${d==null?'—':d<0?Math.abs(d)+' days ago':d}</b></div><div><small>Status</small><span class="pill ${CT_COL[s]}">${s}</span></div></div></div>
+   <div class="card fs"><h4>Renewal tracking</h4><div class="fg"><div class="f"><label>Renewal talk</label><select id="crs">${RN_ST.map(x=>`<option ${(rn.st||'Not discussed')===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="f w"><label>Note</label><textarea id="crn" placeholder="What was discussed, terms, who decided">${esc(rn.note||'')}</textarea></div></div>${rn.at?`<p class="note">Last updated ${fd(rn.at)} by ${esc(rn.by||'')}</p>`:''}<button class="btn pri sm" id="crsv">Save renewal status</button></div>
+   <div class="card fs"><h4>Record new / renewed contract</h4><div class="fg"><div class="f"><label>New start date</label><input type="date" id="cns" value="${r.cend?addDays(r.cend,1):''}"></div><div class="f"><label>New end date</label><input type="date" id="cne"></div></div><p class="note">The current dates move to the history below and the status becomes Renewed.</p><button class="btn sm" id="cnsv">Save new contract</button></div>
+   <div class="card fs"><h4>Contract history</h4>${H.length?`<table class="tbl"><thead><tr><th>Period</th><th>Outcome</th><th>Note</th><th>Recorded</th></tr></thead><tbody>${H.map(x=>`<tr><td>${fd(x.start)} – ${fd(x.end)}</td><td>${esc(x.st||'')}</td><td>${esc(x.note||'')}</td><td>${fd(x.at)} ${esc(x.by||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No earlier contracts recorded yet.</p>'}</div>`,
+   `<button class="btn" id="cnl">Close</button><button class="btn" id="cprof">Staff profile</button>`);
+  $('#cnl').onclick=closeSheet;$('#cprof').onclick=()=>staffView(r.id);
+  $('#crsv').onclick=async()=>{const n=JSON.parse(JSON.stringify(r));n.crn={st:$('#crs').value,note:$('#crn').value.trim(),by:S.name,at:today()};await save('staff',n);toast('Renewal status saved');closeSheet();draw();nav()};
+  $('#cnsv').onclick=async()=>{const ns=$('#cns').value,ne=$('#cne').value;if(!ne){toast('Enter the new end date.',1);return}if(ns&&ne<ns){toast('End date is before the start date.',1);return}
+    const n=JSON.parse(JSON.stringify(r));n.chist=(n.chist||[]).concat(n.cend||n.cstart?[{start:n.cstart||'',end:n.cend||'',st:'Renewed',note:(n.crn||{}).note||'',by:S.name,at:today()}]:[]);n.cstart=ns;n.cend=ne;n.crn={st:'Renewed',note:'',by:S.name,at:today()};
+    await save('staff',n);toast('New contract saved');closeSheet();draw();nav()};
+}
+function ctrImport(){
+  sheet('Upload contract dates','Excel with Name, Contract Start Date and Contract End Date',`<div class="card fs"><input type="file" id="ctf" accept=".xlsx,.xls,.csv"><p class="note">Names are matched with the Staff Directory. If a person already has different dates, the old dates are kept in their contract history.</p><div id="ctp"></div></div>`,`<button class="btn" id="cnl">Cancel</button><button class="btn pri" id="ctgo" disabled>Save dates</button>`);
+  $('#cnl').onclick=closeSheet;let plan=[];
+  $('#ctf').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const wb=XLSX.read(await fl.arrayBuffer(),{cellDates:true});const R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    const iso=v=>{if(v instanceof Date)return new Date(v.getTime()-v.getTimezoneOffset()*60000).toISOString().slice(0,10);const s=String(v).trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
+    const key=o=>Object.keys(o);const nm=s=>low(s).replace(/^(dr|mr|mrs|ms)\.?\s+/,'').replace(/[^a-z]/g,'');
+    plan=[];const miss=[];let same=0;
+    R.forEach(o=>{const k=key(o),kn=k.find(x=>/name/i.test(x)),ks=k.find(x=>/start/i.test(x)),ke=k.find(x=>/end|expir/i.test(x));const n=o[kn];if(!n)return;
+      const s=D('staff').find(x=>nm(x.name)===nm(n));if(!s){miss.push(n);return}const cs=iso(o[ks]),ce=iso(o[ke]);if(!cs&&!ce)return;
+      if(s.cstart===cs&&s.cend===ce){same++;return}plan.push([s,cs,ce])});
+    $('#ctp').innerHTML=`<p><b>${plan.length}</b> staff to update · ${same} already up to date${miss.length?` · <b>${miss.length}</b> names not found: ${esc(miss.join(', '))}`:''}</p>`;$('#ctgo').disabled=!plan.length};
+  $('#ctgo').onclick=async()=>{$('#ctgo').disabled=true;const up=plan.map(([s,cs,ce])=>{const n=JSON.parse(JSON.stringify(s));if((n.cend||n.cstart)&&(n.cend!==ce||n.cstart!==cs))n.chist=(n.chist||[]).concat({start:n.cstart||'',end:n.cend||'',st:'Replaced by upload',by:S.name,at:today()});n.cstart=cs;n.cend=ce;return n});
+    try{await saveMany('staff',up);toast(up.length+' contracts saved');closeSheet();draw();nav()}catch(e){$('#ctgo').disabled=false}};
+}
+{const dr=draw;draw=function(){if(S.view==='ctr'&&can('staff')){$('#view').innerHTML='';vCtr();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.ct-win{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px;margin-bottom:12px}.ct-win button{text-align:left;background:#fff;border:1px solid #e6e8ef;border-top:3px solid var(--c);border-radius:11px;padding:8px 10px;cursor:pointer;font:inherit}.ct-win button b{display:block;font-size:22px;color:var(--c)}.ct-win button span{font-size:11.5px;color:#475569;font-weight:700}.ct-win button.on{background:#eef1fa;box-shadow:inset 0 0 0 2px var(--c)}
+.ct-urg{border-left:4px solid var(--red)}.ct-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:#fff;border:0;border-top:1px solid #f0f1f5;padding:8px 2px;cursor:pointer;font:inherit}.ct-row .tx{flex:1;min-width:0}.ct-row b{display:block}.ct-row small{display:block;color:#64748b;font-size:12px}.ct-row .rt{text-align:right}.ct-row .rt b{color:#b45309}
+.neg,.ct-row .rt b.neg{color:#b42318!important;font-weight:800}.ct-t tr{cursor:pointer}.ct-t tr.urg td{background:#fff5f5}.ct-t td small{display:block;color:#64748b;font-size:11.5px}
+.ct-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ct-sum small{display:block;font-size:11px;color:#94a3b8;text-transform:uppercase}.ct-sum b{font-size:15px}
+@media(max-width:560px){.ct-win{grid-template-columns:repeat(4,1fr)}.ct-win button{padding:6px 7px}.ct-win button b{font-size:18px}.ct-win button span{font-size:10.5px}.ct-sum{grid-template-columns:1fr}}
+`;document.head.appendChild(st)}
+{const sv=staffView;staffView=function(id){sv(id);const r=D('staff').find(x=>x.id===id),q=$('.sv-quick');if(r&&r.cend&&q){const d=ctrDays(r);q.insertAdjacentHTML('beforeend',`<div><small>Contract ends</small><b class="${d<0?'neg':''}">${fd(r.cend)}</b><em style="color:${d<0?'#b42318':d<=90?'#b45309':'#2E8C5E'}">${d<0?'expired '+Math.abs(d)+' days ago':d+' days left'} · ${ctrStatus(r)}</em></div>`)}}}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
