@@ -33,6 +33,8 @@ function sheet_(name){
     }else if(name === 'Log'){
       sh.getRange(1,1,1,5).setValues([['time','by','record','action','change']]); sh.setFrozenRows(1);
     }
+    const used = name === 'Docs' ? DOC_COLS : name === 'Blobs' ? 2 + BLOB_CHUNKS : name === 'Log' ? 5 : 0;
+    if(used && sh.getMaxColumns() > used) sh.deleteColumns(used + 1, sh.getMaxColumns() - used);   // empty columns count towards the sheet's size limit
   }
   return sh;
 }
@@ -82,7 +84,11 @@ function deleteBlob_(key){ const sh = sheet_('Blobs'), r = rowOf_(sh, key); if(r
 function seen_(oid){ if(!oid) return false; return !!CacheService.getScriptCache().get('op_' + oid); }
 function mark_(oid){ if(oid) CacheService.getScriptCache().put('op_' + oid, '1', 21600); }
 function log_(by, key, action, change){
-  try{ sheet_('Log').appendRow([new Date(), String(by || '').slice(0, 60), key, action, String(change || '').slice(0, 2000)]); }catch(e){}
+  try{
+    const sh = sheet_('Log');
+    sh.appendRow([new Date(), String(by || '').slice(0, 60), key, action, String(change || '').slice(0, 2000)]);
+    if(sh.getLastRow() > 40000) sh.deleteRows(2, 5000);          // keep the change log small (oldest rows go)
+  }catch(e){}
 }
 function readDoc_(sh, r){
   const v = sh.getRange(r,1,1,DOC_COLS).getValues()[0];
@@ -228,3 +234,30 @@ function doPost(e){
 }
 function doGet(){ return ContentService.createTextOutput('FIS Support Staff API is running (v2).'); }
 function setupSheets(){ sheet_('Docs'); sheet_('Blobs'); sheet_('Log'); curRev_(); }
+
+/* ---------- ONE-TIME FIX (run from the editor): the spreadsheet hit Google's size limit, so new records could not be saved.
+   1) makes a full backup copy of the spreadsheet in Drive, 2) removes EMPTY columns and empty rows at the end of every sheet,
+   3) keeps only the last 30 days in the Log sheet (older rows stay in the backup copy). Docs and Blobs data are not touched. */
+function fixSheetSpace(){
+  const ss = SpreadsheetApp.getActive();
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm');
+  DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' - BACKUP ' + stamp);
+  let before = 0, after = 0; const rep = [];
+  ss.getSheets().forEach(sh => {
+    const n = sh.getName(), mr = sh.getMaxRows(), mc = sh.getMaxColumns(); before += mr * mc;
+    const lr = Math.max(sh.getLastRow(), 2), lc = Math.max(sh.getLastColumn(), 1);
+    const keep = n === 'Docs' ? Math.max(lc, DOC_COLS) : n === 'Blobs' ? Math.max(lc, 2 + BLOB_CHUNKS) : lc;
+    if(mc > keep) sh.deleteColumns(keep + 1, mc - keep);
+    if(mr > lr + 50) sh.deleteRows(lr + 51, mr - lr - 50);
+    rep.push(n + ': ' + mr + ' x ' + mc + '  ->  ' + sh.getMaxRows() + ' x ' + sh.getMaxColumns());
+  });
+  const lg = ss.getSheetByName('Log');
+  if(lg && lg.getLastRow() > 2){
+    const k0 = lg.getLastRow() - 1, ts = lg.getRange(2, 1, k0, 1).getValues(), cut = new Date(Date.now() - 30 * 864e5);
+    let k = 0; while(k < k0 && ts[k][0] instanceof Date && ts[k][0] < cut) k++;
+    if(k > 0) lg.deleteRows(2, k);
+    rep.push('Log: ' + k + ' rows older than 30 days removed (they are in the backup copy)');
+  }
+  ss.getSheets().forEach(sh => after += sh.getMaxRows() * sh.getMaxColumns());
+  Logger.log(rep.join('\n') + '\nCells before: ' + before + '   after: ' + after + '   (Google limit: 10,000,000)');
+}
