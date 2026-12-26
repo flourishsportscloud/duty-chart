@@ -641,7 +641,7 @@ function slotOf(r,e){ if(r.kind==='prep') return ELEMS.find(x=>x[1]===e.name)[0]
   if(CH_SLOT[e.name]) return CH_SLOT[e.name]; const used=r.els.map(x=>CH_SLOT[x.name]).filter(Boolean), rest=r.els.filter(x=>!CH_SLOT[x.name]);
   return FREE.filter(f=>used.indexOf(f)<0)[rest.indexOf(e)]||'obs'; }
 const pushStatus=(r,e,v)=>{ push(r.dp,{[slotOf(r,e)]:v==='I'?'X':v},'Saved'); trail(r.id,v,e.name); };
-function pushNote(r,o,msg){ trail(r.id,o.rm?'R':'C',''); const n=Object.assign({},noteOf(r.dp)||{},o); if(JSON.stringify(n).length>198){ toast('Please tick fewer items.',1); return; } push(r.dp,{note:JSON.stringify(n)},msg); }
+function pushNote(r,o,msg){ const ren=!o.rm&&o.l&&o.l!==r.l; trail(r.id,o.rm?'R':ren?'L':'C',ren?cut(r.l,11)+' → '+cut(o.l,12):''); /* a new lesson number or name is written into the task's history with the old one */ const n=Object.assign({},noteOf(r.dp)||{},o); if(JSON.stringify(n).length>198){ toast('Please tick fewer items.',1); return; } push(r.dp,{note:JSON.stringify(n)},msg); }
 const cut=(x,n)=>String(x||'').trim().slice(0,n);
 function pushAdd(a){ const n={k:a.kind,d:a.d,c:a.cs,s:cut(a.s,24),l:cut(a.l,40),t:cut(a.t,30),g:cut(a.g,24),w:wing}; push('status/'+PFX+'a.'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{note:JSON.stringify(n)},'Lesson added'); }
 const pushSub=(k,w,rm)=>push('status/'+PFX+'s.'+h36(w+'|'+k),{note:JSON.stringify({k:cut(k,24),w,rm:rm?1:0})},rm?'Removed':'Added');
@@ -985,12 +985,12 @@ function edItems(r){ if(r.kind!=='check') return undefined; const t=ticks('ed-it
 function stamp(ms){ const d=new Date(ms); let h=d.getHours(); const ap=h<12?'AM':'PM'; h=h%12||12; return d.getDate()+' '+MO[d.getMonth()]+', '+h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap; }
 /* change history: last few changes per item, with time and name */
 const tPath=key=>'status/'+PFX+'h.'+h36(key), kPath=key=>'status/'+PFX+'k.'+h36(key);
-function trail(key,code,what){ const p=tPath(key), old=String((DOCS[p]||{}).note||''), ev=code+':'+String(what||'').replace(/[|:]/g,' ').slice(0,16)+':'+String(ME).split(' ')[0].replace(/[|:]/g,'').slice(0,12)+':'+Date.now().toString(36);
+function trail(key,code,what){ const p=tPath(key), old=String((DOCS[p]||{}).note||''), ev=code+':'+String(what||'').replace(/[|:]/g,' ').slice(0,code==='L'?26:16)+':'+String(ME).split(' ')[0].replace(/[|:]/g,'').slice(0,12)+':'+Date.now().toString(36);
   let list=(old?old.split('|'):[]).concat(ev); while(list.join('|').length>195) list.shift(); push(p,{note:list.join('|')}); }
 const T_WORD={P:'Pending',I:'In progress',D:'Done',N:'Not applicable',C:'Changed',R:'Removed',K:'Remark saved'};
 function historyBox(key){ const raw=String((DOCS[tPath(key)]||{}).note||''); if(!raw) return null;
   const d=el('details',{class:'hist'},el('summary',{text:'Change history'}));
-  raw.split('|').reverse().forEach(x=>{ const a=x.split(':'); if(a.length<4) return; d.append(el('div',{class:'note',text:stamp(parseInt(a[3],36))+' · '+(a[1]?a[1]+' → ':'')+(T_WORD[a[0]]||a[0])+' · '+a[2]})); }); return d; }
+  raw.split('|').reverse().forEach(x=>{ const a=x.split(':'); if(a.length<4) return; d.append(el('div',{class:'note',text:stamp(parseInt(a[3],36))+' · '+(a[0]==='L'?'Lesson changed: '+a[1]:(a[1]?a[1]+' → ':'')+(T_WORD[a[0]]||a[0]))+' · '+a[2]})); }); return d; }
 let rmkEdit=null;
 function remarkBox(key){ const j=DOCS[kPath(key)]||{}, txt=String(j.note||''), box=el('div',{class:'rmk'});
   if(rmkEdit===key){ const f=el('input',{id:'rmk-in',type:'text',maxlength:'180',value:txt,placeholder:'Type a remark'});
