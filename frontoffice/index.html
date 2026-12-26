@@ -1780,7 +1780,7 @@ function vReg(type){
   const isJ=type==='join',FL=isJ?JOIN_F:EXIT_F,canE=can('onb');
   const all=regRecs(type);
   let L=all.slice();
-  if(f.mo)L=L.filter(o=>regDate(o).slice(0,7)===f.mo);
+  L=L.filter(o=>calHit(f,[regDate(o)]));
   if(f.dept)L=L.filter(o=>o.dept===f.dept);
   if(f.q){const q=low(f.q);L=L.filter(o=>low([o.name,o.desig,o.dept,o.mobile,o.reason].join(' ')).includes(q))}
   if(f.st==='pend')L=L.filter(o=>!onbComplete(o));else if(f.st==='done')L=L.filter(onbComplete);
@@ -1791,10 +1791,10 @@ function vReg(type){
   let h=head(isJ?'Members Joined':'Members Left',isJ?'New staff register — tap a box: ✓ done, ✗ pending, NA not needed. Every tap saves at once.':'Staff leaving register — tap a box: ✓ done, ✗ pending, NA not needed. Every tap saves at once.',
     `<button class="btn" id="rgx">${ic('down',16)} Excel</button><button class="btn" id="rgp">Print</button>${canE?`<button class="btn pri" id="rga">${ic('plus',16)} ${isJ?'Add joined member':'Add member who left'}</button>`:''}`);
   h+=`<div class="kpis">${kp(isJ?'Joined this session':'Left this session',sess.length,'since '+fd(sessionStart()),isJ?'var(--green)':'var(--red)')}${kp('This month',all.filter(o=>regDate(o).slice(0,7)===today().slice(0,7)).length,MON[new Date().getMonth()],'var(--navy3)')}${kp('Formalities complete',all.filter(onbComplete).length,'of '+all.length+' entries','var(--green)')}${kp('Formalities pending',all.filter(o=>!onbComplete(o)).length,(pendBy.slice().sort((a,b)=>b[2]-a[2])[0]||[0,'',0])[2]?'most pending: '+pendBy.slice().sort((a,b)=>b[2]-a[2])[0][1]:'nothing pending','var(--red)')}</div>`;
+  h+=calBar(f);
   h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="rq" type="search" placeholder="Search name, designation, mobile…" value="${esc(f.q||'')}"></label>
-   <select id="rmo"><option value="">All months</option>${months.map(m=>`<option value="${m}" ${f.mo===m?'selected':''}>${ymL(m)}</option>`).join('')}</select>
-   <select id="rdp"><option value="">All departments</option>${[...new Set(DEPTS.concat(all.map(o=>o.dept).filter(Boolean)))].map(d=>`<option ${f.dept===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
-  h+=`<div class="chips">${[['all','All',all.length],['pend','Pending',all.filter(o=>!onbComplete(o)).length],['done','Complete',all.filter(onbComplete).length]].map(([k,l,n])=>`<button class="chip ${f.st===k?'on':''}" data-rs="${k}">${l}<em>${n}</em></button>`).join('')}${pendBy.filter(x=>x[2]).map(([k,l,n])=>`<button class="chip ${f.st==='k:'+k?'on':''}" data-rs="k:${k}">${esc(l)} pending<em>${n}</em></button>`).join('')}</div>`;
+</div>`;
+  h+=`<div class="chips"><span class="chlab">Still to do:</span>${pendBy.filter(x=>x[2]).map(([k,l,n])=>`<button class="chip ${f.st==='k:'+k?'on':''}" data-rs="${f.st==='k:'+k?'all':'k:'+k}">${esc(l)}<em>${n}</em></button>`).join('')||'<span class="note">nothing — all formalities done</span>'}</div>`;
   if(!L.length){h+=`<div class="card panel empty">${all.length?'No entries match.':isJ?'No joined members recorded yet. Tap “Add joined member” — pick the name, and designation, department and mobile fill in by themselves.':'No leavers recorded yet. Tap “Add member who left” and pick the staff member.'}</div>`}
   else{
     h+=`<div class="card reg"><div class="tw"><table class="tbl rgt"><thead><tr><th>S.No</th><th class="stk">Name</th><th>Contact</th><th>${isJ?'DOJ':'Date of leaving'}</th>${isJ?'':'<th>Service</th>'}${FL.map(([k,l,t])=>`<th title="${esc(t)}" class="fxh">${esc(l)}</th>`).join('')}<th>Done</th></tr></thead><tbody>`+
@@ -1805,7 +1805,7 @@ function vReg(type){
     h+='<p class="note">Tap a box to cycle: blank → ✓ done → ✗ pending → NA → blank. Tap a name for the full record.</p>';
   }
   $('#view').innerHTML=h;
-  $('#rq').onchange=e=>{f.q=e.target.value.trim();draw()};$('#rmo').onchange=e=>{f.mo=e.target.value;draw()};$('#rdp').onchange=e=>{f.dept=e.target.value;draw()};
+  $('#rq').onchange=e=>{f.q=e.target.value.trim();draw()};calBind(f);
   $$('[data-rs]').forEach(b=>b.onclick=()=>{f.st=b.dataset.rs;draw()});
   $$('[data-ro]').forEach(a=>a.onclick=e=>{e.preventDefault();openOnb(a.dataset.ro)});
   $$('[data-fx]').forEach(b=>b.onclick=async()=>{const[id,k]=b.dataset.fx.split('|');const o=D('onb').find(x=>x.id===id);if(!o)return;o.steps=o.steps||{};
@@ -3348,6 +3348,97 @@ function vPro(){const f=S.f=S.f||{};f.pw=f.pw||'both';
 .pr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:9px}@media(max-width:560px){.pr-list{grid-template-columns:1fr}}
 .pr-c{background:#fff;border:1px solid #e6e8ef;border-left:4px solid #1F6E9E;border-radius:13px;padding:10px 12px}.pr-c.m{border-left-color:#B24A7A}.pr-h{display:flex;align-items:center;gap:8px}.pr-h b{font-size:15px}.pr-w{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:#1F6E9E;border-radius:6px;padding:2px 7px}.pr-c.m .pr-w{background:#B24A7A}
 .pr-g{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin:8px 0}.pr-g small{display:block;font-size:10.5px;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em}.pr-g span{font-size:13px;font-weight:600;word-break:break-word}.pr-k{display:flex;flex-wrap:wrap;gap:5px;border-top:1px dashed #e6e8ef;padding-top:7px}.pr-k a{font-size:12.5px;font-weight:700;text-decoration:none;color:#1F2D5A;background:#f1f3f8;border-radius:8px;padding:3px 8px}.pr-k em{font-style:normal;color:#64748b}
+`;document.head.appendChild(st)}
+
+/* ================= HR rework (26 Dec 2026) ================= */
+/* 1. sub-tab strip: a clear blue band in every segment */
+{const st=document.createElement('style');st.textContent=`.subtabs{background:linear-gradient(90deg,#1F3B7A,#2A55A8);border-bottom:0;box-shadow:0 3px 10px rgba(20,40,90,.18)}.subtabs button{color:rgba(255,255,255,.78);border-bottom:3px solid transparent}.subtabs button:hover{color:#fff}.subtabs button.on{color:#fff;border-color:#F2C14E;background:rgba(255,255,255,.12)}`;document.head.appendChild(st)}
+/* 2. Member Reports → Special Days; Contracts move into Staff Directory */
+{const hr=NAV.find(x=>x[0]==='hr');if(hr)hr[3]=hr[3].filter(v=>v!=='ctr');}
+Object.assign(VLBL,{mrep:'Special Days',mjoin:'Members Joined',mleft:'Members Left'});
+if(!FDEPTS.includes('Not assigned'))FDEPTS.push('Not assigned');FDCOL['Not assigned']='#94a3b8';
+{const f0=fdeptOf;fdeptOf=function(r){if(r.fdept==='Not assigned')return 'Not assigned';return f0(r)}}
+
+/* 3. Staff Directory: add / remove people in a department right in the list; Contracts tab */
+{const vs=vStaff;vStaff=function(){const f=S.f=S.f||{};
+  if(f.tab==='ctr'){vCtr();const vh=$('#view .vh');if(vh){vh.querySelector('h1').textContent='Staff Directory';vh.insertAdjacentHTML('afterend',sdTabs('ctr'))}bindSdTabs();return}
+  if(f.tab==='due'){vDocTable();return}
+  vs();
+  const tabs=$('#view .sd-tabs');if(tabs)tabs.outerHTML=sdTabs(f.tab);bindSdTabs();
+  if(f.tab==='dir'&&can('staff')&&!f.left){
+    $$('#view .sd-dept').forEach(sec=>{const d=FDEPTS[+sec.id.replace('sd_','')];const h3=sec.querySelector('h3');if(!h3)return;
+      h3.insertAdjacentHTML('beforeend',`<button class="sd-add" data-sdadd="${esc(d)}">+ Add</button>`);
+      sec.querySelectorAll('.sd-p').forEach(b=>b.insertAdjacentHTML('beforeend',`<span class="sd-rm" data-sdrm="${esc(b.dataset.sv)}" title="Take out of ${esc(d)}">×</span>`))});
+    $$('[data-sdadd]').forEach(b=>b.onclick=e=>{e.stopPropagation();sdAdd(b.dataset.sdadd)});
+    $$('[data-sdrm]').forEach(x=>x.onclick=async e=>{e.stopPropagation();const r=D('staff').find(s=>s.id===x.dataset.sdrm);if(!r)return;const from=fdeptOf(r);const n=JSON.parse(JSON.stringify(r));n.fdept='Not assigned';await save('staff',n);toast(r.name+' taken out of '+from);draw()})}
+};}
+function sdTabs(cur){const W=staffW();const due=W.filter(r=>docsDue(r).length).length,ex=W.filter(ctrUrgent).length;
+  return `<div class="seg sd-tabs">${[['dir','Directory',W.length],['due','Documents',due?due+' due':''],['ins','Qualifications',''],['ctr','Contracts',ex?ex+' urgent':'']].map(([k,l,n])=>`<button data-tab="${k}" class="${cur===k?'on':''}">${l}${n!==''?` <em>${n}</em>`:''}</button>`).join('')}</div>`}
+function bindSdTabs(){$$('#view .sd-tabs [data-tab]').forEach(b=>b.onclick=()=>{S.f.tab=b.dataset.tab;draw()})}
+function sdAdd(dept){const L=staffW().filter(r=>fdeptOf(r)!==dept).sort((a,b)=>a.name.localeCompare(b.name));
+  sheet('Add to '+dept,'Tap a name — they move to this department',`<div class="card fs"><input id="sdq" placeholder="Search a name" style="width:100%;border:1px solid #dcdfe8;border-radius:10px;padding:9px;font:inherit;margin-bottom:8px"><div id="sdl">${L.map(r=>`<button class="sd-p" data-sdpick="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><div class="av">${esc(initials(r.name))}</div><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · now in ${esc(fdeptOf(r))}</small></div></button>`).join('')}</div></div>`,`<button class="btn" id="cnl">Close</button>`);
+  $('#cnl').onclick=closeSheet;$('#sdq').oninput=e=>{const q=low(e.target.value);$$('#sdl [data-sdpick]').forEach(b=>b.style.display=low(b.textContent).includes(q)?'':'none')};
+  $$('[data-sdpick]').forEach(b=>b.onclick=async()=>{const r=D('staff').find(s=>s.id===b.dataset.sdpick);const n=JSON.parse(JSON.stringify(r));n.fdept=dept;await save('staff',n);toast(r.name+' added to '+dept);closeSheet();draw()})}
+
+/* 4. Documents: one table, ✓ / ✗ per document per person, WhatsApp text */
+function vDocTable(){const f=S.f;const W=staffW();f.dv=f.dv||'due';
+  const D2=SDOCS.map(([k,l])=>[k,l.replace(/ \(.*\)/,'').replace(/ \/.*/,'').replace(' Marksheet','').replace(' Card','').replace(' Degree','').replace(' Certificate','')]);
+  const st=(r,k)=>docState(r,k);
+  let base=W.filter(r=>f.dv==='due'?docsDue(r).length:f.dv==='ok'?!docsDue(r).length:true);
+  if(f.dd)base=base.filter(r=>st(r,f.dd)==='due');
+  if(f.d)base=base.filter(r=>fdeptOf(r)===f.d);
+  const q=low(f.q).trim();if(q)base=base.filter(r=>low(r.name+' '+r.desig).includes(q));
+  base.sort((a,b)=>FDEPTS.indexOf(fdeptOf(a))-FDEPTS.indexOf(fdeptOf(b))||deptSort(a,b));
+  const dueN=W.filter(r=>docsDue(r).length).length;
+  let h=head('Staff Directory',`Documents — ${dueN} of ${W.length} staff still have something to give`,`<button class="btn gold" id="dtw">WhatsApp text</button><button class="btn" id="dtx">${ic('down',16)} Download</button>`)+sdTabs('due');
+  h+=`<div class="m-lens" style="grid-template-columns:repeat(3,1fr)">${[['due','Something pending',dueN],['ok','All documents given',W.length-dueN],['all','Everyone',W.length]].map(([k,l,n])=>`<button data-dv="${k}" class="${f.dv===k?'on':''}"><b>${n}</b><span>${l}</span></button>`).join('')}</div>`;
+  h+=`<div class="m-facet"><span>Pending</span><div class="chips">${D2.map(([k,l])=>{const n=W.filter(r=>st(r,k)==='due').length;return n?`<button class="chip ${f.dd===k?'on':''}" data-dd="${k}">${esc(l)}<em>${n}</em></button>`:''}).join('')}</div></div>`;
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search a name" value="${esc(f.q||'')}"></label><select id="dtd"><option value="">All departments</option>${FDEPTS.filter(d=>W.some(r=>fdeptOf(r)===d)).map(d=>`<option ${f.d===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
+  const ICN={sub:'<b class="ok">✓</b>',due:'<b class="no">✗</b>',na:'<i>NA</i>',opt:'<i>–</i>'};
+  h+=`<div class="card"><div class="tw"><table class="tbl dt-t"><thead><tr><th>#</th><th class="stk">Staff</th>${D2.map(([,l])=>`<th>${esc(l)}</th>`).join('')}<th>Due</th></tr></thead><tbody>${base.map((r,i)=>`<tr data-sv="${esc(r.id)}"><td>${i+1}</td><td class="stk"><b>${esc(r.name)}</b><small>${esc(fdeptOf(r))}</small></td>${D2.map(([k])=>`<td>${ICN[st(r,k)]}</td>`).join('')}<td>${docsDue(r).length?`<span class="pill r">${docsDue(r).length}</span>`:'<span class="pill g">0</span>'}</td></tr>`).join('')||`<tr><td colspan="${D2.length+3}" class="empty">No one here.</td></tr>`}</tbody></table></div></div><p class="note">✓ given · ✗ due · NA not needed (qualification not held) · – optional. Tap a name to mark a document.</p>`;
+  $('#view').innerHTML=h;bindSdTabs();
+  $$('[data-dv]').forEach(b=>b.onclick=()=>{f.dv=b.dataset.dv;draw()});$$('[data-dd]').forEach(b=>b.onclick=()=>{f.dd=f.dd===b.dataset.dd?'':b.dataset.dd;draw()});
+  $('#dtd').onchange=e=>{f.d=e.target.value;draw()};$('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $$('[data-sv]').forEach(b=>b.onclick=()=>staffView(b.dataset.sv));
+  $('#dtx').onclick=()=>xlsx('FIS Staff Documents',base.map((r,i)=>Object.assign({'S.No':i+1,Name:r.name,Department:fdeptOf(r),Designation:r.desig||''},Object.fromEntries(D2.map(([k,l])=>[l,{sub:'Given',due:'Due',na:'NA',opt:'Optional'}[st(r,k)]])),{'Documents due':docsDue(r).length})),'Documents');
+  $('#dtw').onclick=()=>{const L=base.filter(r=>docsDue(r).length);let s=`*FIS — Staff documents pending* (${fd(today())})\nPlease submit at the Front Office.\n`;let dl='';
+    L.forEach((r,i)=>{const d=fdeptOf(r);if(d!==dl){s+=`\n*${d}*\n`;dl=d}s+=`${i+1}. ${r.name}\n   Due: ${docsDue(r).map(k=>(D2.find(x=>x[0]===k)||[,k])[1]).join(', ')}\n`});
+    shareText('Documents pending — WhatsApp text',L.length?s.trim():'No documents pending.')};
+}
+
+/* 5. Qualifications: subjects and CBSE eligibility first */
+const HR_SUBJ=[['English',/english|\beng\b/],['Hindi',/hindi/],['Sanskrit',/sanskrit/],['Mathematics',/math/],['Science',/science(?! *(social|political|computer|home))|\bb\.?\s?sc\b|\bm\.?\s?sc\b/],['Physics',/physics/],['Chemistry',/chemistry/],['Biology',/biology|botany|zoology|life science|microbio|biotech/],['Social Science',/social|\bsst\b/],['History',/history/],['Geography',/geograph/],['Political Science',/political|pol\.? ?sc/],['Economics',/econom/],['Psychology',/psycholog/],['Sociology',/sociolog/],['Accountancy',/accountan|\bcom\b|commerce|b\.?\s?com|m\.?\s?com/],['Business Studies',/business|\bbba\b|\bmba\b/],['Computer Science / IT',/computer|\bit\b|informatic|\bbca\b|\bmca\b|coding/],['Physical Education',/physical|b\.?\s?p\.?\s?ed|sports|yoga/],['Music',/music|vocal|tabla|guitar|keyboard|harmonium/],['Fine Arts / Drawing',/fine art|drawing|painting|\bart\b|\bbfa\b|\bmfa\b/],['Home Science',/home science/],['Foreign languages',/french|german|spanish|japanese/],['Early childhood (NTT)',/ntt|nursery teacher|montessori|early child|ecce/]];
+const subjOf=r=>{const t=low([qText(r),r.desig,r.teach,r.subj].filter(Boolean).join(' | '));return HR_SUBJ.filter(([,re])=>re.test(t)).map(x=>x[0])};
+const ELIG=[['PGT-ready (PG + B.Ed)',r=>hasPG(r)&&hasDeg(r,'B.Ed')],['TGT-ready (Graduate + B.Ed)',r=>(hasUG(r)||hasPG(r))&&hasDeg(r,'B.Ed')],['PRT-ready (B.Ed / D.El.Ed)',r=>hasDeg(r,'B.Ed')||hasDeg(r,'D.El.Ed')],['Pre-primary (NTT)',r=>hasDeg(r,'NTT')],['CTET / REET recorded',r=>ctetOf(r)==='Yes'],['Teaching without B.Ed / D.El.Ed / NTT',r=>TEACH_D.includes(fdeptOf(r))&&!isTrained(r)]];
+{const vi=vStaffIns;vStaffIns=function(f,W){const base=W.filter(r=>(!f.subj||subjOf(r).includes(f.subj))&&(!f.el||ELIG.find(x=>x[0]===f.el)[1](r)));
+  let h=`<div class="card panel" style="margin-bottom:12px"><h3>Subject & eligibility<em>${base.length} of ${W.length}</em></h3>
+   <div class="m-facet pf"><span>Subject</span><div class="chips">${HR_SUBJ.map(([s])=>{const n=W.filter(r=>subjOf(r).includes(s)).length;return n?`<button class="chip ${f.subj===s?'on':''}" data-subj="${esc(s)}">${esc(s)}<em>${n}</em></button>`:''}).join('')}</div></div>
+   <div class="m-facet pf"><span>CBSE eligibility</span><div class="chips">${ELIG.map(([l,fn])=>`<button class="chip ${f.el===l?'on':''}" data-el="${esc(l)}">${esc(l)}<em>${W.filter(fn).length}</em></button>`).join('')}</div></div>
+   ${(f.subj||f.el)?`<div class="dd-list" style="margin-top:8px">${base.map((r,i)=>`<button class="dd-p" data-sv="${esc(r.id)}" style="--dc:${FDCOL[fdeptOf(r)]}"><i>${i+1}</i><div class="tx"><b>${esc(r.name)}</b><small>${esc(r.desig||'')} · ${esc(fdeptOf(r))}</small><div class="dd-tags">${subjOf(r).map(s=>`<span class="${s===f.subj?'hl2':''}">${esc(s)}</span>`).join('')}${degOf(r).filter(d=>TRAINED.includes(d)||PG_DEG.includes(d)).map(d=>`<span class="tr">${esc(d.replace(' (stream not stated)',''))}</span>`).join('')}</div></div></button>`).join('')||'<div class="empty">No one.</div>'}</div>`:''}</div>`;
+  return h+vi(f,W)};}
+{const bi=bindIns;bindIns=function(f,W){bi(f,W);$$('[data-subj]').forEach(b=>b.onclick=()=>{f.subj=f.subj===b.dataset.subj?'':b.dataset.subj;draw()});$$('[data-el]').forEach(b=>b.onclick=()=>{f.el=f.el===b.dataset.el?'':b.dataset.el;draw()})};}
+
+/* 6. Special Days: clear heading + wish message per person */
+{const vm=vMemRep;vMemRep=function(){vm();const h1=$('#view .vh h1');if(h1)h1.textContent='Special Days — Birthdays & Joining Anniversaries';const p=$('#view .vh p');if(p)p.textContent='Staff birthdays (DOB) and work anniversaries (DOJ). Tap “Wish” next to a name for a ready WhatsApp message.';
+  $$('#view [data-c="staff"][data-id]').forEach(el=>{if(el.querySelector('.wishb'))return;el.insertAdjacentHTML('beforeend',`<button class="btn sm gold wishb" data-wish="${esc(el.dataset.id)}">Wish</button>`)});
+  $$('[data-wish]').forEach(b=>b.onclick=e=>{e.stopPropagation();wishMsg(b.dataset.wish)})}}
+function wishMsg(id){const r=D('staff').find(x=>x.id===id);if(!r)return;const t=today();const first=r.name.replace(/^(dr|mr|mrs|ms)\.?\s+/i,'').split(' ')[0];
+  const dTo=d=>{if(!d)return 999;for(let i=0;i<366;i++)if(addDays(t,i).slice(5)===d.slice(5,10))return i;return 999};const isB=dTo(r.dob)<=dTo(r.doj);
+  const yrs=r.doj?(+t.slice(0,4)-+r.doj.slice(0,4)):0;const role=r.desig&&!/^(teacher|staff)$/i.test(r.desig)?r.desig:(r.desig?r.desig+' ('+fdeptOf(r)+')':'');
+  const b=`Dear ${first},\n\nWishing you a very Happy Birthday from all of us at Flourish International School!\n\nYour dedication${role?' as '+role:''} makes a real difference to our children and to the FIS family every day. May the year ahead bring you good health, happiness and many proud moments.\n\nWith warm wishes,\nTeam FIS`;
+  const a=`Dear ${first},\n\nCongratulations on completing ${yrs} year${yrs===1?'':'s'} with Flourish International School (since ${r.doj?MON[+r.doj.slice(5,7)-1]+' '+r.doj.slice(0,4):''})!\n\nThank you for your commitment${role?' as '+role:''} and for everything you bring to our students and colleagues. We are proud to have you in the FIS family and look forward to many more years together.\n\nWith warm regards,\nTeam FIS`;
+  shareText((isB?'Birthday':'Work anniversary')+' wish — '+r.name,isB||!r.doj?b:a)}
+
+/* 7. HR dashboard: tap a number → the names, right there */
+{const vh=vHrd;vHrd=function(){vh();$$('#view .kpis [data-go]').forEach(b=>{const lab=(b.querySelector('span')||{}).textContent||'';const W=staffW(),t=today(),ss=sessionStart();
+  const L=/Working staff/.test(lab)?W:/Left this session/.test(lab)?D('staff').filter(r=>r.left&&r.left>=ss&&r.left<=t):/Birthdays/.test(lab)?upcoming(W,'dob',7).map(x=>x.r):/anniversar/.test(lab)?upcoming(W,'doj',7).map(x=>x.r):null;
+  if(L)b.onclick=e=>{e.preventDefault();insSheet(lab,L)}})}}
+{const st=document.createElement('style');st.textContent=`
+.sd-add{margin-left:8px;border:1px dashed var(--dc);background:#fff;color:var(--dc);border-radius:8px;font:inherit;font-size:11.5px;font-weight:800;padding:2px 9px;cursor:pointer;text-transform:none;letter-spacing:0}
+.sd-p{position:relative}.sd-rm{flex:none;width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#94a3b8;font-weight:800;margin-left:4px}.sd-rm:hover{background:#fdecec;color:#b42318}
+.dt-t td,.dt-t th{text-align:center;white-space:nowrap}.dt-t td.stk,.dt-t th.stk{text-align:left}.dt-t td small{display:block;color:#94a3b8;font-size:11px}.dt-t b.ok{color:#2E8C5E;font-size:15px}.dt-t b.no{color:#D23D3D;font-size:15px}.dt-t i{color:#94a3b8;font-style:normal;font-size:11px}.dt-t tr{cursor:pointer}
+.chlab{font-size:11px;font-weight:800;text-transform:uppercase;color:#94a3b8;margin-right:4px;align-self:center}
+.wishb{margin-left:auto;flex:none}
 `;document.head.appendChild(st)}
 
 /* ---------- start ---------- */
