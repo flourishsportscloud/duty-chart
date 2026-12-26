@@ -949,7 +949,7 @@ function canonCoach(n){if(!n)return n;try{const l=(S&&S.coaches)||[];if(l.some(c
 const coachName=()=>ui.as||(ui.me.role==='coach'?canonCoach(ui.me.name):'');
 const isCoachView=()=>!!coachName();
 /* Lane heads: a coach who runs a whole lane sees and manages every class, coach and child of that lane */
-const HEADS={gokul:['music'],akash:['sports','fitness'],manmohan:['sports','fitness']};
+const HEADS={gokul:['music'],akash:['sports','fitness'],manmohan:['sports','fitness'],raj:['sports','fitness']};
 const _hn=()=>String(ui.as||(ui.me&&ui.me.name)||'').trim().toLowerCase().split(/\s+/)[0];
 const headLanes=()=>(HEADS[_hn()]||[]);
 const isHead=()=>headLanes().length>0&&(!!ui.as||ui.me.role==='coach'||ui.me.role==='front');
@@ -965,7 +965,13 @@ const lpOwn=s=>isCoachView()&&lpShared(s);
 const lpK=s=>{if(!lpShared(s))return null;if(isCoachView())return lpKey();return s.coach?s.coach.replace(/[^A-Za-z0-9 ]/g,''):null};
 /* activity name(s) of the coach whose plan is on screen (shared classes), e.g. Wushu, Yoga */
 const lpAct=s=>{const k=lpK(s);if(!k)return'';const c=S.coaches.find(x=>x.name.replace(/[^A-Za-z0-9 ]/g,'')===k);if(!c)return'';const la=LANE[s.lane].acts||[];return(coachActsOf(c.name)||[]).filter(a=>la.includes(a)).map(a=>ACT[a]?ACT[a].n:a).join(' / ')};
-const lpOf=s=>{const k=lpK(s);if(!k)return s.lp;s.lpx=s.lpx||{};return s.lpx[k]||(s.lpx[k]={plan:{},actual:{}})};
+/* A saved plan must never "disappear" when the number of coaches on a class changes (shared <-> single): look for it in every place it can be stored */
+const _lpHas=l=>!!l&&!!(l.title||Object.values(l.plan||{}).some(v=>v&&String(v).trim())||l.taught||(l.actual&&Object.values(l.actual).some(v=>v&&String(v).trim())));
+function lpRes(s){const k=lpK(s);
+ if(!k){if(_lpHas(s.lp)||!s.lpx)return{path:'lp',o:s.lp};const f=Object.keys(s.lpx).find(x=>_lpHas(s.lpx[x]));return f?{path:'lpx.'+f,o:s.lpx[f]}:{path:'lp',o:s.lp}}
+ s.lpx=s.lpx||{};if(!_lpHas(s.lpx[k])&&_lpHas(s.lp))return{path:'lp',o:s.lp};
+ return{path:'lpx.'+k,o:s.lpx[k]||(s.lpx[k]={plan:{},actual:{}})}}
+const lpOf=s=>lpRes(s).o;
 /* In a shared class each coach submits for his or her own children; the class is fully submitted when every coach has */
 /* a shared class (several coaches): every person submits only their own part; one submit never closes the others */
 const subKey=()=>isCoachView()?lpKey():String((ui.me&&ui.me.name)||'').replace(/[^A-Za-z0-9 ]/g,'');
@@ -974,7 +980,7 @@ const subByMgr=x=>!!x&&(x.mgr!==undefined?!!x.mgr:x.role!=='coach');
 /* a class manager / floor manager / primary manager marks "In class" first and submits; that must not lock the coach, who marks the rest when the children reach the ground */
 const subOf=s=>{if(!subOwn(s)){if(s.sub&&isCoachView()&&!(typeof isHead==='function'&&isHead())&&subByMgr(s.sub))return null;return s.sub}const own=(s.subx&&s.subx[subKey()])||null;return isCoachView()?own:(own||s.sub||null)};
 const subPending=s=>{if(s.sub||!s.subx)return[];return attCoaches(s).map(c=>c.name).filter(n=>!s.subx[n.replace(/[^A-Za-z0-9 ]/g,'')])};
-const lpPath=s=>{const k=lpK(s);return k?'lpx.'+k:'lp'};
+const lpPath=s=>lpRes(s).path;
 const lpList=s=>[s.lp,...Object.values(s.lpx||{})].filter(Boolean);
 const lpHasPlan=s=>lpList(s).some(l=>l.title||Object.values(l.plan||{}).some(v=>v&&String(v).trim()));
 const lpHasTaught=s=>lpList(s).some(l=>l.taught);
@@ -990,7 +996,7 @@ const can={
  chart:isMgr,                       /* only the Director and managers attach the day chart */
  attach:()=>true,                   /* coaches attach notes, diet charts and videos to their own class */
  absent:()=>['director','manager','front'].includes(rl())||isHead(),
- staffAdmin:()=>['director','manager','front'].includes(rl())||isHead(),
+ staffAdmin:()=>['director','manager','front'].includes(rl())||isHead()||(!ui.as&&['saurabh','nahida','anahida','naida'].includes(_fn(ui.me&&ui.me.name))),
  staffSelf:c=>['director','manager','front'].includes(rl())||coachName()===c.name||(!ui.as&&ui.me.name===c.name)||(isHead()&&(c.lanes||[]).some(l=>headLanes().includes(l)))
 };
 const _fn=n=>String(n||'').trim().toLowerCase().split(/\s+/)[0];
@@ -1526,12 +1532,13 @@ function renderStudents(){
   const hl=lrHas(s,id);
   return`<div class="stu ${m&&m.auto?'auto':''}"><div class="no num">${i+1}</div><div><div class="nm">${starsFor(id)}<a href="#" data-a="stuprof" data-s="${id}" class="nmlink">${h(st.n)}</a>${attHint87(s,id,e)}</div><span class="src">${h(st.sec)}${e?' · '+h(ACT[e.act].n):''}${src?' · '+h(src):''} · <a href="#" class="tagl" data-a="tagopen" data-s="${id}">⚑ tag</a></span>${stuBadges(id)}</div>
   <div>${m&&m.note?`<span class="xs" style="color:var(--mut)">“${h(m.note)}”</span>`:''}</div>
-  <div class="sts">${ST_BTN.concat(m&&m.st==='L'?['L']:[]).map(k=>`<button class="sb w ${m&&m.st===k?'on':''}" style="--c:${ST[k].c}" data-a="mark" data-s="${id}" data-v="${k}" title="${ST[k].l}" ${locked?'disabled':''}>${ST_LABEL[k]}</button>`).join('')}<button class="sb" data-a="notebtn" data-s="${id}" title="Add remark" ${locked?'disabled':''} style="min-width:30px">✎</button></div>
+  <div class="sts">${ST_BTN.concat(m&&m.st==='L'?['L']:[]).map(k=>`<button class="sb w ${m&&m.st===k?'on':''}" style="--c:${ST[k].c}" data-a="mark" data-s="${id}" data-v="${k}" title="${ST[k].l}">${ST_LABEL[k]}</button>`).join('')}<button class="sb" data-a="notebtn" data-s="${id}" title="Add remark" ${locked?'disabled':''} style="min-width:30px">✎</button></div>
   ${(ui.noteOpen[id]||(m&&m.st==='I'))?`<div style="grid-column:1/-1"><input type="text" class="notein" data-s="${id}" value="${h(m?m.note:'')}" placeholder="${m&&m.st==='I'?'Why is the child in the classroom? (who kept the child, which class)':'Remark, e.g. left early, arrived late, parent informed'}" ></div>`:''}
   </div>`}).join('')||`<div class="empty">No students match.</div>`;
 }
+function reopenAtt(s){s.sh=(s.sh||[]).concat([subOf(s)||s.sub]);s.rs=(s.rs||0)+1;if(subOwn(s)&&s.subx)delete s.subx[subKey()];s.sub=null;alog('Reopened attendance for editing · '+slabel(s))}
 function doMark(id,v){
- const s=curS();if(!s)return;if(subOf(s)){toast('Attendance is submitted. Tap Edit and resubmit first.');return}
+ const s=curS();if(!s)return;if(subOf(s)){reopenAtt(s);toast('Attendance reopened for editing. Tap Submit when you are done.');renderDrawer(true)}
  if(s.date>TODAY){toast('This class is on a future date. Attendance opens on the day.');return}
  if(s.status!=='held'){s.status='held';s.reason=''}
  const m=s.marks[id];
@@ -2413,7 +2420,7 @@ function viewAcademy(){
  o+=`<div class="step"><span class="sn">2</span><b>Option</b></div>${groups.map(g=>`<div class="row mb sm"><span class="mut" style="min-width:60px">${h(g)}</span><div class="chips">${acVis(sl).filter(x=>x.g===g).map(x=>`<button class="chip big ${op&&op.id===x.id?'on':''}" data-a="acopt" data-v="${x.id}">${h(x.n)}<span class="n">${acEnrolled(sl.id,x.id).length}</span></button>`).join('')}</div></div>`).join('')}`;
  if(!op)return o+'<div class="card empty">No options in this slot yet. Add them in Slots & options.</div>';
  const _sca=scSet('acd');const ids=acEnrolled(sl.id,op.id).filter(i=>!_sca||_sca.has(i));const r=acRec(ui.date,sl.id,op.id,false)||{marks:{},plan:'',coach:'',sub:0};
- const locked=r.sub&&!can.reopen();
+ const locked=false;
  const done=ids.filter(i=>r.marks[i]).length;
  o+=`<div class="step"><span class="sn">3</span><b>Students</b><span class="mut sm">${h(op.n)} · ${fmt12(sl.start)} to ${fmt12(sl.end)} · ${ids.length} enrolled · ${done} marked</span></div>`;
  if(!ids.length)return o+`<div class="card empty">No students are listed for ${h(op.n)}. Use Students & list to upload the academy list.<div class="mt">${ACRB}</div></div>`;
@@ -2462,7 +2469,7 @@ function acClick(a,t){
   case'actab':ui.acT=t.dataset.t;render();return true;
   case'acslot':ui.acS=t.dataset.v;ui.acO='';render();return true;
   case'acopt':ui.acO=t.dataset.v;render();return true;
-  case'acmark':{const r=acRec(d,ui.acS,ui.acO,true);if(r.sub&&!can.reopen())return true;const id=t.dataset.s,v=t.dataset.v;if(r.marks[id]&&r.marks[id][0]===v)delete r.marks[id];else r.marks[id]=[v,(r.marks[id]||[])[1]||'',ui.me.name,nowIso()];save();render();return true}
+  case'acmark':{const r=acRec(d,ui.acS,ui.acO,true);if(r.sub){r.sub=null;r.rs=(r.rs||0)+1}const id=t.dataset.s,v=t.dataset.v;if(r.marks[id]&&r.marks[id][0]===v)delete r.marks[id];else r.marks[id]=[v,(r.marks[id]||[])[1]||'',ui.me.name,nowIso()];save();render();return true}
   case'acnote':{const r=acRec(d,ui.acS,ui.acO,true);const id=t.dataset.s;const x=prompt?null:null;const m=r.marks[id]||['P','',ui.me.name,nowIso()];const row=t.closest('.stu');if(row.querySelector('.notein'))return true;const inp=document.createElement('input');inp.type='text';inp.className='notein acn';inp.value=m[1]||'';inp.placeholder='Remark';inp.dataset.s=id;inp.style.gridColumn='1/-1';row.appendChild(inp);inp.focus();return true}
   case'acall':{const r=acRec(d,ui.acS,ui.acO,true);acEnrolled(ui.acS,ui.acO).forEach(id=>{if(!r.marks[id])r.marks[id]=['P','',ui.me.name,nowIso()]});save();render();return true}
   case'acsub':{const r=acRec(d,ui.acS,ui.acO,true);if(!acLpDone(r)&&!confirm('The lesson plan is not filled in. Submit attendance anyway?'))return true;const n=acEnrolled(ui.acS,ui.acO).filter(i=>!r.marks[i]).length;if(n&&!confirm(n+' children are not marked. Submit anyway?'))return true;r.sub=1;r.by=ui.me.name;r.ts=nowIso();save();render();toast('Academy attendance submitted');return true}
@@ -4208,7 +4215,7 @@ const starsFor=id=>{const t=TG()[id]||{};let o='';
 const starLegend=()=>`<div class="xs mut" style="margin:2px 0 8px"><span class="star r">★</span> band or orchestra · <span class="star g">★</span> team member</div>`;
 
 /* ---- who is allowed to mark staff uniform ---- */
-const COORD_DEF={'Manmohan Singh':['sports','fitness'],'Akash Gurjar':['sports','fitness']};
+const COORD_DEF={'Manmohan Singh':['sports','fitness'],'Akash Gurjar':['sports','fitness'],'Raj Vyas':['sports','fitness']};
 const coordOf=n=>[...new Set([...((S.coord&&S.coord[n])||[]),...(COORD_DEF[n]||[])])];
 can.uniform=c=>{
  if(ui.as)return false;
@@ -5874,6 +5881,36 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'application/vnd.ms-excel'}));a.download='FIS-team-sheet-'+TODAY+'.xls';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Excel file downloaded')},true);
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.tsf){ui.tsf[t.dataset.tsf]=t.value;render()}});
 
+/* ===== Teams: a team that is not in the system yet = a heading with numbered rows (names optional) ===== */
+const ctAll=()=>{S.cteams=S.cteams||{};return S.cteams};
+const _teamSheetViewCT=teamSheetView;
+teamSheetView=function(){
+ const base=_teamSheetViewCT();const F=ui.tsf||{};const cs=Object.values(ctAll()).filter(t=>!t.del&&(F.act==='all'||!F.act||t.a===F.act)).sort((a,b)=>(a.ts||'').localeCompare(b.ts||''));
+ const acts=myActs().filter(x=>ACT[x]);const af=ui.ctf=ui.ctf||{};
+ const form=`<div class="card mb"><h3 style="margin-top:0">Create a team <span class="hint">for a team that is not in the list yet</span></h3>
+ <div class="grid g3"><div class="fld"><label class="f">Activity</label><select id="ct_a">${acts.map(x=>`<option value="${x}" ${F.act===x?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select></div>
+ <div class="fld" style="grid-column:span 2"><label class="f">Team heading</label><input type="text" id="ct_n" placeholder="e.g. Under 12 Girls A Team"></div></div>
+ <div class="row" style="gap:10px;align-items:end"><div class="fld"><label class="f">Empty rows to show</label><input type="number" id="ct_k" min="0" max="40" value="11" style="width:90px"></div><button class="btn pri" data-ct="new">Create team</button></div>
+ <div class="xs mut" style="margin-top:6px">Names are optional. A team with no names still shows its heading and numbered rows 1, 2, 3.</div></div>`;
+ const list=cs.map(t=>`<div class="card mb"><div class="row" style="gap:8px"><b style="color:var(--navy);font-size:16px">${h(t.n)}</b><span class="pill sky">${h(ACT[t.a]?ACT[t.a].n:'')}</span><span class="pill ${(t.rows||[]).filter(x=>x).length?'ok':'grey'}">${(t.rows||[]).filter(x=>x).length} named of ${(t.rows||[]).length}</span><span class="sp"></span><button class="btn sm" data-ct="ren" data-id="${t.id}">Rename</button><button class="btn sm" data-ct="del" data-id="${t.id}" style="color:#B42318">Delete team</button></div>
+ <table class="tbl" style="margin-top:8px"><tbody>${(t.rows||[]).map((nm,i)=>`<tr><td class="num" style="width:34px">${i+1}</td><td><input type="text" data-ctn="${t.id}" data-i="${i}" value="${h(nm)}" placeholder="Name (optional)" style="width:100%"></td><td style="width:34px"><button class="x2" data-ct="rr" data-id="${t.id}" data-i="${i}" aria-label="Remove row">×</button></td></tr>`).join('')||'<tr><td class="mut sm">No rows yet</td></tr>'}</tbody></table>
+ <div class="row mt" style="margin-top:8px"><button class="btn sm" data-ct="ar" data-id="${t.id}">+ Add row</button></div></div>`).join('');
+ return form+list+base;
+};
+document.addEventListener('click',e=>{
+ const t=e.target.closest&&e.target.closest('[data-ct]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();
+ const a=t.dataset.ct,T=t.dataset.id?ctAll()[t.dataset.id]:null;
+ if(a==='new'){const n=($('#ct_n').value||'').trim(),act=$('#ct_a')&&$('#ct_a').value;if(!n){toast('Write the team heading');return}if(!act){toast('Choose the activity');return}
+  const k=Math.max(0,Math.min(40,parseInt($('#ct_k').value,10)||0));const id='ct'+uid();ctAll()[id]={id,a:act,n,rows:Array.from({length:k},()=>''),ts:nowIso(),by:ui.me.name};alog('Created team · '+n)}
+ else if(a==='ar'&&T){T.rows=(T.rows||[]).concat('')}
+ else if(a==='rr'&&T){T.rows.splice(+t.dataset.i,1)}
+ else if(a==='ren'&&T){const v=prompt('Team heading',T.n);if(v&&v.trim())T.n=v.trim();else return}
+ else if(a==='del'&&T){if(!confirm('Delete this team?'))return;T.del=1}
+ else return;
+ save();render();
+},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.ctn===undefined)return;const T=ctAll()[t.dataset.ctn];if(!T)return;T.rows[+t.dataset.i]=t.value.trim();save()});
+
 /* ===== Pre-Primary is a segment of the Timetable ===== */
 ui.ttSeg=ui.ttSeg||'tt';
 const _viewSchedule0=viewSchedule;
@@ -6196,7 +6233,7 @@ acVis=function(sl){
  try{if(isCoachView()&&isHead()){const hl=headLanes();return sl.opts.filter(o=>ACT[o.id]&&hl.includes(ACT[o.id].lane))}}catch(e){}
  return _acVis0(sl);
 };
-const AC_OBS_NAMES=['saurabh','manmohan'];
+const AC_OBS_NAMES=['saurabh','manmohan','raj'];
 const _fnm=()=>String((ui.me&&ui.me.name)||'').trim().toLowerCase().split(/\s+/)[0];
 can.acObs=()=>!ui.as&&(isMgr()||AC_OBS_NAMES.includes(_fnm()));
 const acObsOpts=()=>{const out=[];(S.ac&&S.ac.slots||[]).forEach(sl=>sl.opts.forEach(o=>{if(isHead()&&!isMgr()&&!(ACT[o.id]&&headLanes().includes(ACT[o.id].lane)))return;out.push({slot:sl.id,id:o.id,n:o.n,g:o.g})}));return out};
@@ -8285,13 +8322,75 @@ r2Text=function(m){if(m.kind!=='lrrem')return _r2TextLR(m);
  let t='*'+m.title.toUpperCase()+'*\n'+m.sub.split(' · ')[0]+'\n';
  m.groups[0].rows.forEach(r=>{const c=r.cells;t+='\n'+r.lead+'\nChildren '+c[0].t+' · stars '+c[1].t+' · remarks '+c[2].t+' ('+c[3].t+')'+(r.notes[0]?'\n'+r.notes[0]:'')});return t.trim()};
 
+/* ===== Art: book checking (page, date, what is required) in the same format as the foreign language book check ===== */
+Object.assign(WORK_ITEMS,{artbk:{l:'Art book',t:'chk'}});
+if(WORK_DEF.art===undefined)WORK_DEF.art=['artbk'];
+function abRec(s){const r=wkRec(s,'artbk');if(!r.rg){r.rg=[];r.rr={}}r.rr=r.rr||{};return r}
+const abLab=g=>(g.pg?'p.'+g.pg:'Art book')+(g.dt?' · '+rcDL(g.dt):'');
+const abSync=(r,sid,ts)=>{const sm=flSummary(r,sid);if(sm)r.r[sid]=[sm,ts,ui.me.name,''];else delete r.r[sid]};
+const _wkTabAB=wkTab;
+wkTab=function(s,only){
+ const items=only||workItems(s);
+ if(s.lane!=='art'||items.length!==1||items[0].k!=='artbk')return _wkTabAB(s,only);
+ const r=abRec(s);const ids=expected(s);
+ const th=r.rg.map(g=>`<th style="font-size:11px;font-weight:600;line-height:1.25;padding:4px 3px;max-width:110px;vertical-align:bottom">${h(abLab(g))}${g.rq?`<div class="xs mut" style="font-weight:500;white-space:normal">${h(String(g.rq).slice(0,60))}</div>`:''}<a href="#" data-ab="del" data-id="${g.id}" class="xs" style="color:#B42318">remove</a></th>`).join('');
+ const rows=ids.map((id,i)=>{const st=stu(id);const done=r.rg.filter(g=>((r.rr[g.id]||{})[id]||[])[0]==='c').length;
+  return`<tr><td style="padding:4px 4px 4px 0;white-space:nowrap"><span class="xs mut">${i+1}.</span> <a href="#" data-a="stuprof" data-s="${id}" class="nmlink">${h(st.n)}</a></td>${r.rg.map(g=>{const v=((r.rr[g.id]||{})[id]||[])[0]||'';const col=v==='c'?'#1E9E6A':v==='i'?'#D98E04':v==='n'?'#D93A4B':'#8A94A6';return`<td style="text-align:center"><button class="btn sm" style="min-width:34px;color:${col};font-weight:800;${v?`border-color:${col}`:''}" data-ab="cell" data-id="${g.id}" data-s="${id}">${FLG[v]||'·'}</button></td>`}).join('')}<td class="xs mut" style="text-align:center">${r.rg.length?done+'/'+r.rg.length:''}</td></tr>`}).join('');
+ const full=ids.filter(id=>r.rg.length&&r.rg.every(g=>((r.rr[g.id]||{})[id]||[])[0]==='c')).length;
+ return`<div class="card mb"><div class="row mb"><h3 style="margin:0">Art book checking</h3><span class="sp"></span><span class="pill ${full===ids.length&&ids.length?'ok':'grey'}">${full} of ${ids.length} fully checked</span></div>
+ <div class="xs mut" style="margin-bottom:8px">Write the page number, the date and what the children were required to do. Write <b>10-13</b> for pages checked together and <b>14, 15</b> for pages checked separately. Tap a box: ✓ checked, ½ incomplete, ✕ not submitted.</div>
+ <div class="grid g2 mb"><div><label class="f">Page number</label><input type="text" id="ab_pg" placeholder="e.g. 12 or 10-13"></div><div><label class="f">Date</label><input type="date" id="ab_dt" value="${h(s.date>TODAY?TODAY:s.date)}"></div></div>
+ <div class="mb"><label class="f">What is required</label><input type="text" id="ab_rq" placeholder="e.g. Draw and colour a fruit basket"></div>
+ <div class="row mb"><button class="btn pri sm" data-ab="add">Add to this check</button>${r.rg.length?'<button class="btn sm" data-ab="allc">Mark all unmarked ✓ (last column)</button>':''}</div>
+ ${r.rg.length?`<div class="scroll"><table class="tbl" style="min-width:100%"><thead><tr><th style="text-align:left">Name</th>${th}<th style="font-size:11px">Done</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">No page added yet.</div>'}</div>`;
+};
+document.addEventListener('click',e=>{
+ const t=e.target.closest&&e.target.closest('[data-ab]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();
+ const s=S.sessions[ui.sess];if(!s)return;const r=abRec(s);const a=t.dataset.ab;const ts=nowIso();
+ if(a==='add'){const pg=(document.getElementById('ab_pg').value||'').trim(),dt=(document.getElementById('ab_dt').value||'').trim(),rq=(document.getElementById('ab_rq').value||'').trim();
+  if(!pg){toast('Write the page number');return}
+  pg.split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(tk=>r.rg.push({id:uid(),pg:tk.replace(/\s+/g,''),dt,rq}));
+  r.t=r.rg.map(abLab).join(', ');alog('Art book checking added · '+slabel(s))}
+ else if(a==='del'){if(!confirm('Remove this column and its ticks?'))return;r.rg=r.rg.filter(g=>g.id!==t.dataset.id);delete r.rr[t.dataset.id];expected(s).forEach(id=>abSync(r,id,ts));r.t=r.rg.map(abLab).join(', ')}
+ else if(a==='cell'){const g=t.dataset.id,sid=t.dataset.s;const m=r.rr[g]=r.rr[g]||{};const cur=(m[sid]||[])[0]||'';const nx=FLS[(FLS.indexOf(cur)+1)%4];if(nx)m[sid]=[nx,ts,ui.me.name,''];else delete m[sid];abSync(r,sid,ts)}
+ else if(a==='allc'){const g=r.rg[r.rg.length-1];if(!g)return;const m=r.rr[g.id]=r.rr[g.id]||{};expected(s).forEach(id=>{if(!m[id]){m[id]=['c',ts,ui.me.name,''];abSync(r,id,ts)}})}
+ save();renderDrawer(true);
+},true);
+/* report: Art book checking, per child */
+R2_KINDS.push(['artchk','Art book checking']);
+const _r2ModelAB=r2Model;
+r2Model=function(){
+ const O=ui.r2;if(O.kind!=='artchk')return _r2ModelAB();
+ const per={},events=[];
+ Object.values(S.sessions).filter(s=>s.lane==='art'&&s.date<=TODAY).sort((a,b)=>a.date.localeCompare(b.date)).forEach(s=>{
+  const rec=s.wk&&s.wk.artbk;if(!rec||!rec.rg||!rec.rg.length)return;
+  const kids=expected(s).filter(id=>stu(id)&&(!O.fc||String(secClass(stu(id).sec))===O.fc));if(!kids.length)return;
+  rec.rg.forEach(g=>{const lab=abLab(g)+(g.rq?' ('+String(g.rq).slice(0,30)+')':'');events.push({d:s.date,lab:abLab(g)});
+   kids.forEach(id=>{const p=per[id]=per[id]||{c:0,i:0,n:0,none:0,pend:[],last:''};const v=((rec.rr||{})[g.id]||{})[id];
+    if(!v){p.none++;p.pend.push(lab+' (not checked)')}else if(v[0]==='c')p.c++;else if(v[0]==='i'){p.i++;p.pend.push(lab+' (incomplete)')}else{p.n++;p.pend.push(lab+' (not submitted)')}
+    p.last=s.date})})});
+ const by={};Object.keys(per).forEach(id=>{const st=stu(id);(by[st.sec]=by[st.sec]||[]).push({id,st,p:per[id]})});
+ const secs=Object.keys(by).sort((a,b)=>SECTIONS.indexOf(a)-SECTIONS.indexOf(b));
+ return{kind:'flchk',title:'Art book checking'+(O.fc?' · Class '+O.fc:''),sub:events.length+' checks done so far'+(events.length?': '+events.slice(-6).map(e=>rcDL(e.d)+' '+e.lab).join(' · '):''),
+  cols:[{t:'Checked',w:78},{t:'Incomplete',w:84},{t:'Not submitted',w:96},{t:'Not checked',w:92},{t:'Last check',w:84}],tomorrow:{d:TODAY,rows:[]},
+  groups:secs.map(sec=>({name:'Class '+sec,head:'Class '+sec,unit:by[sec].length+' children',rows:by[sec].sort((a,b)=>a.st.n.localeCompare(b.st.n)).map(x=>({lead:x.st.n,cells:[r2Cell(String(x.p.c),x.p.c?'ok':'na'),r2Cell(String(x.p.i),x.p.i?'amb':'na'),r2Cell(String(x.p.n),x.p.n?'bad':'na'),r2Cell(String(x.p.none),x.p.none?'bad':'na'),r2Cell(x.p.last?rcDL(x.p.last):'–','info')],notes:x.p.pend.length?['Pending: '+x.p.pend.slice(-6).join(' · ')]:[]}))}))};
+};
+
+/* Kritika Pareek is co-coach of Wushu AND Yoga: keep both (the 15 Dec update had left her with Yoga only) */
+const _migrate88k=migrate;
+migrate=function(){
+ _migrate88k();
+ try{if(S.rlV2!=='kp-2026-12-26'){const kp=S.coaches.find(c=>c.name==='Kritika Pareek');
+  if(kp){kp.acts=kp.acts||[];['WU','YO'].forEach(a=>{if(!kp.acts.includes(a))kp.acts.push(a)});if(!(kp.lanes||[]).includes('fitness'))kp.lanes=(kp.lanes||[]).concat('fitness')}
+  S.rlV2='kp-2026-12-26'}}catch(e){}
+};
 /* ===== 88: Class profile (like the child profile) with registers: attendance, notes, learning plan, lesson plan ===== */
 const CN=()=>{S.cn=S.cn||{};return S.cn};
 const CN_ST=[['','·','Given','#8A94A6'],['c','C','Checked','#1E9E6A'],['r','R','Checked and returned','#2E6FD8'],['i','I','Incomplete','#D98E04'],['n','N','Not submitted','#D93A4B'],['a','A','Absent','#6B7280']];
 const cnSt=c=>CN_ST.find(x=>x[0]===(c||''))||CN_ST[0];
 const cpF=()=>{const F=ui.cp=ui.cp||{lane:'',act:'',cls:'',months:[],tab:'att',lrf:'all',open:{}};if(!F.open)F.open={};if(!F.months)F.months=[];return F};
 const cpKey=F=>F.lane+'|'+F.cls;
-const cpChk=F=>F.lane==='skill'||F.lane==='lang';
+const cpChk=F=>F.lane==='skill'||F.lane==='lang'||F.lane==='art';
 function cpAbsOn(F,d,kids){const ids=new Set();cpAll(F).filter(x=>x.date===d&&sstate(x)==='held').forEach(x=>{try{expected(x).forEach(id=>{const m=effMark(x,id);if(m&&m.st!=='P'&&m.st!=='D')ids.add(id)})}catch(e){}});return ids}
 const cpAll=F=>Object.values(S.sessions).filter(x=>x.lane===F.lane&&(x.targets||[]).map(String).includes(String(F.cls))&&(!F.act||!x.acts||x.acts.includes(F.act)));
 const cpActKid=(id,s,act)=>{if(!act)return true;const L=LANE[s.lane];if(!L||L.mode!=='enrol')return true;try{const e=activeEnr(id,s.date,s.acts||L.acts,'');return !!e&&e.act===act}catch(x){return true}};
@@ -8618,7 +8717,7 @@ document.addEventListener('click',e=>{
   case'closemodal':closeModal();break;
   case'stab':ui.stab=t.dataset.t;renderDrawer();break;
   case'sstatus':{if(subOf(s))break;s.status=t.dataset.v;if(s.status==='notheld'){s.reason=s.reason||NOTHELD[0];s.cx={by:ui.me.name,role:ui.me.role,ts:nowIso()}}else{s.reason='';s.cx=null}save();renderDrawer(true);break}
-  case'allpresent':{if(s.date>TODAY){toast('Attendance opens on the day of the class');break}if(subOf(s))break;let n=0;expected(s).forEach(id=>{if(!effMark(s,id)){s.marks[id]=['P',srcByRole(),ui.me.name,nowIso(),''];n++}});if(s.status!=='held')s.status='held';save();renderStudents();$('#ov .df').innerHTML=footAtt(s,false);toast(n?`${n} marked present`:'Everyone is already marked');break}
+  case'allpresent':{if(s.date>TODAY){toast('Attendance opens on the day of the class');break}if(subOf(s)){reopenAtt(s);renderDrawer(true)}let n=0;expected(s).forEach(id=>{if(!effMark(s,id)){s.marks[id]=['P',srcByRole(),ui.me.name,nowIso(),''];n++}});if(s.status!=='held')s.status='held';save();renderStudents();$('#ov .df').innerHTML=footAtt(s,false);toast(n?`${n} marked present`:'Everyone is already marked');break}
   case'af':ui.af=t.dataset.v;renderStudents();break;
   case'mark':doMark(t.dataset.s,t.dataset.v);break;
   case'notebtn':ui.noteOpen[t.dataset.s]=!ui.noteOpen[t.dataset.s];renderStudents();break;
