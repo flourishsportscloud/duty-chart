@@ -2999,6 +2999,92 @@ function ctrImport(){
 `;document.head.appendChild(st)}
 {const sv=staffView;staffView=function(id){sv(id);const r=D('staff').find(x=>x.id===id),q=$('.sv-quick');if(r&&r.cend&&q){const d=ctrDays(r);q.insertAdjacentHTML('beforeend',`<div><small>Contract ends</small><b class="${d<0?'neg':''}">${fd(r.cend)}</b><em style="color:${d<0?'#b42318':d<=90?'#b45309':'#2E8C5E'}">${d<0?'expired '+Math.abs(d)+' days ago':d+' days left'} · ${ctrStatus(r)}</em></div>`)}}}
 
+/* ================= Session 2027-28 planning (26 Dec 2026, NOT DEPLOYED until the Director says) =================
+   Current strength per class & section (from Students), TC requests / applications subtract, next-session seats
+   after promotion (PG→Nursery … 11→12). Seats: 105 a class (3 × 35) for Nursery–Class 11; Class 12 = the current
+   Class 11 batch. Seat numbers can be changed in cfg record 'seatplan' {cap:{class:n},secCap:35}. */
+const NEXT_SES='2027-28',CUR_SES='2026-27';
+{const i=NAV.findIndex(x=>x[0]==='tc');if(!NAV.some(x=>x[0]==='ses'))NAV.splice(i+1,0,['ses','Session '+NEXT_SES,'stu',['ses'],'Departments']);}
+Object.assign(VLBL,{ses:'Session '+NEXT_SES+' planning'});Object.assign(VCOL,{ses:'stu'});
+
+/* TC: a request comes first, the written application later */
+const TC_STG=['TC request','TC application received','Request withdrawn (staying)'];
+{const i=F.tc.findIndex(f=>f.k==='appl');F.tc.splice(i,0,{g:'Withdrawal',k:'tcst',l:'Stage',t:'sel',o:TC_STG},{g:'Withdrawal',k:'req',l:'TC request received on',t:'date',a:['request date','tc request']});}
+const tcStage=t=>t.tcst||(tcv(t,'form')==='Yes'||t.iss?'TC application received':'TC request');
+const tcLeaving=t=>tcStage(t)!=='Request withdrawn (staying)';
+{const tp=tcPending;tcPending=function(t){return tcLeaving(t)&&tp(t)}}
+LIST.tc.chips.splice(1,0,['req','TC requests (no application yet)',r=>tcStage(r)==='TC request'],['wd','Request withdrawn',r=>!tcLeaving(r)]);
+{const tf=tcFlow;tcFlow=function(W){if(!W.tcst&&!W.cat){W.tcst='TC request';if(!W.req)W.req=W.appl||today();W.appl='';const e=$('#f_tcst');if(e)e.value=W.tcst;const a=$('#f_appl');if(a)a.value='';const q=$('#f_req');if(q)q.value=W.req}
+  if(W.tcst==='TC application received'&&!W.appl)W.appl=today();tf(W)}}
+
+/* ---------- strength & seats ---------- */
+const SP_PREV={'Nursery':'Play Group','LKG':'Nursery','UKG':'LKG','Class 1':'UKG','Class 2':'Class 1','Class 3':'Class 2','Class 4':'Class 3','Class 5':'Class 4','Class 6':'Class 5','Class 7':'Class 6','Class 8':'Class 7','Class 9':'Class 8','Class 10':'Class 9','Class 11':'Class 10','Class 12':'Class 11'};
+const shortC=c=>c==='Play Group'?'PG':c.replace('Class ','');
+function spCfg(){const r=cfgRec('seatplan')||{};return {secCap:+r.secCap||35,cap:r.cap||{}}}
+function spCap(cls){const c=spCfg();if(c.cap[cls]!=null&&c.cap[cls]!=='')return +c.cap[cls];if(cls==='Class 12')return null;if(cls==='Play Group')return 2*c.secCap;return 3*c.secCap}
+/* match a TC record to a current student */
+function tcStu(t){const S2=D('stu');return (t.adm&&S2.find(s=>String(s.adm)===String(t.adm)))||S2.find(s=>low(s.name)===low(t.name)&&(!t.cls||s.cls===t.cls))}
+function spData(){
+  const stu=D('stu').filter(s=>s.cls&&!/left|tc/i.test(s.status||''));
+  const tcs=D('tc').filter(tcLeaving).filter(t=>!t.iss||tcStu(t));
+  const leave={};const unmatched=[];
+  tcs.forEach(t=>{const s=tcStu(t);if(!s){unmatched.push(t);return}const k=s.cls+'|'+(s.sec||'');(leave[k]=leave[k]||{req:[],app:[]})[tcStage(t)==='TC request'?'req':'app'].push(t)});
+  const cur={};stu.forEach(s=>{const k=s.cls+'|'+(s.sec||'');cur[k]=(cur[k]||0)+1});
+  const secsOfC=c=>[...new Set(stu.filter(s=>s.cls===c).map(s=>s.sec||''))].sort();
+  return {stu,cur,leave,unmatched,secsOfC}}
+function vSes(){
+  const f=S.f=S.f||{};f.tab=f.tab||'next';const P=spData(),SC=spCfg().secCap;
+  const cls=CLASSES.filter(c=>P.stu.some(s=>s.cls===c));
+  const allSec=[...new Set(P.stu.map(s=>s.sec||''))].filter(Boolean).sort();const secCols=allSec.length?allSec:[''];
+  const L=(c,s,k)=>((P.leave[c+'|'+s]||{})[k]||[]).length;
+  const totReq=Object.values(P.leave).reduce((a,x)=>a+x.req.length,0),totApp=Object.values(P.leave).reduce((a,x)=>a+x.app.length,0);
+  let h=head('Session '+NEXT_SES,`Planning the next session — current strength ${CUR_SES}, students leaving on TC, and seats free in ${NEXT_SES}`,`<button class="btn" id="spx">${ic('down',16)} Download</button>${can('tc')?`<button class="btn pri" id="sptc">${ic('plus',16)} Record TC request</button>`:''}`);
+  h+=`<div class="kpis">${[['Students now',P.stu.length,CUR_SES,'var(--navy3)'],['TC requests',totReq,'tentative — no application yet','var(--gold)'],['TC applications',totApp,'confirmed leaving','var(--red)'],['Seats free '+NEXT_SES,'',' ','var(--green)']].map((k,i)=>i===3?`<div class="kpi" id="spfree" style="--c:${k[3]}"><span>${k[0]}</span><b>…</b><small>Nursery – Class 12</small></div>`:`<div class="kpi" style="--c:${k[3]}"><span>${k[0]}</span><b>${k[1]}</b><small>${k[2]}</small></div>`).join('')}</div>`;
+  h+=`<div class="seg sd-tabs"><button data-tab="next" class="${f.tab==='next'?'on':''}">Seats in ${NEXT_SES}</button><button data-tab="cur" class="${f.tab==='cur'?'on':''}">Current strength ${CUR_SES}</button><button data-tab="tcl" class="${f.tab==='tcl'?'on':''}">Leaving on TC <em>${totReq+totApp}</em></button></div>`;
+  const cell=(c,s)=>{const n=P.cur[c+'|'+s]||0;if(!n&&!L(c,s,'req')&&!L(c,s,'app'))return '<td class="sp0">·</td>';const r=L(c,s,'req'),a=L(c,s,'app');return `<td><a href="#" data-spc="${esc(c)}|${esc(s)}"><b>${n}</b>${a?`<i class="m a">−${a}</i>`:''}${r?`<i class="m r">−${r}?</i>`:''}</a></td>`};
+  if(f.tab==='cur'){
+    h+=`<div class="card panel"><h3>Current strength ${CUR_SES}<em>tap a number for the students · red −n = TC application · amber −n? = TC request</em></h3><div class="tw"><table class="tbl sp-t"><thead><tr><th>Class</th>${secCols.map(s=>`<th>${esc(s||'—')}</th>`).join('')}<th>Total</th><th>Leaving</th><th>Staying</th></tr></thead><tbody>${cls.map(c=>{const t=P.stu.filter(s=>s.cls===c).length,lv=secCols.reduce((a,s)=>a+L(c,s,'req')+L(c,s,'app'),0);return `<tr><td><b>${esc(shortC(c))}</b></td>${secCols.map(s=>cell(c,s)).join('')}<td><b>${t}</b></td><td>${lv?`<span class="neg">−${lv}</span>`:'·'}</td><td>${t-lv}</td></tr>`}).join('')}
+      <tr class="tot"><td>Total</td>${secCols.map(s=>`<td>${P.stu.filter(x=>(x.sec||'')===s).length}</td>`).join('')}<td>${P.stu.length}</td><td>${totReq+totApp?'−'+(totReq+totApp):'·'}</td><td>${P.stu.length-totReq-totApp}</td></tr></tbody></table></div></div>`;
+  } else if(f.tab==='next'){
+    let free=0;
+    const rows=['Play Group'].concat(Object.keys(SP_PREV)).map(nc=>{const pc=SP_PREV[nc];const cap0=spCap(nc);
+      if(!pc){const cap=cap0;free+=cap;return {nc,pc:'',secs:[],cont:0,req:0,app:0,cap,vac:cap,vacC:cap}}
+      const ss=P.secsOfC(pc);const per=ss.map(s=>({s,n:P.cur[pc+'|'+s]||0,req:L(pc,s,'req'),app:L(pc,s,'app')}));
+      const n=per.reduce((a,x)=>a+x.n,0),req=per.reduce((a,x)=>a+x.req,0),app=per.reduce((a,x)=>a+x.app,0);
+      const cap=cap0==null?n:cap0;const vac=cap-(n-req-app),vacC=cap-(n-app);free+=Math.max(0,vac);
+      const want=cap0==null?ss.length:Math.max(ss.length,Math.ceil(cap/SC));const names=['A','B','C','D','E'];
+      const secs=[];for(let i=0;i<want;i++){const nm=ss[i]!=null?ss[i]:names[i];const x=per.find(p=>p.s===nm)||{s:nm,n:0,req:0,app:0};secs.push(x)}
+      return {nc,pc,secs,cont:n,req,app,cap,vac,vacC}});
+    const maxS=Math.max(...rows.map(r=>r.secs.length),3);
+    h+=`<div class="card panel"><h3>Seats in ${NEXT_SES}<em>${SC} a section · Nursery – Class 11: ${3*SC} seats · Class 12 = the present Class 11 batch</em></h3><div class="tw"><table class="tbl sp-t"><thead><tr><th>${NEXT_SES} class</th><th>From</th>${Array.from({length:maxS},(_,i)=>`<th>Sec ${i+1}</th>`).join('')}<th>Continuing</th><th>TC request</th><th>TC applied</th><th>Seats</th><th>Free seats</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(shortC(r.nc))}</b></td><td class="mut">${r.pc?esc(shortC(r.pc)):'new admissions'}</td>${Array.from({length:maxS},(_,i)=>{const x=r.secs[i];if(!x)return '<td class="sp0">·</td>';const st=x.n-x.req-x.app;const fr=Math.max(0,(r.nc==='Class 12'?x.n:SC)-st);return `<td><span class="sec">${esc(x.s||'—')}</span> ${st}<small class="fr">${fr?fr+' free':'full'}</small></td>`}).join('')}<td>${r.pc?r.cont:'—'}</td><td>${r.req?`<span class="amb">−${r.req}</span>`:'·'}</td><td>${r.app?`<span class="neg">−${r.app}</span>`:'·'}</td><td>${can('cfg')?`<input class="spcap" data-cap="${esc(r.nc)}" type="number" min="0" value="${r.cap}">`:r.cap}</td><td><b class="vac ${r.vac>0?'p':''}">${r.vac}</b>${r.req?`<small class="fr">${r.vacC} if requests stay</small>`:''}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note">Continuing = students now in the class below. Free seats = Seats − (Continuing − TC requests − TC applications). Change a class's seats in the Seats column; it saves for everyone.</p></div>`;
+    f._free=free;f._rows=rows;
+  } else {
+    const all=[];Object.entries(P.leave).forEach(([k,v])=>{const[c,s]=k.split('|');v.req.concat(v.app).forEach(t=>all.push([c,s,t]))});
+    all.sort((a,b)=>CLASSES.indexOf(a[0])-CLASSES.indexOf(b[0])||a[1].localeCompare(b[1]));
+    h+=`<div class="card panel"><h3>Students leaving on TC<em>${all.length} · tap to open the TC record</em></h3>${all.length?`<div class="tw"><table class="tbl"><thead><tr><th>Class</th><th>Student</th><th>Stage</th><th>Request</th><th>Application</th><th>Reason</th></tr></thead><tbody>${all.map(([c,s,t])=>`<tr data-c="tc" data-id="${esc(t.id)}"><td>${esc(shortC(c))} ${esc(s)}</td><td><b>${esc(t.name)}</b></td><td><span class="pill ${tcStage(t)==='TC request'?'a':'r'}">${esc(tcStage(t))}</span></td><td>${fd(t.req)}</td><td>${fd(t.appl)}</td><td>${esc(t.reason||'')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No TC requests or applications yet.</div>'}
+      ${P.unmatched.length?`<p class="note">${P.unmatched.length} TC record(s) could not be matched to a student in the current list (admission no. or name differs), so they are not subtracted: ${P.unmatched.map(t=>esc(t.name)).join(', ')}.</p>`:''}</div>`;
+  }
+  $('#view').innerHTML=h;bindLi();
+  if(f.tab==='next'){$('#spfree b').textContent=f._free}else{$('#spfree b').textContent='→';$('#spfree').onclick=()=>{f.tab='next';draw()}}
+  $$('[data-tab]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.tab;draw()});
+  $$('[data-spc]').forEach(a=>a.onclick=e=>{e.preventDefault();const[c,s]=a.dataset.spc.split('|');const L2=P.stu.filter(x=>x.cls===c&&(x.sec||'')===s);const lv=P.leave[c+'|'+s]||{req:[],app:[]};const ids=new Set(lv.req.concat(lv.app).map(t=>String((tcStu(t)||{}).id)));
+    sheet(shortC(c)+' '+s+' — '+L2.length+' students',`${lv.app.length} TC applied · ${lv.req.length} TC requests`,`<div class="card fs">${L2.sort((a,b)=>a.name.localeCompare(b.name)).map((x,i)=>`<div class="li"><i>${i+1}</i><div class="tx"><b>${esc(x.name)}</b><small>Adm ${esc(x.adm||'—')} · ${esc(x.father||'')}</small></div>${ids.has(String(x.id))?'<span class="pill r">TC</span>':can('tc')?`<button class="btn sm" data-sptr="${esc(x.id)}">TC request</button>`:''}</div>`).join('')}</div>`,`<button class="btn" id="cnl">Close</button>`);
+    $('#cnl').onclick=closeSheet;$$('[data-sptr]').forEach(b=>b.onclick=()=>spReq(b.dataset.sptr))});
+  $$('.spcap').forEach(i=>i.onchange=async()=>{const r=JSON.parse(JSON.stringify(cfgRec('seatplan')||{id:'seatplan',name:'Seat plan '+NEXT_SES,cap:{},secCap:35}));r.cap=r.cap||{};r.cap[i.dataset.cap]=i.value===''?'':+i.value;await save('cfg',r);toast('Seats saved');draw()});
+  if($('#sptc'))$('#sptc').onclick=()=>openRec('tc',null);
+  $('#spx').onclick=()=>{const rows=(f._rows||[]);if(!rows.length){f.tab='next';draw();return}xlsx('FIS Seat Plan '+NEXT_SES,rows.map(r=>({[NEXT_SES+' class']:shortC(r.nc),'From':r.pc?shortC(r.pc):'New admissions',Sections:r.secs.map(x=>(x.s||'')+': '+(x.n-x.req-x.app)).join(', '),Continuing:r.cont,'TC requests':r.req,'TC applications':r.app,Seats:r.cap,'Free seats':r.vac,'Free if requests stay':r.vacC})),'Seats')};
+}
+async function spReq(id){const s=D('stu').find(x=>String(x.id)===String(id));if(!s)return;
+  const t={id:uid('tc'),p:{},adm:s.adm,name:s.name,cls:s.cls,sec:s.sec,father:s.father,mobile:s.mobile,jdate:s.adate,tcst:'TC request',req:today()};
+  await save('tc',t);toast('TC request recorded for '+s.name);closeSheet();draw()}
+{const dr=draw;draw=function(){if(S.view==='ses'&&canView('stu')){syncClassList();$('#view').innerHTML='';vSes();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.sp-t td,.sp-t th{text-align:center;white-space:nowrap}.sp-t td:first-child,.sp-t th:first-child{text-align:left}.sp-t td a{text-decoration:none;color:inherit}.sp-t .m{font-style:normal;font-size:11px;font-weight:800;margin-left:3px}.sp-t .m.a{color:#b42318}.sp-t .m.r{color:#b45309}
+.sp-t .sp0{color:#cbd2e0}.sp-t .mut{color:#64748b;font-size:12px}.sp-t .sec{display:inline-block;font-size:10.5px;font-weight:800;background:#eef1fa;color:#1F2D5A;border-radius:5px;padding:0 5px}.sp-t .fr{display:block;font-size:10.5px;color:#2E8C5E}.sp-t .amb{color:#b45309;font-weight:800}
+.sp-t .vac{font-size:15px;color:#64748b}.sp-t .vac.p{color:#2E8C5E}.sp-t tr.tot td{font-weight:800;background:#f6f7fa}.spcap{width:64px;border:1px solid #dcdfe8;border-radius:7px;padding:4px;text-align:center;font:inherit}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
