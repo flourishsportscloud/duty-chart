@@ -736,7 +736,7 @@ tr.sel td{background:var(--soft)}
    With the v2 server, saves send only the changed fields ("merge"), so two people editing the same record keep both changes. */
 const API_URL=new URLSearchParams(location.search).get('api')||'https://script.google.com/macros/s/AKfycbzDf3rfh9w_8CfPygfsswDhjbNbHkfImwp171va5xEz9fWO6B_wHf53xr4pgvx7FFDhow/exec';
 const FISDB=(()=>{
-  const CK='fis_support_cache_v1',OK='fis_support_outbox_v1',KEEP_DAYS=62;
+  const CK='fis_support_cache_v1',OK='fis_support_outbox_v1',HK='fis_support_held_v1',KEEP_DAYS=62;
   let store={},rev=0,outbox=[],busy=false,state=API_URL?'connecting':'setup',blobWant={},sv=0,skew=0,inflight=null,failN=0,retryT=0,persistOK=true,cacheT=0,warned=false;
   const subs={},onState=[];
   const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
@@ -763,11 +763,16 @@ const FISDB=(()=>{
   function saveCache(){
     clearTimeout(cacheT);cacheT=0;prune();
     const light={};Object.keys(store).forEach(c=>{if(c==='photos'&&API_URL)return;light[c]={};Object.keys(store[c]).forEach(id=>{const v=store[c][id];light[c][id]=(c==='refs'&&API_URL&&v)?Object.assign({},v,{data:undefined}):v})});
-    if(!lsSet(CK)({store:light,rev,sv})){lsSet(CK)({store:{},rev:0});if(!warned){warned=true;warn('Phone storage is full. The app still works but opens slower.')}}
+    const snap={store:light,rev,sv};
+    /* IndexedDB has far more room than localStorage (which all FIS apps share, ~5 MB). Never replace the copy with an empty one. */
+    idbPut(CK,snap).then(ok=>{if(ok){try{localStorage.removeItem(CK)}catch(e){}}else lsSet(CK)(snap)});
   }
   const cacheSoon=()=>{if(!cacheT)cacheT=setTimeout(saveCache,800)};
   (()=>{const c=lsGet(CK);if(c&&c.store){store=c.store;rev=c.rev||0;sv=c.sv||0}const o=lsGet(OK);if(Array.isArray(o))outbox=o})();
-  const ready=idbOpen().then(async d=>{idb=d;const o=await idbGet(OK);if(Array.isArray(o)){const have={};outbox.forEach(x=>{if(x.oid)have[x.oid]=1});o.forEach(x=>{if(!x.oid||!have[x.oid])outbox.push(x)})}outbox.forEach(x=>{if(!x.oid)x.oid=oid()});replayAll()});
+  const ready=idbOpen().then(async d=>{idb=d;
+    const c=await idbGet(CK);if(c&&c.store&&(c.rev||0)>=rev){store=c.store;rev=c.rev||0;sv=c.sv||0}
+    const h=await idbGet(HK);if(Array.isArray(h)&&h.length){h.forEach(x=>{if(!outbox.some(y=>y.oid===x.oid))outbox.push(x)});idbPut(HK,[])}
+    const o=await idbGet(OK);if(Array.isArray(o)){const have={};outbox.forEach(x=>{if(x.oid)have[x.oid]=1});o.forEach(x=>{if(!x.oid||!have[x.oid])outbox.push(x)})}outbox.forEach(x=>{if(!x.oid)x.oid=oid()});replayAll()});
   /* ---- status chip ---- */
   function paint(){const n=outbox.length;onState.forEach(f=>{try{f(state,n,{busy:!!inflight,failed:failN>0,persist:persistOK})}catch(e){}})}
   const setState=s=>{state=s;paint()};
@@ -805,7 +810,9 @@ const FISDB=(()=>{
         if(e.old){setState('setup');return false}
         failN++;
         if(failN<4){setState('failed');retry();return false}
-        warn('Could not save '+o.c+' ('+e.message+'). Please enter it again.');failN=0;   /* a record the server refuses even after retries */
+        failN=0;   /* the server refuses it even after retries: keep it on this phone and send again next time the app opens */
+        {const h=(await idbGet(HK))||[];if(!h.some(x=>x.oid===o.oid))h.push(o);const kept=await idbPut(HK,h);
+         warn(kept?'Could not save '+o.c+' now ('+e.message+'). Kept on this phone – it will be sent again next time the app opens.':'Could not save '+o.c+' ('+e.message+'). Please enter it again.')}
       }
       inflight=null;
       const i=outbox.findIndex(x=>x.oid===o.oid);if(i>=0)outbox.splice(i,1);
@@ -847,12 +854,12 @@ const FISDB=(()=>{
   /* one-time: re-send records this phone still holds from 23-26 Dec 2026 that never reached the server (sheet was full) */
   let rescuing=false;
   async function rescue(){
-    const F='fis_rescue_20261226';try{if(localStorage.getItem(F))return}catch(e){return}
+    const F='fis_rescue_20261226b';try{if(localStorage.getItem(F))return}catch(e){return}
     if(rescuing||outbox.length)return;rescuing=true;
     try{
       const d=await call('sync',[1,'']),have={};d.docs.forEach(x=>have[x.c+'/'+x.id]=1);
       let n=0;['log','visits','wash','routine','green','issues','tasks'].forEach(c=>{const m=store[c]||{};Object.keys(m).forEach(id=>{const v=m[id],dt=v&&v.date;
-        if(dt&&dt>='2026-12-23'&&dt<='2026-12-26'&&!have[c+'/'+id]&&!outbox.some(o=>o.c===c&&o.id===id)){queue({op:'set',c,id,v:cp(v)});n++}})});
+        if(dt&&dt>='2026-12-20'&&dt<='2026-12-27'&&!have[c+'/'+id]&&!outbox.some(o=>o.c===c&&o.id===id)){queue({op:'set',c,id,v:cp(v)});n++}})});
       try{localStorage.setItem(F,String(n))}catch(e){}
       if(n)warn(n+' older entries from this phone sent to the server again');
     }catch(e){}finally{rescuing=false}
