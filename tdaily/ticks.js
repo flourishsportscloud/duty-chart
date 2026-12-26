@@ -26,7 +26,7 @@ function shRows(k){var F=dayFacts(date),cov=coverMap(),N=function(id){return per
   if(k==="veh")return (typeof issNeed==="function"?issNeed():[]).map(function(n){return{k:n.vid,n:issVL(n.vid),s:n.iss.map(function(x){return typL(x.type)+": "+(x.desc||"")+" · "+daysOpen(x)+"d"}).concat(n.auto.map(function(a){return a.t})).slice(0,3).join(" · "),v:n.off?"Off road":(n.iss.length?n.iss.length+" open":"flag"),c:n.off?"red":"amb",ph:""}});
   if(k==="day"){var D=[];W.forEach(function(w){w.g.forEach(function(g){g[1].forEach(function(t){if(state.s[t[0]]==="done"){var tm2=(state.tt||{})[t[0]]||"";D.push({k:t[0],n:t[1],s:w.t+" · "+w.n+((state.n||{})[t[0]]?" · "+state.n[t[0]]:""),v:tm2?h12(tm2):"✓",c:"grn",ph:"",o:tm2?hmM(tm2):9999})}})})});return D.sort(function(a,b){return a.o-b.o})}
   if(k==="sup"){var S2=[];SUPS.forEach(function(x){var d=supDay(x[0]);d.list.forEach(function(sl){sl.items.forEach(function(it){if(d.st[it.id]!=="done")return;var t1=d.ts[it.id]||d.at[it.id]||"",t2=d.te[it.id]||"";
-      S2.push({g:x[1],gi:SUPS.indexOf(x),k:x[0]+"|"+it.id,n:hiT(it.name),s:sl.t+(d.n[it.id]?" · "+d.n[it.id]:""),v:t1?h12(t1)+(t2?" – "+h12(t2):""):"✓",c:"grn",ph:"",o:t1?hmM(t1):9999})})})});return S2.sort(function(a,b){return a.gi-b.gi||a.o-b.o})}
+      var NT=typeof supNotes==="function"?supNotes(d,it.id):(d.n[it.id]?["रिमार्क: "+d.n[it.id]]:[]),CK=d.ck&&d.ck[it.id]||{};S2.push({g:x[1],gi:SUPS.indexOf(x),k:x[0]+"|"+it.id,n:hiT(it.name),s:sl.t,x:NT.join("  |  "),v:t1?h12(t1)+(t2?" – "+h12(t2):""):"✓",c:"grn",ph:"",o:t1?hmM(t1):9999})})})});return S2.sort(function(a,b){return a.gi-b.gi||a.o-b.o})}
   return[]}
 /* the driver app's "all children dropped" time (morning) for the same vehicle — vans mark it on the Van Duty page */
 /* the four van times: morning pickup start, morning drop at school, afternoon pickup from school, afternoon all dropped */
@@ -66,7 +66,7 @@ function shShare(k,g){var txt=shReport(k,g),nm="FIS-"+String(SHT[k]||k)+(g!=null
     FIS.waImage(txt,{file:nm})},"image/png")}
 function tm(t){return new Date(t).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}
 function shHTML(){var k=shOpen,R=shRows(k),open=R.filter(function(r){return !shChk(k,r.k)}),done=R.filter(function(r){return shChk(k,r.k)});
-  var row=function(r){var c=shChk(k,r.k),m=shRem(k,r.k),ed=shEdit===r.k;return '<div class="shr '+(c?"ok":"")+(r.bl?" bl":"")+'"><div class="shw"><b>'+(r.sn?r.sn+'. ':'')+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(r.x?'<small class="sht">'+E(r.x).replace("  |  ","<br>")+'</small>':'')+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+(m?'<small class="shm">📝 '+E(m.t)+' <i>– '+E(m.by)+' · '+tm(m.at)+'</i></small>':'')+'</div>'+
+  var row=function(r){var c=shChk(k,r.k),m=shRem(k,r.k),ed=shEdit===r.k;return '<div class="shr '+(c?"ok":"")+(r.bl?" bl":"")+'"><div class="shw"><b>'+(r.sn?r.sn+'. ':'')+E(r.n)+'</b><small>'+E(r.s)+'</small>'+(r.x?'<small class="sht">'+E(r.x).split("  |  ").join("<br>")+'</small>':'')+(c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+(m?'<small class="shm">📝 '+E(m.t)+' <i>– '+E(m.by)+' · '+tm(m.at)+'</i></small>':'')+'</div>'+
     '<div class="shv">'+(r.v?'<span class="v '+r.c+'">'+E(r.v)+'</span>':'')+(r.ph&&!c?'<a class="btn sm" href="tel:'+E(r.ph)+'">📞</a>':'')+
     (VIEW[k]?'':'<button class="btn sm '+(c?"":"shgo")+'" data-shc="'+E(r.k)+'|'+(c?0:1)+'">'+(c?"Undo":"✓ Checked")+'</button>'+
     '<button class="btn sm" data-shr="'+E(r.k)+'">📝 Remark</button>'+(m&&m.t==="Ignored"?'':'<button class="btn sm shig" data-shi="'+E(r.k)+'">Ignored</button>'))+'</div>'+
@@ -109,7 +109,7 @@ function frSecs(){var out=[];FR_ORD.forEach(function(k){var R;try{R=shRows(k)}ca
 function frSummary(S){var L=["*Director's report – "+dS(date)+"*",""];S.forEach(function(x,i){var c=VIEW[x.k]?"":" ("+x.R.filter(function(r){return shChk(x.k,r.k)}).length+" checked)";
   L.push((i+1)+". *"+x.t+"*: "+(x.R.length?x.R.length+c:"none ✓"))});L.push("");L.push("_Each section follows on the next pages._");return L.join("\n")}
 function frSecHTML(x){var rows=x.R.map(function(r,i){var c=shChk(x.k,r.k),m=shRem(x.k,r.k);
-  return '<div class="frr"><span class="frn">'+(i+1)+'</span><div class="frw"><b>'+E(r.n)+'</b>'+(r.s?'<small>'+E(r.s)+'</small>':'')+(r.x?'<small class="sht">'+E(r.x).replace("  |  ","<br>")+'</small>':'')+
+  return '<div class="frr"><span class="frn">'+(i+1)+'</span><div class="frw"><b>'+E(r.n)+'</b>'+(r.s?'<small>'+E(r.s)+'</small>':'')+(r.x?'<small class="sht">'+E(r.x).split("  |  ").join("<br>")+'</small>':'')+
    (c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+(m?'<small class="shm">📝 '+E(m.t)+'</small>':'')+'</div>'+(r.v?'<span class="v '+(r.c||"")+'">'+E(r.v)+'</span>':'')+'</div>'}).join("");
   var ck=VIEW[x.k]?"":' · '+x.R.filter(function(r){return shChk(x.k,r.k)}).length+' checked';
   return '<section class="frs"><h3>'+E(x.t)+'<span>'+x.R.length+ck+'</span></h3>'+(rows||'<p class="fre">None ✓</p>')+'</section>'}
@@ -134,7 +134,7 @@ async function frImgs(){frBusy="img";frRender();try{var C=frImages(),F=[];for(va
   frBusy="";frRender();await frShareFiles(F)}catch(e){frBusy="";frRender();alertMsg("Could not make the images ("+(e&&e.message||e)+")")}}
 /* the Director's report shown on the dashboard itself, in place of the tiles; each page (data-pg) goes into the PDF / pictures as seen */
 function frRows(x){return x.R.map(function(r,i){var c=shChk(x.k,r.k),m=shRem(x.k,r.k);
-  return '<div class="frr"><span class="frn">'+(i+1)+'</span><div class="frw"><b>'+E(r.n)+'</b>'+(r.s?'<small>'+E(r.s)+'</small>':'')+(r.x?'<small class="sht">'+E(r.x).replace("  |  ","<br>")+'</small>':'')+
+  return '<div class="frr"><span class="frn">'+(i+1)+'</span><div class="frw"><b>'+E(r.n)+'</b>'+(r.s?'<small>'+E(r.s)+'</small>':'')+(r.x?'<small class="sht">'+E(r.x).split("  |  ").join("<br>")+'</small>':'')+
    (c?'<small class="shc">✓ Checked by '+E(c.by)+' · '+tm(c.at)+'</small>':'')+(m?'<small class="shm">📝 '+E(m.t)+'</small>':'')+'</div>'+(r.v?'<span class="v '+(r.c||"")+'">'+E(r.v)+'</span>':'')+'</div>'}).join("")}
 function frData(){var S=frSecs(),dl=new Date(date+"T00:00:00Z").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
   var toneOf=function(c){return c==="red"?"red":c==="grn"?"grn":c==="yel"||c==="amb"?"amb":c==="blu"?"blu":""};
