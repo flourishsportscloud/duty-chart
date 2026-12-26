@@ -3085,6 +3085,104 @@ async function spReq(id){const s=D('stu').find(x=>String(x.id)===String(id));if(
 .sp-t .vac{font-size:15px;color:#64748b}.sp-t .vac.p{color:#2E8C5E}.sp-t tr.tot td{font-weight:800;background:#f6f7fa}.spcap{width:64px;border:1px solid #dcdfe8;border-radius:7px;padding:4px;text-align:center;font:inherit}
 `;document.head.appendChild(st)}
 
+Object.assign(ICO,{cal:ICO.cal||'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'});
+/* ================= Calendar filter (shared) + Transfer Certificate redesign (26 Dec 2026) ================= */
+/* calendar: f.cal={mode:'all'|'today'|'week'|'month'|'days',days:[],m:'YYYY-MM',open:bool} */
+function calBar(f){const c=f.cal=f.cal||{mode:'all',days:[]};const t=today();const m=c.m||t.slice(0,7);
+  const lab={all:'All dates',today:'Today',week:'Last 7 days',month:'This month',days:c.days.length?c.days.length+' date'+(c.days.length>1?'s':'')+' picked':'Pick dates'}[c.mode];
+  let h=`<div class="calbar"><div class="seg">${[['all','All dates'],['today','Today'],['week','Last 7 days'],['month','This month']].map(([k,l])=>`<button data-calm="${k}" class="${c.mode===k?'on':''}">${l}</button>`).join('')}<button data-calo="1" class="${c.mode==='days'?'on':''}">${ic('cal',14)||''} ${c.mode==='days'?esc(lab):'Calendar'}</button></div>`;
+  if(c.open){const[y,mo]=m.split('-').map(Number);const first=new Date(y,mo-1,1),n=new Date(y,mo,0).getDate(),off=(first.getDay()+6)%7;
+    h+=`<div class="calpop"><div class="calh"><button data-calnav="-1">‹</button><b>${MON[mo-1]} ${y}</b><button data-calnav="1">›</button></div><div class="calg">${['M','T','W','T','F','S','S'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(off)}${Array.from({length:n},(_,i)=>{const d=`${y}-${String(mo).padStart(2,'0')}-${String(i+1).padStart(2,'0')}`;return `<button data-cald="${d}" class="${c.days.includes(d)?'on':''} ${d===t?'td':''}">${i+1}</button>`}).join('')}</div>
+      <div class="calf"><button class="btn sm" data-calwm="1">Whole ${MON[mo-1]}</button><button class="btn sm" data-calclr="1">Clear</button><button class="btn sm pri" data-caldone="1">Done</button></div></div>`}
+  return h+'</div>'}
+function calBind(f){const c=f.cal;
+  $$('[data-calm]').forEach(b=>b.onclick=()=>{c.mode=b.dataset.calm;c.open=false;c.days=[];draw()});
+  $$('[data-calo]').forEach(b=>b.onclick=()=>{c.open=!c.open;draw()});
+  $$('[data-calnav]').forEach(b=>b.onclick=()=>{const[y,m]=(c.m||today().slice(0,7)).split('-').map(Number);const d=new Date(y,m-1+(+b.dataset.calnav),1);c.m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()});
+  $$('[data-cald]').forEach(b=>b.onclick=()=>{const d=b.dataset.cald;c.days=c.days.includes(d)?c.days.filter(x=>x!==d):c.days.concat(d);c.mode=c.days.length?'days':'all';draw()});
+  $$('[data-calwm]').forEach(b=>b.onclick=()=>{const m=c.m||today().slice(0,7),[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();c.days=Array.from({length:n},(_,i)=>`${m}-${String(i+1).padStart(2,'0')}`);c.mode='days';draw()});
+  $$('[data-calclr]').forEach(b=>b.onclick=()=>{c.days=[];c.mode='all';draw()});
+  $$('[data-caldone]').forEach(b=>b.onclick=()=>{c.open=false;draw()})}
+function calHit(f,dates){const c=f.cal||{mode:'all'};if(c.mode==='all')return true;const t=today(),D2=dates.filter(Boolean).map(d=>String(d).slice(0,10));
+  if(c.mode==='today')return D2.includes(t);if(c.mode==='week'){const w=addDays(t,-6);return D2.some(d=>d>=w&&d<=t)}if(c.mode==='month')return D2.some(d=>d.slice(0,7)===t.slice(0,7));return D2.some(d=>c.days.includes(d))}
+/* class buttons */
+function clsBar(f,L,clsOf){const cs=CLASSES.filter(c=>L.some(r=>clsOf(r)===c));return `<div class="clsbar"><button data-cls="" class="${!f.cls?'on':''}">All <em>${L.length}</em></button>${cs.map(c=>`<button data-cls="${esc(c)}" class="${f.cls===c?'on':''}">${esc(shortC(c))} <em>${L.filter(r=>clsOf(r)===c).length}</em></button>`).join('')}</div>`}
+function clsBind(f){$$('[data-cls]').forEach(b=>b.onclick=()=>{f.cls=b.dataset.cls;draw()})}
+
+/* ---------- Transfer Certificate ---------- */
+{const t=NAV.find(x=>x[0]==='tc');if(t)t[1]='Transfer Certificate';}
+Object.assign(VLBL,{tc:'TC cases',tcan:'Class-wise analysis'});
+const TC_STEPS=[['req','Request','req'],['appl','Application','appl'],['ready','TC ready','rdyd'],['issued','TC issued','iss']];
+const TC_FEE=100;
+function tcStepDone(t,k){if(k==='req')return !!(t.req||t.appl||tcv(t,'form')==='Yes'||t.iss);if(k==='appl')return !!(t.appl&&tcv(t,'form')==='Yes')||tcv(t,'form')==='Yes'||!!t.iss;if(k==='ready')return tcv(t,'ready')==='Yes'||tcIssued(t);return tcIssued(t)}
+function tcStepNo(t){if(!tcLeaving(t))return -1;let n=0;TC_STEPS.forEach(([k],i)=>{if(tcStepDone(t,k))n=i+1});return n}
+const TC_CLR=TC_CK.filter(([k])=>!['form','ready','issued'].includes(k));
+const tcClrLeft=t=>TC_CLR.filter(([k])=>tcv(t,k)!=='Yes');
+function vTC(){
+  const f=S.f=S.f||{};f.tab=f.tab||'act';const all=D('tc');
+  const dts=t=>[t.req,t.appl,t.rdyd,t.iss,t.lwd,(t.cat||'').slice(0,10)];
+  const inCal=all.filter(t=>calHit(f,dts(t)));
+  const tabs=[['act','In process',t=>tcLeaving(t)&&!tcIssued(t)],['iss','TC issued',tcIssued],['wd','Request withdrawn',t=>!tcLeaving(t)],['all','All cases',()=>1]];
+  const T=tabs.find(x=>x[0]===f.tab)||tabs[0];
+  let base=inCal.filter(T[2]);
+  const q=low(f.q).trim();
+  let L=base.filter(t=>(!f.cls||t.cls===f.cls)&&(f.st==null||f.st===''||tcStepNo(t)===+f.st)&&(!q||low([t.name,t.adm,t.father,t.mobile,t.oschool,t.reason].join(' ')).includes(q)));
+  L.sort((a,b)=>{const da=dts(a).filter(Boolean).sort().pop()||'',db=dts(b).filter(Boolean).sort().pop()||'';return db.localeCompare(da)});
+  const act=all.filter(t=>tcLeaving(t)&&!tcIssued(t));
+  let h=head('Transfer Certificate',`Request → Application → TC ready (fee ₹${TC_FEE}) → TC issued · tap a step on a case to record its date`,`<button class="btn" id="tcx">${ic('down',16)} Download</button><button class="btn pri" id="tcn">${ic('plus',16)} New TC request</button>`);
+  /* pipeline of open cases */
+  h+=`<div class="tcpipe">${TC_STEPS.map(([k,l],i)=>{const n=act.filter(t=>tcStepNo(t)===i+1).length;return `<button data-tst="${i+1}" class="${String(f.st)===String(i+1)&&f.tab==='act'?'on':''}"><b>${n}</b><span>${i===0?'Request only':i===1?'Applied — clearing':i===2?'Ready to issue':'Issued'}</span></button>`}).slice(0,3).join('<i>›</i>')}<i>›</i><button data-tab2="iss" class="${f.tab==='iss'?'on':''}"><b>${all.filter(tcIssued).length}</b><span>Issued this session</span></button><div class="tcfee"><b>₹${(+all.filter(t=>+t.due>0&&tcv(t,'cfee')!=='Yes'&&tcLeaving(t)).reduce((a,t)=>a+(+t.due||0),0)).toLocaleString('en-IN')}</b><span>fee due on open cases</span></div></div>`;
+  h+=`<div class="seg sd-tabs">${tabs.map(([k,l,fn])=>`<button data-tab="${k}" class="${f.tab===k?'on':''}">${l} <em>${inCal.filter(fn).length}</em></button>`).join('')}</div>`;
+  h+=calBar(f)+clsBar(f,base,t=>t.cls);
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search name, adm no., father, school…" value="${esc(f.q||'')}"></label>${f.st!=null&&f.st!==''?`<button class="chip on" id="tstc">Stage: ${esc(['Withdrawn','Request only','Applied — clearing','Ready to issue','Issued'][+f.st+1]||'')} ✕</button>`:''}</div>`;
+  h+=L.length?`<div class="tc-list">${L.map(t=>{const n=tcStepNo(t),clr=tcClrLeft(t);return `<div class="tc-card ${n<0?'wd':n===4?'done':''}">
+    <div class="tc-top"><div class="tc-nm" data-c="tc" data-id="${esc(t.id)}"><b>${esc(t.name||'—')}</b><span class="m-cls">${esc(shortC(t.cls||'')+' '+(t.sec||''))}</span>${t.adm?`<small>Adm ${esc(t.adm)}</small>`:''}</div>${n<0?'<span class="pill n">Stayed — request withdrawn</span>':''}</div>
+    <div class="tc-steps">${TC_STEPS.map(([k,l,dk],i)=>{const d=tcStepDone(t,k);const dt=k==='appl'?t.appl:k==='req'?(t.req||t.appl):k==='ready'?t.rdyd:t.iss;return `<button class="tcs ${d?'on':''} ${!d&&i===n?'nx':''}" data-tcs="${esc(t.id)}|${k}" ${n<0?'disabled':''}><i>${d?'✓':i+1}</i><span>${l}</span><small>${d?(dt?fds(dt):'done'):(i===n?'tap to mark':'')}</small></button>`}).join('')}</div>
+    <div class="tc-meta">${[['Reason',t.reason],['Going to',t.oschool],['Applied',fd(t.appl)],['Last day',fd(t.lwd)],['TC issued',fd(t.iss)],['Joined FIS',fd(t.jdate)+(t.jcls?' ('+shortC(t.jcls)+')':'')],['Fee due',+t.due>0?'₹'+(+t.due).toLocaleString('en-IN')+(tcv(t,'cfee')==='Yes'?' · cleared':''):''],['TC fee',t.tcfee==='Yes'?'₹'+TC_FEE+' paid':(n>=2?'₹'+TC_FEE+' not paid':'')]].filter(x=>x[1]&&String(x[1]).trim()&&x[1]!=='—').map(([l,v])=>`<span><b>${l}:</b> ${esc(v)}</span>`).join('')}</div>
+    ${n>=2&&n<4&&clr.length?`<div class="tc-clr"><b>Clearances pending:</b> ${clr.map(([,l])=>esc(l)).join(' · ')}</div>`:''}
+    <div class="tc-rm" data-tcr="${esc(t.id)}">${t.note?`<b>Remark:</b> ${esc(t.note)}`:'<span class="add">+ Add remark</span>'}</div></div>`}).join('')}</div>`:'<div class="card panel empty">No TC cases here.</div>';
+  $('#view').innerHTML=h;bindLi();calBind(f);clsBind(f);
+  $$('[data-tab]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.tab;f.st='';draw()});
+  $$('[data-tab2]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.tab2;f.st='';draw()});
+  $$('[data-tst]').forEach(b=>b.onclick=()=>{f.tab='act';f.st=String(f.st)===b.dataset.tst?'':b.dataset.tst;draw()});
+  if($('#tstc'))$('#tstc').onclick=()=>{f.st='';draw()};
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $('#tcn').onclick=()=>openRec('tc',null);
+  $('#tcx').onclick=()=>xlsx('FIS Transfer Certificates',L.map((t,i)=>({'S.No':i+1,Name:t.name,'Adm no.':t.adm||'',Class:[t.cls,t.sec].filter(Boolean).join(' '),Stage:['Request withdrawn','—','Request','Application','TC ready','TC issued'][tcStepNo(t)+1],'Request on':fd(t.req),'Applied on':fd(t.appl),'Ready on':fd(t.rdyd),'Issued on':fd(t.iss),Reason:t.reason||'','Going to':t.oschool||'','Last working day':fd(t.lwd),'Joined FIS':fd(t.jdate),'Fee due':t.due||'','TC fee':t.tcfee==='Yes'?'Paid':'',Remark:t.note||''})),'TC');
+  $$('[data-tcs]').forEach(b=>b.onclick=()=>{const[id,k]=b.dataset.tcs.split('|');tcStepSheet(id,k)});
+  $$('[data-tcr]').forEach(b=>b.onclick=()=>tcRemark(b.dataset.tcr));
+}
+function tcStepSheet(id,k){const t0=D('tc').find(x=>x.id===id);if(!t0)return;const st=TC_STEPS.find(x=>x[0]===k);const done=tcStepDone(t0,k);const cur=k==='req'?(t0.req||''):k==='appl'?(t0.appl||''):k==='ready'?(t0.rdyd||''):(t0.iss||'');
+  sheet(st[1]+' — '+t0.name,done?'Change the date or undo this step':'Record this step',`<div class="card fs"><div class="fg"><div class="f"><label>Date</label><input type="date" id="tsd" value="${cur||today()}"></div>${k==='ready'?`<div class="f"><label>TC fee ₹${TC_FEE}</label><select id="tsf"><option value="">Not paid yet</option><option value="Yes" ${t0.tcfee==='Yes'?'selected':''}>Paid</option></select></div>`:''}${k==='issued'&&t0.tcfee!=='Yes'?`<div class="f w"><p class="note" style="color:#b42318">TC fee ₹${TC_FEE} is not marked as paid.</p></div>`:''}${k==='issued'&&+t0.due>0&&tcv(t0,'cfee')!=='Yes'?`<div class="f w"><p class="note" style="color:#b42318">Due fee ₹${(+t0.due).toLocaleString('en-IN')} is not cleared.</p></div>`:''}</div></div>`,
+   `<button class="btn" id="cnl">Cancel</button>${done?'<button class="btn red" id="tsu">Undo step</button>':''}<button class="btn pri" id="tss">Save</button>`);
+  $('#cnl').onclick=closeSheet;
+  const apply=async(on)=>{const t=JSON.parse(JSON.stringify(t0));const d=$('#tsd').value||today();t.ckm=t.ckm||{};
+    if(k==='req'){t.req=on?d:'';}
+    if(k==='appl'){t.appl=on?d:'';t.form=on?'Yes':'No';if(on)t.ckm.form={by:S.name,at:d};if(on&&(!t.tcst||t.tcst==='TC request'))t.tcst='TC application received';if(!on&&t.tcst==='TC application received')t.tcst='TC request';if(on&&!t.req)t.req=d}
+    if(k==='ready'){t.rdyd=on?d:'';t.ready=on?'Yes':'No';if(on)t.ckm.ready={by:S.name,at:d};if($('#tsf'))t.tcfee=$('#tsf').value}
+    if(k==='issued'){t.iss=on?d:'';t.issued=on?'Yes':'No';if(on){t.ckm.issued={by:S.name,at:d};t.ready='Yes';t.rdyd=t.rdyd||d;t.form='Yes';t.appl=t.appl||d;t.tcst='TC application received'}}
+    await save('tc',t);toast(on?st[1]+' recorded':st[1]+' undone');closeSheet();draw()};
+  $('#tss').onclick=()=>apply(true);if($('#tsu'))$('#tsu').onclick=()=>apply(false)}
+function tcRemark(id){const t0=D('tc').find(x=>x.id===id);if(!t0)return;
+  sheet('Remark — '+t0.name,'',`<div class="card fs"><textarea id="trm" style="width:100%;min-height:110px;border:1px solid #dcdfe8;border-radius:10px;padding:10px;font:inherit">${esc(t0.note||'')}</textarea></div>`,`<button class="btn" id="cnl">Cancel</button><button class="btn pri" id="trs">Save remark</button>`);
+  $('#cnl').onclick=closeSheet;$('#trs').onclick=async()=>{const t=JSON.parse(JSON.stringify(t0));t.note=$('#trm').value.trim();await save('tc',t);toast('Remark saved');closeSheet();draw()}}
+/* form: TC fee + ready date fields */
+{const i=F.tc.findIndex(f=>f.k==='iss');F.tc.splice(i,0,{g:'Withdrawal',k:'rdyd',l:'TC ready on',t:'date'},{g:'Withdrawal',k:'tcfee',l:'TC fee ₹'+TC_FEE+' paid',t:'yn'});}
+{const dr=draw;draw=function(){if(S.view==='tc'&&can('tc')){syncClassList();$('#view').innerHTML='';vTC();const mt=$('#mtabs .on');if(mt)mt.scrollIntoView({inline:'center',block:'nearest'});return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.calbar{margin:0 0 8px}.calbar .seg{flex-wrap:wrap}.calpop{margin-top:8px;background:#fff;border:1px solid #e6e8ef;border-radius:14px;padding:10px;max-width:340px;box-shadow:0 8px 24px rgba(20,30,60,.08)}.calh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.calh button{border:0;background:#f1f3f8;border-radius:8px;width:32px;height:30px;font-size:18px;cursor:pointer}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.calg i{font-style:normal;font-size:11px;color:#94a3b8;text-align:center}.calg button{border:0;background:#f6f7fa;border-radius:8px;height:34px;cursor:pointer;font:inherit;font-size:13px}.calg button.on{background:var(--navy);color:#fff}.calg button.td{box-shadow:inset 0 0 0 2px var(--gold)}.calf{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.clsbar{display:flex;gap:5px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}.clsbar button{flex:none;border:1px solid #dcdfe8;background:#fff;border-radius:10px;padding:6px 11px;font:inherit;font-weight:800;font-size:13px;color:#1F2D5A;cursor:pointer}.clsbar button em{font-style:normal;color:#94a3b8;font-weight:700;margin-left:2px}.clsbar button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.clsbar button.on em{color:#cbd5e1}
+.tcpipe{display:flex;align-items:stretch;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tcpipe>i{align-self:center;font-style:normal;color:#94a3b8;font-size:18px}.tcpipe button{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:8px 12px;cursor:pointer;font:inherit;text-align:left;min-width:96px}.tcpipe button b{display:block;font-size:22px;color:var(--navy)}.tcpipe button span{font-size:11.5px;color:#475569;font-weight:700}.tcpipe button.on{box-shadow:inset 0 0 0 2px var(--navy);background:#eef1fa}.tcfee{margin-left:auto;background:#fdf2f2;border-radius:12px;padding:8px 12px}.tcfee b{display:block;color:#b42318;font-size:18px}.tcfee span{font-size:11.5px;color:#7f1d1d}
+.tc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}@media(max-width:560px){.tc-list{grid-template-columns:1fr}}
+.tc-card{background:#fff;border:1px solid #e6e8ef;border-left:4px solid #C99A2E;border-radius:14px;padding:11px 12px}.tc-card.done{border-left-color:#2E8C5E}.tc-card.wd{border-left-color:#94a3b8;opacity:.85}
+.tc-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.tc-nm{cursor:pointer}.tc-nm b{font-size:15px}.tc-nm small{display:block;color:#64748b;font-size:12px}
+.tc-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:9px 0 6px}.tcs{border:1px solid #e6e8ef;background:#f8f9fc;border-radius:10px;padding:6px 4px;cursor:pointer;font:inherit;text-align:center}.tcs i{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#e2e6ef;color:#475569;font-style:normal;font-size:11px;font-weight:800;align-items:center;justify-content:center}.tcs span{display:block;font-size:11.5px;font-weight:800;color:#334155;margin-top:2px}.tcs small{display:block;font-size:10.5px;color:#64748b;min-height:13px}
+.tcs.on{background:#e9f6ef;border-color:#b7e1c8}.tcs.on i{background:#2E8C5E;color:#fff}.tcs.on small{color:#1f6b45;font-weight:700}.tcs.nx{border-color:#C99A2E;background:#fffaf0}.tcs.nx i{background:#C99A2E;color:#fff}.tcs[disabled]{opacity:.5;cursor:default}
+.tc-meta{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12.5px;color:#334155}.tc-meta b{color:#64748b;font-weight:700}.tc-clr{margin-top:6px;font-size:12px;background:#fff7ed;color:#9a3412;border-radius:8px;padding:5px 8px}
+.tc-rm{margin-top:7px;font-size:13px;border-top:1px dashed #e6e8ef;padding-top:6px;cursor:pointer}.tc-rm .add{color:#94a3b8}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
