@@ -1493,6 +1493,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     else h += '<span class="tag b">Cash</span> ';
     h += itemPay(r, i, it) === 'paid' ? '<span class="tag g">Paid</span>' : '<span class="tag r">Payment due</span>';
     var bp = itemBillPid(r, it); if (bp) h += ' ' + billBtn(bp, it.item);
+    if (isFinR() && r.kind === 'purchase') h += ' <button type="button" class="btn danger" style="padding:2px 10px;min-height:0;font-size:12px" data-bill-del="' + esc(r.id + ':' + i) + '">' + (it.pay === 'vendor' ? 'Open bill to delete' : 'Delete bill') + '</button>';
     return '<div class="lc-sub itb">' + h + '</div>';
   }
   function billTags(e) {
@@ -4012,6 +4013,26 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     if (e.target.name === 'pay' || e.target.name === 'pstat') syncItemForm();
   });
 
+  document.addEventListener('click', async function (e) {
+    var bd = e.target.closest && e.target.closest('[data-bill-del]'); if (!bd) return;
+    e.stopPropagation(); e.preventDefault();
+    var k = bd.dataset.billDel.split(':'), r = S.items.find(function (x) { return x.id === k[0]; }), i = +k[1], it = r && r.items[i];
+    if (!it) return;
+    if (it.pay === 'vendor') { var be = it.billId && S.exp.find(function (x) { return x.id === it.billId; }); if (be) { vbillForm(be.id); return; } }
+    if (!confirm('Delete the bill of "' + it.item + '"? The item goes back to waiting to be bought. Its price, shop, bill photo and payment record on this item are cleared. This cannot be undone.')) return;
+    try {
+      var now = new Date().toISOString(), actor = me();
+      var items = r.items.map(function (x, j) {
+        if (j !== i) return x; var o = Object.assign({}, x);
+        ['at', 'by', 'price', 'lineTotal', 'shop', 'buyDate', 'billId', 'billNo', 'bill', 'billImg', 'docType', 'pay', 'paid', 'paidOn', 'payMode', 'paidBy', 'payRef', 'vendorId', 'vendorName', 'dueDate', 'received', 'recvQty', 'verified', 'quote'].forEach(function (f) { delete o[f]; });
+        o.state = 'pending'; return o;
+      });
+      var ff = applyItems(r, items, [{ at: now, by: actor, kind: 'event', text: 'Bill of ' + it.item + ' deleted; item back to waiting to be bought' }], now, actor);
+      if (r.items.length === 1) ff.billImg = '';
+      await db.doc('requests/' + r.id).update(ff);
+      renderSheet(); renderList(); toast('Bill deleted');
+    } catch (err) { toast(errMsg(err)); }
+  }, true);
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-bill]'); if (b) { e.stopPropagation(); e.preventDefault(); billView(b.dataset.bill, b.dataset.billT); } }, true);
 
   /* ---------- page events ---------- */
