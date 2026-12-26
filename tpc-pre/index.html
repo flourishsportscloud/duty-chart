@@ -602,7 +602,7 @@ function render(){
 
   let rows=mine.filter(r=>(grade==='All'||r.c===grade)&&(teacher==='All'||r.t===teacher));
   const secs=[...new Set(rows.map(r=>r.cs))];
-  $('listTitle').replaceChildren(subj,el('small',{text:(teacher==='All'?'':'Classes '+secs.join(', ')+' · ')+(seg==='prep'?'Lessons in order of start date':'In order of the date copies are received')}));
+  $('listTitle').replaceChildren(subj,el('small',{text:(teacher==='All'?'':'Classes '+secs.join(', ')+' · ')+(seg==='prep'?'Latest lessons first':'Latest received first')}));
 
   const c={late:rows.filter(r=>r.st.late).length,left:rows.filter(r=>r.st.left&&!r.st.late).length,wait:rows.filter(r=>r.st.notIn).length};
   c.done=rows.length-c.late-c.left-c.wait;
@@ -612,11 +612,11 @@ function render(){
   renderManage2(all);
 
   const groups=[],idx={}; rows.forEach(r=>{ if(!(r.key in idx)){idx[r.key]=groups.length;groups.push([])} groups[idx[r.key]].push(r); });
-  const shown=groups.filter(g=>!leftOnly||g.some(r=>r.st.left));
+  const shown=groups.filter(g=>!leftOnly||g.some(r=>r.st.left)).sort((a,b)=>a[0].d<b[0].d?1:a[0].d>b[0].d?-1:0); /* recent first: this month, then earlier months */
   const out=[]; let wk='',todayPut=false;
   shown.forEach(g=>{ const r=g[0], w=weekOf(r.d);
     if(w!==wk){wk=w;out.push(el('div',{class:'wk',text:'Week of '+w}));}
-    if(!todayPut&&r.d>=TODAY){todayPut=true;out.push(el('div',{class:'todayline',text:'Today · '+nice(TODAY)}));}
+    if(!todayPut&&r.d<=TODAY){todayPut=true;out.push(el('div',{class:'todayline',text:'Today · '+nice(TODAY)}));}
     if(teacher==='All') out.push(overviewCard(g,all)); else g.forEach(x=>out.push(detailCard(x,all)));
   });
   if(!shown.length) out.push(el('div',{class:'empty',text:leftOnly?'No pending work here. Everything is completed.':'No lessons added here yet. Tap Edit list to add a lesson.'+(wing==='sen'&&grade==='11'?' The Class 11 plan is still to be added.':'')}));
@@ -716,8 +716,8 @@ function renderManage(all){
 function renderDash(all){
   const box=$('dashView'); box.replaceChildren();
   const rows=all.filter(r=>r.wing===wing&&(dashKind==='all'||r.kind===dashKind)&&r.st.left&&!OV.subRm[wing+'|'+r.g]);
-  const items=rows.map(r=>{const nd=r.st.next, n=daysTo(nd); return {r,nd,n,what:r.els.filter(e=>isOpen(getSt(e,r))).map(e=>e.name)}}).sort((a,b)=>a.nd<b.nd?-1:a.nd>b.nd?1:0);
-  if(dashKind==='all'||dashKind==='mentor'){ mentorPending().forEach(o=>items.push(o)); items.sort((a,b)=>a.nd<b.nd?-1:a.nd>b.nd?1:0); }
+  const items=rows.map(r=>{const nd=r.st.next, n=daysTo(nd); return {r,nd,n,what:r.els.filter(e=>isOpen(getSt(e,r))).map(e=>e.name)}}).sort((a,b)=>a.nd<b.nd?1:a.nd>b.nd?-1:0);
+  if(dashKind==='all'||dashKind==='mentor'){ mentorPending().forEach(o=>items.push(o)); items.sort((a,b)=>a.nd<b.nd?1:a.nd>b.nd?-1:0); }
   const near=items.filter(o=>o.n<=5);
   box.append(el('div',{class:'tools'},el('h2',{class:'lt'},'Pending work',el('small',{text:'Pre-Primary · PG to UKG'+' · overdue and due within 5 working days'})),
     el('div',{class:'mini',role:'group','aria-label':'Type of work'},...[['all','All'],['prep','Preparation'],['check','Checking'],['mentor','Mentor tasks']].map(([v,l])=>el('button',{type:'button','aria-pressed':String(dashKind===v),onclick:()=>{dashKind=v;render()}},l)))));
@@ -794,7 +794,7 @@ function renderMentor(){
       el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const t=cut(fT.value,70); if(!t){fT.focus();return} if(!boxVals('mt-secs').length){toast('Tick at least one section.',1);return}
         pushTask(mKind+Date.now().toString(36),{k:mKind,t,s:boxVals('mt-secs').length===SECTIONS[wing].length&&SECTIONS[wing].length===M_ALL.length?'*':boxVals('mt-secs').join(','),d:mKind==='o'?fD.value:''},'Task added'); }},'Add task')))); }
   const list=el('div',{class:'list'}); let shown=0;
-  mTasks().filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?-1:1):0).forEach(t=>{
+  mTasks().filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?1:-1):0).forEach(t=>{
     const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'||MENTOR[cs]===mWho)); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
     const due=mDue(t,mDate), n=daysTo(due), sts=secs.map(cs=>mGet(t,cs,mDate)), open=sts.filter(isOpen).length;
     const tag=!secs.length?el('span',{class:'tag wait',text:'Not allocated in this grade group'}):!open?el('span',{class:'tag ok',text:'Completed'}):n<0?el('span',{class:'tag late',text:'Overdue · was due on '+nice(due)}):el('span',{class:'tag '+(n<=1?'soon':'wait'),text:'Pending · due '+(n===0?'today':'on '+nice(due))});
@@ -921,7 +921,7 @@ function renderManage2(all){
 /* ---- dashboard: Preparation / Checking / Mentor tasks -> department -> staff, with WhatsApp ---- */
 let dDept='All', dMk='d', dSel={}, dDue={o:1,t:1,n:1,l:0}, dCls={}, dItems={};
 const bucket=n=>n<0?'o':n===0?'t':n===1?'n':'l', anyKey=o=>Object.keys(o).length>0, clsOk=cs=>!anyKey(dCls)||!!dCls[cs];
-function pendingRaw(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&r.st.left&&!OV.subRm[wing+'|'+r.g]).map(r=>({r,nd:r.st.next,n:daysTo(r.st.next),what:r.els.filter(e=>isOpen(getSt(e,r))).map(e=>e.name)})).filter(o=>o.n<=5).sort((a,b)=>a.nd<b.nd?-1:a.nd>b.nd?1:0); }
+function pendingRaw(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&r.st.left&&!OV.subRm[wing+'|'+r.g]).map(r=>({r,nd:r.st.next,n:daysTo(r.st.next),what:r.els.filter(e=>isOpen(getSt(e,r))).map(e=>e.name)})).filter(o=>o.n<=5).sort((a,b)=>a.nd<b.nd?1:a.nd>b.nd?-1:0); }
 function pendingOf(all,kind){ const pickItems=kind===dashKind&&anyKey(dItems); return pendingRaw(all,kind).filter(o=>dDue[bucket(o.n)]&&clsOk(o.r.cs)).map(o=>pickItems?Object.assign({},o,{what:o.what.filter(w=>dItems[w])}):o).filter(o=>o.what.length); }
 function mentorOpen(k){ const out=[]; mTasks().forEach(t=>{ if(k&&t.k!==k) return; if(t.k==='d'&&!isWork(pd(TODAY))) return; const due=mDue(t,TODAY), n=daysTo(due); if(t.k==='o'&&n>5) return;
   if(!dDue[bucket(n)]) return; mSecs(t).forEach(cs=>{ if(clsOk(cs)&&isOpen(mGet(t,cs,TODAY))) out.push({cs,title:t.t,k:t.k,due,n,t:mentorOf(cs)}); }); }); return out; }
@@ -988,7 +988,7 @@ function mentorDone(k){ const days=doneDays(), out=[], seen={};
   mTasks().forEach(t=>{ if(t.k!==k) return; mSecs(t).forEach(cs=>{ if(!clsOk(cs)) return; Object.keys(days).forEach(date=>{ const ref=mRef(t,cs,date), j=DOCS[ref.p], key=ref.p+'|'+ref.k; if(seen[key]||!j||j[ref.k]!=='D'||!j[ref.k+'_at']) return; const d=dayOfMs(j[ref.k+'_at']); if(!days[d]) return; seen[key]=1;
     out.push({name:mentorOf(cs),row:{mt:t,cs,ok:1,late:false,text:cs+' · '+t.t,tag:'Done '+days[d]+' · '+clock(j[ref.k+'_at']),at:j[ref.k+'_at'],go:()=>go({seg:'mentor'})}}); }); }); });
   return out.sort((a,b)=>b.row.at-a.row.at); }
-function planRows(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&!OV.subRm[wing+'|'+r.g]&&clsOk(r.cs)&&(dDept==='All'||r.g===dDept)).sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:0)
+function planRows(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&!OV.subRm[wing+'|'+r.g]&&clsOk(r.cs)&&(dDept==='All'||r.g===dDept)).sort((a,b)=>a.due<b.due?1:a.due>b.due?-1:0)
   .map(r=>({name:r.t,row:{r,late:r.st.late>0,ok:!r.st.left&&!r.st.notIn,text:r.cs+' · '+r.s+' '+r.l,sub:r.els.map(e=>e.name).join(', '),tag:r.st.notIn?'Not received yet · '+nice(r.d):!r.st.left?'Done':(r.st.late?'Overdue · ':'Pending · ')+nice(r.st.next||r.due),go:()=>go({seg:r.kind,subj:r.g,teacher:r.t})}})); }
 function mentorPlan(k){ return mTasks().filter(t=>t.k===k).map(t=>({name:M_KIND[k],row:{mt:t,late:false,text:t.t,sub:'Sections: '+(mSecs(t).join(', ')||'none in this grade group'),tag:t.k==='o'?'Due '+nice(t.d||TODAY):t.k==='d'?'Every working day':'Every week',go:()=>go({seg:'mentor'})}})); }
 function mentorEdit(t){ const eT=el('input',{id:'me-title',type:'text',maxlength:'70',value:t.t}), eD=el('input',{id:'me-date',type:'date',value:t.d||TODAY});
