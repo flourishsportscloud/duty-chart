@@ -581,6 +581,10 @@ function byLine(r,e){ const j=DOCS[r.dp], k=slotOf(r,e); if(!j||!j[k+'_by']) ret
   return ' · '+String(j[k+'_by']).split(' ')[0]+', '+d.getDate()+' '+MO[d.getMonth()]+' '+h+':'+String(d.getMinutes()).padStart(2,'0')+' '+ap; }
 const VIEWERS=['1hpkpdjxaf105','1vut0erx8m94h','1hkv5s2x5ymsg','wj56ym193nows','wixt2s193dbkm','1svlg0a1imaq08','1km2jdpxojekf','14sca5akd6lrw','wj4eyr193sw0x','1hkvo5ox5z20e','7ire5c1vbmuki','19icgwg1nunenm','17uw0dvkup68h','82fqvh1vvbdtb','7pnndb1va8iul','1hpns37xai3pt','1vv9pknx964d1','7ngdnb1v812lx','1cvl39e11w0srk','rgj2s61dk0i44','1xx3j1kd5du6i','86831w1vqvo7q'];
 const canDash=()=>ROLE==='admin'||ROLE==='pl'||VIEWERS.indexOf(h36('v|'+ME.trim().toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g,'')))>=0;
+/* staff who look after one class group: they see, add and change Preparation and Checking tasks of everyone in that group only (first name hashed, as in VIEWERS) */
+const SCOPED={'197iqeh13dao0b':['Class 3']};
+const myScope=()=>SCOPED[h36('v|'+String(ME||'').trim().toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g,''))]||[];
+const headOf=g=>canDash()||myScope().indexOf(g)>=0;
 function askName(){ lock(); }
 /* the tab a task is listed under comes from its own class (Hindi stays with Hindi), not from the tab that was open when it was added */
 const fixG=(g,cs,s)=>(g==='Hindi'||isHindi(s))?'Hindi':(!g||ORDER.indexOf(g)>=0)?'Class '+String(cs).slice(0,-1):g;
@@ -631,7 +635,7 @@ function render(){
   if(dash){ renderDash2(all); return; }
   const pool=all.filter(r=>r.wing===wing&&r.kind===seg);
 
-  let subs=subjectsOf(all); if(!canDash()){ const own=subs.filter(k=>pool.some(r=>r.g===k&&isMe(r.t))); if(own.length) subs=own; } if(!subs.includes(subj)){subj=subs[0];teacher='All'}
+  let subs=subjectsOf(all); if(!canDash()){ const sc=myScope(), own=subs.filter(k=>sc.indexOf(k)>=0||pool.some(r=>r.g===k&&isMe(r.t))); if(own.length) subs=own; } if(!subs.includes(subj)){subj=subs[0];teacher='All'}
   $('subjects').replaceChildren(...subs.map(k=>el('button',{type:'button',class:'chip','aria-pressed':String(k===subj),onclick:()=>{subj=k;teacher='All';picking=editing=null;render()}},k,
     pool.some(r=>r.g===k&&r.st.late)?el('span',{class:'dot',title:'Has overdue work'}):null)));
 
@@ -640,7 +644,7 @@ function render(){
   if(teacher!=='All'&&!staff.includes(teacher)) teacher='All';
   const tab=(v,label)=>el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(teacher===v),onclick:()=>{teacher=v;picking=editing=null;render()}},label,
     mine.some(r=>(v==='All'||r.t===v)&&r.st.late)?el('span',{class:'dot',title:'Has overdue work'}):null);
-  if(!canDash()){ const own=staff.filter(isMe); teacher=own[0]||'\u2014'; $('teachers').replaceChildren(...own.map(n=>tab(n,n))); } else $('teachers').replaceChildren(tab('All','All'),...staff.map(n=>tab(n,n))); centre($('teachers'));
+  if(!headOf(subj)){ const own=staff.filter(isMe); teacher=own[0]||'\u2014'; $('teachers').replaceChildren(...own.map(n=>tab(n,n))); } else $('teachers').replaceChildren(tab('All','All'),...staff.map(n=>tab(n,n))); centre($('teachers'));
 
   $('grades').replaceChildren(...[['All','All classes']].concat(GRADES[wing].map(g=>[g,g])).map(([v,l])=>el('button',{type:'button','aria-pressed':String(grade===v),onclick:()=>{grade=v;render()}},l)));
   $('leftOnly').setAttribute('aria-pressed',String(leftOnly)); const canEd=canDash()||seg==='check'||seg==='prep'; if(!canEd) manage=false; $('manage').hidden=!canEd; $('manage').setAttribute('aria-pressed',String(manage));
@@ -723,7 +727,7 @@ function detailCard(r,all){
 
 /* ---------- Edit list: reassign, move, remove, add ---------- */
 /* staff who are not heads may hand a task only to someone of the same group (same subject in the grade group, or same class) */
-function staffSelect(id,all,cur,g,w){ const s=el('select',{id}), ok=(canDash()||!g)?null:new Set(all.filter(r=>r.g===g&&r.wing===w).map(r=>r.t).filter(n=>n!=='To be assigned'&&n!==g).concat([cur])); allStaff(all).filter(p=>!ok||ok.has(p.n)).forEach(p=>s.append(el('option',{value:p.n,selected:p.n===cur?'':null},p.n+' — '+p.subs.join(', ')))); return s; }
+function staffSelect(id,all,cur,g,w){ const s=el('select',{id}), ok=(headOf(g)||!g)?null:new Set(all.filter(r=>r.g===g&&r.wing===w).map(r=>r.t).filter(n=>n!=='To be assigned'&&n!==g).concat([cur])); allStaff(all).filter(p=>!ok||ok.has(p.n)).forEach(p=>s.append(el('option',{value:p.n,selected:p.n===cur?'':null},p.n+' — '+p.subs.join(', ')))); return s; }
 function editBox(r,all){
   const subs=[...new Set(ORDER.concat(all.map(x=>x.g)).concat(OV.subAdd.map(x=>x.k)))];
   const sE=el('input',{id:'ed-due',type:'date',value:r.due}), sT=staffSelect('ed-staff',all,r.t,r.g,r.wing), sNew=el('input',{id:'ed-new',type:'text',placeholder:'Type a name'});
@@ -731,8 +735,8 @@ function editBox(r,all){
   const sW=el('select',{id:'ed-wing'},el('option',{value:'mid',selected:r.wing==='mid'?'':null},'Middle grades (6–8)'),el('option',{value:'sen',selected:r.wing==='sen'?'':null},'Senior grades (9–11)'));
   const ck='rm|'+r.id;
   return el('div',{class:'editbox'},el('b',{text:'Change '+r.cs+' · '+r.s+' '+r.l+(r.kind==='prep'?' (preparation)':' (checking)')}),
-    canDash()?el('div',{class:'form'},el('label',{},'Assign to',sT),el('label',{},'Deadline',sE),el('label',{},'Or a new staff name',sNew),el('label',{},'Group',sG)):el('div',{class:'form'},el('label',{},'Lesson number or name',el('input',{id:'ed-les',type:'text',maxlength:'40',value:r.l,placeholder:'For example L-7 or Poem 3'})),el('label',{},'Assign to',sT),el('label',{},'Deadline',sE)), /* a teacher can name the lesson of a task in their own list */
-    ...(canDash()?[edMoreForm(r)]:[]),...(r.kind==='check'?[el('b',{text:'Items (tick to keep, untick to remove)'}),tickRow('ed-items',[...new Set(CHK_OPTS.concat(r.els.map(e=>e.name)))].map(x=>[x,x]),v=>r.els.some(e=>e.name===v))]:[]),
+    headOf(r.g)?el('div',{class:'form'},el('label',{},'Assign to',sT),el('label',{},'Deadline',sE),el('label',{},'Or a new staff name',sNew),el('label',{},'Group',sG)):el('div',{class:'form'},el('label',{},'Lesson number or name',el('input',{id:'ed-les',type:'text',maxlength:'40',value:r.l,placeholder:'For example L-7 or Poem 3'})),el('label',{},'Assign to',sT),el('label',{},'Deadline',sE)), /* a teacher can name the lesson of a task in their own list */
+    ...(headOf(r.g)?[edMoreForm(r)]:[]),...(r.kind==='check'?[el('b',{text:'Items (tick to keep, untick to remove)'}),tickRow('ed-items',[...new Set(CHK_OPTS.concat(r.els.map(e=>e.name)))].map(x=>[x,x]),v=>r.els.some(e=>e.name===v))]:[]),
     el('div',{class:'toolr'},
       el('button',{type:'button',class:'btn',onclick:()=>{editing=null;pushNote(r,Object.assign({i:edItems(r),e:sE.value,t:cut(sNew.value,30)||sT.value,g:sG.value,w:r.wing},edMore(r)),'Change saved')}},'Save change'),
       el('button',{type:'button',class:'btn warn',onclick:()=>{ if(confirmKey===ck){pushNote(r,{rm:1},'Removed from list');confirmKey=editing=null;}else confirmKey=ck; render()}},confirmKey===ck?'Confirm: remove from list':'Remove from list'),
@@ -936,7 +940,7 @@ function renderManage2(all){
   const fD=el('input',{id:'qa-date',type:'date',value:TODAY}), fE=el('input',{id:'qa-due',type:'date',value:prep?addWork(TODAY,-1):addWork(TODAY,2)});
   fD.addEventListener('change',()=>{ if(fD.value) fE.value=prep?addWork(fD.value,-1):addWork(fD.value,2); });
   const fO=el('input',{id:'qa-other',type:'text',maxlength:'18',placeholder:'Any other item'});
-  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=canDash()?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):(()=>{ /* a teacher can add for the others of the same group (this subject in this grade group, or this class): only their names are offered, and one entry can go to each section's own teacher */
+  const myName=(allStaff(all).find(p=>isMe(p.n))||{n:ME}).n; const fT=headOf(subj)?el('select',{id:'qa-staff'},el('option',{value:''},'Automatic (teacher of each section)'),...allStaff(all).map(p=>el('option',{value:p.n},p.n))):(()=>{ /* a teacher can add for the others of the same group (this subject in this grade group, or this class): only their names are offered, and one entry can go to each section's own teacher */
     const grp=[...new Set(all.filter(r=>r.g===subj&&r.wing===wing).map(r=>r.t))].filter(n=>n&&n!==myName&&n!=='To be assigned'&&n!==subj).sort(), op=n=>el('option',{value:n},n);
     return el('select',{id:'qa-staff'},el('option',{value:myName},myName+' (myself)'),el('option',{value:''},'Teacher of each section (automatic)'),grp.length?el('optgroup',{label:subj+' group'},...grp.map(op)):null); })();
   const fSub=el('input',{id:'ad-sub',type:'text',placeholder:'e.g. Art'});
@@ -958,7 +962,7 @@ function renderManage2(all){
       if(jobs.some(j=>JSON.stringify(j).length>198)){toast('Please shorten the lesson name or tick fewer items.',1);return}
       jobs.forEach((j,i)=>push('status/'+PFX+'a.'+Date.now().toString(36)+i+Math.random().toString(36).slice(2,5),{note:JSON.stringify(j)},i===jobs.length-1?'Added for '+ss.join(', ')+(toCm?'. Notebooks given to the class manager.':''):''));
       fL.value=''; }},'Add')),
-    canDash()?null:el('p',{class:'note',text:'To add a task for a colleague in your group, choose their name under Staff. "Teacher of each section" gives every ticked section to its own teacher.'}),
+    headOf(subj)?null:el('p',{class:'note',text:'To add a task for a colleague in your group, choose their name under Staff. "Teacher of each section" gives every ticked section to its own teacher.'}),
     el('p',{class:'note',text:'To change the items, teacher or deadline of an existing task, or to remove it, select "Change" on it in the list.'}),
     el('b',{text:'Groups'}),
     el('div',{class:'form'},el('label',{},'New name',fSub),
