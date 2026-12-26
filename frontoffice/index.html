@@ -3502,6 +3502,313 @@ function admAddStep(){const c=cfgRec('admsteps')||{id:'admsteps',name:'Admission
 .ax-dash{margin-bottom:14px}.ax-bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.ax-bars button{display:grid;grid-template-columns:1fr auto;gap:3px 8px;text-align:left;background:#fff;border:1px solid #e6e8ef;border-radius:10px;padding:7px 10px;font:inherit;cursor:pointer}.ax-bars span{font-size:13px;font-weight:700}.ax-bars b{font-size:12px;color:#b45309}.ax-bars i{grid-column:1/-1;height:5px;border-radius:5px;background:linear-gradient(90deg,#2E8C5E var(--w),#eef0f5 var(--w))}
 `;document.head.appendChild(st)}
 
+/* ================= v7 (27 Dec): logo colours, one-tap mobile navigation, Round 2 fixes ================= */
+/* ---------- segment switcher: one header button + one wrapping sub-tab row (no sideways scrolling bars) ---------- */
+NAV.forEach(n=>{if(n[0]==='md')n[1]='Master Data';if(n[0]==='desk')n[3]=['desk','cel']});
+Object.assign(VLBL,{desk:'Queries',cel:'Celebrations'});
+const SEG_COL=['#d33e64','#5f3685','#2f8fc9','#d9952f'];
+function modBadge(m){return m[3].filter(canView).reduce((n,v)=>n+(+badge(v)||0),0)}
+function segHdr(){const tb=$('.topbar');if(!tb)return;const cur=modOf(S.view);
+  let b=$('#segsw');if(!b){const t=[...tb.children].find(e=>e.tagName==='DIV'&&!e.classList.contains('who'));if(!t)return;t.outerHTML='<button class="segsw" id="segsw" type="button"></button>';b=$('#segsw');b.onclick=segMenu}
+  const tot=NAV.filter(m=>m[3].some(canView)&&m!==cur).reduce((n,m)=>n+modBadge(m),0);
+  b.innerHTML=`<small>Front Office Desk</small><b>${esc(cur[1])}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></b>${tot?`<em>${tot}</em>`:''}`}
+function segMenu(){const cur=modOf(S.view),mods=NAV.filter(m=>m[3].some(canView));let o=$('#segov');if(o)o.remove();
+  const role=(ROLES.find(r=>r[0]===S.role)||[])[1]||'';
+  document.body.insertAdjacentHTML('beforeend',`<div id="segov" class="segov"><div class="segpan"><div class="segph"><b>Go to</b><button id="segx" aria-label="Close">✕</button></div>
+   <div class="seggrid">${mods.map((m,i)=>{const n=modBadge(m),c=SEG_COL[i%4];return `<button data-sg="${m[0]}" class="${cur[0]===m[0]?'on':''}" style="--sc:${c}"><span class="sgi">${ic(m[2],20)}</span><span class="sgt">${esc(m[1])}</span>${n?`<em>${n}</em>`:''}</button>`}).join('')}</div>
+   <div class="segme"><span>${esc(S.name)}${role?' · '+esc(role):''}</span><button id="segout">Sign out</button></div></div></div>`);
+  const close=()=>{const x=$('#segov');if(x)x.remove()};
+  $('#segov').onclick=e=>{if(e.target.id==='segov')close()};$('#segx').onclick=close;
+  $('#segout').onclick=()=>{close();if(confirm('Sign out of the Front Office Desk?'))logout()};
+  $$('[data-sg]').forEach(b=>b.onclick=()=>{close();const m=NAV.find(x=>x[0]===b.dataset.sg);go(m[3].find(canView))})}
+{const n0=nav;nav=function(){n0();segHdr()}}
+{const b0=badge;badge=function(v){if(v==='desk')return (+b0('desk')||0)+(+b0('fou')||0);return b0(v)}}
+
+/* ---------- Front Desk Query: one tab — desk notes go to Parent Connect, Parent Connect queries come back here ---------- */
+function vDeskQ(){
+  if(!PC.tok){vList('desk');const h1=$('#view .vh h1');if(h1)h1.textContent='Front Desk Queries';return}
+  if(!PCD.at&&!PCD.busy)pcData().then(()=>{if(S.view==='desk'&&!$('#ov'))draw()});
+  vFou();
+  const vh=$('#view .vh');if(!vh)return;
+  vh.querySelector('h1').textContent='Front Desk Queries';
+  const p=vh.querySelector('p');if(p)p.textContent='A query noted here goes to Parent Connect. Queries logged in Parent Connect show here too — one list.';
+  let act=vh.querySelector('.act');if(!act){vh.insertAdjacentHTML('beforeend','<div class="act"></div>');act=vh.querySelector('.act')}
+  if(can('desk'))act.insertAdjacentHTML('beforeend',`<button class="btn pri" id="dqn">${ic('plus',16)} New query</button>`);
+  const nb=$('#fdnote');if(nb)nb.remove();
+  const P=D('desk').filter(r=>!r.pcSent).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  if(P.length)vh.insertAdjacentHTML('afterend',`<div class="card panel dq-wait"><h3>Waiting to go to Parent Connect<em>${P.length}</em></h3>${P.slice(0,20).map(r=>`<div class="li" data-c="desk" data-id="${esc(r.id)}"><div class="av">${esc(initials(r.name||r.stu||'?'))}</div><div class="tx"><b>${esc(r.name||r.stu||'(not named)')}</b><small>${fd(r.date)} · ${esc(String(r.note||r.qry||r.t||'').slice(0,90))}</small></div><span class="pill a">Not sent</span></div>`).join('')}</div>`);
+  if($('#dqn'))$('#dqn').onclick=()=>openRec('desk',null);
+  bindLi();
+}
+{const dr=draw;draw=function(){if(S.view==='fou'){S.view='desk';nav()}if(S.view==='desk'&&canView('desk')){$('#view').innerHTML='';vDeskQ();return}dr()}}
+
+/* ---------- Celebrations: each step can be Done or Not applicable ---------- */
+vCel=function(){
+  const f=S.f=S.f||{};f.rg=f.rg||'today';const t=today();
+  const R={today:[t,t],tom:[addDays(t,1),addDays(t,1)],week:[t,addDays(t,6)],month:[monthStart(),addDays(iso(new Date(new Date().getFullYear(),new Date().getMonth()+1,1)),-1)],past:[addDays(t,-7),addDays(t,-1)]};
+  const [from,to]=R[f.rg];let L=celItems(from,to);if(f.cls)L=L.filter(x=>x.s.cls===f.cls);
+  const stp=(x,k)=>((celRec(x.id)||{}).steps||{})[k]||{};
+  const all=L.length,done=L.filter(x=>celDone(celRec(x.id))===CEL_STEPS.length).length;
+  let h=head('Celebrations','Student birthdays — tap a step once for Done, again for Not applicable, again to clear');
+  h+=`<div class="kpis kmini">${CEL_STEPS.map(([k,l])=>`<div class="kpi" style="--c:var(--gold)"><span>${l}</span><b>${L.filter(x=>stp(x,k).d).length}/${all}</b><small>${L.filter(x=>stp(x,k).na).length} not applicable</small></div>`).join('')}</div>`;
+  h+=`<div class="chips">${[['today','Today'],['tom','Tomorrow'],['week','Next 7 days'],['month','This month'],['past','Last 7 days (missed?)']].map(([k,l])=>`<button class="chip ${f.rg===k?'on':''}" data-rg="${k}">${l}</button>`).join('')}<select data-f="cls" class="chipsel"><option value="">All classes</option>${CLASSES.map(c=>`<option ${f.cls===c?'selected':''}>${c}</option>`).join('')}</select></div>`;
+  h+=`<p class="count">${all} birthday${all===1?'':'s'} · ${done} complete</p><div class="rows">`+L.map(x=>{const s=x.s,dow=new Date(x.d+'T00:00:00').getDay();
+    return `<div class="row celrow" style="cursor:default"><div class="av">${esc(initials(s.name))}</div><div class="tx"><b>${esc(s.name)}</b><small>${esc([shortC(s.cls||''),s.sec].filter(Boolean).join(' '))} · ${fds(x.d)}${dow===0?' <b style="color:var(--amber)">(Sunday)</b>':''} · turns ${+x.d.slice(0,4)-+s.dob.slice(0,4)}</small></div>
+      <div class="celst">${CEL_STEPS.map(([k,l])=>{const d=stp(x,k);return `<button type="button" data-cel="${x.id}" data-k="${k}" class="${d.na?'na':d.d?'on':''}" title="${d.d?(d.na?'Not applicable':'Done')+' · '+esc(d.by||'')+' · '+fd(d.at):''}">${d.na?'N/A · ':d.d?'✓ ':''}${l}</button>`}).join('')}</div></div>`}).join('')+'</div>';
+  if(!L.length)h+=`<div class="card panel empty">${D('stu').length?'No birthdays in this range.':'Upload the Studybase student list first.'}</div>`;
+  $('#view').innerHTML=h;
+  $$('[data-rg]').forEach(b=>b.onclick=()=>{f.rg=b.dataset.rg;draw()});$$('[data-f]').forEach(s=>s.onchange=()=>{f.cls=s.value;draw()});
+  $$('[data-cel]').forEach(b=>b.onclick=async()=>{if(!can('cel'))return;const x=L.find(i=>i.id===b.dataset.cel);let r=celRec(x.id);r=r?JSON.parse(JSON.stringify(r)):{id:x.id,sid:x.s.id,name:x.s.name,cls:x.s.cls,sec:x.s.sec,bday:x.d,steps:{}};r.steps=r.steps||{};
+    const k=b.dataset.k,c=r.steps[k]||{};r.steps[k]=!c.d?{d:1,by:S.name,at:today()}:!c.na?{d:1,na:1,by:S.name,at:today()}:{};
+    const y=window.scrollY;try{await save('cel',r)}catch(e){}draw();window.scrollTo(0,y)});
+};
+
+/* ---------- Classes & Sections: one screen, read from the student list ---------- */
+vClsm=function(){
+  const stu=D('stu').filter(s=>s.cls);const cls=CLASSES.filter(c=>stu.some(s=>s.cls===c)).concat([...new Set(stu.map(s=>s.cls))].filter(c=>!CLASSES.includes(c)));
+  const secs=[...new Set(stu.map(s=>String(s.sec||'').trim()).filter(Boolean))].sort();
+  const n=(c,s)=>stu.filter(x=>x.cls===c&&String(x.sec||'').trim()===s).length;
+  let h=head('Classes & Sections',`${cls.length} classes · ${stu.length} students — taken from the student list, sections appear on their own`);
+  h+=`<div class="card cm2"><table class="cm2t"><thead><tr><th>Class</th>${secs.map(s=>`<th>${esc(s)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${cls.map(c=>{const t=stu.filter(x=>x.cls===c).length;return `<tr><td>${esc(shortC(c))}</td>${secs.map(s=>{const k=n(c,s);return `<td class="${k?'':'z'}">${k||'·'}</td>`}).join('')}<td class="t">${t}</td></tr>`}).join('')}</tbody>
+   <tfoot><tr><td>Total</td>${secs.map(s=>`<td>${stu.filter(x=>String(x.sec||'').trim()===s).length}</td>`).join('')}<td class="t">${stu.length}</td></tr></tfoot></table></div>`;
+  h+=`<p class="note" style="margin-top:8px">${cls.reduce((a,c)=>a+[...new Set(stu.filter(x=>x.cls===c).map(x=>x.sec))].length,0)} sections in all. A new section shows up here as soon as a student is entered in it.</p>`;
+  $('#view').innerHTML=h};
+
+/* ---------- Siblings: mapping file + brothers/sisters found in the student list (same father, same mobile or mother) ---------- */
+vFam=function(){
+  const f=S.f=S.f||{};f.rel=f.rel==='cous'?'cous':'sib';
+  let h=head(f.rel==='sib'?'Siblings':'Cousins',f.rel==='sib'?'Brothers and sisters at FIS — from the sibling mapping and the student list (same father with the same mobile or mother)':'Cousins studying at FIS (from the mapping)',`<button class="btn" id="ld">${ic('up',16)} Load mapping</button><button class="btn" id="fx">${ic('down',16)} Download</button>`);
+  const sec=v=>String(v||'').trim().toUpperCase().split(/\s+/).pop();
+  const key=r=>nm(r.name)+'|'+normClass(r.cls)+'|'+sec(r.sec);
+  const P={},par={};const fnd=k=>{while(par[k]!==k){par[k]=par[par[k]];k=par[k]}return k};const add=(k,o)=>{if(!P[k])P[k]=o;if(par[k]==null)par[k]=k};const uni=(a,b)=>{a=fnd(a);b=fnd(b);if(a!==b)par[a]=b};
+  const G={};D('fam').filter(r=>(r.type==='cous')===(f.rel==='cous')).forEach(r=>{const k=key(r);add(k,{k,name:r.name,cls:normClass(r.cls),sec:sec(r.sec)});(G[r.grp]=G[r.grp]||[]).push(k)});
+  Object.values(G).forEach(a=>a.slice(1).forEach(k=>uni(a[0],k)));
+  let auto=0;
+  if(f.rel==='sib'){const byF={};D('stu').filter(s=>s.cls&&s.father).forEach(s=>{const fk=nm(s.father);if(fk.length<3)return;(byF[fk]=byF[fk]||[]).push(s)});
+    Object.values(byF).forEach(A=>{if(A.length<2)return;const mob=s=>String(s.fmob||s.mobile||'').replace(/\D/g,'').slice(-10),mo=s=>nm(s.mother||'');
+      for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j];if((mob(a).length===10&&mob(a)===mob(b))||(mo(a).length>2&&mo(a)===mo(b))){const ka=key(a),kb=key(b);if(ka===kb)continue;const na=!P[ka]||!P[kb]||fnd(ka)!==fnd(kb);add(ka,{k:ka,name:a.name,cls:a.cls,sec:sec(a.sec)});add(kb,{k:kb,name:b.name,cls:b.cls,sec:sec(b.sec)});if(na&&fnd(ka)!==fnd(kb))auto++;uni(ka,kb)}}})}
+  const grp={};Object.keys(P).forEach(k=>{const r=fnd(k);(grp[r]=grp[r]||[]).push(P[k])});
+  const fams=Object.values(grp).filter(m=>m.length>1).map(m=>m.sort((a,b)=>clsIdx(a.cls)-clsIdx(b.cls)||String(a.sec).localeCompare(String(b.sec))));
+  const kids=fams.reduce((a,m)=>a+m.length,0);
+  if(!fams.length){$('#view').innerHTML=h+`<div class="card panel empty">No ${f.rel==='sib'?'siblings':'cousins'} found yet. Tap <b>Load mapping</b>.</div>`;$('#ld').onclick=packFlow;$('#fx').onclick=()=>{};return}
+  const allM=fams.flat();const cnt=c=>allM.filter(x=>x.cls===c).length;
+  h+=`<div class="seg sd-tabs"><button data-rel="sib" class="${f.rel==='sib'?'on':''}">Siblings</button><button data-rel="cous" class="${f.rel==='cous'?'on':''}">Cousins</button></div>`;
+  h+=`<div class="kpis kmini"><div class="kpi" style="--c:var(--pink)"><span>Families</span><b>${fams.length}</b><small>${f.rel==='sib'?'with 2 or more children here':'cousin groups'}</small></div><div class="kpi" style="--c:var(--navy3)"><span>Children</span><b>${kids}</b><small>in these families</small></div>${f.rel==='sib'?`<div class="kpi" style="--c:var(--gold)"><span>3 or more</span><b>${fams.filter(m=>m.length>2).length}</b><small>families</small></div>`:''}</div>`;
+  const cs=CLASSES.filter(c=>cnt(c));
+  h+=`<div class="clsbar wrap"><button data-cls="" class="${!f.cls?'on':''}">All <em>${kids}</em></button>${cs.map(c=>`<button data-cls="${esc(c)}" class="${f.cls===c?'on':''}">${esc(shortC(c))} <em>${cnt(c)}</em></button>`).join('')}</div>`;
+  if(f.cls){const ss=[...new Set(allM.filter(x=>x.cls===f.cls).map(x=>x.sec))].sort();if(ss.length>1)h+=`<div class="clsbar wrap">${['',...ss].map(s=>`<button data-fsec="${s}" class="${(f.sec||'')===s?'on':''}">${s?shortC(f.cls)+' '+s:'All sections'}</button>`).join('')}</div>`}
+  const q=low(f.q).trim();
+  let rows=[];fams.forEach(m=>{const focus=f.cls?m.filter(x=>x.cls===f.cls&&(!f.sec||x.sec===f.sec)):[m[0]];focus.forEach(x=>rows.push([x,m.filter(y=>y!==x)]))});
+  if(q)rows=rows.filter(([x,o])=>low([x.name].concat(o.map(y=>y.name)).join(' ')).includes(q));
+  rows.sort((a,b)=>clsIdx(a[0].cls)-clsIdx(b[0].cls)||String(a[0].sec).localeCompare(String(b[0].sec))||a[0].name.localeCompare(b[0].name));
+  const pill=x=>`<span class="sbn"><b>${esc(x.name)}</b><em>${esc(shortC(x.cls)+(x.sec?' '+x.sec:''))}</em></span>`;
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="fs" placeholder="Search a child's name" value="${esc(f.q||'')}"></label></div><p class="count">${f.cls?rows.length+' children in '+shortC(f.cls)+(f.sec?' '+f.sec:'')+' have a '+(f.rel==='sib'?'sibling':'cousin')+' at FIS':fams.length+' families · '+kids+' children'}${auto&&!f.cls?` · ${auto} found from the student list`:''}</p>`;
+  h+=`<div class="sb-pairs">${rows.slice(0,f.n||200).map(([x,o])=>`<div class="sbp">${pill(x)}<i>${f.rel==='sib'?'⇄':'↔'}</i><div class="sbo">${o.map(pill).join('')}</div></div>`).join('')||'<div class="card panel empty">None.</div>'}</div>${rows.length>(f.n||200)?'<button class="btn more" id="more2">Show more</button>':''}`;
+  $('#view').innerHTML=h;$('#ld').onclick=packFlow;
+  $$('[data-rel]').forEach(b=>b.onclick=()=>{f.rel=b.dataset.rel;f.cls='';f.sec='';draw()});
+  $$('[data-cls]').forEach(b=>b.onclick=()=>{f.cls=b.dataset.cls;f.sec='';draw()});$$('[data-fsec]').forEach(b=>b.onclick=()=>{f.sec=b.dataset.fsec;draw()});
+  $('#fs').onchange=e=>{f.q=e.target.value.trim();draw()};if($('#more2'))$('#more2').onclick=()=>{f.n=(f.n||200)+300;draw()};
+  $('#fx').onclick=()=>xlsx('FIS '+(f.rel==='sib'?'Siblings':'Cousins'),rows.map(([x,o],i)=>({'S.No':i+1,Student:x.name,Class:shortC(x.cls)+' '+(x.sec||''),[f.rel==='sib'?'Siblings':'Cousins']:o.map(y=>y.name+' ('+shortC(y.cls)+' '+(y.sec||'')+')').join(', ')})),'List');
+};
+
+/* ---------- Professions: one parent once, groups that follow the profession, strip view ---------- */
+const indOf2=p=>{const c=p.cat||'',o=low(p.org),oc=low(p.occ);
+  if(/homemaker/i.test(c)||/house ?wife|home ?maker/.test(oc))return 'Homemaker';
+  if(/business|self/i.test(c)||/business|bussiness|self/.test(oc))return 'Own business / Firm';
+  if(o){for(const[n,re] of IND)if(n!=='Own business / Firm'&&re.test(o))return n;if(/govt|government/.test(oc))return 'Government department';if(/private|pvt/.test(oc))return 'Private company';return 'Other organisation'}
+  if(/govt|government/.test(oc))return 'Government (department not given)';if(/private|pvt/.test(oc))return 'Private company';if(/doctor/.test(oc))return 'Hospital / Healthcare';if(/army|defen/.test(oc))return 'Defence';return 'Not stated'};
+const desOf2=p=>{if(/homemaker/i.test(p.cat||'')||/house ?wife|home ?maker/.test(low(p.occ)))return 'Homemaker';return desOf(p.pos)};
+parentsList=function(){const out={};D('stu').forEach(s=>{
+  [['Father',s.father,s.fmob||s.mobile,s.occ,s.forg,s.fpos,s.fqual,fCat(s),s.mother],['Mother',s.mother,s.mmobile||'',s.mocc,s.morg,s.mpos,s.mqual,mCat(s),s.father]].forEach(([who,n,mob,occ,org,pos,qual,cat,sp])=>{if(!n||nm(n).length<2)return;
+    const k=who+'|'+nm(n)+'|'+nm(sp||'');const p=out[k]=out[k]||{who,name:n,mob:'',occ:'',org:'',pos:'',qual:'',cat:'Not stated',addr:'',kids:[]};
+    if(!p.kids.some(x=>x.id===s.id))p.kids.push(s);
+    if(!p.mob&&mob)p.mob=String(mob);if(!p.occ&&occ)p.occ=occ;if(!p.org&&org)p.org=org;if(!p.pos&&pos)p.pos=pos;if(!p.qual&&qual)p.qual=qual;if((p.cat==='Not stated'||!p.cat)&&cat)p.cat=cat;if(!p.addr&&s.addr)p.addr=s.addr})});
+  return Object.values(out).map(p=>Object.assign(p,{ind:indOf2(p),des:desOf2(p),ql:qualOf(p.qual)}))};
+{const v0=vPro;vPro=function(){const f=S.f=S.f||{};f.pv=f.pv||'strip';v0();
+  const tl=$('#view .tools');if(tl)tl.insertAdjacentHTML('beforeend',`<div class="seg"><button data-pv="strip" class="${f.pv==='strip'?'on':''}">Strip</button><button data-pv="card" class="${f.pv==='card'?'on':''}">Cards</button></div>`);
+  $$('[data-pv]').forEach(b=>b.onclick=()=>{f.pv=b.dataset.pv;draw()});
+  if(f.pv!=='strip')return;const lst=$('#view .pr-list');if(!lst)return;
+  const A=parentsList().filter(p=>f.pw==='both'||p.who===(f.pw==='f'?'Father':'Mother'));const fl=['cat','ind','des','ql'];const q=low(f.q).trim();
+  const L=A.filter(p=>fl.every(k=>!f['p_'+k]||p[k]===f['p_'+k])&&(!q||low([p.name,p.org,p.pos,p.occ,p.qual,p.kids.map(k=>k.name).join(' ')].join(' ')).includes(q))).filter(p=>!f.cls||p.kids.some(k=>k.cls===f.cls))
+    .sort((a,b)=>low(a.org||'~').localeCompare(low(b.org||'~'))||low(a.pos).localeCompare(low(b.pos))||a.name.localeCompare(b.name));
+  lst.outerHTML=`<div class="pstrip"><div class="psh"><span>Parent</span><span>Organisation</span><span>Designation</span><span>Qualification</span><span>Child</span></div>${L.slice(0,f.n||150).map(p=>`<div class="psr ${p.who==='Mother'?'m':''}"><span class="pn"><i>${p.who==='Mother'?'M':'F'}</i><b>${esc(p.name)}</b>${p.mob?`<a href="tel:${esc(p.mob)}">${esc(p.mob)}</a>`:''}</span><span class="po">${esc(p.org||(p.cat!=='Not stated'?p.cat:'Not stated'))}</span><span class="pd">${esc(p.pos||p.occ||'—')}</span><span class="pq">${esc(p.qual||'—')}</span><span class="pk">${p.kids.map(k=>`<a href="#" data-c="stu" data-id="${esc(k.id)}">${esc(k.name.split(' ')[0])} <em>${esc(shortC(k.cls)+' '+(k.sec||''))}</em></a>`).join('')}</span></div>`).join('')||'<div class="card panel empty">No parents match.</div>'}</div>`;
+  const mb=$('#more');if(mb){if(L.length>(f.n||150)){mb.textContent='Show more ('+(L.length-(f.n||150))+')';mb.onclick=()=>{f.n=(f.n||150)+200;draw()}}else mb.remove()}
+  bindLi()}}
+
+/* ---------- Session 2027-28: seats PG 40, Nursery–UKG 105, totals row, compact top numbers ---------- */
+{const sc0=spCap;spCap=function(cls){const c=spCfg();if(c.cap[cls]!=null&&c.cap[cls]!=='')return +c.cap[cls];if(cls==='Play Group')return 40;return sc0(cls)}}
+{const v0=vSes;vSes=function(){v0();const f=S.f||{};const k=$('#view .kpis');if(k)k.classList.add('sstrip');
+  if(f.tab==='next'&&f._rows){const tb=$('#view .sp-t tbody');const nS=$$('#view .sp-t thead th').length-7;if(tb&&nS>=0){const R=f._rows;
+    const secT=Array.from({length:nS},(_,i)=>R.reduce((a,r)=>{const x=r.secs[i];return a+(x?x.n-x.req-x.app:0)},0));
+    const sum=k=>R.reduce((a,r)=>a+(+r[k]||0),0),free=R.reduce((a,r)=>a+Math.max(0,r.vac),0);
+    tb.parentElement.querySelectorAll('tr').forEach(tr=>[...tr.children].forEach((c,i)=>{if(i===1)c.classList.add('fromc');if(i>=2&&i<2+nS)c.classList.add('secc')}));
+    tb.insertAdjacentHTML('beforeend',`<tr class="tot"><td>Total</td><td></td>${secT.map(n=>`<td>${n}</td>`).join('')}<td>${sum('cont')}</td><td>${sum('req')?'−'+sum('req'):'·'}</td><td>${sum('app')?'−'+sum('app'):'·'}</td><td>${sum('cap')}</td><td><b class="vac p">${free}</b></td></tr>`);
+    [...tb.lastElementChild.children].forEach((c,i)=>{if(i===1)c.classList.add('fromc');if(i>=2&&i<2+nS)c.classList.add('secc')});
+    const tbl=tb.parentElement;if(f.showsec)tbl.classList.add('showsec');
+    if(innerWidth<900)tbl.closest('.panel').querySelector('h3').insertAdjacentHTML('afterend',`<div class="seg sptog"><button data-ssec="0" class="${f.showsec?'':'on'}">Totals</button><button data-ssec="1" class="${f.showsec?'on':''}">Section-wise</button></div>`);
+    $$('[data-ssec]').forEach(b=>b.onclick=()=>{f.showsec=b.dataset.ssec==='1';draw()})}}}}
+
+/* ---------- Transfer Certificate: cancel a case (all) or delete a wrong entry (Director) ---------- */
+{const v0=vTC;vTC=function(){v0();
+  $$('#view .tc-card').forEach(c=>{const r=c.querySelector('[data-tcr]');if(!r)return;const id=r.dataset.tcr,t=D('tc').find(x=>x.id===id);if(!t)return;
+    const lv=tcLeaving(t),iss=tcIssued(t);
+    c.insertAdjacentHTML('beforeend',`<div class="tc-ft">${lv&&!iss&&can('tc')?`<button data-tcx="${esc(id)}">Cancel case</button>`:''}${!lv&&can('tc')?`<button data-tco="${esc(id)}">Reopen case</button>`:''}${isAdmin()?`<button class="del" data-tcd="${esc(id)}">Delete</button>`:''}</div>`)});
+  $$('[data-tcx]').forEach(b=>b.onclick=()=>tcCancel(b.dataset.tcx));$$('[data-tco]').forEach(b=>b.onclick=()=>tcReopen(b.dataset.tco));$$('[data-tcd]').forEach(b=>b.onclick=()=>tcDel(b.dataset.tcd))}}
+function tcCancel(id){const t0=D('tc').find(x=>x.id===id);if(!t0)return;
+  sheet('Cancel TC case — '+t0.name,'The student stays. The case moves to the "Request withdrawn" tab and frees nothing in the seat plan.',`<div class="card fs"><div class="f"><label>Reason (optional)</label><input id="tcxr" placeholder="e.g. parents decided to continue"></div></div>`,`<button class="btn" id="cnl">Back</button><button class="btn pri" id="tcxok">Cancel the case</button>`);
+  $('#cnl').onclick=closeSheet;$('#tcxok').onclick=async()=>{const t=JSON.parse(JSON.stringify(t0));const r=$('#tcxr').value.trim();t.tcst='Request withdrawn (staying)';t.note=[t.note,`Cancelled by ${S.name} on ${fd(today())}${r?': '+r:''}`].filter(Boolean).join(' · ');await save('tc',t);toast('Case cancelled');closeSheet();draw()}}
+async function tcReopen(id){const t0=D('tc').find(x=>x.id===id);if(!t0)return;const t=JSON.parse(JSON.stringify(t0));t.tcst=t.appl?'TC application received':'TC request';await save('tc',t);toast('Case reopened');draw()}
+function tcDel(id){const t0=D('tc').find(x=>x.id===id);if(!t0)return;
+  sheet('Delete — '+t0.name,'Use this only for a wrong or duplicate entry. It cannot be undone.','<div class="card fs"><p class="note">The record is removed for everyone.</p></div>',`<button class="btn" id="cnl">Back</button><button class="btn red" id="tcdok">Delete record</button>`);
+  $('#cnl').onclick=closeSheet;$('#tcdok').onclick=async()=>{await remove('tc',id);toast('Record deleted');closeSheet();draw()}}
+
+/* ---------- look: FIS logo colours (crimson-pink, purple, sky, gold on navy) ---------- */
+{const st=document.createElement('style');st.textContent=`
+:root{--navy:#1e3159;--navy2:#2a4373;--navy3:#5f3685;--ink:#1b2440;--gold:#c98a1e;--gold2:#e7ae55;--gold3:#fcf1de;--blue:#2f8fc9;--blue2:#e2f1fb;--red:#c42a55;--red2:#fde6ed;--pink:#d33e64;--pink2:#fde7ee;--purple:#5f3685;--purple2:#efe7f6;--sky:#72b7e1;--bg:#f5f4f8}
+.side{background:linear-gradient(180deg,#1e3159 0%,#24396a 100%);border-right:0;box-shadow:inset -4px 0 0 0 #d33e64}
+.brand{border-bottom-color:rgba(255,255,255,.12)}.brand small{color:#f3b9c8}
+.nav button.on{background:#fff;color:#1e3159;box-shadow:inset 4px 0 0 #d33e64}.nav button.on .nic{background:var(--pink2);color:var(--pink)}.nav button em{background:var(--pink);color:#fff}
+.ngrp{color:#9fb0d6!important}
+.subtabs{background:#fff!important;border-bottom:1px solid #ebe8f0!important;box-shadow:0 2px 8px rgba(30,49,89,.05)!important;padding:8px 30px!important;gap:6px!important}
+.subtabs button{color:#4b5577!important;border:0!important;border-radius:20px!important;padding:7px 14px!important;background:#f3f1f7!important;font-size:13px!important}
+.subtabs button:hover{background:#ece8f3!important}
+.subtabs button.on{background:var(--pink)!important;color:#fff!important;box-shadow:0 3px 10px rgba(211,62,100,.3)!important}
+.btn.pri{background:var(--navy);border-color:var(--navy)}
+.btn.gold{background:var(--pink);border-color:var(--pink);color:#fff}
+.chip.on,.clsbar button.on,.seg button.on.pk{background:var(--pink)!important;border-color:var(--pink)!important;color:#fff!important}.chip.on em,.clsbar button.on em{color:#ffe3ea!important}
+.seg button.on{color:var(--pink)}
+.vh h1{color:var(--navy)}
+.kpi{border-top-width:4px}
+.pill.n{background:var(--purple);color:#fff}
+.segsw,.segov{display:none}
+.kmini{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.kmini .kpi{padding:10px 12px}.kmini .kpi b{font-size:22px;margin:3px 0 0}
+.sstrip{grid-template-columns:repeat(4,1fr)!important;gap:0!important;background:#fff;border-radius:14px;box-shadow:var(--sh);overflow:hidden}.sstrip .kpi{box-shadow:none;border-radius:0;border-top:0;border-left:1px solid #f0eef4;padding:10px 12px!important;border-bottom:3px solid var(--c)}.sstrip .kpi:first-child{border-left:0}.sstrip .kpi b{font-size:24px!important}.sstrip .kpi small{font-size:10.5px}
+.chipsel{height:32px;border:1px solid var(--line);border-radius:20px;padding:0 10px;font-weight:700;font-size:12px;background:#fff}
+.clsbar.wrap{flex-wrap:wrap;overflow:visible}
+/* classes table */
+.cm2{padding:6px;overflow-x:auto}.cm2t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cm2t th{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--mute);font-weight:800;padding:8px 6px;text-align:center;border-bottom:2px solid #eeeaf3}
+.cm2t th:first-child,.cm2t td:first-child{text-align:left;padding-left:10px}
+.cm2t td{text-align:center;padding:7px 6px;font-size:19px;font-weight:800;color:var(--navy);border-bottom:1px solid #f2f0f5}
+.cm2t td:first-child{font-size:14px;font-weight:800;color:#4b5577}.cm2t td.z{color:#cfd3de;font-weight:600}.cm2t td.t{color:var(--pink)}
+.cm2t tfoot td{border-top:2px solid var(--navy);border-bottom:0;background:#faf8fc;font-size:19px}.cm2t tfoot td:first-child{font-size:14px;color:var(--navy)}
+/* celebrations */
+.celrow{flex-wrap:wrap}.celrow .tx{min-width:170px}.celst{display:flex;gap:5px;flex-wrap:wrap}
+.celst button{border:1px solid #e3e0ea;background:#fff;border-radius:9px;padding:6px 9px;font-weight:800;font-size:11.5px;color:#4b5577}
+.celst button.on{background:var(--green2);border-color:#a7dcb8;color:var(--green)}.celst button.na{background:#eef0f4;border-color:#dfe2e8;color:#8a92a6;text-decoration:none}
+/* professions strip */
+.pstrip{background:#fff;border-radius:14px;border:1px solid #ece9f1;overflow:hidden}
+.psh,.psr{display:grid;grid-template-columns:1.3fr 1.5fr 1.1fr .9fr 1.2fr;gap:10px;padding:8px 12px;align-items:center}
+.psh{background:#f6f4f9;font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--mute);position:sticky;top:0}
+.psr{border-top:1px solid #f1eff5;font-size:12.5px}.psr .pn{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.psr .pn i{font-style:normal;width:18px;height:18px;border-radius:5px;background:var(--navy);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center}
+.psr.m .pn i{background:var(--pink)}.psr .pn a{font-size:11px;color:var(--mute);text-decoration:none;font-weight:700}.psr .po{font-weight:800;color:var(--navy)}.psr .pd{color:#4b5577;font-weight:700}.psr .pq{color:var(--mute);font-weight:600}
+.psr .pk{display:flex;gap:4px;flex-wrap:wrap}.psr .pk a{font-size:11px;font-weight:800;background:var(--purple2);color:var(--purple);border-radius:7px;padding:2px 6px;text-decoration:none}.psr .pk a em{font-style:normal;opacity:.7}
+/* TC footer */
+.sptog{margin:0 0 8px}
+.tc-ft{display:flex;gap:6px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}.tc-ft button{border:1px solid #e3e0ea;background:#fff;border-radius:9px;padding:5px 11px;font-weight:800;font-size:12px;color:#4b5577}.tc-ft button.del{color:var(--red);border-color:#f5c9d5}
+.dq-wait{margin-bottom:12px;border-left:4px solid var(--gold2)}
+@media (max-width:899px){
+  .topbar{background:#1e3159!important;padding:9px 10px!important;gap:8px!important;border-bottom:4px solid transparent;border-image:linear-gradient(90deg,#d33e64 0 25%,#5f3685 25% 50%,#72b7e1 50% 75%,#e7ae55 75% 100%) 1;min-height:58px}
+  .topbar img{width:36px;height:36px}
+  .topbar .who{display:none!important}
+  .segsw{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;border:0;background:rgba(255,255,255,.1);border-radius:12px;padding:5px 12px 6px;color:#fff;text-align:left;position:relative}
+  .segsw small{font-size:9px;letter-spacing:1.6px;text-transform:uppercase;color:#f3b9c8;font-weight:800}
+  .segsw b{display:flex;align-items:center;gap:5px;font:800 15.5px/1.2 Manrope,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .segsw em{position:absolute;top:6px;right:8px;font-style:normal;background:var(--pink);color:#fff;font-size:10px;font-weight:800;border-radius:10px;padding:1px 6px}
+  .topbar .gsb{flex:none}
+  .mtabs{display:none!important}
+  .subtabs{position:sticky!important;top:62px!important;display:flex!important;flex-wrap:wrap!important;overflow:visible!important;padding:8px 10px!important;gap:6px!important;z-index:25}
+  .subtabs button{padding:6px 12px!important;font-size:12.5px!important;flex:none}
+  .segov{display:block;position:fixed;inset:0;background:rgba(18,26,52,.45);z-index:90;animation:fi .15s}
+  .segpan{position:absolute;left:0;right:0;top:0;background:#fff;border-radius:0 0 20px 20px;padding:12px 12px 14px;box-shadow:0 12px 30px rgba(0,0,0,.2);max-height:92vh;overflow:auto}
+  .segph{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px}.segph b{font:800 15px Manrope,system-ui;color:var(--navy)}.segph button{border:0;background:#f1eff5;border-radius:10px;width:34px;height:34px;font-size:15px}
+  .seggrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .seggrid button{position:relative;display:flex;align-items:center;gap:9px;border:1px solid #ece9f1;background:#fff;border-radius:14px;padding:11px 10px;text-align:left;font-weight:800;font-size:13px;color:var(--navy);min-height:56px}
+  .seggrid .sgi{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--sc) 14%,#fff);color:var(--sc)}
+  .seggrid button.on{border-color:var(--pink);box-shadow:0 0 0 2px var(--pink2);background:#fff8fa}
+  .seggrid em{position:absolute;top:6px;right:7px;font-style:normal;background:var(--pink);color:#fff;font-size:10px;border-radius:10px;padding:0 6px}
+  .segme{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 4px 0;border-top:1px solid #f0eef4;font-size:12px;font-weight:700;color:var(--mute)}
+  .segme button{border:1px solid #e3e0ea;background:#fff;border-radius:9px;padding:6px 12px;font-weight:800;font-size:12px;color:var(--red)}
+  .view{padding:14px 12px 110px!important}
+  .vh{gap:8px;margin-bottom:12px}.vh h1{font-size:21px!important;line-height:1.2}.vh p{font-size:12px}
+  .vh .act{margin-left:0;width:100%}.vh .act .btn{padding:7px 11px;font-size:12.5px}
+  .btn{padding:8px 12px}
+  .kpis{grid-template-columns:1fr 1fr!important;gap:8px!important;margin-bottom:12px}
+  .kpi{padding:10px 12px 10px!important;border-radius:13px}.kpi span{font-size:10px;letter-spacing:.4px}.kpi b{font-size:22px!important;margin:3px 0 1px!important}.kpi small{font-size:11px;line-height:1.3;display:block}
+  .kmini{grid-template-columns:repeat(2,1fr)!important}
+  .kpis.sstrip{grid-template-columns:repeat(4,1fr)!important}.sstrip .kpi{padding:8px 6px!important}.sstrip .kpi span{font-size:8.5px;letter-spacing:.2px}.sstrip .kpi b{font-size:19px!important}.sstrip .kpi small{display:none}
+  .tools select,.tools input[type=date]{flex:1 1 40%;max-width:none;min-width:0}
+  .search{flex:1 1 100%}
+  .row{flex-wrap:wrap;padding:11px 12px}.row .rt{flex-direction:row;flex-wrap:wrap;align-items:center;width:100%;padding-left:50px;gap:6px}.row .rt small{font-size:11px}
+  .row .tx b{white-space:normal}
+  .panel{padding:13px 13px}.panel h3{flex-wrap:wrap;font-size:16px}.panel h3 em{margin-left:0;width:100%;font-size:11px;line-height:1.35}
+  .tw{max-height:none}
+  .tcpipe{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}.tcpipe>i{display:none!important}.tcpipe>button{width:auto!important;min-width:0!important}.tcpipe .tcfee{grid-column:1/-1;margin:0!important;width:auto!important}
+  .sp-t{font-size:12px}.sp-t td,.sp-t th{padding:6px 4px!important;white-space:nowrap}.sp-t th{white-space:normal!important;font-size:9.5px!important;line-height:1.2;vertical-align:bottom}.sp-t:not(.showsec) .spcap{width:46px}.sp-t:not(.showsec) .fr{display:none}
+  .psh{display:none}.psr{grid-template-columns:1fr auto;gap:2px 10px;padding:9px 12px}.psr .pn,.psr .po,.psr .pk{grid-column:1/-1}.psr .pq{text-align:right;font-size:11.5px}.psr .pk{margin-top:3px}
+  .sp-t:not(.showsec) .secc,.sp-t:not(.showsec) .fromc{display:none}
+  .cm2t td{font-size:17px;padding:7px 3px}.cm2t th{padding:7px 3px}
+  .seg{max-width:100%}
+  .banner{margin:10px 12px 0}
+}`;document.head.appendChild(st)}
+
+/* ---------- Pre-Admission Form (FIS printed form): every box has its own field, and the scan reads the form by its printed labels ---------- */
+{const add=(after,list)=>{const i=F.enq.findIndex(f=>f.k===after);F.enq.splice(i+1,0,...list)};
+ add('pct',[{g:'Student',k:'flang',l:'Foreign language learnt before'},{g:'Student',k:'ld',l:'Learning disability'},{g:'Student',k:'med',l:'Medical condition / allergy'},{g:'Student',k:'more',l:'More about the child (from parents)',t:'area'}]);
+ const sc=F.enq.find(f=>f.k==='school');if(sc){sc.l='Previous school and city';sc.a=(sc.a||[]).concat(['previous school and city','previous school'])}
+ add('sib',[{g:'Enquiry',k:'sibname',l:'Sibling studying in FIS (name)'}]);
+ F.enq.splice(F.enq.findIndex(f=>f.k==='date'),0,{g:'Enquiry',k:'srno',l:'Form Sr. No.'});
+ add('by',[{g:'Office use',k:'offmeet',l:'Met the admission counsellor',t:'yn'},{g:'Office use',k:'offtest',l:'Entrance test taken',t:'yn'},{g:'Office use',k:'offform',l:'Admission form issued',t:'yn'},{g:'Office use',k:'crem',l:"Counsellor's remarks",t:'area'}]);}
+const tcase=s=>/[a-z]/.test(s)?s:s.toLowerCase().replace(/(^|[\s\-\/.(])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+const isFisForm=t=>/pre[\s-]*admission/i.test(t)&&/seeking\s+admission|details\s+of\s+the\s+(child|parents)|admission\s+counsellor/i.test(t);
+function fisParse(text,W){
+  const T=text.replace(/\r/g,'').replace(/[ \t]+/g,' ');let n=0;
+  const A=[['srno',/sr\.?\s*no\.?/gi],['date',/\bdate\b(?!\s*of\s*birth)/gi],['name',/(?<!['’`]s\s{0,2})\bname\b(?!\s+of\b)/gi],['dob',/date\s*of\s*birth/gi],['gender',/\bgender\b/gi],['male',/(?<!fe)\bmale\b/gi],['female',/\bfemale\b/gi],['age',/\bage\b/gi],['cls',/seeking\s+admission\s+to\s+grade/gi],['addr',/\baddress\b/gi],['school',/previous\s+school(\s+and\s+city)?/gi],['flang',/any\s+foreign\s+language\s+learnt\s+before/gi],['sibname',/name\s+of\s+sibling\s+studying\s+in\s+fis(\s*\(if\s*any\))?/gi],['ld',/any\s+learning\s+disability/gi],['med',/any\s+medical\s+condition\s*\/?\s*allergy/gi],['more',/anything\s+more\s+about\s+the\s+child(\s+you\s+would\s+want\s+us\s+to\s+know)?/gi],
+    ['par',/details\s+of\s+the\s+parents\s*:?/gi],['father',/father['’`]?s\s+name/gi],['mother',/mother['’`]?s\s+name/gi],['occ',/\boccupation\b/gi],['o1',/self[\s-]*employed\s*\(?\s*business\s*\)?/gi],['o2',/private\s+service/gi],['o3',/govt\.?\s*employee|government\s+employee/gi],['o4',/armed\s+forces/gi],['o5',/\bothers\b/gi],['org',/\borgani[sz]ation\b/gi],['pos',/\bdesignation\b/gi],['mob',/contact\s*no\.?/gi],
+    ['office',/only\s+for\s+office\s+use\s*:?/gi],['offmeet',/meeting\s+with\s+the\s+admission\s+counsellor/gi],['offtest',/entrance\s+test\s+taken/gi],['offform',/admission\s+form(?!\s*$)/gi],['addl',/additional\s+remarks/gi],['crem',/counsellor['’`]?s\s+remarks/gi],['instr',/instructions\s*-|details\s+of\s+the\s+child\s*:?|welcome!?|thank\s+you\s+for\s+visiting[^\n]*|help\s+us\s+know[^\n]*|transforming\s+responsibly|pre[\s-]*admission\s*form/gi]];
+  const M=[];A.forEach(([k,re])=>{let m;re.lastIndex=0;while((m=re.exec(T))){M.push({k,s:m.index,e:m.index+m[0].length});if(!m[0].length)re.lastIndex++}});
+  M.sort((a,b)=>a.s-b.s);const ok=M.filter((m,i)=>!M.some((x,j)=>j!==i&&x.s<=m.s&&x.e>=m.e&&(x.e-x.s)>(m.e-m.s)));
+  const val=m=>{const nx=ok.find(x=>x.s>=m.e);return T.slice(m.e,nx?nx.s:T.length)};
+  const pos=k=>(ok.find(x=>x.k===k)||{}).s;const P=pos('par'),Fa=pos('father'),Mo=pos('mother'),Of=pos('office');
+  const inR=(m,a,b)=>(a==null||m.s>=a)&&(b==null||m.s<b);
+  const first=(k,a,b)=>ok.find(m=>m.k===k&&inR(m,a,b));
+  const clean=v=>String(v||'').replace(/[_|—–\-=.:;,]{2,}/g,' ').replace(/^[\s_|—–\-=.:;,]+|[\s_|—–\-=:;,]+$/g,'').replace(/\s+/g,' ').trim();
+  const na=v=>/^(n\s*[\/|i1l]?\s*a|nil|none|not\s+applicable|-+)$/i.test(v);
+  const set=(k,v)=>{v=clean(v);if(!v||W[k])return;W[k]=v;n++};
+  const get=(k,a,b)=>{const m=first(k,a,b);return m?clean(val(m)):''};
+  /* child */
+  const cEnd=P!=null?P:Fa;
+  set('srno',(get('srno')||'').replace(/[^\dA-Za-z\/-]/g,''));
+  const dt=normDate(get('date').replace(/\s+/g,''));if(/^\d{4}-\d\d-\d\d$/.test(dt))set('date',dt);
+  const nmv=get('name',null,cEnd);if(nmv&&!na(nmv))set('name',tcase(nmv));
+  const dob=normDate(get('dob').replace(/\s+/g,''));if(/^\d{4}-\d\d-\d\d$/.test(dob))set('dob',dob);
+  const tick=s=>/[✓✔√☑✅]|(^|\s)[vVyY/✗xX](\s|$)|\[\s*[vVxX✓✔/]\s*\]/.test(s),box=s=>/☐|□|\[\s*\]|\|\s*_*\s*\||\(\s*\)/.test(s);
+  const pick=(opts)=>{const t=opts.filter(o=>tick(o.v));if(t.length===1)return t[0].k;const e=opts.filter(o=>!box(o.v));if(e.length===1&&opts.some(o=>box(o.v)))return e[0].k;return ''};
+  const ml=first('male',null,cEnd),fl=first('female',null,cEnd);if(ml&&fl){const g=pick([{k:'Male',v:val(ml)},{k:'Female',v:val(fl)}]);if(g)set('gender',g)}
+  const cl=get('cls');if(cl){const c=normClass(cl.replace(/(\d+)\s*(st|nd|rd|th)\b/i,'$1'));if(CLASSES.includes(c))set('cls',c)}
+  const ad=get('addr',null,cEnd);if(ad&&!na(ad))set('addr',tcase(ad));
+  const ps=get('school',null,cEnd);if(ps&&!na(ps))set('school',tcase(ps));
+  [['flang','flang'],['ld','ld'],['med','med'],['more','more']].forEach(([a,k])=>{const v=get(a,null,cEnd);if(v)set(k,na(v)?'No':/^no\.?$/i.test(v)?'No':tcase(v))});
+  const sb=get('sibname',null,cEnd);if(sb){if(na(sb)||/^no\.?$/i.test(sb)){if(!W.sib){W.sib='No';n++}}else{set('sibname',tcase(sb));if(!W.sib){W.sib='Yes';n++}}}
+  /* parents */
+  const OPT=[['o1','Self-employed (Business)','Business / Self-employed'],['o2','Private Service','Private Service'],['o3','Govt. Employee','Government Service'],['o4','Armed Forces','Defence'],['o5','Others','Other']];
+  const parent=(a,b,nk,ock,cat,org,ps2,mob)=>{if(a==null)return;const nmv=get(nk,a,b);if(nmv&&!na(nmv))set(nk,tcase(nmv));
+    const os=OPT.map(([k,l,c])=>{const m=first(k,a,b);return m?{k:l,c,v:val(m)}:null}).filter(Boolean);
+    if(os.length>=3){const ch=pick(os);if(ch){const o=os.find(x=>x.k===ch);if(!W[ock]){W[ock]=o.k;n++}if(!W[cat]){W[cat]=o.c;n++}}}
+    const og=get('org',a,b);if(og&&!na(og))set(org,tcase(og));const de=get('pos',a,b);if(de&&!na(de))set(ps2,de);
+    const mb=(get('mob',a,b).replace(/\D/g,'').match(/[6-9]\d{9}/)||[''])[0];if(mb)set(mob,mb)};
+  parent(Fa,Mo!=null&&Mo>Fa?Mo:Of,'father','occ','focat','forg','fpos','fmob');
+  parent(Mo,Of,'mother','mocc','mocat','morg','mpos','mmobile');
+  if(W.focat&&W.occ==='Others'&&W.fpos)W.focat=occCat(W.fpos,W.forg,W.fpos)||W.focat;
+  if(!W.mobile&&W.fmob){W.mobile=W.fmob;n++}
+  /* office use */
+  if(Of!=null){const os=[['offmeet','offmeet'],['offtest','offtest'],['offform','offform']].map(([a,k])=>{const m=first(a,Of);return m?{k,v:val(m)}:null}).filter(Boolean);
+    os.forEach(o=>{if(!W[o.k]&&tick(o.v)){W[o.k]='Yes';n++}});
+    const cr=[get('addl',Of),get('crem',Of)].filter(v=>v&&!na(v)).join(' · ');if(cr)set('crem',cr)}
+  if(!W.src){W.src=(F.enq.find(f=>f.k==='src').o||[]).find(o=>/walk/i.test(o))||'';if(W.src)n++}
+  return n}
+{const p0=parseScan;parseScan=function(c,text,W){if(c==='enq'&&isFisForm(text)){const n=fisParse(text,W);if(!W.email){const m=text.match(/[\w.+-]+@[\w-]+\.[\w.]+/);if(m)W.email=m[0]}return n}return p0(c,text,W)}}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
