@@ -3183,6 +3183,78 @@ function tcRemark(id){const t0=D('tc').find(x=>x.id===id);if(!t0)return;
 .tc-rm{margin-top:7px;font-size:13px;border-top:1px dashed #e6e8ef;padding-top:6px;cursor:pointer}.tc-rm .add{color:#94a3b8}
 `;document.head.appendChild(st)}
 
+/* ================= Front Desk Query (FO → Parent Connect) + Office Meetings for monitoring (26 Dec 2026) ================= */
+/* Front Desk Query: queries written here go to Parent Connect (existing pcPush, source 'Desk', id fo_<id>); listed first */
+{const d=NAV.find(x=>x[0]==='desk');if(d){d[1]='Front Desk Query';d[3]=['desk','fou','cel'].filter(v=>d[3].includes(v)||v==='desk')}}
+Object.assign(VLBL,{desk:'Queries → Parent Connect',fou:'Updates in Parent Connect',cel:'Celebrations'});
+{const dk=F.desk.find(f=>f.k==='t');if(dk)dk.l='Query / information for Parent Connect';}
+
+Object.assign(MODS.desk,{name:'Front Desk Queries',one:'Query'});
+{const v1=vFou;vFou=function(){v1();const n=$('#fdnote');if(n)n.textContent='What Parent Connect shows for front-office queries. To send a new query, use Queries → Parent Connect.'}}
+/* ---------- Office Meetings ---------- */
+const M_AREA={'Academic concern':'Academics','Meeting with teacher':'Academics','Behaviour / discipline':'Behaviour','Health':'Health','Transport':'Transport','Fee':'Fee','Admission':'Admission','TC / leaving':'TC / leaving','Certificate / documents':'Documents','Complaint':'Complaint','Feedback / appreciation':'Appreciation','Other':'Other'};
+const mArea=r=>M_AREA[r.agenda]||r.agenda||'Not set';
+const M_OUT=['Resolved in the meeting','Action promised to parent','Referred to teacher / coordinator','Escalated to Director','Parent not satisfied','Information only — no action'];
+{const i=F.meet.findIndex(f=>f.k==='pcPost');if(i>=0&&!F.meet.some(f=>f.k==='outc'))F.meet.splice(i,0,{g:'Action',k:'outc',l:'Outcome of the meeting',t:'sel',o:M_OUT},{g:'Action',k:'closed',l:'Case closed on',t:'date'})}
+const mActs=r=>((r.p||{}).acts||[]);
+const mWho=r=>DIR_RE.test(r.with||'')?'Director':/principal/i.test(r.with||'')?'Principal':/teacher|coordinator|pl\b|program|floor|manager|dean/i.test(r.with||'')?'Teacher / coordinator':r.with?'Other staff':'Not recorded';
+const mVisits=r=>D('meet').filter(x=>(r.adm&&x.adm===r.adm)||(r.sname&&low(x.sname)===low(r.sname)&&x.cls===r.cls)).length;
+/* state of a case, from the Director's point of view */
+function mState(r){if(r.st==='Closed')return r.outc==='Parent not satisfied'?'Closed — parent not satisfied':'Resolved';if(meetLate(r))return 'Action overdue';if(r.action||r.owner)return mActs(r).length?'Action in progress':'Action decided, not started';return 'No decision recorded'}
+const M_STC={'No decision recorded':'#64748b','Action decided, not started':'#C99A2E','Action in progress':'#2E7DAF','Action overdue':'#D23D3D','Resolved':'#2E8C5E','Closed — parent not satisfied':'#9B4F96'};
+const mDays=r=>{const a=new Date((r.date||today())+'T00:00:00'),b=new Date(((r.st==='Closed'&&(r.closed||(r.upd||'').slice(0,10)))||today())+'T00:00:00');return Math.max(0,Math.round((b-a)/86400000))};
+vMeet=function(){
+  const f=S.f=S.f||{};const all=D('meet');
+  const inCal=all.filter(r=>calHit(f,[r.date].concat(mActs(r).map(a=>a.d))));
+  const lens=[['open','Needs attention',r=>r.st!=='Closed'],['late','Action overdue',meetLate],['repeat','Repeat visits',r=>mVisits(r)>1],['esc','Escalated / complaints',r=>r.agenda==='Complaint'||r.outc==='Escalated to Director'||r.outc==='Parent not satisfied'],['done','Resolved',r=>r.st==='Closed'],['all','All meetings',()=>1]];
+  f.lens=f.lens||'open';const LN=lens.find(x=>x[0]===f.lens)||lens[0];
+  const base=inCal.filter(LN[2]);
+  const q=low(f.q).trim();
+  const L=base.filter(r=>(!f.cls||r.cls===f.cls)&&(!f.area||mArea(r)===f.area)&&(!f.who||mWho(r)===f.who)&&(!q||low([r.sname,r.pname,r.mobile,r.cls,r.sec,r.adm,r.agenda,r.with,r.details,r.remark,r.action,r.owner].join(' ')).includes(q)))
+    .sort((a,b)=>{const pa=a.st==='Closed'?1:0,pb=b.st==='Closed'?1:0;return pa-pb||(meetLate(b)?1:0)-(meetLate(a)?1:0)||String(b.date||'').localeCompare(String(a.date||''))});
+  /* insight strip for the chosen period */
+  const P=inCal,closed=P.filter(r=>r.st==='Closed'),avg=closed.length?(closed.reduce((a,r)=>a+mDays(r),0)/closed.length).toFixed(1):'—';
+  const ac={};P.forEach(r=>{const k=mArea(r);ac[k]=(ac[k]||0)+1});const topA=Object.entries(ac).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const per={all:'all dates',today:'today',week:'last 7 days',month:'this month',days:'picked dates'}[(f.cal||{}).mode||'all'];
+  let h=head('Office Meetings','Who met whom, for which child and class, why, what was decided and what was finally done',`<button class="btn" id="exp">${ic('down',16)} Download</button><button class="btn gold" id="mwa">WhatsApp summary</button><button class="btn pri" id="add">${ic('plus',16)} New meeting</button>`);
+  h+=`<div class="m-ins"><div><b>${P.length}</b><span>meetings · ${per}</span></div><div><b>${P.length?Math.round(closed.length*100/P.length):0}%</b><span>resolved</span></div><div><b>${avg}</b><span>days to close on average</span></div><div><b>${P.filter(r=>r.st!=='Closed').length}</b><span>still open</span></div><div class="wide"><span>Top concerns</span>${topA.map(([k,n])=>`<a href="#" data-area="${esc(k)}">${esc(k)} <em>${n}</em></a>`).join('')||'<i>—</i>'}</div></div>`;
+  h+=calBar(f);
+  h+=`<div class="m-lens">${lens.map(([k,l,fn])=>`<button data-lens="${k}" class="${f.lens===k?'on':''} ${k==='late'?'r':''}"><b>${inCal.filter(fn).length}</b><span>${l}</span></button>`).join('')}</div>`;
+  h+=clsBar(f,base,r=>r.cls);
+  const areas=[...new Set(base.map(mArea))].sort((a,b)=>base.filter(r=>mArea(r)===b).length-base.filter(r=>mArea(r)===a).length);
+  h+=`<div class="m-facet"><span>Concern</span><div class="chips">${areas.map(a=>`<button class="chip ${f.area===a?'on':''}" data-area="${esc(a)}">${esc(a)}<em>${base.filter(r=>mArea(r)===a).length}</em></button>`).join('')}</div></div>`;
+  const whos=['Director','Principal','Teacher / coordinator','Other staff'].filter(w=>base.some(r=>mWho(r)===w));
+  h+=`<div class="m-facet"><span>Met with</span><div class="chips">${whos.map(w=>`<button class="chip ${f.who===w?'on':''}" data-who="${esc(w)}">${esc(w)}<em>${base.filter(r=>mWho(r)===w).length}</em></button>`).join('')}</div></div>`;
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search child, parent, mobile, remark…" value="${esc(f.q||'')}"></label>${f.cls||f.area||f.who||f.q?'<button class="btn sm" id="mclr">Clear filters</button>':''}</div>`;
+  h+=L.length?`<div class="m-list">${L.slice(0,f.n||80).map(r=>{const s=mState(r),v=mVisits(r),acts=mActs(r);return `<div class="m-card2" style="--sc:${M_STC[s]}" data-c="meet" data-id="${esc(r.id)}">
+    <div class="m2-top"><div><b>${esc(r.sname||r.pname||'Visitor')}</b>${r.cls?`<span class="m-cls">${esc(shortC(r.cls)+' '+(r.sec||''))}</span>`:''}${v>1?`<span class="m-cls v">${ordn(v)} visit</span>`:''}</div><span class="m2-st">${esc(s)}</span></div>
+    <div class="m2-line">${fd(r.date)} · ${esc(r.pname?r.pname+(r.rel?' ('+r.rel+')':''):'')}${r.with?' · met <b>'+esc(r.with)+'</b>':''} · <span class="m2-area">${esc(mArea(r))}</span></div>
+    ${r.details?`<p class="m-rm"><b>Discussed:</b> ${esc(r.details)}</p>`:''}${r.remark?`<p class="m-rm"><b>Remark:</b> ${esc(r.remark)}</p>`:''}
+    ${(r.action||acts.length)?`<div class="m-act">${r.action?`<div><b>Action decided:</b> ${esc(r.action)}${r.owner?' — '+esc(r.owner):''}${r.due?' · by '+fds(r.due):''}</div>`:''}${acts.slice(-2).map(a=>`<div class="done"><b>Action taken ${fds(a.d)}:</b> ${esc(a.n)}</div>`).join('')}</div>`:''}
+    <div class="m2-out">${r.outc?`<b>Outcome:</b> ${esc(r.outc)}`:r.st==='Closed'?'<b>Outcome:</b> closed':'<i>Outcome not recorded yet</i>'}${r.st==='Closed'?` · closed in ${mDays(r)} day${mDays(r)===1?'':'s'}`:` · open ${mDays(r)} day${mDays(r)===1?'':'s'}`}</div></div>`}).join('')}</div>${L.length>(f.n||80)?`<button class="btn more" id="more">Show more (${L.length-(f.n||80)})</button>`:''}`:'<div class="card panel empty">No meetings here.</div>';
+  $('#view').innerHTML=h;bindLi();calBind(f);clsBind(f);
+  $$('[data-lens]').forEach(b=>b.onclick=()=>{f.lens=b.dataset.lens;draw()});
+  $$('[data-area]').forEach(b=>b.onclick=e=>{e.preventDefault();f.area=f.area===b.dataset.area?'':b.dataset.area;draw()});
+  $$('[data-who]').forEach(b=>b.onclick=()=>{f.who=f.who===b.dataset.who?'':b.dataset.who;draw()});
+  if($('#mclr'))$('#mclr').onclick=()=>{f.cls=f.area=f.who=f.q='';draw()};if($('#more'))$('#more').onclick=()=>{f.n=(f.n||80)+100;draw()};
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const q=$('#q');q.focus();q.setSelectionRange(q.value.length,q.value.length)},250)};
+  $('#add').onclick=()=>openRec('meet',null);$('#exp').onclick=()=>exportX('Office Meetings','meet',L);
+  $('#mwa').onclick=()=>{let s=`*FIS — Office meetings (${per})*\n${L.length} meeting${L.length===1?'':'s'} · ${L.filter(r=>r.st!=='Closed').length} open\n`;
+    L.forEach((r,i)=>{s+=`\n${i+1}. *${r.sname||r.pname||'Visitor'}*${r.cls?' ('+shortC(r.cls)+' '+(r.sec||'')+')':''} — ${fds(r.date)}\n   ${mArea(r)}${r.with?' · met '+r.with:''}\n${r.details?'   Discussed: '+r.details+'\n':''}${r.action?'   Action: '+r.action+(r.owner?' — '+r.owner:'')+'\n':''}   ${mState(r)}${r.outc?' · '+r.outc:''}\n`});
+    shareText('Office meetings — WhatsApp text',L.length?s.trim():'No meetings in this view.')};
+};
+/* when a case is closed, note the date */
+{const sv=save;save=async function(c,r){if(c==='meet'&&r&&r.st==='Closed'&&!r.closed)r.closed=today();if(c==='meet'&&r&&r.st!=='Closed'&&r.closed)r.closed='';return sv(c,r)}}
+{const st=document.createElement('style');st.textContent=`
+.m-ins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 2fr;gap:8px;margin-bottom:12px}.m-ins>div{background:#fff;border:1px solid #e6e8ef;border-radius:12px;padding:9px 12px}.m-ins b{display:block;font-size:22px;color:var(--navy)}.m-ins span{font-size:11.5px;color:#64748b;font-weight:700}.m-ins .wide span{display:block;margin-bottom:4px}.m-ins .wide a{display:inline-block;margin:2px 4px 0 0;font-size:12px;font-weight:800;background:#f1f3f8;color:#1F2D5A;border-radius:8px;padding:3px 8px;text-decoration:none}.m-ins .wide em{font-style:normal;color:#94a3b8}
+@media(max-width:700px){.m-ins{grid-template-columns:repeat(2,1fr)}.m-ins .wide{grid-column:1/-1}}
+.m-lens{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:4px 0 10px}.m-lens button{background:#fff;border:1px solid #e6e8ef;border-radius:11px;padding:7px 9px;text-align:left;cursor:pointer;font:inherit}.m-lens b{display:block;font-size:19px;color:var(--navy)}.m-lens span{font-size:11.5px;font-weight:700;color:#475569}.m-lens .r b{color:#b42318}.m-lens button.on{background:var(--navy)}.m-lens button.on b,.m-lens button.on span{color:#fff}
+@media(max-width:700px){.m-lens{grid-template-columns:repeat(3,1fr)}}
+.m-facet{display:flex;gap:8px;align-items:flex-start;margin-bottom:4px}.m-facet>span{flex:none;width:70px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;padding-top:8px}.m-facet .chips{margin:0}
+.m-card2{background:#fff;border:1px solid #e6e8ef;border-left:5px solid var(--sc);border-radius:13px;padding:10px 13px;cursor:pointer}.m2-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.m2-top b{font-size:15.5px}.m2-st{flex:none;font-size:11px;font-weight:800;color:#fff;background:var(--sc);border-radius:20px;padding:3px 9px}
+.m2-line{font-size:12.5px;color:#475569;margin-top:3px}.m2-area{font-weight:800;color:#1F2D5A}.m2-out{margin-top:7px;padding-top:6px;border-top:1px dashed #e6e8ef;font-size:12.5px;color:#334155}.m2-out i{color:#94a3b8}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
