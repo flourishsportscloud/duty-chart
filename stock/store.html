@@ -4297,6 +4297,23 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       return { doc: function (id) { return db.doc('requests/' + (id || newId())); } };
     }
   };
+  var _fixedParts = {};
+  async function fixPartials() {
+    if (!isFinR()) return;
+    for (var n = 0; n < S.items.length; n++) {
+      var r = S.items[n]; if (r.kind !== 'purchase' || _fixedParts[r.id]) continue;
+      var idx = -1; (r.items || []).forEach(function (it, i) { if (idx < 0 && it.state === 'purchased' && it.pay !== 'vendor' && it.recvQty != null && it.recvQty !== '' && Number(it.recvQty) > 0 && Number(it.recvQty) < Number(it.qty) && !it.part) idx = i; });
+      if (idx < 0) continue; _fixedParts[r.id] = 1;
+      try {
+        var now = new Date().toISOString(), actor = me(), items = r.items.map(function (x) { return Object.assign({}, x); }), it = items[idx], oq = Number(it.qty), rq = Number(it.recvQty);
+        var rest = restOf(Object.assign({}, it), round2(oq - rq)), mj = -1;
+        items.forEach(function (y, j) { if (mj < 0 && j !== idx && y.state === 'pending' && y.item === it.item && (y.unit || '') === (it.unit || '')) mj = j; });
+        it.qty = rq; it.part = 1; it.received = true; if (it.lineTotal != null && rq > 0) it.price = round2(Number(it.lineTotal) / rq);
+        if (mj >= 0) items[mj] = Object.assign({}, items[mj], { qty: round2((Number(items[mj].qty) || 0) + Number(rest.qty)), part: 1 }); else items.push(rest);
+        await db.doc('requests/' + r.id).update(applyItems(r, items, [{ at: now, by: actor, kind: 'event', text: it.item + ' · bought ' + rq + ' of ' + oq + ' · remaining ' + round2(oq - rq) + ' moved back to the buy list' }], now, actor));
+      } catch (er) { /* try again next time the app opens */ }
+    }
+  }
   function applyState(st) {
     if (!st || !st.me) { logout(true); return; }
     ME = st.me; USERS = st.users || []; lastRev = st.rev || '';
@@ -4309,6 +4326,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     $('#teambtn').textContent = 'Team logins' + (USERS.some(function (u) { return u.status === 'pending'; }) ? ' (new)' : '');
     $('#authwrap').hidden = true;
     if (st.items) onData({ docs: st.items.map(function (r) { return { id: r.id, data: function () { return r; } }; }) });
+    setTimeout(fixPartials, 600);
     if (!pollTimer) { pollTimer = setInterval(poll, 20000); document.addEventListener('visibilitychange', poll); }
   }
   function poll() {
