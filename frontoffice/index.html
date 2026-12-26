@@ -3809,6 +3809,148 @@ function fisParse(text,W){
   return n}
 {const p0=parseScan;parseScan=function(c,text,W){if(c==='enq'&&isFisForm(text)){const n=fisParse(text,W);if(!W.email){const m=text.match(/[\w.+-]+@[\w-]+\.[\w.]+/);if(m)W.email=m[0]}return n}return p0(c,text,W)}}
 
+/* ================= v7.1 (27 Dec): Enquiries by stage, Careers by stage, editable admission steps, plain seat table ================= */
+/* ---------- Enquiries: where each case stands ---------- */
+const eP=r=>r.p||{};
+const eCouns=r=>(eP(r).couns||{}).st==='Done',eTest=r=>(eP(r).test||{}).att==='Appeared',eRes=r=>(eP(r).result||{}).res||'',eCall=r=>(eP(r).rcall||{}).st==='Informed';
+const eTestDate=r=>(eP(r).test||{}).date||'';
+const ESTAGE=[
+ ['due','Call / follow-up due today','Next follow-up date has come',r=>enqOpen(r)&&due(r)],
+ ['new','Counselling not done','Enquiry noted — meeting with counsellor still to happen',r=>enqOpen(r)&&!eCouns(r)&&!eTest(r)],
+ ['ntest','Counselled — test not done','Met the counsellor, admission test still to be taken',r=>enqOpen(r)&&eCouns(r)&&!eTest(r)],
+ ['nres','Test taken — result pending','Appeared in the test, result not entered',r=>enqOpen(r)&&eTest(r)&&!eRes(r)],
+ ['retest','Re-test / not cleared','Result is Re-test or Fail',r=>enqOpen(r)&&/re-test|fail/i.test(eRes(r))],
+ ['ncall','Passed — parents not told','Result is Pass, call to parents not done',r=>enqOpen(r)&&eRes(r)==='Pass'&&!eCall(r)],
+ ['clear','Cleared by us — parents yet to admit','Test passed and parents informed, but admission not taken',r=>enqOpen(r)&&eRes(r)==='Pass'&&eCall(r)&&!confirmedAdm(r)],
+ ['adm','Admitted','Form submitted / admitted',r=>confirmedAdm(r)],
+ ['lost','Lost','Went elsewhere or not interested',r=>enqState(r)==='Lost'],
+ ['all','All enquiries','',()=>1]];
+const EDATE=[['date','Enquiry date',r=>[r.date]],['test','Test date',r=>[eTestDate(r)]],['next','Follow-up date',r=>[eP(r).next]],['any','Any step',r=>[r.date,eTestDate(r),eP(r).next,(eP(r).couns||{}).date,(eP(r).rcall||{}).date,(eP(r).form||{}).iss,(eP(r).form||{}).sub,(eP(r).fin||{}).date]]];
+function vEnq(){
+  const f=S.f=S.f||{};f.st=f.st||'all';f.dk=f.dk||'date';const all=D('enq');
+  const dk=EDATE.find(x=>x[0]===f.dk)||EDATE[0];
+  const inCal=all.filter(r=>calHit(f,dk[2](r)));const inCls=inCal.filter(r=>!f.cls||r.cls===f.cls);
+  const ST=ESTAGE.find(x=>x[0]===f.st)||ESTAGE[ESTAGE.length-1];
+  const q=low(f.q).trim();
+  const L=inCls.filter(ST[3]).filter(r=>!q||low([r.name,r.father,r.mother,r.mobile,r.fmob,r.school,r.srno].join(' ')).includes(q))
+    .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  let h=head('Admission Enquiries','Every enquiry by where it stands — counselling, test, result, call to parents, admission',`<button class="btn" id="eqx">${ic('down',16)} Download</button>${can('enq')?`<button class="btn" id="equp">${ic('up',16)} Upload Excel</button><button class="btn pri" id="eqn">${ic('plus',16)} New enquiry</button>`:''}`);
+  h+=`<div class="eq-pipe">${ESTAGE.map(([k,l,d,fn])=>{const n=inCls.filter(fn).length;return `<button data-est="${k}" class="${f.st===k?'on':''} ${k==='due'&&n?'hot':''} ${k}"><b>${n}</b><span>${l}</span></button>`}).join('')}</div>`;
+  if(ST[2])h+=`<p class="note eq-what">${esc(ST[2])}</p>`;
+  h+=clsBar(f,inCal,r=>r.cls);
+  h+=`<div class="eq-dk"><span>Calendar by</span><div class="seg">${EDATE.map(([k,l])=>`<button data-edk="${k}" class="${f.dk===k?'on':''}">${l}</button>`).join('')}</div></div>`+calBar(f);
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search child, parent, mobile, school, form no.…" value="${esc(f.q||'')}"></label></div>`;
+  h+=`<p class="count">${L.length} enquir${L.length===1?'y':'ies'}${f.cls?' · '+esc(shortC(f.cls)):''}</p>`;
+  const step=(on,l,d,cls)=>`<span class="es ${on?'on':''} ${cls||''}"><i>${on?'✓':''}</i>${l}${d?`<small>${fds(d)}</small>`:''}</span>`;
+  h+=L.length?`<div class="eq-list">${L.slice(0,f.n||100).map(r=>{const p=eP(r),rs=eRes(r),calls=p.calls||[],lc=calls.slice(-1)[0];
+    return `<div class="eq-c" data-c="enq" data-id="${esc(r.id)}"><div class="eq-t"><div><b>${esc(r.name||'—')}</b><span class="m-cls">${esc(shortC(r.cls||'—'))}</span></div><span class="pill ${stCls(enqState(r))}">${esc(enqState(r))}</span></div>
+     <small class="eq-s">${esc([r.father,r.mobile||r.fmob,r.school?'from '+r.school:'','enquired '+fds(r.date)].filter(Boolean).join(' · '))}</small>
+     <div class="eq-st">${step(eCouns(r),'Counselling',(p.couns||{}).date)}${!eTest(r)&&eTestDate(r)?`<span class="es tfx"><i>…</i>Test on ${fds(eTestDate(r))}</span>`:step(eTest(r),'Test',eTestDate(r))}${step(!!rs,rs?'Result: '+rs:'Result','',/re-test|fail/i.test(rs)?'bad':'')}${step(eCall(r),'Parents told',(p.rcall||{}).date)}${step(!!(p.form||{}).iss,'Form issued',(p.form||{}).iss)}${step(confirmedAdm(r),'Admitted',(p.form||{}).sub||(p.fin||{}).date)}</div>
+     ${(p.next&&enqOpen(r))||lc?`<div class="eq-f">${p.next&&enqOpen(r)?`<span class="${p.next<=today()?'due':''}">Next call ${fds(p.next)}</span>`:''}${lc?`<span>Last call ${fds(lc.d)}: ${esc(lc.o)}${lc.n?' — '+esc(lc.n):''}</span>`:''}</div>`:''}</div>`}).join('')}</div>${L.length>(f.n||100)?`<button class="btn more" id="eqm">Show more (${L.length-(f.n||100)})</button>`:''}`:'<div class="card panel empty">No enquiries here.</div>';
+  $('#view').innerHTML=h;bindLi();clsBind(f);calBind(f);
+  $$('[data-est]').forEach(b=>b.onclick=()=>{f.st=b.dataset.est;f.n=0;draw()});
+  $$('[data-edk]').forEach(b=>b.onclick=()=>{f.dk=b.dataset.edk;draw()});
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const i=$('#q');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)};
+  if($('#eqm'))$('#eqm').onclick=()=>{f.n=(f.n||100)+150;draw()};
+  if($('#eqn'))$('#eqn').onclick=()=>openRec('enq',null);
+  if($('#equp'))$('#equp').onclick=()=>importFlow('enq');
+  $('#eqx').onclick=()=>xlsx('FIS Admission Enquiries',L.map((r,i)=>{const p=eP(r);return {'S.No':i+1,'Form no.':r.srno||'',Name:r.name,Class:shortC(r.cls||''),Father:r.father||'',Mobile:r.mobile||r.fmob||'','Enquiry date':fd(r.date),Stage:enqState(r),Counselling:eCouns(r)?'Done':'','Test date':fd(eTestDate(r)),Test:(p.test||{}).att||'',Result:eRes(r),'Parents told':eCall(r)?'Yes':'','Form issued':fd((p.form||{}).iss),'Form submitted':fd((p.form||{}).sub),'Next follow-up':fd(p.next),'Previous school':r.school||''}}),'Enquiries');
+}
+{const dr=draw;draw=function(){if(S.view==='enq'&&canView('enq')){syncClassList();$('#view').innerHTML='';vEnq();return}dr()}}
+
+/* ---------- Careers: where each candidate stands ---------- */
+const CSTAGE=[
+ ['due','Follow-up due','Next follow-up date has come',r=>due(r)&&!['Joined','Rejected','Not selected'].includes(r.st)],
+ ['new','To screen','Resume received, not looked at yet',r=>r.kind!=='call'&&(!r.st||r.st==='New')],
+ ['call','Shortlisted — call to fix','Shortlisted, interview not fixed yet',r=>r.st==='Shortlisted'||r.st==='Call done'],
+ ['iv','Interview / demo','Interview arranged or demo class',r=>['Interview arranged','Demo class'].includes(r.st)],
+ ['sel','Selected — offer pending','Selected, offer letter not given',r=>r.st==='Selected'],
+ ['off','Offer given — joining awaited','Offer given, not joined yet',r=>r.st==='Offer given'],
+ ['joined','Joined','',r=>r.st==='Joined'],
+ ['pool','Talent pool','Keep for future / on hold',r=>['Keep for future','On hold'].includes(r.st)],
+ ['no','Not taken','Rejected or not selected',r=>['Rejected','Not selected'].includes(r.st)],
+ ['calls','Job enquiry calls','Phone enquiries about vacancies (Parent Connect)',r=>r.kind==='call'],
+ ['all','All','',()=>1]];
+const CQ=[['bed','B.Ed',r=>r.bed==='Yes'],['tet','CTET / REET',r=>r.ctet==='Yes'],['exp','3+ yrs experience',r=>+r.exp>=3],['fr','Fresher',r=>!+r.exp]];
+function vCand(){
+  const f=S.f=S.f||{};f.st=f.st||'all';const all=D('cand');
+  const inCal=all.filter(r=>calHit(f,[r.date,(r.p||{}).iv,(r.p||{}).next]));
+  const subjOf=r=>r.subj||r.post||'Not given';
+  const base=inCal.filter(r=>(!f.sb||subjOf(r)===f.sb)&&(!f.cq||CQ.find(x=>x[0]===f.cq)[2](r)));
+  const ST=CSTAGE.find(x=>x[0]===f.st)||CSTAGE[CSTAGE.length-1];const q=low(f.q).trim();
+  const L=base.filter(ST[3]).filter(r=>!q||low([r.name,r.mobile,r.subj,r.post,r.qual,r.school,r.city].join(' ')).includes(q)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  let h=head('Careers','Candidates by where they stand — screening, interview, selection, joining',`<button class="btn" id="cdx">${ic('down',16)} Download</button>${can('cand')?`<button class="btn pri" id="cdn">${ic('plus',16)} New candidate</button>`:''}`);
+  h+=`<div class="eq-pipe">${CSTAGE.map(([k,l,d,fn])=>{const n=base.filter(fn).length;return `<button data-cst="${k}" class="${f.st===k?'on':''} ${k==='due'&&n?'hot':''}"><b>${n}</b><span>${l}</span></button>`}).join('')}</div>`;
+  if(ST[2])h+=`<p class="note eq-what">${esc(ST[2])}</p>`;
+  const sbs={};inCal.forEach(r=>{const s=subjOf(r);sbs[s]=(sbs[s]||0)+1});
+  h+=`<div class="m-facet pf"><span>Subject / post</span><div class="chips"><button class="chip ${!f.sb?'on':''}" data-csb="">All<em>${inCal.length}</em></button>${Object.entries(sbs).sort((a,b)=>b[1]-a[1]).map(([s,n])=>`<button class="chip ${f.sb===s?'on':''}" data-csb="${esc(s)}">${esc(s)}<em>${n}</em></button>`).join('')}</div></div>`;
+  h+=`<div class="m-facet pf"><span>Profile</span><div class="chips">${CQ.map(([k,l,fn])=>`<button class="chip ${f.cq===k?'on':''}" data-ccq="${k}">${l}<em>${inCal.filter(fn).length}</em></button>`).join('')}</div></div>`;
+  h+=calBar(f)+`<div class="tools"><label class="search">${ic('search',16)}<input id="q" type="search" placeholder="Search name, mobile, subject, qualification…" value="${esc(f.q||'')}"></label></div><p class="count">${L.length} candidate${L.length===1?'':'s'}</p>`;
+  h+=L.length?`<div class="eq-list">${L.slice(0,f.n||100).map(r=>{const p=r.p||{};return `<div class="eq-c" data-c="cand" data-id="${esc(r.id)}"><div class="eq-t"><div><b>${esc(r.name||'—')}</b><span class="m-cls">${esc(subjOf(r))}</span></div><span class="pill ${CSTAT_CLS[r.st||'New']||''}">${esc(r.kind==='call'?'Enquiry call':r.st||'New')}</span></div>
+    <small class="eq-s">${esc([r.post&&r.post!==r.subj?r.post:'',r.qual,+r.exp?r.exp+' yrs experience':'Fresher',r.bed==='Yes'?'B.Ed':'',r.ctet==='Yes'?'CTET/REET':'',r.mobile].filter(Boolean).join(' · '))}</small>
+    <div class="eq-f"><span>Received ${fds(r.date)}${r.src?' · '+esc(r.src):''}</span>${p.iv?`<span>Interview ${fds(p.iv)}</span>`:''}${p.next?`<span class="${p.next<=today()?'due':''}">Next call ${fds(p.next)}</span>`:''}</div></div>`}).join('')}</div>${L.length>(f.n||100)?'<button class="btn more" id="cdm">Show more</button>':''}`:'<div class="card panel empty">No candidates here.</div>';
+  $('#view').innerHTML=h;bindLi();calBind(f);
+  $$('[data-cst]').forEach(b=>b.onclick=()=>{f.st=b.dataset.cst;draw()});
+  $$('[data-csb]').forEach(b=>b.onclick=()=>{f.sb=b.dataset.csb;draw()});
+  $$('[data-ccq]').forEach(b=>b.onclick=()=>{f.cq=f.cq===b.dataset.ccq?'':b.dataset.ccq;draw()});
+  $('#q').oninput=e=>{f.q=e.target.value;clearTimeout(f.t);f.t=setTimeout(()=>{draw();const i=$('#q');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)};
+  if($('#cdm'))$('#cdm').onclick=()=>{f.n=(f.n||100)+150;draw()};
+  if($('#cdn'))$('#cdn').onclick=()=>openRec('cand',null);
+  $('#cdx').onclick=()=>xlsx('FIS Careers',L.map((r,i)=>({'S.No':i+1,Name:r.name,Mobile:r.mobile||'',Post:r.post||'',Subject:r.subj||'',Qualification:r.qual||'',Experience:r.exp||'',BEd:r.bed||'',CTET:r.ctet||'',Status:r.st||'New',Received:fd(r.date),Source:r.src||''})),'Careers');
+}
+{const dr=draw;draw=function(){if(S.view==='cand'&&canView('cand')){$('#view').innerHTML='';vCand();return}dr()}}
+
+/* ---------- Admission steps: rename, reorder, remove, add — all here ---------- */
+const ADM_DEF=ADM_BASE.map(x=>x.slice());
+function syncAdmSteps(){const c=cfgRec('admsteps');if(c&&Array.isArray(c.base)&&c.base.length){ADM_BASE.splice(0,ADM_BASE.length,...c.base.map(x=>[x.k,x.l]));if(c.list&&c.list.length)c.list=[]}}
+admAddStep=function(){syncAdmSteps();const c0=cfgRec('admsteps')||{id:'admsteps',name:'Admission steps',list:[]};
+  let L=admSteps().map(([k,l])=>({k,l}));
+  const paint=()=>{$('#axed').innerHTML=L.map((x,i)=>`<div class="axr"><input data-axl="${i}" value="${esc(x.l)}"><button class="btn sm" data-axu="${i}" ${i?'':'disabled'}>↑</button><button class="btn sm" data-axdn="${i}" ${i<L.length-1?'':'disabled'}>↓</button><button class="btn sm red" data-axrm="${i}">✕</button></div>`).join('');
+    $$('[data-axl]').forEach(e=>e.oninput=()=>{L[+e.dataset.axl].l=e.value});
+    $$('[data-axu]').forEach(b=>b.onclick=()=>{const i=+b.dataset.axu;[L[i-1],L[i]]=[L[i],L[i-1]];paint()});
+    $$('[data-axdn]').forEach(b=>b.onclick=()=>{const i=+b.dataset.axdn;[L[i+1],L[i]]=[L[i],L[i+1]];paint()});
+    $$('[data-axrm]').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.axrm,1);paint()})};
+  sheet('Admission steps','Rename, move, remove or add steps — they change for every admitted child. Ticks already given are kept.',`<div class="card fs"><div id="axed"></div><div style="display:flex;gap:8px;margin-top:10px"><input id="axnew" placeholder="New step, e.g. Parent orientation attended" style="flex:1;border:1px solid #dcdfe8;border-radius:10px;padding:9px;font:inherit"><button class="btn" id="axadd">Add</button></div><p class="note" style="margin-top:8px"><a href="#" id="axdef">Go back to the standard list</a></p></div>`,`<button class="btn" id="cnl">Cancel</button><button class="btn pri" id="axsv">Save steps</button>`);
+  paint();$('#cnl').onclick=closeSheet;
+  $('#axadd').onclick=()=>{const l=$('#axnew').value.trim();if(!l)return;L.push({k:'x'+Date.now().toString(36),l});$('#axnew').value='';paint()};
+  $('#axdef').onclick=e=>{e.preventDefault();L=ADM_DEF.map(([k,l])=>({k,l}));paint()};
+  $('#axsv').onclick=async()=>{const B=L.map(x=>({k:x.k,l:x.l.trim()})).filter(x=>x.l);if(!B.length){toast('Keep at least one step',1);return}const n=Object.assign(JSON.parse(JSON.stringify(c0)),{base:B,list:[]});await save('cfg',n);syncAdmSteps();toast('Admission steps saved');closeSheet();draw()}};
+{const dr=draw;draw=function(){syncAdmSteps();dr()}}
+{const v0=vAdmx;vAdmx=function(){v0();const b=$('#axs');if(b){b.innerHTML=`${ic('set',16)||''} Edit steps`;b.onclick=admAddStep}else if(can('cfg')||can('enq')){const a=$('#view .vh .act');if(a){a.insertAdjacentHTML('afterbegin','<button class="btn" id="axs2">Edit steps</button>');$('#axs2').onclick=admAddStep}}}}
+
+/* ---------- Session 2027-28 seat table: plain cells, section names on top ---------- */
+{const v0=vSes;vSes=function(){const f=S.f=S.f||{};v0();if(f.tab!=='next')return;const t=$('#view .sp-t');if(!t)return;
+  const L=['A','B','C','D','E'];const hs=[...t.querySelectorAll('thead th')];
+  hs.forEach(th=>{const m=th.textContent.match(/^Sec (\d)$/);if(m)th.textContent=L[+m[1]-1]});
+  t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{const sp=td.querySelector('.sec');if(!sp)return;const hd=(hs[i]||{}).textContent;if(sp.textContent.trim()===hd)sp.remove();else sp.classList.add('odd');
+    const fr=td.querySelector('.fr');const num=td.childNodes;const n=[...num].filter(x=>x.nodeType===3).map(x=>x.textContent).join('').trim();[...num].filter(x=>x.nodeType===3).forEach(x=>x.remove());td.insertAdjacentHTML('afterbegin',`<b class="sn">${n}</b>`);if(fr)td.appendChild(fr)}));
+  if(!f.capEd)t.querySelectorAll('.spcap').forEach(i=>{i.outerHTML=`<b class="capv">${esc(i.value)}</b>`});
+  if(can('cfg')){const h3=t.closest('.panel').querySelector('h3');h3.insertAdjacentHTML('beforeend',`<button class="btn sm" id="capEd" style="margin-left:auto">${f.capEd?'Done':'Change seats'}</button>`);$('#capEd').onclick=()=>{f.capEd=!f.capEd;draw()}}
+  t.classList.add('sp2')}}
+
+{const st=document.createElement('style');st.textContent=`
+.eq-pipe{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:8px}
+.eq-pipe button{border:1px solid #ece9f1;background:#fff;border-radius:13px;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:2px;box-shadow:0 2px 8px rgba(30,49,89,.04)}
+.eq-pipe b{font:800 22px/1 Manrope,system-ui;color:var(--navy)}.eq-pipe span{font-size:11.5px;font-weight:700;color:#4b5577;line-height:1.25}
+.eq-pipe button.on{background:var(--pink);border-color:var(--pink)}.eq-pipe button.on b,.eq-pipe button.on span{color:#fff}
+.eq-pipe button.hot:not(.on){border-color:#f5b7c7;background:#fff6f8}.eq-pipe button.hot:not(.on) b{color:var(--pink)}
+.eq-what{margin:0 0 10px;font-weight:700}
+.eq-dk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px}.eq-dk>span{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.eq-list{display:flex;flex-direction:column;gap:8px}
+.eq-c{background:#fff;border:1px solid #ece9f1;border-radius:14px;padding:11px 13px;cursor:pointer;box-shadow:0 2px 8px rgba(30,49,89,.04)}
+.eq-t{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.eq-t b{font-size:15px;color:var(--navy);margin-right:6px}
+.eq-s{display:block;color:var(--mute);font-weight:600;font-size:12px;margin:2px 0 7px}
+.eq-st{display:flex;flex-wrap:wrap;gap:5px}.es{white-space:nowrap;display:inline-flex;align-items:center;gap:4px;border:1px solid #e6e3ec;background:#f8f7fa;border-radius:8px;padding:4px 7px;font-size:11.5px;font-weight:700;color:#8a91a5}
+.es i{width:14px;height:14px;border-radius:50%;border:1.5px solid #cdd1dc;font-style:normal;font-size:9px;display:inline-grid;place-items:center}
+.es.on{background:var(--green2);border-color:#b5e0c3;color:var(--green)}.es.on i{background:var(--green);border-color:var(--green);color:#fff}.es.bad{background:var(--red2);border-color:#f3c3d0;color:var(--red)}.es.tfx{background:var(--gold3);border-color:#f1d9a8;color:var(--gold)}
+.es small{font-weight:600;opacity:.8;margin-left:2px}
+.eq-f{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:7px;font-size:11.5px;font-weight:700;color:#4b5577}.eq-f .due{color:var(--pink)}
+.axr{display:flex;gap:6px;align-items:center;margin-bottom:6px}.axr input{flex:1;border:1px solid #dcdfe8;border-radius:9px;padding:8px;font:inherit;min-width:0}
+.sp2 td{font-size:14px}.sp2 .sn{display:block;font-size:17px;color:var(--navy);line-height:1.1}.sp2 .fr{display:block;font-size:11px;color:var(--green);font-weight:700}.sp2 .sec.odd{font-size:10px;font-weight:800;color:var(--mute);background:none;padding:0}
+.sp2 th{font-size:12px}.sp2 .capv{font-size:16px;color:var(--navy)}.sp2 td{text-align:center}.sp2 td:first-child,.sp2 td:nth-child(2){text-align:left}.sp2 .vac{font-size:18px}
+@media (max-width:899px){.eq-pipe{grid-template-columns:1fr 1fr;gap:6px}.eq-pipe button{padding:8px 10px}.eq-pipe b{font-size:19px}.eq-pipe span{font-size:11px}.sp2 .sn{font-size:16px}}
+`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
