@@ -8969,14 +8969,15 @@ async function pullFirst(){
 async function pullNow(manual){
  if(!API||!SYNC.tok||SYNC.busy||SYNC.dirty)return;
  if(navigator.onLine===false)return;
- try{const r=await rpc('getState',[SYNC.ver]);if(r.same||!r.json)return;
-  if(SYNC.dirty)return;
+ try{const m0=MUT;const r=await rpc('getState',[SYNC.ver]);if(r.same||!r.json)return;
+  /* the person saved, or a save is being sent, while this copy was on its way: it is older than their work and must never replace it */
+  if(SYNC.dirty||SYNC.busy||MUT!==m0)return;r.m=MUT;
   if(r.json===SYNC.base){SYNC.ver=r.ver;return}
   SYNC.hold=r;applyHold(manual)}catch(e){}
 }
 function applyHold(force){
  const r=SYNC.hold;if(!r)return;
- if(SYNC.dirty){SYNC.hold=null;return}
+ if(SYNC.dirty||SYNC.busy||(r.m!==undefined&&r.m!==MUT)){SYNC.hold=null;return}
  if(!force&&userBusy())return;
  SYNC.hold=null;
  try{const oldS=S;S=JSON.parse(r.json);HEALED={};const kp=keepMarks(oldS,S)+healStatus(S);if(kp){SYNC.dirty=true;SYNC.edits++;lsSet('fis-cc-dirty','1');setTimeout(pushNow,1500)}SYNC.ver=r.ver;lsPut(r.json);setBase(r.json);try{repairRoster()}catch(e){}try{acAuto()}catch(e){}dedupeStudents();try{diaryRosterAuto()}catch(e){}ENRV++;STRUCT++;MUT++;render();if(ui.sess)renderDrawer(true)}catch(e){}
