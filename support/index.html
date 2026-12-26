@@ -826,9 +826,22 @@ const FISDB=(()=>{
         if(JSON.stringify(store[x.c][x.id])!==before)ch[x.c]=1;      /* only redraw when something really changed */
       });
       if(d.rev<rev){store={};Object.keys(subs).forEach(c=>ch[c]=1);rev=0;busy=false;return pull()}
-      rev=d.rev;cacheSoon();Object.keys(ch).forEach(fire);setState(outbox.length?'saving':'live');fetchBlobs();
+      rev=d.rev;cacheSoon();Object.keys(ch).forEach(fire);setState(outbox.length?'saving':'live');fetchBlobs();setTimeout(rescue,1500);
     }catch(e){setState(e.old?'setup':'offline');if(e.net)retry()}
     finally{busy=false;if(outbox.length&&state==='live')setTimeout(pull,300)}
+  }
+  /* one-time: re-send records this phone still holds from 23-26 Dec 2026 that never reached the server (sheet was full) */
+  let rescuing=false;
+  async function rescue(){
+    const F='fis_rescue_20261226';try{if(localStorage.getItem(F))return}catch(e){return}
+    if(rescuing||outbox.length)return;rescuing=true;
+    try{
+      const d=await call('sync',[1,'']),have={};d.docs.forEach(x=>have[x.c+'/'+x.id]=1);
+      let n=0;['log','visits','wash','routine','green','issues','tasks'].forEach(c=>{const m=store[c]||{};Object.keys(m).forEach(id=>{const v=m[id],dt=v&&v.date;
+        if(dt&&dt>='2026-12-23'&&dt<='2026-12-26'&&!have[c+'/'+id]&&!outbox.some(o=>o.c===c&&o.id===id)){queue({op:'set',c,id,v:cp(v)});n++}})});
+      try{localStorage.setItem(F,String(n))}catch(e){}
+      if(n)warn(n+' older entries from this phone sent to the server again');
+    }catch(e){}finally{rescuing=false}
   }
   function queue(o){
     o.oid=oid();
