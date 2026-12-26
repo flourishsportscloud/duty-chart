@@ -1478,6 +1478,16 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   var SPLIT_CLEAR = ['at', 'by', 'price', 'lineTotal', 'shop', 'buyDate', 'billId', 'billNo', 'bill', 'billImg', 'docType', 'pay', 'paid', 'paidOn', 'payMode', 'paidBy', 'payRef', 'vendorId', 'vendorName', 'dueDate', 'received', 'receivedBy', 'receivedAt', 'recvQty', 'verified', 'verBy', 'verAt', 'quote'];
   function restOf(orig, remain) { var rest = Object.assign({}, orig); SPLIT_CLEAR.forEach(function (f) { delete rest[f]; }); rest.state = 'pending'; rest.qty = remain; rest.part = 1; return rest; }
+  function billTotalOf(it) {
+    if (it.cbId) return Number(it.cbTotal) || 0;
+    var be = S.exp.filter(function (e) { return e.id === it.billId; })[0]; return be ? Number(be.amount) || 0 : 0;
+  }
+  function mergeParts(items) {
+    for (var a = 0; a < items.length; a++) {
+      var x = items[a]; if (!x || !x.part || x.state !== 'pending') continue;
+      for (var b = a + 1; b < items.length; b++) { var y = items[b]; if (y && y.part && y.state === 'pending' && y.item === x.item && (y.unit || '') === (x.unit || '')) { x.qty = round2((Number(x.qty) || 0) + (Number(y.qty) || 0)); items.splice(b, 1); b--; } }
+    }
+  }
   function boughtQty(it) {
     var o = Number(it && it.qty) || 0, g = recvInfo(it).got;
     return (it && it.pay !== 'vendor' && it.recvQty != null && it.recvQty !== '' && g > 0 && g < o) ? g : o;
@@ -1552,9 +1562,23 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       $('#bv-h').textContent = 'PDF bill. If the preview is blank on your phone, tap Open PDF.';
     }, 400);
   }
-  function pendingBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid && x.amount > 0; }); }
-  function noPriceBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && !x.paid && !(x.amount > 0); }); }
-  function paidBuys() { return pRows().filter(function (x) { return x.pay === 'cash' && x.paid; }); }
+  function billGroups(rows, all) {
+    var m = {}, ord = [];
+    rows.forEach(function (x) { var g = x.cbId || (all && x.billId) || '', k = g ? g + '|' + (x.pay === 'cash' ? (x.paid ? 'p' : 'u') : 'v') : 'solo:' + x.id; if (!m[k]) { m[k] = []; ord.push(k); } m[k].push(x); });
+    return ord.map(function (k) {
+      var g = m[k], f = g[0], keys = g.map(function (x) { return x.reqId + ':' + x.idx; });
+      if (k.indexOf('solo:') === 0) return Object.assign({}, f, { keys: keys, n: 1, names: [f.item], itemLbl: f.item, grp: '' });
+      var sum = round2(g.reduce(function (a, x) { return a + x.amount; }, 0)), full = f.cbN && g.length >= Number(f.cbN), amt = sum, gid = f.cbId || f.billId;
+      if (f.cbId) { if (full && Number(f.cbTotal) > 0) amt = round2(Number(f.cbTotal)); }
+      else { var be = S.exp.filter(function (e) { return e.id === f.billId; })[0]; if (be) amt = round2(Number(be.amount) || 0); }
+      var names = g.map(function (x) { return x.item; }), dm = {}; g.forEach(function (x) { if (x.dept) dm[x.dept] = 1; });
+      var po = g.reduce(function (a, x) { return x.paidOn && x.paidOn > a ? x.paidOn : a; }, ''), ph = ''; g.forEach(function (x) { if (!ph && x.photo) ph = x.photo; });
+      return Object.assign({}, f, { id: 'cb:' + gid, grp: gid, keys: keys, n: g.length, names: names, item: names.join(', '), itemLbl: g.length > 1 ? g.length + ' items' : names[0], qty: g.length > 1 ? '' : f.qty, rate: g.length > 1 ? null : f.rate, amount: amt, dept: Object.keys(dm).join(' / '), paid: g.every(function (x) { return x.paid; }), paidOn: po, photo: ph });
+    });
+  }
+  function pendingBuys() { return cashBuys().filter(function (x) { return !x.paid && x.amount > 0; }); }
+  function noPriceBuys() { return cashBuys().filter(function (x) { return !x.paid && !(x.amount > 0); }); }
+  function paidBuys() { return cashBuys().filter(function (x) { return x.paid; }); }
   function reqItem(key) { var p = key.split(':'), r = S.items.filter(function (x) { return x.id === p[0]; })[0]; return r && r.items && r.items[Number(p[1])] ? { r: r, i: Number(p[1]), it: r.items[Number(p[1])] } : null; }
   /* ---------- one ledger: bills and payments from Expenses plus vendor purchases made through requests ---------- */
   function vname(e) { var v = e.vendorId ? vById(e.vendorId) : null; return v ? v.name : (e.vendorName || e.shop || ''); }
@@ -1569,7 +1593,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
           vendorId: vend ? (it.vendorId || '') : '', vendorName: vend ? (it.vendorName || '') : '', shop: it.shop || r.shop || '', cat: 'Purchase', dept: r.department || '', by: it.by || r.buyer || '', reqBy: r.staff || '', appr: r.approvedBy || '',
           doc: it.docType || (billOf(r, it) === 'yes' ? 'bill' : 'none'), docNo: it.billNo || '', mode: vend ? 'credit' : (paid ? (it.payMode || 'cash') : 'cash'), paid: paid,
           paidOn: paid ? (it.paidOn || bd) : '', payMode: paid ? (it.payMode || 'cash') : '', paidBy: paid ? (it.paidBy || it.by || '') : '', payRef: it.payRef || '', payNote: it.payNote || '',
-          photo: it.billImg || r.billImg || '', due: it.dueDate || '', recv: vend ? it.received === true : true, recvBy: it.receivedBy || '', recvAt: it.receivedAt || '', loggedAt: at, pay: vend ? 'vendor' : 'cash', billId: it.billId || '', verified: !!it.verified });
+          photo: it.billImg || r.billImg || '', due: it.dueDate || '', recv: vend ? it.received === true : true, recvBy: it.receivedBy || '', recvAt: it.receivedAt || '', loggedAt: at, pay: vend ? 'vendor' : 'cash', billId: it.billId || '', verified: !!it.verified, cbId: it.cbId || '', cbTotal: it.cbTotal, cbN: it.cbN, itemAmt: it.itemAmt });
       });
     });
     return out;
@@ -1582,7 +1606,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     });
     return ex.concat(pRows().filter(function (x) { return x.pay === 'vendor' && !x.billId && (x.vendorId || x.vendorName); }));
   }
-  function cashBuys() { return pRows().filter(function (x) { return x.pay === 'cash'; }); }
+  function cashBuys() { return billGroups(pRows().filter(function (x) { return x.pay === 'cash'; })); }
   function headOf(e) { return e.cat === 'Local purchase' && !e.vendorId ? 'Local purchase' : e.src === 'purchase' ? (e.pay === 'cash' ? 'Cash purchase' : 'Vendor purchase') : (e.vendorId ? 'Vendor bill' : 'Daily expense'); }
   function spendRows() {
     var out = cashBuys();
@@ -2201,7 +2225,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var rows = cands.map(function (c) {
       var on = !!linked[c.k], it = c.it;
       return '<div class="vbi' + (on ? ' on' : '') + '" data-k="' + esc(c.k) + '" data-t="' + esc((it.item + ' ' + (c.r.department || '') + ' ' + (c.r.staff || '')).toLowerCase()) + '"><label class="top"><input type="checkbox" class="vb-c" value="' + esc(c.k) + '"' + (on ? ' checked' : '') + '><span><b>' + esc(it.item) + '</b> <span class="muted">' + esc(it.qty + (it.unit ? ' ' + it.unit : '')) + '</span><small>' + esc(fmtD(ymd(new Date(c.r.createdAt)))) + (c.r.department ? ' · ' + esc(c.r.department) : '') + ' · asked by ' + esc(c.r.staff || '-') + (it.state === 'purchased' ? ' · already marked as vendor item' : '') + '</small></span></label>' +
-        '<div class="vb-rv"><label class="vb-ql">Qty received (cash: qty bought) <input type="number" class="vb-q" min="0" step="any" data-o="' + esc(String(Number(it.qty) || 0)) + '" value="' + esc(String(recvInfo(it).got)) + '"></label><span class="vb-due hint"></span><label><input type="checkbox" class="vb-r" value="' + esc(c.k) + '"' + (it.received ? ' checked' : '') + '> All received</label><label><input type="checkbox" class="vb-v" value="' + esc(c.k) + '"' + (it.verified ? ' checked' : '') + '> Verified</label></div></div>';
+        '<div class="vb-rv"><label class="vb-ql">Qty received (cash: qty bought) <input type="number" class="vb-q" min="0" step="any" data-o="' + esc(String(Number(it.qty) || 0)) + '" value="' + esc(String(recvInfo(it).got)) + '"></label><span class="vb-due hint"></span><label><input type="checkbox" class="vb-r" value="' + esc(c.k) + '"' + (it.received ? ' checked' : '') + '> All received</label><label><input type="checkbox" class="vb-v" value="' + esc(c.k) + '"' + (it.verified ? ' checked' : '') + '> Verified</label><label class="vb-ql">Item amount (optional) <input type="number" class="vb-ia" min="0" step="any" data-k="' + esc(c.k) + '" value="' + esc(it.itemAmt != null && it.itemAmt !== '' ? String(it.itemAmt) : '') + '"></label></div></div>';
     }).join('');
     var w = dlg('<h2>' + (e ? 'Vendor bill' : 'New vendor bill') + '</h2>' + (e ? '<p>' + billTags(e) + '</p>' : '') +
       '<div class="vbsec"><h4>1. Bill photo or PDF</h4><div class="photo-row"><button type="button" class="btn small" data-pick="vb-cam">Camera</button><button type="button" class="btn small" data-pick="vb-gal">Gallery</button><button type="button" class="btn small" data-pick="vb-pdf">PDF</button>' + (e && e.photo ? '<button type="button" class="btn small" data-bill="' + esc(e.photo) + '" data-bill-t="Bill ' + esc(e.docNo || '') + '">View saved bill</button>' : '') + '<input class="sr" id="vb-cam" type="file" accept="image/*" capture="environment"><input class="sr" id="vb-gal" type="file" accept="image/*"><input class="sr" id="vb-pdf" type="file" accept="application/pdf"></div><p class="hint" id="vb-n">' + (e && e.photo ? 'A bill is already saved. Choose another only to replace it.' : 'No file chosen') + '</p>' +
@@ -2291,7 +2315,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       released.forEach(function (k) {
         if (keys.indexOf(k) >= 0) return;
         add(k, function (g, i) {
-          var it = g.items[i]; it.state = 'pending'; it.at = null; it.by = ''; it.price = null; it.lineTotal = null; it.pay = ''; it.vendorId = ''; it.vendorName = ''; it.shop = ''; it.billId = ''; it.billNo = ''; it.buyDate = ''; it.dueDate = ''; it.received = false; it.receivedBy = ''; it.receivedAt = ''; it.verified = false; it.verBy = ''; it.verAt = ''; it.bill = ''; it.billImg = null;
+          var it = g.items[i]; it.state = 'pending'; it.at = null; it.by = ''; it.price = null; it.lineTotal = null; it.pay = ''; it.vendorId = ''; it.vendorName = ''; it.shop = ''; it.billId = ''; it.billNo = ''; it.buyDate = ''; it.dueDate = ''; it.received = false; it.receivedBy = ''; it.receivedAt = ''; it.verified = false; it.verBy = ''; it.verAt = ''; it.bill = ''; it.billImg = null; it.cbId = ''; it.cbTotal = null; it.cbN = null; it.itemAmt = null; delete it.paid; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = '';
           g.ents.push({ at: now, by: actor, kind: 'event', text: it.item + ' · taken off the vendor bill, back to waiting' });
         });
       });
@@ -2300,14 +2324,15 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var known = ws.every(function (x) { return x.pr != null && x.pr > 0; }), tw = 0;
         ws.forEach(function (x) { x.w = known ? x.pr * x.qty : 1; tw += x.w; });
         var left = bill.amount;
-        ws.forEach(function (x, n) { x.share = n === ws.length - 1 ? round2(left) : round2(bill.amount * x.w / tw); left -= x.share; });
+        ws.forEach(function (x, n) { x.share = bill.iaAll ? bill.iaOf[x.k] : (n === ws.length - 1 ? round2(left) : round2(bill.amount * x.w / tw)); left -= x.share; });
         ws.forEach(function (x) {
           add(x.k, function (g, i) {
             var it = g.items[i], was = it.state, orig0 = Object.assign({}, it);
             if (was !== 'purchased') { it.at = now; it.by = actor; }
             it.state = 'purchased'; it.pay = 'vendor'; it.vendorId = bill.vendorId; it.vendorName = bill.vendorName; it.shop = bill.vendorName; it.billId = bill.id; it.billNo = bill.docNo; it.docType = bill.doc; it.buyDate = bill.date; it.dueDate = bill.due || ''; it.bill = 'yes'; if (bill.photo) it.billImg = bill.photo;
             it.lineTotal = x.share; it.price = x.qty > 0 ? round2(x.share / x.qty) : it.price; it.quote = null; delete it.paid;
-            if (bill.cash) { it.pay = 'cash'; it.vendorId = ''; it.vendorName = ''; it.shop = bill.vendorName; it.billId = ''; it.dueDate = ''; it.paid = false; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; }
+            it.itemAmt = bill.iaOf && bill.iaOf[x.k] > 0 ? bill.iaOf[x.k] : null; it.cbId = ''; it.cbTotal = null; it.cbN = null;
+            if (bill.cash) { it.cbId = bill.id; it.cbTotal = bill.amount; it.cbN = bill.n; it.pay = 'cash'; it.vendorId = ''; it.vendorName = ''; it.shop = bill.vendorName; it.billId = ''; it.dueDate = ''; it.paid = false; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; }
             var rv = bill.recvOf[x.k], vf = bill.verOf[x.k];
             var rq = bill.qtyOf ? Number(bill.qtyOf[x.k]) || 0 : 0, oq = Number(it.qty) || 0; if (rv && !bill.cash) rq = oq || rq; if (oq && rq > oq) rq = oq;
             if (bill.cash) { var oq0 = Number(orig0.qty) || 0; if (!(rq > 0)) rq = oq0; if (oq0 && rq > oq0) rq = oq0; if (oq0 && rq < oq0) { g.items.push(restOf(orig0, round2(oq0 - rq))); it.qty = rq; it.part = 1; g.ents.push({ at: now, by: actor, kind: 'event', text: it.item + ' · bought ' + rq + ' of ' + oq0 + ' · remaining ' + round2(oq0 - rq) + ' still to buy' }); } it.price = rq > 0 ? round2(x.share / rq) : it.price; rv = 1; }
@@ -2317,7 +2342,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
           });
         });
       }
-      var ops = Object.keys(byReq).map(function (rid) { var g = byReq[rid]; return { op: 'update', id: rid, data: applyItems(g.r, g.items, g.ents, now, actor) }; });
+      var ops = Object.keys(byReq).map(function (rid) { var g = byReq[rid]; mergeParts(g.items); return { op: 'update', id: rid, data: applyItems(g.r, g.items, g.ents, now, actor) }; });
       if (ops.length) await wr(ops);
     }
     $('#vb-save').onclick = async function () {
@@ -2341,6 +2366,10 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var pid = e && e.photo || '';
         var np = (await uploadPhoto(w, 'vb-cam')) || (await uploadPhoto(w, 'vb-gal')) || (await uploadPhoto(w, 'vb-pdf')); if (np) pid = np;
         var keys = [].map.call(w.querySelectorAll('.vb-c:checked'), function (c) { return c.value; });
+        var iaOf = {}, iaSum = 0, iaAll = keys.length > 0;
+        w.querySelectorAll('.vb-ia').forEach(function (inp) { var v = Number(inp.value); if (keys.indexOf(inp.dataset.k) >= 0) { if (v > 0) { iaOf[inp.dataset.k] = v; iaSum += v; } } });
+        keys.forEach(function (k) { if (!(iaOf[k] > 0)) iaAll = false; });
+        if (iaAll && Math.abs(round2(iaSum) - round2(fin)) > 0.5 && !confirm('The item amounts add up to ' + money(round2(iaSum)) + ' but the bill total is ' + money(round2(fin)) + '. Save anyway?')) { this.disabled = false; return; }
         var recvOf = {}, verOf = {}, qtyOf2 = {};
         w.querySelectorAll('.vbi').forEach(function (row) { var qq = row.querySelector('.vb-q'); qtyOf2[row.dataset.k] = Number(qq.value) || 0; });
         w.querySelectorAll('.vb-r').forEach(function (c) { if (c.checked) recvOf[c.value] = 1; }); w.querySelectorAll('.vb-v').forEach(function (c) { if (c.checked) verOf[c.value] = 1; });
@@ -2352,8 +2381,76 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         var o = { id: bid, type: 'bill', date: date, item: title || 'Vendor bill', amount: fin, vendorId: vendorId, cat: 'Vendor bill', dept: '', by: (e && e.by) || me(), appr: (e && e.appr) || '', doc: doc, docNo: no, mode: 'credit', due: due, recv: allR, recvBy: allR ? (rby || me()) : '', recvAt: allR ? ((e && e.recvAt) || now) : '', mrp: mrp > 0 ? mrp : '', disc: disc > 0 ? disc : '', links: keys.join(','), ver: allV, verBy: allV ? ((e && e.verBy) || me()) : '', verAt: allV ? ((e && e.verAt) || now) : '', note: keys.length ? plural(keys.length, 'item') + ' on this bill' : (e && e.note) || '' };
         if (pid) o.photo = pid;
         if (!isCash) applyState(await tcall('expSave', [o]));
-        await syncItems(keys, Object.keys(linked), { cash: isCash, id: bid, amount: fin, vendorId: vendorId, vendorName: vendorName, docNo: no, doc: doc, date: date, due: due, photo: pid, recvBy: rby, recvOf: recvOf, verOf: verOf, qtyOf: qtyOf2 });
+        await syncItems(keys, Object.keys(linked), { cash: isCash, n: keys.length, iaOf: iaOf, iaAll: iaAll, id: bid, amount: fin, vendorId: vendorId, vendorName: vendorName, docNo: no, doc: doc, date: date, due: due, photo: pid, recvBy: rby, recvOf: recvOf, verOf: verOf, qtyOf: qtyOf2 });
         w.hidden = true; renderList(); if (!sheet.hidden) renderSheet(); toast(isCash ? 'Cash purchase saved. Payment is now with Accounts.' : 'Bill saved');
+      } catch (er) { err.textContent = errMsg(er); this.disabled = false; }
+    };
+  }
+  function cbItems(cbId) {
+    var out = []; S.items.forEach(function (r) { if (r.kind !== 'purchase') return; (r.items || []).forEach(function (it, i) { if (it.cbId === cbId && it.state === 'purchased') out.push({ r: r, i: i, it: it, k: r.id + ':' + i }); }); }); return out;
+  }
+  function cbTotalOf(L) { var f = L[0].it; return (f.cbN && L.length >= Number(f.cbN) && Number(f.cbTotal) > 0) ? Number(f.cbTotal) : round2(L.reduce(function (a, x) { return a + (Number(x.it.lineTotal) || 0); }, 0)); }
+  async function resetKeys(keys, text) {
+    var byReq = {}; keys.forEach(function (k) { var x = reqItem(k); if (x) (byReq[x.r.id] = byReq[x.r.id] || { r: x.r, idx: [] }).idx.push(x.i); });
+    var now = new Date().toISOString(), actor = me();
+    for (var id in byReq) {
+      var g = byReq[id], items = g.r.items.map(function (y) { return Object.assign({}, y); }), ents = [];
+      g.idx.forEach(function (i) { var o = items[i]; SPLIT_CLEAR.concat(['bill', 'cbId', 'cbTotal', 'cbN', 'itemAmt', 'verBy']).forEach(function (f) { delete o[f]; }); o.state = 'pending'; ents.push({ at: now, by: actor, kind: 'event', text: o.item + ' · ' + text }); });
+      mergeParts(items);
+      var ff = applyItems(g.r, items, ents, now, actor); if (g.r.items.length === 1) ff.billImg = '';
+      await db.doc('requests/' + g.r.id).update(ff);
+    }
+  }
+  async function deleteCashBill(cbId) {
+    var L = cbItems(cbId); if (!L.length) return;
+    if (!confirm('Delete this bill of ' + L.length + (L.length === 1 ? ' item' : ' items') + ' (' + money(round2(cbTotalOf(L))) + ')? All its items go back to waiting to be bought. The bill photo and the payment record of this bill are cleared. This cannot be undone.')) return;
+    try { await resetKeys(L.map(function (x) { return x.k; }), 'cash bill deleted, back to waiting to be bought'); var aw = $('#authwrap'); if (aw) aw.hidden = true; renderList(); if (!sheet.hidden) renderSheet(); toast('Bill deleted'); } catch (err) { toast(errMsg(err)); }
+  }
+  function cashBillForm(cbId) {
+    var L = cbItems(cbId); if (!L.length) { toast('This bill was not found.'); return; }
+    if (!isFinR()) { toast('Only the admin, a manager or the accounts person can edit a bill.'); return; }
+    var f = L[0].it, total = cbTotalOf(L), paid = L.every(function (x) { return x.it.paid !== false && (x.it.paid === true || x.it.paidOn); }), keys = L.map(function (x) { return x.k; });
+    var shops = {}; S.items.forEach(function (x) { (x.items || []).forEach(function (y) { if (y.shop) shops[y.shop] = 1; }); });
+    var pid = ''; L.forEach(function (x) { if (!pid && x.it.billImg) pid = x.it.billImg; });
+    var rows = L.map(function (x) { return '<tr><td class="wrap"><b>' + esc(x.it.item) + '</b></td><td>' + esc(x.it.qty + (x.it.unit ? ' ' + x.it.unit : '')) + '</td><td class="muted">' + esc((x.r.department || '-') + ' · ' + (x.r.staff || '-')) + '</td><td class="n"><input type="number" class="cb-ia" data-k="' + esc(x.k) + '" min="0" step="any" placeholder="-" style="width:84px" value="' + esc(x.it.itemAmt != null && x.it.itemAmt !== '' ? String(x.it.itemAmt) : '') + '"></td></tr>'; }).join('');
+    var w = dlg('<h2>Cash bill · ' + esc(plural(L.length, 'item')) + '</h2><p><b>' + esc(money(round2(total))) + '</b> · ' + (paid ? '<span class="tag g">Paid ' + esc(fmtD(f.paidOn || '')) + '</span>' : '<span class="tag r">Payment due</span>') + '</p>' +
+      '<div class="tbl-wrap"><table class="cbtbl"><thead><tr><th>Item</th><th>Qty</th><th>For</th><th class="n">Item amount (optional)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="vbsec">' + field('Shop', '<input id="cb-shop" type="text" list="cb-shops" value="' + esc(f.shop || '') + '"><datalist id="cb-shops">' + Object.keys(shops).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>') +
+      '<div class="two">' + field('Purchase date', '<input id="cb-date" type="date" max="' + todayStr() + '" value="' + esc(f.buyDate || todayStr()) + '">') + field('Bill total (Rs)', '<input id="cb-tot" type="number" inputmode="decimal" min="0" step="any" value="' + esc(String(round2(total))) + '">') + '</div>' +
+      '<div class="photo-row">' + (pid ? billBtn(pid, 'Bill · ' + money(round2(total))) : '') + '<button type="button" class="btn small" data-pick="cb-cam">New bill photo</button><button type="button" class="btn small" data-pick="cb-gal">Gallery</button><button type="button" class="btn small" data-pick="cb-pdf">PDF</button><input class="sr" id="cb-cam" type="file" accept="image/*" capture="environment"><input class="sr" id="cb-gal" type="file" accept="image/*"><input class="sr" id="cb-pdf" type="file" accept="application/pdf"></div></div>' +
+      '<p class="err" id="cb-e" role="alert"></p><div class="row"><button type="button" class="btn primary" id="cb-ok">Save changes</button><button type="button" class="btn go" id="cb-pay">' + (paid ? 'Payment details' : 'Mark as paid') + '</button><button type="button" class="btn danger" id="cb-del">Delete bill</button><button type="button" class="btn" id="cb-x">Close</button></div>');
+    w.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { $('#' + b.dataset.pick).click(); }; });
+    $('#cb-x').onclick = function () { w.hidden = true; };
+    $('#cb-pay').onclick = function () { w.hidden = true; markPaidForm(keys); };
+    $('#cb-del').onclick = function () { deleteCashBill(cbId); };
+    $('#cb-ok').onclick = async function () {
+      var err = $('#cb-e'); err.textContent = '';
+      var shop = $('#cb-shop').value.trim(), date = $('#cb-date').value, tot = Number($('#cb-tot').value), ia = {}, sum = 0, all = true;
+      w.querySelectorAll('.cb-ia').forEach(function (inp) { var v = Number(inp.value); if (v > 0) { ia[inp.dataset.k] = v; sum += v; } });
+      keys.forEach(function (k) { if (!(ia[k] > 0)) all = false; });
+      if (!shop) { err.textContent = 'Type the shop name.'; return; }
+      if (!date) { err.textContent = 'Choose the purchase date.'; return; }
+      if (date > todayStr()) { err.textContent = 'The purchase date cannot be in the future.'; return; }
+      if (!(tot > 0)) { err.textContent = 'Type the bill total.'; return; }
+      if (paid && f.paidOn && f.paidOn < date) { err.textContent = 'The purchase date cannot be after the payment date (' + fmtD(f.paidOn) + ').'; return; }
+      if (all && Math.abs(round2(sum) - round2(tot)) > 0.5 && !confirm('The item amounts add up to ' + money(round2(sum)) + ' but the bill total is ' + money(round2(tot)) + '. Save anyway?')) return;
+      this.disabled = true;
+      try {
+        var np = (await uploadPhoto(w, 'cb-cam')) || (await uploadPhoto(w, 'cb-gal')) || (await uploadPhoto(w, 'cb-pdf'));
+        var now = new Date().toISOString(), actor = me(), byReq = {}, left = round2(tot);
+        L.forEach(function (x, n) { (byReq[x.r.id] = byReq[x.r.id] || { r: x.r, idx: [] }).idx.push({ i: x.i, k: x.k, n: n }); });
+        for (var id in byReq) {
+          var g = byReq[id], items = g.r.items.map(function (y) { return Object.assign({}, y); }), ents = [];
+          g.idx.forEach(function (q) {
+            var o = items[q.i], share = all ? ia[q.k] : (q.n === L.length - 1 ? round2(left) : round2(tot / L.length));
+            if (!all) left = round2(left - share); else left = round2(left - share);
+            o.shop = shop; o.buyDate = date; o.cbTotal = round2(tot); o.cbN = L.length; o.itemAmt = ia[q.k] > 0 ? ia[q.k] : null; o.lineTotal = share; o.price = Number(o.qty) > 0 ? round2(share / Number(o.qty)) : o.price; if (np) o.billImg = np;
+          });
+          ents.push({ at: now, by: actor, kind: 'event', text: 'Cash bill of ' + L.length + (L.length === 1 ? ' item' : ' items') + ' edited: ' + shop + ', ' + money(round2(tot)) + ', ' + date + (np ? ', new bill photo' : '') });
+          var ff = applyItems(g.r, items, ents, now, actor); if (np && g.r.items.length === 1) ff.billImg = np;
+          await db.doc('requests/' + g.r.id).update(ff);
+        }
+        w.hidden = true; renderList(); if (!sheet.hidden) renderSheet(); toast('Bill updated');
       } catch (er) { err.textContent = errMsg(er); this.disabled = false; }
     };
   }
@@ -2412,15 +2509,18 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     e.stopPropagation(); e.preventDefault();
     var k = be.dataset.billEdit.split(':'), r = S.items.find(function (x) { return x.id === k[0]; }), i = +k[1], it = r && r.items[i];
     if (!it) return;
+    if (it.cbId) { cashBillForm(it.cbId); return; }
     if (it.pay === 'vendor') { var bx = it.billId && S.exp.find(function (x) { return x.id === it.billId; }); if (bx) { vbillForm(bx.id); return; } toast('This item has no bill record to edit.'); return; }
     cashEditForm(r.id, i);
   }, true);
   function markPaidForm(keys) {
     var its = keys.map(reqItem).filter(Boolean);
     if (!its.length) return;
-    var single = its.length === 1, f0 = its[0].it, bd0 = f0.buyDate || (f0.at ? ymd(new Date(f0.at)) : todayStr()), isPaid = single && f0.pay !== 'vendor' && f0.paid !== false;
+    var gid = its.length > 1 && its[0].it.cbId && its.every(function (x) { return x.it.cbId === its[0].it.cbId; }), grpTot = gid && its.length >= Number(its[0].it.cbN) && Number(its[0].it.cbTotal) > 0 ? Number(its[0].it.cbTotal) : 0;
+    var single = its.length === 1 || !!gid, f0 = its[0].it, bd0 = f0.buyDate || (f0.at ? ymd(new Date(f0.at)) : todayStr()), isPaid = single && its.every(function (x) { return x.it.pay !== 'vendor' && x.it.paid !== false; });
     var tot = its.reduce(function (a, x) { return a + (Number(x.it.lineTotal) || 0); }, 0), minD = its.reduce(function (a, x) { var d = x.it.buyDate || (x.it.at ? ymd(new Date(x.it.at)) : todayStr()); return d > a ? d : a; }, '0000-00-00');
-    var list = its.map(function (x) { return '<li>' + esc(x.it.item) + ' <span class="muted">' + esc(fmtD(x.it.buyDate || (x.it.at ? ymd(new Date(x.it.at)) : ''))) + (x.it.shop ? ' · ' + esc(x.it.shop) : '') + '</span> <b>' + esc(money(x.it.lineTotal || 0)) + '</b></li>'; }).join('');
+    if (grpTot > 0) tot = grpTot;
+    var list = gid ? '<li><b>' + its.length + ' items</b> <span class="muted">' + esc(its.map(function (x) { return x.it.item; }).join(', ')) + (f0.shop ? ' · ' + esc(f0.shop) : '') + '</span> <b>' + esc(money(round2(tot))) + '</b></li>' : its.map(function (x) { return '<li>' + esc(x.it.item) + ' <span class="muted">' + esc(fmtD(x.it.buyDate || (x.it.at ? ymd(new Date(x.it.at)) : ''))) + (x.it.shop ? ' · ' + esc(x.it.shop) : '') + '</span> <b>' + esc(money(x.it.lineTotal || 0)) + '</b></li>'; }).join('');
     var w = dlg('<h2>' + (isPaid ? 'Payment details' : 'Mark as paid') + '</h2><ul class="mplist">' + list + '</ul><p><b>Total ' + esc(money(round2(tot))) + '</b>' + (single ? ' · purchase date ' + esc(fmtD(bd0)) + (f0.by ? ' · bought by ' + esc(f0.by) : '') : '') + '</p>' +
       '<div class="two">' + field('Payment date', '<input id="mp-d" type="date" min="' + esc(minD) + '" max="' + todayStr() + '" value="' + esc(isPaid && f0.paidOn ? f0.paidOn : todayStr()) + '">') + field('Mode', '<select id="mp-m">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return '<option value="' + k + '"' + ((isPaid ? f0.payMode || 'cash' : 'cash') === k ? ' selected' : '') + '>' + MODE_NAMES[k] + '</option>'; }).join('') + '</select>') + '</div>' +
       '<div class="two">' + field('Paid by', '<input id="mp-by" type="text" list="dl-staff" value="' + esc(isPaid && f0.paidBy ? f0.paidBy : me()) + '">') + field('Reference', '<input id="mp-r" type="text" value="' + esc(isPaid ? f0.payRef || '' : '') + '" placeholder="Optional">') + '</div>' +
@@ -2438,7 +2538,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
           g.idx.forEach(function (i) {
             var it = items[i];
             if (unpay) { it.paid = false; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · payment marked as not paid' }); }
-            else { it.paid = true; it.paidOn = d; it.payMode = mode; it.paidBy = by; it.payRef = ref; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · paid ' + money(it.lineTotal || 0) + ' by ' + (MODE_NAMES[mode] || mode) + ' on ' + d + (by ? ', paid by ' + by : '') + (ref ? ', ref ' + ref : '') }); }
+            else { it.paid = true; it.paidOn = d; it.payMode = mode; it.paidBy = by; it.payRef = ref; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · ' + (gid ? 'bill of ' + money(round2(tot)) + ' paid' : 'paid ' + money(it.lineTotal || 0)) + ' by ' + (MODE_NAMES[mode] || mode) + ' on ' + d + (by ? ', paid by ' + by : '') + (ref ? ', ref ' + ref : '') }); }
           });
           return { op: 'update', id: id, data: applyItems(g.r, items, ents, now, me()) };
         });
@@ -2549,7 +2649,8 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var nBought = its.filter(function (x) { return r.kind === 'stock' ? isGot(x) : isBought(x); }).length, nWait = its.filter(function (x) { return x.state === 'pending'; }).length;
     var cards = its.map(function (it, i) {
       var q = esc((it.state === 'purchased' ? boughtQty(it) + (boughtQty(it) < (Number(it.qty) || 0) ? ' of ' + it.qty : '') : it.qty) + (it.unit ? ' ' + it.unit : '')), detail = '';
-      if (it.state === 'purchased') detail = it.price != null ? esc(money(it.price)) + ' per unit' + (it.lineTotal != null ? ' · total <b>' + esc(money(it.lineTotal)) + '</b>' : '') : 'Price not entered';
+      if (it.state === 'purchased' && (it.cbId || it.billId)) detail = 'Part of ' + (it.cbId ? 'cash' : 'vendor') + ' bill ' + esc(money(billTotalOf(it))) + (it.itemAmt != null && it.itemAmt !== '' ? ' · this item <b>' + esc(money(it.itemAmt)) + '</b>' : ' · item amount -');
+      else if (it.state === 'purchased') detail = it.price != null ? esc(money(it.price)) + ' per unit' + (it.lineTotal != null ? ' · total <b>' + esc(money(it.lineTotal)) + '</b>' : '') : 'Price not entered';
       else if (it.state === 'expensive' && it.quote != null) detail = 'Quoted ' + esc(money(it.quote)) + ' per unit' + (it.est != null ? ' against ' + esc(money(it.est)) + ' expected' : '');
       else if (it.state === 'pending' && it.est != null) detail = 'Expected ' + esc(money(it.est)) + ' per unit';
       else if (it.state === 'instock') detail = 'Issued from the store room';
@@ -3108,34 +3209,46 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       if ((S.dept && r.department !== S.dept) || !matchQ(r)) return;
       r.items.forEach(function (it) {
         if (it.state !== 'purchased') return;
-        var at = it.at || r.boughtAt || r.createdAt, d = ymd(new Date(at));
+        var at = it.at || r.boughtAt || r.createdAt;
         if (!inRng(at, 'accounts')) return;
         rows.push({ r: r, it: it, at: at });
       });
     });
     rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
     var shopOf = function (x) { return x.it.shop || x.r.shop || String(x.r.buyNote || '').split(',')[0].trim() || 'Not entered'; };
-    var spent = 0, noBill = 0, noPrice = 0, shops = {}, refund = 0, seen = {};
-    rows.forEach(function (x) {
-      var lt = x.it.lineTotal != null ? Number(x.it.lineTotal) : null;
-      if (lt == null) noPrice++; else spent += lt;
-      var b = billOf(x.r, x.it); if (b !== 'yes') noBill++;
-      var k = shopOf(x), o = shops[k] || (shops[k] = { n: 0, amt: 0, nb: 0 });
-      o.n++; o.amt += lt || 0; if (b !== 'yes') o.nb++;
-      if (x.r.status === 'refunded' && !seen[x.r.id]) { seen[x.r.id] = 1; refund += Number(x.r.refundAmount || 0); }
+    var G = {}, units = [];
+    rows.forEach(function (x) { var g = x.it.cbId || x.it.billId; if (!g) { units.push({ rows: [x], solo: true }); return; } if (!G[g]) { G[g] = { id: g, cash: !!x.it.cbId, rows: [] }; units.push(G[g]); } G[g].rows.push(x); });
+    units.forEach(function (u) {
+      var f = u.rows[0], it = f.it; u.n = u.rows.length; u.shop = shopOf(f); u.at = f.at;
+      var sum = u.rows.reduce(function (a, x) { return a + (Number(x.it.lineTotal) || 0); }, 0);
+      if (u.solo) u.amt = it.lineTotal != null ? Number(it.lineTotal) : null;
+      else if (u.cash) u.amt = (it.cbN && u.n >= Number(it.cbN) && Number(it.cbTotal) > 0) ? Number(it.cbTotal) : round2(sum);
+      else { var be = S.exp.filter(function (e) { return e.id === u.id; })[0]; u.amt = be ? Number(be.amount) || 0 : round2(sum); }
+      u.bill = billOf(f.r, f.it);
     });
-    var out = '<div class="kpis m">' + kpi(esc(money(round2(spent))), 'Total spent') + kpi(rows.length, 'Items bought') + kpi(noBill, 'Bills missing', noBill ? 'bad' : 'ok') + kpi(esc(money(round2(refund))), 'Refunded') + '</div>';
-    if (!rows.length) return out + '<p class="empty">Nothing was bought in this period.</p>';
+    var spent = 0, noBill = 0, noPrice = 0, shops = {}, refund = 0, seen = {};
+    units.forEach(function (u) {
+      if (u.amt == null) noPrice++; else spent += u.amt;
+      if (u.bill !== 'yes') noBill++;
+      var o = shops[u.shop] || (shops[u.shop] = { n: 0, amt: 0, nb: 0 });
+      o.n++; o.amt += u.amt || 0; if (u.bill !== 'yes') o.nb++;
+      u.rows.forEach(function (x) { if (x.r.status === 'refunded' && !seen[x.r.id]) { seen[x.r.id] = 1; refund += Number(x.r.refundAmount || 0); } });
+    });
+    var out = '<div class="kpis m">' + kpi(esc(money(round2(spent))), 'Total spent') + kpi(units.length, 'Purchases (bills)') + kpi(noBill, 'Bills missing', noBill ? 'bad' : 'ok') + kpi(esc(money(round2(refund))), 'Refunded') + '</div>';
+    if (!units.length) return out + '<p class="empty">Nothing was bought in this period.</p>';
     out += deptSpend('accounts', 'Department-wise spending') + '<h3 class="sh">By shop</h3><div class="shops">' + Object.keys(shops).sort(function (a, b) { return shops[b].amt - shops[a].amt; }).map(function (k) {
       var o = shops[k];
-      return '<div class="shop"><div><b>' + esc(k) + '</b><small>' + plural(o.n, 'item') + (o.nb ? ' · <span class="bad">' + o.nb + ' without bill</span>' : ' · all bills in') + '</small></div><div class="amt">' + esc(money(round2(o.amt))) + '</div></div>';
+      return '<div class="shop"><div><b>' + esc(k) + '</b><small>' + plural(o.n, 'purchase') + (o.nb ? ' · <span class="bad">' + o.nb + ' without bill</span>' : ' · all bills in') + '</small></div><div class="amt">' + esc(money(round2(o.amt))) + '</div></div>';
     }).join('') + '</div>';
-    out += '<h3 class="sh">Every purchase</h3><div class="lcs">' + rows.map(function (x) {
-      var r = x.r, it = x.it, b = billOf(r, it), bp = it.billImg || r.billImg;
-      return '<div class="lc pc done" role="button" tabindex="0" data-id="' + esc(r.id) + '"><div class="lc-top"><div class="lc-title">' + esc(it.item) + ' <span class="q">' + esc(boughtQty(it) + (boughtQty(it) < (Number(it.qty) || 0) ? ' of ' + it.qty : '') + (it.unit ? ' ' + it.unit : '')) + '</span></div><b class="amt">' + (it.lineTotal != null ? esc(money(it.lineTotal)) : '-') + '</b></div>' +
-        '<div class="pf"><div><small>Per unit</small><b>' + (it.price != null ? esc(money(it.price)) : '-') + '</b></div><div><small>Shop</small><b>' + esc(shopOf(x)) + '</b></div><div><small>Bill</small><b class="' + (b === 'yes' ? 'ok' : 'bad') + '">' + (b === 'yes' ? 'Yes' : b === 'no' ? 'No bill' : 'Not recorded') + '</b></div><div><small>Bought</small><b>' + esc(fmtD(ymd(new Date(x.at)))) + '</b></div></div>' +
-        '<div class="lc-sub">By <b>' + esc(it.by || r.buyer || '-') + '</b> for ' + esc(r.staff || '-') + (r.department ? ' (' + esc(r.department) + ')' : '') + '</div>' +
-        (bp ? '<img class="ilog-img" data-pid="' + esc(bp) + '" data-blob alt="Bill"><div style="margin-top:6px">' + billBtn(bp, it.item + ' · ' + (it.lineTotal != null ? money(it.lineTotal) : '')) + '</div>' : '') + '</div>';
+    out += '<h3 class="sh">Every purchase</h3><div class="lcs">' + units.map(function (u) {
+      var x = u.rows[0], r = x.r, it = x.it, b = u.bill, bp = it.billImg || r.billImg, grp = !u.solo;
+      var title = grp ? esc(u.shop) + ' <span class="q">' + esc(plural(u.n, 'item')) + '</span>' : esc(it.item) + ' <span class="q">' + esc(boughtQty(it) + (boughtQty(it) < (Number(it.qty) || 0) ? ' of ' + it.qty : '') + (it.unit ? ' ' + it.unit : '')) + '</span>';
+      var open = grp ? 'data-exp-open="' + esc(u.cash ? 'cb:' + u.id : u.id) + '"' : 'data-id="' + esc(r.id) + '"';
+      return '<div class="lc pc done" role="button" tabindex="0" ' + open + '><div class="lc-top"><div class="lc-title">' + title + '</div><b class="amt">' + (u.amt != null ? esc(money(u.amt)) : '-') + '</b></div>' +
+        (grp ? '<div class="lc-sub">' + esc(u.rows.map(function (y) { return y.it.item; }).join(', ')) + '</div>' : '') +
+        '<div class="pf"><div><small>Per unit</small><b>' + (!grp && it.price != null ? esc(money(it.price)) : '-') + '</b></div><div><small>Shop</small><b>' + esc(u.shop) + '</b></div><div><small>Bill</small><b class="' + (b === 'yes' ? 'ok' : 'bad') + '">' + (b === 'yes' ? 'Yes' : b === 'no' ? 'No bill' : 'Not recorded') + '</b></div><div><small>Bought</small><b>' + esc(fmtD(ymd(new Date(u.at)))) + '</b></div></div>' +
+        '<div class="lc-sub">By <b>' + esc(it.by || r.buyer || '-') + '</b>' + (grp ? '' : ' for ' + esc(r.staff || '-') + (r.department ? ' (' + esc(r.department) + ')' : '')) + '</div>' +
+        (bp ? '<img class="ilog-img" data-pid="' + esc(bp) + '" data-blob alt="Bill"><div style="margin-top:6px">' + billBtn(bp, (grp ? u.shop : it.item) + ' · ' + (u.amt != null ? money(u.amt) : '')) + '</div>' : '') + '</div>';
     }).join('') + '</div>';
     return out;
   }
@@ -3189,7 +3302,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       var g = by[k].sort(function (a, b) { return a.date.localeCompare(b.date); }), gt = g.reduce(function (a, x) { return a + x.amount; }, 0), buyers = g.map(function (x) { return x.by; }).filter(function (v, i, arr) { return v && arr.indexOf(v) === i; });
       out += '<div class="ppg" data-ppg="' + gi + '"><div class="bl2" style="border-top:2px solid #e9c46a;margin-top:6px"><div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="pp-g" data-g="' + gi + '" aria-label="Select all from ' + esc(k) + '"><b>' + esc(k) + '</b></label><small>' + plural(g.length, 'purchase') + ' · ' + esc(money(round2(gt))) + (buyers.length ? ' · bought by ' + esc(buyers.join(', ')) : '') + '</small></div><div class="fr"><button type="button" class="btn small" data-mpaid="' + g.map(function (x) { return x.reqId + ':' + x.idx; }).join(',') + '">Pay whole shop</button></div></div>';
       g.forEach(function (x) {
-        out += '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="pp-c" data-g="' + gi + '" value="' + esc(x.reqId + ':' + x.idx) + '" data-amt="' + esc(String(x.amount)) + '" aria-label="Select ' + esc(x.item) + '"><div><b>' + esc(x.item) + '</b><small>Purchase date ' + esc(fmtD(x.buyDate)) + ' · ' + plural(ageDays(x.buyDate), 'day') + ' ago' + (x.by ? ' · ' + esc(x.by) : '') + (x.dept ? ' · ' + esc(x.dept) : '') + '</small><small>' + (x.doc === 'none' ? '<span class="tag y">No bill</span>' : '<span class="tag g">' + esc(x.doc === 'challan' ? 'Challan' : x.doc === 'slip' ? 'Slip' : 'Bill') + (x.docNo ? ' ' + esc(x.docNo) : '') + '</span>') + '</small></div></div><div class="fr"><b>' + esc(money(x.amount)) + '</b>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '<button type="button" class="btn small primary" data-mpaid="' + esc(x.reqId + ':' + x.idx) + '">Mark as Paid</button></div></div></div>';
+        out += '<div class="bl2" data-exp-open="' + esc(x.id) + '"><div style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="pp-c" data-g="' + gi + '" value="' + esc(x.keys.join(',')) + '" data-amt="' + esc(String(x.amount)) + '" aria-label="Select ' + esc(x.item) + '"><div><b>' + esc(x.itemLbl) + '</b><small>' + (x.n > 1 ? esc(x.names.join(', ')) + ' · ' : '') + 'Purchase date ' + esc(fmtD(x.buyDate)) + ' · ' + plural(ageDays(x.buyDate), 'day') + ' ago' + (x.by ? ' · ' + esc(x.by) : '') + (x.dept ? ' · ' + esc(x.dept) : '') + '</small><small>' + (x.doc === 'none' ? '<span class="tag y">No bill</span>' : '<span class="tag g">' + esc(x.doc === 'challan' ? 'Challan' : x.doc === 'slip' ? 'Slip' : 'Bill') + (x.docNo ? ' ' + esc(x.docNo) : '') + '</span>') + '</small></div></div><div class="fr"><b>' + esc(money(x.amount)) + '</b>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '<button type="button" class="btn small primary" data-mpaid="' + esc(x.reqId + ':' + x.idx) + '">Mark as Paid</button></div></div></div>';
       });
     });
     return out + npNote + '</div>';
@@ -3197,7 +3310,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   /* everything that has been paid: purchases and vendor payments, by payment date */
   function paidRows() {
     var out = [], f = S.paidF || '';
-    if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
+    if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, itemLbl: x.itemLbl, n: x.n, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
     if (!f || f === 'vendor') S.exp.filter(function (e) { return e.type === 'pay'; }).forEach(function (e) { if (inRng(e.date + 'T12:00:00', 'accounts')) out.push({ kind: 'Vendor payment', id: e.id, buyDate: '', payDate: e.date, item: e.ref ? 'Payment · ' + e.ref : 'Payment', who: vname(e) || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.ref || '', photo: e.photo || '', by: '' }); });
     if (!f || f === 'purchase') ledgerRows().forEach(function (e) {
       if (e.type === 'pay' || e.cat !== 'Local purchase' || e.vendorId || !e.paid) return;
@@ -3213,21 +3326,28 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     return out.sort(function (a, b) { return b.payDate.localeCompare(a.payDate) || (b.id > a.id ? 1 : -1); });
   }
   function accPaid() {
-    var rows = paidRows(), f = S.paidF || '', tot = rows.reduce(function (a, x) { return a + x.amount; }, 0), md = {};
+    var rows = paidRows(), f = S.paidF || '', pq = (S.paidQ || '').trim().toLowerCase();
+    if (pq) rows = rows.filter(function (x) { return [x.item, x.who, x.kind, x.ref, x.paidBy, x.mode].join(' ').toLowerCase().indexOf(pq) >= 0; });
+    var tot = rows.reduce(function (a, x) { return a + x.amount; }, 0), md = {};
     rows.forEach(function (x) { md[x.mk] = (md[x.mk] || 0) + x.amount; });
     var kt = function (k) { return rows.filter(function (x) { return x.kind === k; }).reduce(function (a, x) { return a + x.amount; }, 0); };
     var out = '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total paid') + kpi(rows.length, 'Payments') + kpi(esc(money(round2(kt('Cash purchase') + kt('Local purchase')))), 'Cash and local purchases') + kpi(esc(money(round2(kt('Vendor payment')))), 'Vendor payments') + kpi(esc(money(round2(kt('Expense')))), 'Expenses') + '</div><div class="kpis six">' + ['cash', 'upi', 'bank', 'cheque'].map(function (k) { return kpi(esc(money(round2(md[k] || 0))), MODE_NAMES[k]); }).join('') + '</div>' +
       chipBar('data-paidf', f, [['', 'All'], ['purchase', 'Cash purchases'], ['vendor', 'Vendor payments'], ['expense', 'Expenses']]) +
-      '<div class="rowbar"><button type="button" class="btn" data-paid-csv>Download as CSV</button></div>';
+      '<div class="rowbar"><input id="paid-q" type="search" placeholder="Search item, shop or reference" value="' + esc(S.paidQ || '') + '" style="max-width:260px"><button type="button" class="btn" data-paid-csv>Download as CSV</button></div>';
     if (!rows.length) return out + '<p class="empty">No payments on these dates. Pick other dates above.</p>';
     var sh = {};
     rows.forEach(function (x) { var k = x.who && x.who !== '-' ? x.who : 'Not entered', o = sh[k] || (sh[k] = { amt: 0, n: 0, items: [] }); o.amt += x.amount; o.n++; o.items.push(x.item); });
     var shk = Object.keys(sh).sort(function (a, b) { return sh[b].amt - sh[a].amt; });
     out += '<h3 class="sh">By shop, vendor or category</h3><div class="shops">' + shk.map(function (k) { var o = sh[k]; return '<div class="shop"><div><b>' + esc(k) + '</b><small>' + plural(o.n, 'payment') + ' · ' + esc(o.items.slice(0, 4).join(', ')) + (o.items.length > 4 ? '…' : '') + '</small></div><div class="amt">' + esc(money(round2(o.amt))) + '</div></div>'; }).join('') + '</div>';
     return out + '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Purchase / expense date</th><th>Payment date</th><th>Type</th><th>Item</th><th>Shop, vendor or category</th><th>Mode</th><th>Paid by</th><th>Reference</th><th class="n">Amount</th><th>Bill</th></tr></thead><tbody>' + rows.slice(0, 400).map(function (x) {
-      return '<tr data-exp-open="' + esc(x.id) + '"><td>' + (x.buyDate ? esc(fmtD(x.buyDate)) : '-') + '</td><td>' + esc(fmtD(x.payDate)) + '</td><td>' + esc(x.kind) + '</td><td class="wrap"><b>' + esc(x.item) + '</b></td><td class="wrap">' + esc(x.who) + '</td><td>' + esc((x.mode || '').replace(' (pay later)', '')) + '</td><td class="wrap">' + esc(x.paidBy || '-') + '</td><td class="wrap">' + esc(x.ref || '-') + '</td><td class="n"><b>' + esc(money(round2(x.amount))) + '</b></td><td>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '</td></tr>';
+      return '<tr data-exp-open="' + esc(x.id) + '"><td>' + (x.buyDate ? esc(fmtD(x.buyDate)) : '-') + '</td><td>' + esc(fmtD(x.payDate)) + '</td><td>' + esc(x.kind) + '</td><td class="wrap" title="' + esc(x.item) + '"><b>' + esc(x.itemLbl || x.item) + '</b></td><td class="wrap">' + esc(x.who) + '</td><td>' + esc((x.mode || '').replace(' (pay later)', '')) + '</td><td class="wrap">' + esc(x.paidBy || '-') + '</td><td class="wrap">' + esc(x.ref || '-') + '</td><td class="n"><b>' + esc(money(round2(x.amount))) + '</b></td><td>' + billBtn(x.photo, x.item + ' · ' + money(x.amount)) + '</td></tr>';
     }).join('') + '</tbody><tfoot><tr><td colspan="8"><b>Total (' + rows.length + ')</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td></tr></tfoot></table></div>';
   }
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'paid-q') return;
+    S.paidQ = e.target.value; var pos = e.target.selectionStart; renderList();
+    var el = $('#paid-q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (er) { } }
+  });
   function accTopay() {
     var f = S.dueF || '', open = allOpenBills(), td = daysTo(todayStr());
     var byV = {}; open.forEach(function (b) { (byV[b.v.id] = byV[b.v.id] || { v: b.v, bills: [] }).bills.push(b); });
@@ -3304,7 +3424,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       return R_('Bills due for payment', 'Every unpaid bill, soonest due date first. All dates.', ['Vendor', 'Bill date', 'Bill or challan', 'Number', 'Due date', 'Days overdue', 'Goods', 'Bill amount', 'Still to pay'], d.map(function (b) { var e = b.e, od = e.due ? daysTo(todayStr()) - daysTo(e.due) : ''; return [b.v.name, fmtD(e.date), e.doc === 'challan' ? 'Challan' : e.doc === 'bill' ? 'Bill' : 'None', e.docNo || '', e.due ? fmtD(e.due) : 'Not set', od !== '' && od > 0 ? od : '', e.recv === false ? 'Not received' : (e.recvBy ? 'Received by ' + e.recvBy : 'Received'), money_(e.amount), money_(b.left)]; }), [7, 8], ['Total', '', '', '', '', '', '', money_(d.reduce(function (a, b) { return a + b.e.amount; }, 0)), money_(d.reduce(function (a, b) { return a + b.left; }, 0))]);
     }
     if (id === 'purchreg') {
-      var p = sortD(rng(pRows()));
+      var p = sortD(rng(billGroups(pRows(), true)));
       REP_PICS = p.map(function (e) { return e.photo || ''; });
       return R_('Purchase register', 'Every item bought through a request.', ['Date', 'Item', 'Qty', 'Unit', 'Rate', 'Amount', 'Paid', 'Vendor or shop', 'Bill no', 'Bill', 'Bought by', 'Department', 'Asked by'], p.map(function (e) { return [fmtD(e.date), e.item, e.qty, e.unit, e.rate != null ? money_(e.rate) : '', money_(e.amount), e.pay === 'vendor' ? 'Vendor, later' : 'Cash', vname(e), e.docNo, e.doc === 'none' ? 'No bill' : (e.doc === 'challan' ? 'Challan' : 'Bill'), e.by, e.dept, e.reqBy]; }), [4, 5], ['Total', '', '', '', '', money_(tot(p)), '', '', '', '', '', '', '']);
     }
@@ -4085,6 +4205,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     e.stopPropagation(); e.preventDefault();
     var k = bd.dataset.billDel.split(':'), r = S.items.find(function (x) { return x.id === k[0]; }), i = +k[1], it = r && r.items[i];
     if (!it) return;
+    if (it.cbId) { deleteCashBill(it.cbId); return; }
     if (it.pay === 'vendor') { var be = it.billId && S.exp.find(function (x) { return x.id === it.billId; }); if (be) { vbillForm(be.id); return; } }
     if (!confirm('Delete the bill of "' + it.item + '"? The item goes back to waiting to be bought. Its price, shop, bill photo and payment record on this item are cleared. This cannot be undone.')) return;
     try {
@@ -4155,7 +4276,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     if (ppg) {
       var root = ppg.closest('.pendb') || document;
       if (ppg.classList.contains('pp-g')) root.querySelectorAll('.pp-c[data-g="' + ppg.dataset.g + '"]').forEach(function (c) { c.checked = ppg.checked; });
-      if (ppg.hasAttribute('data-pp-pay')) { var ks = [].map.call(root.querySelectorAll('.pp-c:checked'), function (c) { return c.value; }); if (ks.length) markPaidForm(ks); return; }
+      if (ppg.hasAttribute('data-pp-pay')) { var ks = [].map.call(root.querySelectorAll('.pp-c:checked'), function (c) { return c.value; }); if (ks.length) markPaidForm([].concat.apply([], ks.map(function (k) { return k.split(','); }))); return; }
       var cs = root.querySelectorAll('.pp-c:checked'), sm = 0; cs.forEach(function (c) { sm += Number(c.dataset.amt) || 0; });
       root.querySelectorAll('.pp-g').forEach(function (g) { var all = root.querySelectorAll('.pp-c[data-g="' + g.dataset.g + '"]'), on = root.querySelectorAll('.pp-c[data-g="' + g.dataset.g + '"]:checked'); g.checked = all.length > 0 && on.length === all.length; });
       var sumEl = root.querySelector('#pp-sum'), btn = root.querySelector('[data-pp-pay]');
@@ -4169,7 +4290,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var vbo2 = e.target.closest('[data-vbill-open]'); if (vbo2) { vbillForm(vbo2.dataset.vbillOpen); return; }
     var pbl = e.target.closest('[data-pay-bill]'); if (pbl) { var pbe = S.exp.filter(function (x) { return x.id === pbl.dataset.payBill; })[0]; if (pbe) payForm('', pbe.vendorId, pbe.id); return; }
     var rcb = e.target.closest('[data-recv]'); if (rcb) { recvForm(Number(rcb.dataset.recv)); return; }
-    var xo = e.target.closest('[data-exp-open]'); if (xo) { var xid = xo.dataset.expOpen; if (xid.indexOf('pi:') === 0) openSheet(xid.split(':')[1], 'view'); else { var xe = S.exp.filter(function (x) { return x.id === xid; })[0]; if (xe && isVBill(xe)) vbillForm(xid); else expForm(xid); } return; }
+    var xo = e.target.closest('[data-exp-open]'); if (xo) { var xid = xo.dataset.expOpen; if (xid.indexOf('pi:') === 0) openSheet(xid.split(':')[1], 'view'); else if (xid.indexOf('cb:') === 0) cashBillForm(xid.slice(3)); else { var xe = S.exp.filter(function (x) { return x.id === xid; })[0]; if (xe && isVBill(xe)) vbillForm(xid); else expForm(xid); } return; }
     var xc = e.target.closest('[data-exp-csv]'); if (xc) { var cv = csvFor(xc.dataset.expCsv); csvDl(cv.n, cv.r); return; }
     var vn = e.target.closest('[data-vend-new]'); if (vn) { vendForm(''); return; }
     var dsl = e.target.closest('[data-demo-load]'); if (dsl) { loadSample(dsl); return; }
