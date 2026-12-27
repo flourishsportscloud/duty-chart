@@ -9497,7 +9497,7 @@ function acRegister(){
  const kidsOf=k=>{const[sl,op]=k.split('|');return acEnrolled(sl,op).filter(id=>stu(id))};
  const secs=[...new Set(Object.keys(by).flatMap(kidsOf).map(id=>stu(id).sec))];
  const so=(v,t,cur)=>`<option value="${h(v)}" ${v===cur?'selected':''}>${h(t)}</option>`;
- let o=`<div class="cwho"><b>Academy attendance register</b><span>${h(dpLabel(a,b))}. Choose a coach, a game or a class.</span></div>`+acPer()+
+ let o=`<div class="cwho"><b>Academy attendance register</b><span>${h(dpLabel(a,b))}. Choose a coach, a game or a class.${(()=>{const ak=Object.keys(S.ac.att||{}).filter(d=>Object.values(S.ac.att[d]||{}).some(r=>r&&r.marks&&Object.keys(r.marks).length)).sort();return ak.length?'<br>Academy attendance saved in the app: '+fds(ak[0])+' to '+fds(ak[ak.length-1])+' ('+ak.length+' days)':''})()}</span></div>`+acPer()+
   `<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-acrf="coach" style="flex:1;min-width:0"><option value="">All coaches</option>${coaches.map(x=>so(x,x,R.coach)).join('')}</select><select data-acrf="opt" style="flex:1;min-width:0"><option value="">All games</option>${games.map(([k,t])=>so(k,t,R.opt)).join('')}</select></div>`+cspHtml('acr',R,secs);
  const keys=Object.keys(by).sort((p,q)=>by[p][0].op.n.localeCompare(by[q][0].op.n));
  if(!keys.length){const tot=Object.values(S.ac.att||{}).reduce((n,d)=>n+Object.keys(d).length,0);return o+`<div class="card empty">No academy attendance found for this choice.${tot&&ui.period!=='all'?` <button class="btn sm" data-a="period" data-p="all">Show all time</button>`:''}${tot?'':' No academy class has been marked yet.'}</div>`}
@@ -9530,15 +9530,32 @@ viewHistory=function(){
   const f=ms.find(x=>x.lane===ui.hs.lane);if(f&&f.targets&&f.targets[0])ui.hs.cls=String(secClass(f.targets[0]))}
  return _viewHist4()};
 
-/* Academy register: quick day ranges + calendar (multi-date) */
-const ACN=[[1,'Today'],[2,'2 days'],[3,'3 days'],[6,'6 days'],[7,'7 days'],[15,'15 days'],[30,'1 month'],[90,'3 months']];
-function acNOn(n){if(n===1)return ui.period==='day'&&ui.date===TODAY;return ui.period==='pick'&&ui.acR&&ui.acR.n===n&&ui.dates&&ui.dates.length===n}
+/* Academy register: flexible period - presets, single date, from-to, month, calendar (multi-date) */
+const ACP=[['today','Today'],['yday','Yesterday'],['week','This week'],['lweek','Last week'],['month','This month'],['lmonth','Last month'],['cal','Calendar (many dates)'],['all','All time']];
+function acRange(a,b){const o=[];let d=a,n=0;while(d<=b&&n<400){o.push(d);d=addDays(d,1);n++}return o}
+function acSetDates(a,b,k){const R=ui.acR;R.k=k;if(a>b){const t=a;a=b;b=t}R.f=a;R.t=b;if(a===b){ui.date=a;ui.period='day';return}ui.dates=acRange(a,b);ui.period='pick'}
+function acPick(k){
+ const R=ui.acR;R._p=1;R.k=k;const wk=d=>{const x=pd(d);return addDays(d,-((x.getDay()+6)%7))};
+ if(k==='today'){ui.date=TODAY;ui.period='day'}
+ else if(k==='yday'){acSetDates(addDays(TODAY,-1),addDays(TODAY,-1),k)}
+ else if(k==='week'){ui.date=TODAY;ui.period='week'}
+ else if(k==='lweek'){const a=addDays(wk(TODAY),-7);acSetDates(a,addDays(a,5),k)}
+ else if(k==='month'){ui.date=TODAY;ui.period='month'}
+ else if(k==='lmonth'){const d=pd(TODAY);d.setDate(1);d.setMonth(d.getMonth()-1);const a=iso(d);acSetDates(a,lastDay(a),k)}
+ else if(k==='all'){ui.period='all'}
+ else if(k==='cal'){dcalOpen();return}
+ render()}
 function acPer(){
- const any=ACN.some(([n])=>acNOn(n));
- const b=(on,att,l)=>`<button class="chip ${on?'on':''}" ${att}>${l}</button>`;
- return`<div class="xs mut" style="margin:0 2px 6px">Range ends today. Use Calendar to pick any dates.</div><div class="row mb"><div class="chips" style="flex-wrap:wrap;gap:5px">${ACN.map(([n,l])=>b(acNOn(n),'data-acn="'+n+'"',l)).join('')}${b(ui.period==='all','data-a="period" data-p="all"','All time')}${b(ui.period==='pick'&&!any,'data-a="period" data-p="pick"','Calendar')}</div></div>`}
-document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-acn]');if(!t)return;e.stopImmediatePropagation();e.preventDefault();const n=+t.dataset.acn;ui.acR=ui.acR||{};ui.acR._p=1;ui.acR.n=n;
- if(n===1){ui.date=TODAY;ui.period='day'}else{ui.dates=[];for(let i=n-1;i>=0;i--)ui.dates.push(addDays(TODAY,-i));ui.period='pick'}
+ const R=ui.acR;const on=k=>R.k===k||(!R.k&&((k==='all'&&ui.period==='all')||(k==='today'&&ui.period==='day'&&ui.date===TODAY)));
+ const [a,b]=rangeFor(ui.period,ui.date);
+ const ch=ACP.map(([k,l])=>`<button class="chip ${on(k)?'on':''}" data-acp="${k}" style="flex:0 0 auto;padding:7px 10px">${l}</button>`).join('');
+ const inp=(l,attr,type,v)=>`<label class="xs mut" style="flex:1;min-width:0">${l}<input type="${type}" ${attr} value="${h(v||'')}" class="inp" style="width:100%;padding:6px 8px;margin-top:2px"></label>`;
+ return`<div class="row mb"><div class="chips" style="flex-wrap:wrap;gap:5px">${ch}</div></div><div class="card" style="padding:8px 10px;margin-bottom:8px"><div class="xs mut" style="margin-bottom:4px">Or choose exactly what you want</div><div class="row" style="gap:6px;flex-wrap:nowrap">${inp('One date','data-acd="one"','date',R.k==='one'?R.f:'')}${inp('Month','data-acd="mon"','month',R.k==='mon'?(R.f||'').slice(0,7):'')}</div><div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:6px">${inp('From','data-acd="from"','date',R.k==='range'?R.f:'')}${inp('To','data-acd="to"','date',R.k==='range'?R.t:'')}</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-acp]');if(!t)return;e.stopImmediatePropagation();e.preventDefault();acPick(t.dataset.acp)},true);
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-acd]');if(!t)return;e.stopImmediatePropagation();const R=ui.acR,v=t.value,m=t.dataset.acd;R._p=1;
+ if(m==='one'&&v){acSetDates(v,v,'one')}
+ else if(m==='mon'&&v){const a=v+'-01';acSetDates(a,lastDay(a),'mon')}
+ else if(m==='from'||m==='to'){R[m==='from'?'ff':'tt']=v;const f=R.ff||(m==='to'?v:v),tt=R.tt||v;acSetDates(f,tt,'range')}
  render()},true);
 /* ===== end block 4 ===== */
 
