@@ -1346,8 +1346,8 @@ async function loadMonthGate(){const dates=periodDates('month').filter(d=>d!==S.
   MG.loading=true;MG.key=key;const data={};if(store.prefetch)await store.prefetch(dates);await Promise.all(dates.map(async d=>{data[d]=await store.getCol('att/'+d+'/gate')}));
   MG.data=data;MG.loading=false;if(['late','unif','early','lunch','day'].includes(S.view))render()}
 function monthGate(){loadMonthGate();const out=Object.assign({},MG.data);out[S.date]=S.gate;return out}
-function lateHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>{const g=(m[d]||{})[id];return g&&g.in&&g.in.type==='LATE'}).map(d=>({d,t:m[d][id].in.time}))}
-function unifHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>{const g=(m[d]||{})[id];return g&&g.unif&&g.unif.items&&g.unif.items.length}).map(d=>({d,u:m[d][id].unif}))}
+function lateHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>d<=S.date).filter(d=>{const g=(m[d]||{})[id];return g&&g.in&&g.in.type==='LATE'}).map(d=>({d,t:m[d][id].in.time}))}
+function unifHist(id){const m=monthGate();return Object.keys(m).sort().filter(d=>d<=S.date).filter(d=>{const g=(m[d]||{})[id];return g&&g.unif&&g.unif.items&&g.unif.items.length}).map(d=>({d,u:m[d][id].unif}))}
 const UNIF=[['ID','ID Forget'],['UNIFORM','Wrong Uniform'],['SHOES','Wrong Shoes'],['SOCKS','Wrong Socks'],['BELT','Belt Forget'],['TIE','Tie Forget']];const UNIFL=Object.fromEntries(UNIF);
 function histTag(n,word){return n?'<span class="tag '+(n>=3?'t-A':'t-LATE')+'">'+n+'× '+word+' this month</span>':''}
 function gateRows(key,test){return Object.values(KID).filter(k=>cpHas(key,k.cls)&&test(S.gate[k.id]||{})).map(k=>({k,g:S.gate[k.id]}))}
@@ -1560,12 +1560,13 @@ const ROLE_L={admin:'Admin / Operations',guard:'Security guard',fm:'Floor / Prim
 function canRecv(){return ['guard','admin'].includes(meRole())}
 function canDel(){return ['fm','admin'].includes(meRole())}
 function canSt(){return meRole()==='admin'}
-function canLst(){return ['fm','admin'].includes(meRole())}
+function canLst(){return meRole()==='admin'}  /* Approved / Unapproved is for management only (28 Dec) */
 function meBy(){const st=meStaff();return (st?st.n:String(window.FIS_ME||'').trim())+' ('+(ROLE_L[meRole()]||'Staff').split(' (')[0]+')'}
 /* records of the day */
 function ldItems(l){return Object.keys(S.ss||{}).filter(k=>k.startsWith('ld_')).map(k=>Object.assign({id:k},S.ss[k])).filter(x=>x&&!x.off&&x.recv&&(!l||x.l===l)).sort((a,b)=>(a.at||0)-(b.at||0))}
 function ldTemp(l){const p='lt_'+l+'_';return Object.keys(S.ss||{}).filter(k=>k.startsWith(p)).map(k=>Object.assign({id:k,kid:k.slice(p.length)},S.ss[k])).filter(x=>x&&!x.off&&KID[x.kid])}
 function ldStatus(no){return ((S.ssList||{})['lst_R'+no]||{}).st||''}
+function ldStDoc(no){return (S.ssList||{})['lst_R'+no]||{}}
 function ldName(key){if(key[0]==='R'){const r=lregRows().find(x=>'R'+x[0]===key);return r?lregLabel(r):key}const k=KID[key.slice(1)];return k?k.name:key}
 function ldClsOf(key){if(key[0]==='R'){const r=lregRows().find(x=>'R'+x[0]===key);return r?lregCls(r):''}const k=KID[key.slice(1)];return k?shortCls(k.cls):''}
 async function ldRecv(l,key){if(ldItems(l).some(x=>x.key===key))return false;const id='ld_'+l+'_'+key;const old=(S.ss||{})[id];if(old&&!old.off)return false;
@@ -1589,11 +1590,22 @@ function ldRow(l,key,no,name,cls,extra,view){const it=ldItems(l).filter(x=>x.key
     '<div class="nr">'+(!view&&canRecv()&&!it.length?'<button class="btn sm ldrb'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?' armed':'')+'" data-ldrecv="'+l+'|'+key+'">'+(LD_ARM.k===l+'|'+key&&Date.now()-LD_ARM.t<3000?'Tap again to confirm':'+ Received')+'</button>':'')+(!view&&canDel()&&!canRecv()&&!it.length?'<button class="btn sm ghost ldrb'+(LD_ARM.k==='D|'+l+'|'+key&&Date.now()-LD_ARM.t<3000?' armed':'')+'" data-lddir="'+l+'|'+key+'">'+(LD_ARM.k==='D|'+l+'|'+key&&Date.now()-LD_ARM.t<3000?'Tap again to confirm':'✓ Delivered')+'</button>':'')+(it.length?'<span class="tag t-'+(pend?'LATE':'P')+'">'+it.filter(x=>x.del).length+'/'+it.length+' delivered</span>':'')+'</div></div>'}
 function stChips(no,view){const st=ldStatus(no);if(view||!canLst())return st?' · <span class="tag t-'+LST[st][1]+'">'+LST[st][0]+'</span>':' · <span class="tag t-U">Status not set</span>';
   return '<div class="ldst">'+['A','U','NA'].map(k=>'<button class="sbo sm'+(st===k?' on '+(k==='A'?'g':k==='U'?'r':'n'):'')+'" data-ldst="'+no+'|'+k+'">'+LST[k][0]+'</button>').join('')+'</div>'}
+function renderLunchAp(){const f=LS.get('apF','A');const all=lregRows().filter(r=>!cpGet('ld').length||lregRowCls(r).some(c=>cpHas('ld',c)));
+  const cnt={A:0,U:0,NA:0,'':0};all.forEach(r=>cnt[ldStatus(r[0])]++);
+  $('apF').innerHTML=[['A','Approved',cnt.A],['U','Unapproved',cnt.U],['NA','NA',cnt.NA],['N','Not set',cnt['']],['ALL','All lines',all.length]].map(x=>'<button class="cpc sm'+(f===x[0]?' on':'')+'" data-apf="'+x[0]+'">'+x[1]+' · '+x[2]+'</button>').join('');
+  const rows=all.filter(r=>f==='ALL'||(f==='N'?!ldStatus(r[0]):ldStatus(r[0])===f));
+  const today=no=>{const it=ldItems('SCH').filter(x=>x.key==='R'+no);if(!it.length)return '<span class="tag t-U">Not received today</span>';const x=it[it.length-1];return x.del?'<span class="tag t-P">Delivered '+esc(x.del.time)+'</span>':'<span class="tag t-LATE">Received '+esc(x.recv.time)+' · awaiting delivery</span>'};
+  const row=r=>{const no=r[0];const d=ldStDoc(no);const st=d.st||'';
+    return '<div class="nrow aprow'+(st==='U'&&ldItems('SCH').some(x=>x.key==='R'+no)?' apwarn':'')+'"><span class="no">'+esc(String(no))+'</span><div class="nb"><div class="nn">'+esc(lregLabel(r))+'</div><div class="nd">'+esc(lregCls(r))+' · '+today(no)+(d.by?' · <i>status by '+esc(byShort(d.by))+(d.at?' '+esc(d.at):'')+'</i>':'')+'</div>'+
+      '<div class="ldst">'+['A','U','NA'].map(k=>'<button class="sbo sm'+(st===k?' on '+(k==='A'?'g':k==='U'?'r':'n'):'')+'" data-ldst="'+no+'|'+k+'">'+LST[k][0]+'</button>').join('')+'</div>'+
+      '<div class="aprem"><input id="apr_'+no+'" value="'+esc(d.rem||'')+'" placeholder="Remark – e.g. parent letter given, call done…"><button class="btn sm ghost" data-aprem="'+no+'">Save</button></div>'+(d.remBy?'<div class="muted" style="font-size:11.5px">Remark by '+esc(byShort(d.remBy))+(d.remAt?' · '+esc(d.remAt):'')+'</div>':'')+'</div></div>'};
+  const warn=all.filter(r=>ldStatus(r[0])==='U'&&ldItems('SCH').some(x=>x.key==='R'+r[0])).length;
+  $('apList').innerHTML=(warn?'<div class="apalert">⚠ '+warn+' unapproved lunch'+(warn>1?'es':'')+' received today – action needed</div>':'')+catHead(({A:'Approved',U:'Unapproved',NA:'NA',N:'Status not set',ALL:'All lines'}[f])+' – class-wise',rows.length)+(rows.length?ldGroupHtml(rows,lregRowCls,row):'<p class="muted empty">No line in this list.</p>')}
 function ldOverview(){const A=ldStats('SCH'),B=ldStats('SB');const cnt={A:0,U:0,NA:0,'':0};lregRows().forEach(r=>cnt[ldStatus(r[0])]++);
   const box=(t,x)=>'<div class="ldov"><b>'+t+'</b><div class="ldnums"><span><em>'+x.recv+'</em>Recd</span><span><em>'+x.del+'</em>Deliv.</span><span class="'+(x.pend?'red':'')+'"><em>'+x.pend+'</em>Pending</span></div></div>';
   const pend=A.items.concat(B.items).filter(x=>!x.del);
   return '<div class="ldovs">'+box('🍱 School Lunch',A)+box('🕓 Stayback Lunch',B)+'</div>'+
-    '<div class="sbcount"><span class="tag t-P">Approved '+cnt.A+'</span><span class="tag t-A">Unapproved '+cnt.U+'</span><span class="tag t-U">NA '+cnt.NA+'</span>'+(cnt['']?'<span class="tag t-U">Not set '+cnt['']+'</span>':'')+'<em>School Lunch list: '+lregRows().length+' lines</em></div>'+
+    (canLst()?'<div class="sbcount"><span class="tag t-P">Approved '+cnt.A+'</span><span class="tag t-A">Unapproved '+cnt.U+'</span><span class="tag t-U">NA '+cnt.NA+'</span>'+(cnt['']?'<span class="tag t-U">Not set '+cnt['']+'</span>':'')+'<em>School Lunch list: '+lregRows().length+' lines</em></div>':'')+
     (pend.length?'<details class="ldpend"'+(pend.length<=6?' open':'')+'><summary><b>⚠ Received at the gate – awaiting delivery ('+pend.length+')</b></summary>'+pend.map(x=>'<div>'+esc(ldName(x.key))+' <span class="muted">· '+esc(ldClsOf(x.key))+' · '+(x.l==='SB'?'Stayback · ':'')+'received '+esc(x.recv.time)+(ldAwait(x)!==null?' · waiting '+fmtWait(ldAwait(x)):'')+'</span></div>').join('')+'</details>':'')}
 /* class of a register line: from the matched school-list children (siblings → several classes) */
 function lregRowCls(r){const kr=lregKids();const cl=[...new Set(Object.keys(kr).filter(id=>kr[id]===r[0]).map(id=>KID[id].cls))];
@@ -1847,22 +1859,22 @@ function renderRoute(){
       h+='<div class="rpgh rpv-'+r0.cat.toLowerCase()+'"><span>'+esc(vk==='~walk'?'Walk / Parent pick up':r0.veh)+'</span><b>'+G.length+'</b></div>'+G.map(r=>rpRowHtml(r,ix++)).join('')})});
   $('rpList').innerHTML=h||'<p class="muted empty">No child in this list for the chosen classes.</p>';
 }
-function renderDlv(){const T=LS.get('dlvTab','SCH');const tab=['SCH','SB','SF','RP'].includes(T)?T:'SCH';
+function renderDlv(){const T=LS.get('dlvTab','SCH');const tab=['SCH','SB','SF','RP'].concat(canLst()?['AP']:[]).includes(T)?T:'SCH';
   const A=ldStats('SCH'),B=ldStats('SB'),FL=dlvStaff();
-  $('dlvTabs').innerHTML=[['SCH','🍱','School Lunch',A.pend?A.pend+'⏳':A.recv],['SB','🕓','Stayback Lunch',B.pend?B.pend+'⏳':B.recv],['SF','👤','Staff',FL.length],['RP','📊','Reports','']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
-  const role=meRole();$('dlvWho').innerHTML='Signed in as <b>'+esc(String(window.FIS_ME||'—'))+'</b> · '+esc(ROLE_L[role]||'')+(role==='guard'?' – you mark <b>Received</b>':role==='fm'?' – you mark <b>Delivered</b>':role==='admin'?' – you can mark Received, Delivered and the Approved / Unapproved / NA status':'');
+  $('dlvTabs').style.gridTemplateColumns='repeat('+(canLst()?5:4)+',minmax(0,1fr))';$('dlvTabs').innerHTML=[['SCH','🍱','School Lunch',A.pend?A.pend+'⏳':A.recv],['SB','🕓','Stayback Lunch',B.pend?B.pend+'⏳':B.recv],['SF','👤','Staff',FL.length],['RP','📊','Reports','']].concat(canLst()?[['AP','🗂','Approved / Unapproved','']]:[]).map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
+  const role=meRole();$('dlvWho').innerHTML='Signed in as <b>'+esc(String(window.FIS_ME||'—'))+'</b> · '+esc(ROLE_L[role]||'')+(role==='guard'?' – you mark <b>Received</b>':role==='fm'?' – you mark <b>Delivered</b>':role==='admin'?' – you can mark Received, Delivered and keep the Approved / Unapproved list':'');
   $('dlvOv').innerHTML=ldOverview();
-  ['SCH','SB','SF','RP'].forEach(x=>$('dlv'+x).classList.toggle('hide',x!==tab));if(tab==='SCH'||tab==='SB'||tab==='RP')cpRender(tab==='SB'?'lsCp':tab==='RP'?'lrCp':'ldCp','ld');
+  ['SCH','SB','SF','RP','AP'].forEach(x=>$('dlv'+x).classList.toggle('hide',x!==tab));if(tab==='AP'){cpRender('apCp','ld');renderLunchAp();return}if(tab==='SCH'||tab==='SB'||tab==='RP')cpRender(tab==='SB'?'lsCp':tab==='RP'?'lrCp':'ldCp','ld');
   if(tab==='RP'){renderLunchReport();return}$('dlvByRow').classList.toggle('hide',tab!=='SF');
   const view=!(canRecv()||canDel()||canSt());
   if(tab==='SCH'){const q=($('ldQ').value||'').trim();const f=LS.get('ldF','');const kidsOnReg=lregKids();
-    const stF=LS.get('ldS','');const stCnt={A:0,U:0,NA:0,'':0};lregRows().filter(r=>lregRowCls(r).some(c=>cpHas('ld',c))||!cpGet('ld').length).forEach(r=>stCnt[ldStatus(r[0])]++);
-    $('ldSt').innerHTML=[['','All lines',''],['A','Approved',stCnt.A],['U','Unapproved',stCnt.U],['NA','NA',stCnt.NA],['N','Status not set',stCnt['']]].map(x=>'<button class="cpc sm'+(stF===x[0]?' on':'')+'" data-lds="'+x[0]+'">'+x[1]+(x[2]!==''?' · '+x[2]:'')+'</button>').join('');
+    const stF='';const stCnt={A:0,U:0,NA:0,'':0};lregRows().filter(r=>lregRowCls(r).some(c=>cpHas('ld',c))||!cpGet('ld').length).forEach(r=>stCnt[ldStatus(r[0])]++);
+    if(false)$('ldSt').innerHTML=[['','All lines',''],['A','Approved',stCnt.A],['U','Unapproved',stCnt.U],['NA','NA',stCnt.NA],['N','Status not set',stCnt['']]].map(x=>'<button class="cpc sm'+(stF===x[0]?' on':'')+'" data-lds="'+x[0]+'">'+x[1]+(x[2]!==''?' · '+x[2]:'')+'</button>').join('');
     const rows=lregRows().filter(r=>(!cpGet('ld').length||lregRowCls(r).some(c=>cpHas('ld',c)))&&(!stF||(stF==='N'?!ldStatus(r[0]):ldStatus(r[0])===stF))).filter(r=>!q||fzHit(q,lregLabel(r))||r[1].some(x=>fzHit(q,x[0]))||Object.keys(kidsOnReg).some(id=>kidsOnReg[id]===r[0]&&fzHit(q,KID[id].name)));
     const keep=key=>{const it=ldItems('SCH').filter(x=>x.key===key);return !f||(f==='P'&&it.some(x=>!x.del))||(f==='R'&&it.length)||(f==='N'&&!it.length)};
     const temps=ldTemp('SCH').filter(t=>!q||fzHit(q,KID[t.kid].name));
     $('ldF').innerHTML=[['','All'],['P','Awaiting delivery'],['R','Received today'],['N','Not received']].map(x=>'<button class="cpc sm'+(f===x[0]?' on':'')+'" data-ldf="'+x[0]+'">'+x[1]+'</button>').join('');
-    let h=(stF?'<div class="cathead"><span>'+({A:'Approved',U:'Unapproved',NA:'NA',N:'Status not set'}[stF])+' cases</span><b>'+rows.length+'</b></div>':'')+ldGroupHtml(rows.filter(r=>keep('R'+r[0])),lregRowCls,r=>ldRow('SCH','R'+r[0],r[0],lregLabel(r),lregCls(r),stChips(r[0],view)+(canSt()&&q?' <button class="lnk" data-lregdel="'+r[0]+'">remove from fixed list</button>':''),view));
+    let h=(stF?'<div class="cathead"><span>'+({A:'Approved',U:'Unapproved',NA:'NA',N:'Status not set'}[stF])+' cases</span><b>'+rows.length+'</b></div>':'')+ldGroupHtml(rows.filter(r=>keep('R'+r[0])),lregRowCls,r=>ldRow('SCH','R'+r[0],r[0],lregLabel(r),lregCls(r),(canSt()&&q?' <button class="lnk" data-lregdel="'+r[0]+'">remove from fixed list</button>':''),view));
     const tt=stF?[]:temps.filter(t=>keep('K'+t.kid)&&cpHas('ld',KID[t.kid].cls));
     if(tt.length)h+='<h3 style="margin:16px 0 4px">Added for today only</h3>'+tt.map((t,i)=>ldRow('SCH','K'+t.kid,'+'+(i+1),KID[t.kid].name,shortCls(KID[t.kid].cls)+' · added by '+byShort(t.by||''),(!view&&!ldItems('SCH').some(x=>x.key==='K'+t.kid)?' <button class="lnk" data-ldtx="'+t.id+'">remove</button>':''),view)).join('');
     if(q.length>=2){const on=new Set(tt.map(t=>t.kid));const other=Object.values(KID).filter(k=>!kidsOnReg[k.id]&&!on.has(k.id)&&fzHit(q,k.name)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12);
@@ -2256,8 +2268,10 @@ document.addEventListener('click',async e=>{
     const rec={d:$('smkD').value||S.date,subj:$('smkS').value,les:$('smkL').value.trim(),test:$('smkT').value.trim(),max:mx,mk,by:meBy(),at:Date.now()};
     await smtSaveDoc(KID[id].cls,d=>{d.tests[id]=(d.tests[id]||[]).concat([rec]).slice(-60);return d});S.smtMk=null;toast('Marks saved');render();return}
   if(t.id==='smtCopy'){const tx=smtText();try{await navigator.clipboard.writeText(tx);toast('Copied – paste in WhatsApp')}catch(e){prompt('Copy this',tx)}return}
-  if(t.dataset.ldst){if(!canLst()){toast('Only Floor / Primary Managers and Admin set Approved / Unapproved / NA');return}const [no,k]=t.dataset.ldst.split('|');const cur=ldStatus(no);
-    await store.set('config/ss-lst_R'+no,{st:cur===k?'':k,by:meBy(),at:fmtD(S.date)+' '+nowT(),ts:Date.now()});render();return}
+  if(t.dataset.ldst){if(!canLst()){toast('Only management sets Approved / Unapproved / NA');return}const [no,k]=t.dataset.ldst.split('|');const cur=ldStatus(no);
+    await store.set('config/ss-lst_R'+no,Object.assign({},ldStDoc(no),{st:cur===k?'':k,by:meBy(),at:fmtD(S.date)+' '+nowT(),ts:Date.now()}));render();return}
+  if(t.dataset.aprem){if(!canLst())return;const no=t.dataset.aprem;const el=$('apr_'+no);const v=el?el.value.trim():'';await store.set('config/ss-lst_R'+no,Object.assign({},ldStDoc(no),{rem:v,remBy:meBy(),remAt:fmtD(S.date)+' '+nowT(),ts:Date.now()}));toast('Remark saved');render();return}
+  if(t.dataset.apf!==undefined){LS.set('apF',t.dataset.apf);render();return}
   if(t.dataset.ldadd){if(!(canRecv()||canDel())){toast('Your login cannot add lunch entries');return}const [l,kid]=t.dataset.ldadd.split('|');
     await store.set('att/'+S.date+'/ss/lt_'+l+'_'+kid,{by:meBy(),at:Date.now(),ts:Date.now()});toast(KID[kid].name+' added for today');if(l==='SCH'){$('ldQ').value=KID[kid].name.split(' ')[0]}else $('lsQ').value='';render();return}
   if(t.dataset.lregadd){if(!canSt())return;const k=KID[t.dataset.lregadd];if(!k)return;const rows=JSON.parse(JSON.stringify(lregRows()));const no=rows.reduce((m,r)=>Math.max(m,r[0]),0)+1;
