@@ -9487,7 +9487,8 @@ ui.acR=ui.acR||{k:''};
 CSPR.acr={g:()=>ui.acR,m:1};ui.acR=Object.assign({coach:'',opt:'',cl:[],sc:[]},ui.acR||{});
 function acRegister(){
  const R=ui.acR;if(!R._p){R._p=1;ui.period='all'}
- const[a,b]=rangeFor(ui.period,ui.date);R.cl=R.cl||[];R.sc=R.sc||[];
+ let[a,b]=rangeFor(ui.period,ui.date);R.cl=R.cl||[];R.sc=R.sc||[];
+ if(ui.period==='all'){const ak=Object.keys(S.ac.att||{}).sort();if(ak.length){a=ak[0]<a?ak[0]:a;b=ak[ak.length-1]>b?ak[ak.length-1]:b}}
  const all=acClasses(a,b).filter(c=>acVis(c.sl).some(x=>x.id===c.opt));
  const coaches=[...new Set(all.map(c=>c.coach).filter(Boolean))].sort();
  const games=[...new Map(all.map(c=>[c.slot+'|'+c.opt,c.op.n+' · '+c.sl.name.replace(/^Academy \d · /,'')])).entries()].sort((p,q)=>p[1].localeCompare(q[1]));
@@ -9496,7 +9497,7 @@ function acRegister(){
  const kidsOf=k=>{const[sl,op]=k.split('|');return acEnrolled(sl,op).filter(id=>stu(id))};
  const secs=[...new Set(Object.keys(by).flatMap(kidsOf).map(id=>stu(id).sec))];
  const so=(v,t,cur)=>`<option value="${h(v)}" ${v===cur?'selected':''}>${h(t)}</option>`;
- let o=`<div class="cwho"><b>Academy attendance register</b><span>${h(dpLabel(a,b))}. Choose a coach, a game or a class.</span></div>`+periodRow()+
+ let o=`<div class="cwho"><b>Academy attendance register</b><span>${h(dpLabel(a,b))}. Choose a coach, a game or a class.</span></div>`+acPer()+
   `<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-acrf="coach" style="flex:1;min-width:0"><option value="">All coaches</option>${coaches.map(x=>so(x,x,R.coach)).join('')}</select><select data-acrf="opt" style="flex:1;min-width:0"><option value="">All games</option>${games.map(([k,t])=>so(k,t,R.opt)).join('')}</select></div>`+cspHtml('acr',R,secs);
  const keys=Object.keys(by).sort((p,q)=>by[p][0].op.n.localeCompare(by[q][0].op.n));
  if(!keys.length){const tot=Object.values(S.ac.att||{}).reduce((n,d)=>n+Object.keys(d).length,0);return o+`<div class="card empty">No academy attendance found for this choice.${tot&&ui.period!=='all'?` <button class="btn sm" data-a="period" data-p="all">Show all time</button>`:''}${tot?'':' No academy class has been marked yet.'}</div>`}
@@ -9528,6 +9529,17 @@ viewHistory=function(){
  if(isCoachView()&&!ui.hs._c){ui.hs._c=1;const L=cxLanes();const ms=Object.values(S.sessions).filter(isMine);if(L.length&&!L.includes(ui.hs.lane)){ui.hs.lane=L[0];ui.hs.act=''}
   const f=ms.find(x=>x.lane===ui.hs.lane);if(f&&f.targets&&f.targets[0])ui.hs.cls=String(secClass(f.targets[0]))}
  return _viewHist4()};
+
+/* Academy register: quick day ranges + calendar (multi-date) */
+const ACN=[[1,'Today'],[2,'2 days'],[3,'3 days'],[6,'6 days'],[7,'7 days'],[15,'15 days'],[30,'1 month'],[90,'3 months']];
+function acNOn(n){if(n===1)return ui.period==='day'&&ui.date===TODAY;return ui.period==='pick'&&ui.acR&&ui.acR.n===n&&ui.dates&&ui.dates.length===n}
+function acPer(){
+ const any=ACN.some(([n])=>acNOn(n));
+ const b=(on,att,l)=>`<button class="chip ${on?'on':''}" ${att}>${l}</button>`;
+ return`<div class="xs mut" style="margin:0 2px 6px">Range ends today. Use Calendar to pick any dates.</div><div class="row mb"><div class="chips" style="flex-wrap:wrap;gap:5px">${ACN.map(([n,l])=>b(acNOn(n),'data-acn="'+n+'"',l)).join('')}${b(ui.period==='all','data-a="period" data-p="all"','All time')}${b(ui.period==='pick'&&!any,'data-a="period" data-p="pick"','Calendar')}</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-acn]');if(!t)return;e.stopImmediatePropagation();e.preventDefault();const n=+t.dataset.acn;ui.acR=ui.acR||{};ui.acR._p=1;ui.acR.n=n;
+ if(n===1){ui.date=TODAY;ui.period='day'}else{ui.dates=[];for(let i=n-1;i>=0;i--)ui.dates.push(addDays(TODAY,-i));ui.period='pick'}
+ render()},true);
 /* ===== end block 4 ===== */
 
 hubStart();
