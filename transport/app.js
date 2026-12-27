@@ -513,6 +513,8 @@ function sbRow(k){const dv=sbDraftOf(k.id),v=sbVal(k.id);const b=(val,code,lbl,c
 function renderSB(){
   if(document.activeElement!==$('sbBy'))fillSbBy();
   cpRender('sbChips','sb');
+  {const sv=LS.get('sbView','day');$('sbView').innerHTML=[['day','✓ Mark today'],['reg','📅 Class register (week / month)']].map(x=>'<button class="'+(sv===x[0]?'on':'')+'" data-sbview="'+x[0]+'">'+x[1]+'</button>').join('');
+    ['sbList','sbSumCard','sbModeWrap','sbHint'].forEach(i=>{const e=$(i);if(e)e.classList.toggle('hide',sv==='reg')});$('sbRegCard').classList.toggle('hide',sv!=='reg');}
   {const el=$('sbSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('sb');}
   try{renderSbReg()}catch(e){console.error(e)}
   const mode=$('sbMode').value;const view=$('sbBy').value===ALLBY;
@@ -1670,7 +1672,7 @@ function smtLastTest(id){const t=smtTests(id)[0];if(!t)return '';const pc=t.max?
 function renderSmt(){const view=!canSmt();const tab=LS.get('smtTab','DAY');
   const ae=document.activeElement;if(!(ae&&$('smtCp').contains(ae)&&ae.classList.contains('cpq')))$('smtCp').innerHTML=cpHtml('smt',SMT_GRADES());
   {const el=$('smtSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('smt',SMT_GRADES());}
-  $('smtTabs').innerHTML=[['DAY','✓','Today'],['MK','📝','Marks'],['RP','📊','Report']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-smttab="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
+  $('smtTabs').innerHTML=[['DAY','✓','Today'],['MK','📝','Marks'],['RP','📅','Register (week / month)']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-smttab="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
   $('smtWho').innerHTML=view?'View only – adding and marking: Admin / management, Divyanshi, Sanjana, Sarita, Anita.':'Marking as <b>'+esc(meBy())+'</b>';
   const cls=SMT_CLS().filter(c=>cpHas('smt',c));const all=[];cls.forEach(c=>smtMembers(c).forEach(m=>all.push(m)));
   // dashboard: class-wise table
@@ -1719,11 +1721,11 @@ function renderSmtReport(all){const ds=smtDates();loadSmh(ds);const per=LS.get('
   h+='<p class="muted" style="margin:8px 0">'+ds.length+' school days: '+esc(fmtD(ds[0]))+' – '+esc(fmtD(S.date))+'</p>';
   rows.forEach(r=>{const mk=r.P+r.A;r.flag=r.A>=2||(mk>=3&&r.P/mk<0.6);r.um=ds.filter(d=>{const x=get(d,r.k.id);return !x||!x.p}).length});
   const irr=rows.filter(r=>r.flag).length;
-  h+='<div class="sbcount"><span class="tag t-P">Coming regularly '+(rows.length-irr)+'</span><span class="tag t-A">Not coming / irregular '+irr+'</span></div>'+REGLEG([['S','Present'],['A','Absent'],['U','Not marked']]);
+  h+='<div class="sbcount"><span class="tag t-P">Coming regularly '+(rows.length-irr)+'</span><span class="tag t-A">Not coming / irregular '+irr+'</span></div>'+REGLEG([['S','✓ Present'],['A','✗ Absent'],['U','Not marked']]);
   const byC={};rows.forEach(r=>(byC[r.k.cls]=byC[r.k.cls]||[]).push(r));
   h+=rows.length?CLASSES.filter(c=>byC[c]).map(c=>{const L=byC[c].sort((a,b)=>(b.flag?1:0)-(a.flag?1:0)||b.A-a.A||a.k.name.localeCompare(b.k.name));
     return '<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+L.length+'</small></div>'+regHead(ds)+L.map((r,i)=>'<div class="rgr'+(r.flag?' rgf':'')+'"><div class="rgn"><b>'+(i+1)+'. '+esc(r.k.name)+'</b>'+(r.flag?'<span class="cnt c3">Not coming regularly</span>':'')+(r.avg!==null?'<span class="cnt '+(r.avg<60?'c3':'c1')+'">'+r.avg+'%</span>':'')+'</div>'+
-      regCells(ds,d=>{const x=get(d,r.k.id);const v=x&&x.p==='P'?'S':x&&x.p==='A'?'A':'U';return [v,v==='S'?'Present':v==='A'?'Absent':'Not marked']})+
+      regCells(ds,d=>{const x=get(d,r.k.id);const v=x&&x.p==='P'?'S':x&&x.p==='A'?'A':'U';return [v,v==='S'?'Present':v==='A'?'Absent':'Not marked',v==='S'?'✓':v==='A'?'✗':'']})+
       '<div class="smt2" style="margin-top:4px"><span class="tag t-P">Present '+r.P+'</span> <span class="tag t-A">Absent '+r.A+'</span> <span class="tag t-SB">Time '+(r.mins?fmtWait(r.mins):'0 min')+'</span> <span class="tag t-P">HW ✓ '+r.HD+'</span> <span class="tag t-A">HW ✗ '+r.HN+'</span></div>'+
       '<div class="smt2">'+(r.ts.length?r.ts.map(t=>{const pc=t.max?Math.round(t.mk/t.max*100):null;return '<span class="smk'+(pc!==null&&pc<60?' low':'')+'"><b>'+esc(String(t.mk))+'/'+esc(String(t.max))+'</b> '+esc(t.subj)+(t.les?' L-'+esc(t.les):'')+'</span>'}).join(' '):'<span class="muted">No test in this period</span>')+'</div></div>').join('')}).join(''):'<p class="muted empty">No student in Smart Study for these classes.</p>';
   $('smtList').innerHTML=h}
@@ -1754,7 +1756,7 @@ function renderSbReg(){const el=$('sbRegCard');if(!el)return;const cls=cpGet('sb
   const p=LS.get('sbRegPer','W');const ds=regDates(p);const ok=histLoad('sb',ds);
   let h=catHead('Class view – who really stays',ds.length+' days')+regPerBtns('sbRegPer','data-sbper');
   if(!ok){el.innerHTML=h+'<div class="dsload"><div class="dsspin"></div>Reading '+ds.length+' school days…</div>';return}
-  h+=REGLEG([['S','Stayed'],['N','Not staying'],['A','Absent'],['D','Doubt'],['U','Not marked'],['X','Class not marked']]);
+  h+=REGLEG([['S','✓ Stayed'],['N','✗ Not staying'],['A','A Absent'],['D','? Doubt'],['U','Not marked'],['X','Class not marked']]);
   cls.forEach(c=>{const sg=seg(c);const dayDoc=d=>((histGet('sb',d)||{})[sg]);
     const val=(d,id)=>{const dd=dayDoc(d);if(!dd)return 'X';const v=(dd.kids||{})[id];return v===true?'S':v===false?'N':v==='A'?'A':v==='D'?'D':'U'};
     const ks=Object.values(KID).filter(k=>k.cls===c&&(S.sbReg[k.id]||ds.some(d=>{const v=val(d,k.id);return v!=='X'&&v!=='U'})));
@@ -1764,7 +1766,7 @@ function renderSbReg(){const el=$('sbRegCard');if(!el)return;const cls=cpGet('sb
     rows.sort((a,b)=>(b.flag?1:0)-(a.flag?1:0)||b.n.N-a.n.N||a.k.name.localeCompare(b.k.name));
     const every=rows.filter(r=>r.n.S>0&&r.n.N===0&&r.n.U===0).length,miss=rows.filter(r=>r.n.N>0).length;
     h+='<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+rows.length+'</small></div><div class="sbcount"><span class="tag t-SB">Stayed every marked day '+every+'</span><span class="tag t-U">Missed some days '+miss+'</span><span class="tag t-LATE">Class marked '+marked+' of '+ds.length+' days</span></div>'+
-      (rows.length?regHead(ds)+rows.map((r,i)=>'<div class="rgr'+(r.flag?' rgf':'')+'"><div class="rgn"><b>'+(i+1)+'. '+esc(r.k.name)+'</b><small>'+dots([r.reg?'Regular':'Today only / extra','Stayed '+r.n.S,r.n.N?'Not '+r.n.N:'',r.n.A?'Absent '+r.n.A:'',r.n.D?'Doubt '+r.n.D:''])+'</small>'+(r.flag?'<span class="cnt '+r.flag[0]+'">'+esc(r.flag[1])+'</span>':'')+'</div>'+regCells(ds,d=>{const v=val(d,r.k.id);return [v,{S:'Stayed',N:'Not staying',A:'Absent',D:'Doubt',U:'Not marked',X:'Class not marked'}[v]]})+'</div>').join(''):'<p class="muted empty">No stay back child in this section for these days.</p>')});
+      (rows.length?regHead(ds)+rows.map((r,i)=>'<div class="rgr'+(r.flag?' rgf':'')+'"><div class="rgn"><b>'+(i+1)+'. '+esc(r.k.name)+'</b><small>'+dots([r.reg?'Regular':'Today only / extra','Stayed '+r.n.S,r.n.N?'Not '+r.n.N:'',r.n.A?'Absent '+r.n.A:'',r.n.D?'Doubt '+r.n.D:''])+'</small>'+(r.flag?'<span class="cnt '+r.flag[0]+'">'+esc(r.flag[1])+'</span>':'')+'</div>'+regCells(ds,d=>{const v=val(d,r.k.id);return [v,{S:'Stayed',N:'Not staying',A:'Absent',D:'Doubt',U:'Not marked',X:'Class not marked'}[v],{S:'✓',N:'✗',A:'A',D:'?'}[v]||'']})+'</div>').join(''):'<p class="muted empty">No stay back child in this section for these days.</p>')});
   el.innerHTML=h}
 /* Route Plan: the chosen day – absent / not marked (safety) and notes from this app */
 function rpWeek(){const x=new Date(S.date+'T00:00');const dw=(x.getDay()+6)%7;x.setDate(x.getDate()-dw);const out=[];for(let i=0;i<7;i++){out.push(ymd(x));x.setDate(x.getDate()+1)}return out}
@@ -2231,6 +2233,7 @@ document.addEventListener('click',async e=>{
     await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
   if(t.dataset.secp){const q=t.dataset.secp;const x=q.indexOf('|');secPick(q.slice(0,x),q.slice(x+1));return}
+  if(t.dataset.sbview){LS.set('sbView',t.dataset.sbview);render();return}
   if(t.dataset.sbper){LS.set('sbRegPer',t.dataset.sbper);render();return}
   if(t.dataset.rpday){$('date').value=t.dataset.rpday;$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
   if(t.dataset.rpwk){const x=new Date(S.date+'T00:00');x.setDate(x.getDate()+(+t.dataset.rpwk));$('date').value=ymd(x);$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
