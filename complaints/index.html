@@ -61,6 +61,7 @@ textarea{width:100%;min-height:70px;resize:vertical}
 .segc{align-items:center}.hrem .chips3 button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 10px;font-weight:600;font-size:13px;cursor:pointer;color:var(--ink)}.hrem .chips3 button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .hrem{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fff;display:flex;flex-direction:column;gap:6px;width:100%}.hrem textarea{width:100%;box-sizing:border-box;min-height:70px;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px}
 .hlast{font-size:13px;margin-top:3px;color:var(--ink)}.hlast small,.hrl small{color:var(--mute)}.hrls{margin:6px 0;display:flex;flex-direction:column;gap:4px}.hrl{font-size:13px;background:var(--cream,#F6F3EC);border-radius:8px;padding:6px 8px}.hrl i{font-style:normal;color:var(--red);font-weight:600}
+.rowred td{background:#FBE9EC!important}.vc.vleft{border-color:#E7A9B3;background:#FDF3F5;opacity:.85}.vc .tag{margin-left:6px;font-size:10.5px}
 .segl{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-right:2px}
 .seg button b{margin-left:6px;font-variant-numeric:tabular-nums;color:var(--mute)}
 .seg button.on{background:var(--navy);border-color:var(--navy);color:#fff}.seg button.on b{color:var(--gold)}
@@ -292,6 +293,15 @@ function crewOn(veh,d){ // {driver,dphone,cond,cphone,cover}
   return{driver:dr.n||cfgMap()[veh]||'',dphone:dr.p,cond:co.n,cphone:co.p,cover:dr.cover,ccover:co.cover,src:S.td?'Transport Operations':'Drivers list'}
 }
 
+/* where a person works today, from Transport Operations: {veh, tag, cls} */
+function drvNow(k){const R=roster(),n=String(k||'').trim().toLowerCase();if(!n||!S.td)return null;const rep=tdRep(today());
+  const slot=Object.keys(R.name||{}).find(id=>String(R.name[id]||'').trim().toLowerCase()===n);
+  if(!slot){const pre=(R.pre||[]).find(x=>String(x.driver||'').trim().toLowerCase()===n||String(x.cond||'').trim().toLowerCase()===n);if(pre)return{veh:'Bus '+pre.code,tag:'Pre-primary run',cls:'t-blu'};
+    const pv=Object.keys(cfgMap()).find(v=>String(cfgMap()[v]||'').trim().toLowerCase()===n);if(pv)return{veh:pv,tag:'Private vehicle',cls:'t-blu'};return{veh:'',tag:'Left / not in staff list',cls:'t-red',left:1}}
+  const f=FLEET.find(x=>slot===x.id+'d'||slot===x.id+'c'),abs=rep&&rep.att&&rep.att[slot]==='A';
+  if(/^r\d/.test(slot)){const tg=rep&&rep.cover&&rep.cover[slot],fv=tg&&FLEET.find(x=>x.id+'d'===tg||x.id+'c'===tg);return{veh:fv?fv.label:'',tag:abs?'Absent today':fv?'Reserve · on '+fv.label+' today':'Reserve',cls:abs?'t-red':'t-amb'}}
+  return{veh:f?f.label:'',tag:abs?'Absent today':'On duty',cls:abs?'t-red':'t-grn'}}
+function vehLine(k,vs){const w=drvNow(k),cur=w&&w.veh,old=vs.filter(v=>v!==cur);return (cur?cur:'')+(old.length?(cur?' · ':'')+'earlier: '+old.join(', '):'')||'—'}
 /* ---------- entries ---------- */
 const ov=id=>S.docs['ov/'+id]||{};
 // waiting cases typed in the Helpdesk (not from Parent Connect): kept in the case record itself (ov/w…, field man)
@@ -391,7 +401,7 @@ function rank(rows,key,lim){const mx=Math.max(1,...rows.map(r=>r.n));
 function groupBy(L,fn){const m=new Map();L.forEach(e=>[].concat(fn(e)).forEach(k=>{if(!k)return;if(!m.has(k))m.set(k,[]);m.get(k).push(e)}));return m}
 
 /* ---------- tabs ---------- */
-const TABS0=[['dash','Dashboard'],['comp','Complaints'],['req','Transport Requests'],['info','Parent Information'],['wait','Waiting list'],['fu','Follow-ups'],['chg','Change Tracker'],['fleet','Drivers'],['hire','Driver Hiring']];
+const TABS0=[['dash','Dashboard'],['comp','Complaints'],['req','Transport Requests'],['info','Parent Information'],['wait','Waiting list'],['fu','Follow-ups'],['chg','Change Tracker'],['fleet','Drivers'],['hire','Driver Hiring'],['plan','New Session Plan']];
 const tabsNow=()=>S.tdAdmin?TABS0.concat([['sal','🔒 Salary']]):TABS0;
 function nav(){const E=S.entries,open=E.filter(e=>isComp(e)&&statusOf(e)==='Open').length,nw=E.filter(e=>isReq(e)&&stageOf(e)==='New').length,
   fu=E.filter(e=>['over','today'].includes(fuState(fuOf(e)))).length;const c={comp:open,req:nw,info:E.filter(e=>isInfo(e)&&e.d===today()).length,fu,wait:E.filter(e=>isReq(e)&&stageOf(e)==='Awaiting').length,hire:hires().filter(x=>x.st==='In hiring').length};
@@ -404,7 +414,7 @@ function dash(){if(S.sel&&['drv','bus','stu'].includes(S.sel.t)){S.dview=S.sel.t
   const cnt=(L,a)=>L.filter(e=>e.d>=a&&e.d<=t).length;
   const fus=E.filter(e=>fuOf(e)&&!fuOf(e).done),over=fus.filter(e=>fuState(fuOf(e))==='over').length,tod=fus.filter(e=>fuState(fuOf(e))==='today').length;
   const sg=s=>Q.filter(e=>stageOf(e)===s).length;
-  const drv=[...groupBy(CP,e=>crewOf(e).driver||'').entries()].map(([k,L])=>({k,n:L.length,sub:[...new Set(L.flatMap(vehsOf))].join(', ')+' · '+L.filter(e=>statusOf(e)==='Open').length+' open'})).sort((a,b)=>b.n-a.n);
+  const drv=[...groupBy(CP,e=>crewOf(e).driver||'').entries()].map(([k,L])=>{const w=drvNow(k);return {k,n:L.length,sub:(w?w.tag+' · ':'')+vehLine(k,[...new Set(L.flatMap(vehsOf))])+' · '+L.filter(e=>statusOf(e)==='Open').length+' open'}}).sort((a,b)=>b.n-a.n);
   const veh=[...groupBy(CP,e=>vehsOf(e)).entries()].map(([k,L])=>({k,n:L.length,sub:(crewOn(k,t).driver||'Driver not set')+' · '+L.filter(e=>statusOf(e)==='Open').length+' open'})).sort((a,b)=>b.n-a.n);
   const con=[...groupBy(CP.filter(e=>catOf(e)==='Conductor / attendant behaviour'||crewOf(e).cond),e=>crewOf(e).cond||'').entries()].map(([k,L])=>({k,n:L.length,sub:[...new Set(L.flatMap(vehsOf))].join(', ')})).sort((a,b)=>b.n-a.n);
   const cat=[...groupBy(CP,catOf).entries()].map(([k,L])=>({k,n:L.length,sub:L.filter(e=>statusOf(e)==='Open').length+' open'})).sort((a,b)=>b.n-a.n);
@@ -413,6 +423,8 @@ function dash(){if(S.sel&&['drv','bus','stu'].includes(S.sel.t)){S.dview=S.sel.t
    <button class="kpi red" data-tab="comp"><span>Complaints · period</span><b>${CP.length}</b><small>Today <em>${cnt(C,t)}</em> · Week <em>${cnt(C,wk)}</em> · Month <em>${cnt(C,mo)}</em></small></button>
    <button class="kpi red" data-tab="comp" data-cst="Open"><span>Open complaints</span><b>${C.filter(e=>statusOf(e)==='Open').length}</b><small>Action logged <em>${C.filter(e=>statusOf(e)==='Action logged').length}</em> · older than 1 month close automatically</small></button>
    <button class="kpi" data-tab="fu"><span>Follow-ups due</span><b>${over+tod}</b><small>Overdue <em>${over}</em> · Today <em>${tod}</em> · Upcoming <em>${fus.length-over-tod}</em></small></button>
+   ${(()=>{const H=E.filter(e=>isChg(e)&&inR(e,R)),n=k=>H.filter(e=>chgSt(e)===k).length,dn=n('Closed')+n('Denied'),AP=Q.filter(e=>inR(e,R)&&rqOf(e).dec==='Approved'),sc=k=>AP.filter(e=>!(rqOf(e).steps||{})[k]).length;
+     return `<button class="kpi" data-tab="chg"><span>Change Tracker · period</span><b>${H.length}</b><small>Done <em>${dn}</em> · Pending <em>${H.length-dn}</em> (New ${n('New')} · Approved ${n('Approved')} · Updated in app ${n('Updated in app')})${AP.length?`<br>Approved requests still pending — House visit <em>${sc('visit')}</em> · Fee <em>${sc('fee')}</em> · Database <em>${sc('db')}</em> · Group message <em>${sc('group')}</em>`:''}</small></button>`})()}
    <button class="kpi navy" data-tab="req" data-rst="New"><span>Transport requests · period</span><b>${QP.length}</b><small>New <em>${sg('New')}</em> · Acknowledged <em>${sg('Acknowledged')}</em></small></button>
    <button class="kpi" data-tab="info"><span>Parent information · period</span><b>${E.filter(e=>isInfo(e)&&inR(e,R)).length}</b><small>Today <em>${E.filter(e=>isInfo(e)&&e.d===t).length}</em> · stay back, things left in the vehicle, one-day changes</small></button>
    <button class="kpi pur" data-tab="req" data-rst="Approved"><span>Onboarding in progress</span><b>${sg('Approved')}</b><small>Completed <em>${sg('Completed')}</em></small></button>
@@ -506,12 +518,12 @@ function drvTab(){const R=range(),L=search(S.entries.filter(e=>(isComp(e)||isReq
   const G=groupBy(L,e=>crewOf(e).driver||'');[...known].forEach(k=>{if(!G.has(k))G.set(k,[])});
   if(S.sel&&S.sel.t==='drv'){const es=G.get(S.sel.k)||[];const vs=[...new Set(es.flatMap(vehsOf))],ph=es.map(e=>crewOf(e).dphone).find(Boolean)||phoneOf(S.sel.k);
     return periodBar()+profile(S.sel.k,`Driver · ${vs.join(', ')||'—'}${ph?` · <a href="tel:${esc(ph)}">${esc(ph)}</a>`:''}`,S.sel.k[0]||'?',es)}
-  const rows=[...G.entries()].filter(([k])=>k).map(([k,es])=>({k,es,c:es.filter(isComp).length,o:es.filter(e=>isComp(e)&&statusOf(e)==='Open').length,v:[...new Set(es.flatMap(vehsOf))]})).sort((a,b)=>b.c-a.c||a.k.localeCompare(b.k));
+  const rows=[...G.entries()].filter(([k])=>k).map(([k,es])=>({k,es,c:es.filter(isComp).length,o:es.filter(e=>isComp(e)&&statusOf(e)==='Open').length,v:[...new Set(es.flatMap(vehsOf))]})).sort((a,b)=>((drvNow(a.k)||{}).left?1:0)-((drvNow(b.k)||{}).left?1:0)||b.c-a.c||a.k.localeCompare(b.k));
   const today_=k=>FLEET.find(f=>crewOn(f.label,t).driver===k);
   return `${periodBar()}<div class="bar"><input type="search" id="f-q" placeholder="Search driver" value="${esc(S.q)}"></div>
   <div class="card"><div class="sh"><span>Driver-wise</span><small>complaints are counted on the driver on duty that day · tap a driver</small></div>
-  <div class="grid">${rows.map(r=>`<button class="vc" data-go="drv|${esc(r.k)}"><b>${esc(r.k)}</b><div class="st">${esc(r.v.join(', ')||(today_(r.k)||{}).label||'—')}</div>
-   <div class="ns"><div class="r"><span>COMPL.</span><strong>${r.c}</strong></div><div><span>OPEN</span><strong>${r.o}</strong></div><div><span>REQ.</span><strong>${r.es.filter(isReq).length}</strong></div></div></button>`).join('')||'<div class="empty">No drivers yet.</div>'}</div></div>`}
+  <div class="grid">${rows.map(r=>{const w=drvNow(r.k);return `<button class="vc ${w&&w.left?'vleft':''}" data-go="drv|${esc(r.k)}"><b>${esc(r.k)}</b>${w?`<span class="tag ${w.cls}">${esc(w.tag)}</span>`:''}<div class="st">${esc(vehLine(r.k,r.v))}</div>
+   <div class="ns"><div class="r"><span>COMPL.</span><strong>${r.c}</strong></div><div><span>OPEN</span><strong>${r.o}</strong></div><div><span>REQ.</span><strong>${r.es.filter(isReq).length}</strong></div></div></button>`}).join('')||'<div class="empty">No drivers yet.</div>'}</div></div>`}
 function phoneOf(name){const R=roster();for(const id in (R.name||{}))if(R.name[id]===name)return(R.phone||{})[id]||'';return''}
 function busTab(){const R=range(),L=search(S.entries.filter(e=>(isComp(e)||isReq(e)||isChg(e))&&inR(e,R))),t=today();
   const G=groupBy(L,e=>vehsOf(e).length?vehsOf(e):['Vehicle not known']);FLEET.forEach(f=>{if(!G.has(f.label))G.set(f.label,[])});
@@ -529,16 +541,34 @@ function stuTab(){const R=range(),L=search(S.entries.filter(e=>!isChg(e)&&inR(e,
   return `${periodBar()}<div class="bar"><input type="search" id="f-q" placeholder="Search student or class" value="${esc(S.q)}"></div>
   <div class="card"><div class="sh"><span>Student-wise</span><small>${rows.length} students · tap a name</small></div><div class="tw"><table><thead><tr><th>Student</th><th>Class</th><th>Vehicle</th><th class="n">Complaints</th><th class="n">Requests</th><th>Last</th></tr></thead><tbody>
   ${rows.slice(0,200).map(r=>`<tr data-go="stu|${esc(r.k)}" style="cursor:pointer"><td><b>${esc(r.es[0].name)}</b></td><td>${esc(r.es[0].cls)}</td><td>${esc([...new Set(r.es.flatMap(vehsOf))].join(', '))}</td><td class="n">${r.c||'–'}</td><td class="n">${r.r||'–'}</td><td>${fmtS(r.es.sort(byDate)[0].d)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">None</td></tr>'}</tbody></table></div></div>`}
-function chgTab(){const R=range(),L=search(S.entries.filter(e=>isChg(e)&&inR(e,R))).sort(byDate);const n=s=>L.filter(e=>statusOf(e)===s).length;
+/* change types and one clear status line: New → Approved → Updated in app → Closed (✓ checked); Denied on the side */
+const CHT=['Transfer (vehicle change)','Van request / New joining','Drop-out','Stop / address change','Class change','Other'];
+function chgType(e){const t=(String(e.cat||'')+' '+String(e.text||'')).toLowerCase(),fr=String(e.from||'').trim(),to=String(e.to||'').trim();
+  if(/removed from transport|drop|discontinu|stop(ped)? transport|leav|left|band|withdraw/.test(t)||(fr&&fr!=='-'&&(!to||to==='-')))return 'Drop-out';
+  if(/added to transport|new|join|start|admission|van request|need van|want van/.test(t)||((!fr||fr==='-')&&to&&to!=='-'))return 'Van request / New joining';
+  if(/class change/.test(t))return 'Class change';
+  if(/address|stop|pick ?up point|location|shift|house/.test(t))return 'Stop / address change';
+  if(/vehicle|van|bus|auto|transfer|route|change/.test(t))return 'Transfer (vehicle change)';return 'Other'}
+const CHS=['New','Approved','Updated in app','Closed','Denied'],CHSC={New:'t-blu',Approved:'t-amb','Updated in app':'t-pur',Closed:'t-grn',Denied:'t-red'};
+function chgSt(e){const s0=statusOf(e);if(s0==='Denied')return 'Denied';if(ov(e.id).chk)return 'Closed';if(e.src==='Roster'||s0==='Updated in app')return 'Updated in app';if(s0==='Approved')return 'Approved';return 'New'}
+function chgTab(){const R=range(),L0=search(S.entries.filter(e=>isChg(e)&&inR(e,R))).sort(byDate),ty=S.cht||'',sf=S.chs||'';
+  const L1=L0.filter(e=>!ty||chgType(e)===ty),L=L1.filter(e=>!sf||chgSt(e)===sf);
   return `${periodBar()}<div class="bar"><input type="search" id="f-q" placeholder="Search student, vehicle" value="${esc(S.q)}"></div>
-  <div class="kpis"><div class="kpi grn"><span>Approved</span><b>${n('Approved')}</b></div><div class="kpi navy"><span>Denied</span><b>${n('Denied')}</b></div><div class="kpi"><span>No status</span><b>${n('Not entered')}</b></div><div class="kpi"><span>Not checked</span><b>${L.filter(e=>!ov(e.id).chk).length}</b></div><div class="kpi grn"><span>From A&amp;D Roster</span><b>${L.filter(e=>e.src==='Roster').length}</b></div><div class="kpi red"><span>Fee not ticked</span><b>${L.filter(e=>statusOf(e)==='Approved'&&e.fee!=='✓'&&e.fee!=='NA').length}</b></div></div>
-  <div class="card"><div class="sh"><span>Change Tracker</span><small>from the Daily FO and the A&amp;D Roster (Roster changes are picked up automatically)</small></div><div class="tw"><table><thead><tr><th>Date</th><th>Student</th><th>Change</th><th>From → To</th><th>Status</th><th>Fee</th><th>Checked</th></tr></thead><tbody>
-  ${L.map(e=>{const k=ov(e.id).chk;return `<tr${k?' style="background:#EEF8F1"':''}><td>${fmtS(e.d)}</td><td><b>${esc(e.name)}</b><br><span style="color:var(--mute);font-size:12px">${esc(e.cls)}</span></td><td>${esc(e.cat)}<br><span style="color:var(--mute);font-size:12px">${e.src==='Roster'?'A&amp;D Roster':'Daily FO'}</span></td><td>${esc(e.from||'-')} → ${esc(e.to||'-')}</td><td><span class="tag ${stTag(statusOf(e))}">${esc(statusOf(e))}</span></td><td>${esc(e.fee)}</td><td><button class="btn ${k?'':'ghost'} sm" data-chgchk="${esc(e.id)}" style="white-space:nowrap">${k?'✓ Checked':'Check'}</button>${k?`<br><span style="color:var(--mute);font-size:11px">${esc(k.by||'')} · ${esc(stamp(k.at))}</span>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No changes in this period.</td></tr>'}</tbody></table></div></div>`}
+  <div class="seg"><span class="segl">Type</span><button class="${!ty?'on':''}" data-cht="">All<b>${L0.length}</b></button>${CHT.map(k=>`<button class="${ty===k?'on':''}" data-cht="${k}">${k}<b>${L0.filter(e=>chgType(e)===k).length}</b></button>`).join('')}</div>
+  <div class="seg"><span class="segl">Status</span><button class="${!sf?'on':''}" data-chs="">All<b>${L1.length}</b></button>${CHS.map(k=>`<button class="${sf===k?'on':''}" data-chs="${k}">${k}<b>${L1.filter(e=>chgSt(e)===k).length}</b></button>`).join('')}</div>
+  <div class="note">Steps: <b>New</b> (entered) → <b>Approved</b> → <b>Updated in app</b> (A&amp;D Roster changed) → <b>Closed</b> (✓ checked here). <b>Denied</b> stops there.</div>
+  <div class="card"><div class="sh"><span>Change Tracker</span><small>from the Daily FO and the A&amp;D Roster (Roster changes are picked up automatically)</small></div><div class="tw"><table><thead><tr><th>Date</th><th>Student</th><th>Type</th><th>From → To</th><th>Status</th><th>Fee</th><th>Close</th></tr></thead><tbody>
+  ${L.map(e=>{const k=ov(e.id).chk,st=chgSt(e);return `<tr${k?' style="background:#EEF8F1"':''}><td>${fmtS(e.d)}</td><td><b>${esc(e.name)}</b><br><span style="color:var(--mute);font-size:12px">${esc(e.cls)}</span></td><td>${esc(chgType(e))}<br><span style="color:var(--mute);font-size:12px">${esc(e.cat||'')} · ${e.src==='Roster'?'A&amp;D Roster':'Daily FO'}</span></td><td>${esc(e.from||'-')} → ${esc(e.to||'-')}</td><td><span class="tag ${CHSC[st]}">${st}</span></td><td>${esc(e.fee)}</td><td>${st==='Denied'?'':`<button class="btn ${k?'':'ghost'} sm" data-chgchk="${esc(e.id)}" style="white-space:nowrap">${k?'✓ Closed':'✓ Close'}</button>${k?`<br><span style="color:var(--mute);font-size:11px">${esc(k.by||'')} · ${esc(stamp(k.at))}</span>`:''}`}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No changes for this choice.</td></tr>'}</tbody></table></div></div>`}
+/* New session plan — instructions will be added by the Director */
+function planTab(){const P=S.docs['config/sessionplan']||{};return `<div class="card gold"><div class="sh"><span>New Session Plan · 2027-28</span><small>transport plan for the new session</small></div>
+  <div class="note">This tab is ready. The Director will give the instructions for the new-session plan (routes, vehicles, waiting cases, fee and timing changes); they will be set up here step by step.</div>
+  ${P.notes?`<div class="hrl" style="white-space:pre-wrap">${esc(P.notes)}</div>`:''}</div>`}
 function fleetTab(){const t=today(),rep=tdRep(t),m=cfgMap(),ph=cfgPh();
   const priv=[...new Set(Object.keys(m).concat(S.entries.flatMap(e=>e.vehs||[])).map(canon))].filter(v=>!FLEET.find(f=>f.label===v)&&!/walk|not known|^Bus [A-H]$/i.test(v)).sort((a,b)=>{const p=s=>{const x=s.match(/^(\w+) (\w+)$/)||[];return[({Bus:0,Van:1,Auto:2}[x[1]]!=null?{Bus:0,Van:1,Auto:2}[x[1]]:3),isNaN(x[2])?100+String(x[2]).charCodeAt(0):+x[2]]};const x=p(a),y=p(b);return x[0]-y[0]||x[1]-y[1]});
   return `<div class="note">School vehicles come straight from <b>Transport Operations</b> — the staff list and today's attendance, so a reserve covering an absent driver shows here automatically.${S.td?'':' <b>Could not read Transport Operations</b> — open it once, then refresh.'}</div>
   <div class="card"><div class="sh"><span>School fleet · ${fmt(t)}</span><small>${rep?'attendance marked':'attendance not marked yet — regular crew shown'}</small></div><div class="tw"><table><thead><tr><th>Vehicle</th><th>Driver</th><th>Phone</th><th>Conductor</th><th>Phone</th></tr></thead><tbody>
-  ${FLEET.map(f=>{const c=crewOn(f.label,t);return `<tr><td><b>${f.label}</b></td><td>${esc(c.driver||'—')}${c.cover?`<br><span class="tag t-amb">for ${esc(c.cover)} (absent)</span>`:''}</td><td>${c.dphone?`<a href="tel:${esc(c.dphone)}">${esc(c.dphone)}</a>`:''}</td><td>${f.bus?esc(c.cond||'—')+(c.ccover?`<br><span class="tag t-amb">for ${esc(c.ccover)}</span>`:''):'<span style="color:var(--mute)">No conductor</span>'}</td><td>${c.cphone?`<a href="tel:${esc(c.cphone)}">${esc(c.cphone)}</a>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
+  ${FLEET.map(f=>{const c=crewOn(f.label,t),lst=(cfgMap()[f.label]||'').trim(),diff=lst&&c.driver&&lst.toLowerCase()!==String(c.driver).toLowerCase()&&!c.cover,bad=diff||(rep&&!c.driver);return `<tr${bad?' class="rowred"':''}><td><b>${f.label}</b></td><td>${esc(c.driver||'— no driver')}${c.cover?`<br><span class="tag t-amb">for ${esc(c.cover)} (absent)</span>`:rep&&c.driver?' <span class="tag t-grn">On duty</span>':''}${diff?`<br><span class="tag t-red">Drivers list says ${esc(lst)}</span>`:''}</td><td>${c.dphone?`<a href="tel:${esc(c.dphone)}">${esc(c.dphone)}</a>`:''}</td><td>${f.bus?esc(c.cond||'—')+(c.ccover?`<br><span class="tag t-amb">for ${esc(c.ccover)}</span>`:''):'<span style="color:var(--mute)">No conductor</span>'}</td><td>${c.cphone?`<a href="tel:${esc(c.cphone)}">${esc(c.cphone)}</a>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
+  ${(()=>{const gone=[...new Set(S.entries.map(e=>crewOf(e).driver).filter(Boolean))].filter(k=>{const w=drvNow(k);return w&&w.left});return gone.length?`<div class="card"><div class="sh"><span>Not working now</span><small>names in past complaints who are not in the Transport Operations staff list</small></div><div class="chips3">${gone.map(k=>`<span class="tag t-red">${esc(k)} · Left</span>`).join(' ')}</div></div>`:''})()}
   ${(roster().pre||[]).length?`<div class="card"><div class="sh"><span>Pre-primary run · 7:30</span><small>from Transport Operations</small></div><div class="tw"><table><thead><tr><th>Bus</th><th>Driver</th><th>Phone</th><th>Conductor</th></tr></thead><tbody>
   ${roster().pre.filter(x=>x.code).map(x=>`<tr><td><b>Bus ${esc(x.code)}</b></td><td>${esc(x.driver||'—')}</td><td>${x.dphone?`<a href="tel:${esc(x.dphone)}">${esc(x.dphone)}</a>`:''}</td><td>${esc(x.cond||'—')}</td></tr>`).join('')}</tbody></table></div></div>`:''}
   <div class="card"><div class="sh"><span>Private vans &amp; autos</span><small>type the regular driver · saved for everyone</small></div><div class="tw"><table><thead><tr><th>Vehicle</th><th>Driver</th><th>Phone</th></tr></thead><tbody>
@@ -626,7 +656,7 @@ function render(){
   if(a&&a.id==='rem-text'&&a.value&&!render.force)return;render.force=false;
   nav();let h;
   switch(S.tab){case'comp':h=compTab();break;case'req':h=reqTab();break;case'info':h=infoTab();break;case'fu':h=fuTab();break;case'wait':h=waitTab();break;case'drv':h=drvTab();break;case'bus':h=busTab();break;
-    case'stu':h=stuTab();break;case'chg':h=chgTab();break;case'fleet':h=fleetTab();break;case'hire':h=hireTab();break;case'sal':h=salTab();break;default:h=dash()}
+    case'stu':h=stuTab();break;case'chg':h=chgTab();break;case'fleet':h=fleetTab();break;case'hire':h=hireTab();break;case'plan':h=planTab();break;case'sal':h=salTab();break;default:h=dash()}
   const fid=a&&a.id,pos=a&&a.selectionStart,keep=S.open&&$('rem-text')?$('rem-text').value:'',sc=(document.querySelector('.sheet .in')||{}).scrollTop||0;
   $('main').innerHTML=h+`<datalist id="vlist">${[...new Set(FLEET.map(f=>f.label).concat(S.entries.flatMap(e=>e.vehs||[]),Object.keys(cfgMap())))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`;
   sheet();if(keep&&$('rem-text'))$('rem-text').value=keep;const si=document.querySelector('.sheet .in');if(si)si.scrollTop=sc;
@@ -639,6 +669,8 @@ function setTab(k){S.tab=k;S.sel=null;LS.set('tab2',k);scrollTo(0,0)}
 document.addEventListener('click',async ev=>{const t=ev.target.closest('button,[data-case],[data-go],[data-sheetbg]');if(!t)return;const d=t.dataset;render.force=true;
   if(d.sheetbg!=null){if(ev.target===t){S.open=null;render()}return}
   if(t.id==='sync'){if(S.token)load(true);return}
+  if(d.cht!=null){S.cht=d.cht;render();return}
+  if(d.chs!=null){S.chs=d.chs;render();return}
   if(d.chgchk){const o=ov(d.chgchk);await saveOv(d.chgchk,{chk:o.chk?null:{by:S.name||'Staff',at:Date.now()}});return}
   if(t.id==='lgo'){const n=$('ln').value,p=$('lp').value;$('lerr').textContent='Checking…';
     try{const v=await call('login',[n,p]);S.token=v.token;S.name=v.name;LS.set('token',v.token);LS.set('name',v.name);render();load(false)}catch(e){$('lerr').textContent=e.message==='SETUP'?'Not connected.':e.message}return}
