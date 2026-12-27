@@ -800,7 +800,7 @@ renderRole();
   initUpload();
   // syllabus months shipped with the page (Dec 2026 – Feb 2027, no dates yet). A month saved in the sheet always wins;
   // the first date set or allocation change by the Dean / Director saves the whole month into the sheet.
-  let shipped={}; try{ const r=await fetch('plan-2027.json?v=20261227a',{cache:'no-cache'}); if(r.ok){ const j=await r.json(); Object.keys(j).forEach(p=>{ if(p.indexOf('plan/')===0) shipped[p.slice(5)]=j[p]; }); } }catch(e){}
+  let shipped={}; const HIDDEN=window.PREP_HIDDEN=new Set(); /* lessons taken off the syllabus (undated ones only) */ try{ const r=await fetch('plan-2027.json?v=20261227c',{cache:'no-cache'}); if(r.ok){ const j=await r.json(); Object.keys(j).forEach(p=>{ if(p.indexOf('plan/')===0) shipped[p.slice(5)]=j[p]; }); (j.hide||[]).forEach(id=>HIDDEN.add(id)); } }catch(e){}
   db.collection('plan').onSnapshot(q=>{
     planDocs={}; q.docs.forEach(d=>planDocs[d.id]=d.data());
     Object.keys(shipped).forEach(id=>{ if(!planDocs[id]) planDocs[id]=JSON.parse(JSON.stringify(shipped[id])); });
@@ -813,7 +813,7 @@ renderRole();
       const k3=undated.filter(r=>!r.m||r.m>=SHOW_FROM); undated.length=0; k3.forEach(r=>undated.push(r)); }
     // a lesson carried into a later month is listed once: the dated copy wins, then the latest month's copy
     { const dated=new Set(); dates.forEach(d=>d.rows.forEach(r=>dated.add(r.id))); const best={};
-      undated.forEach(r=>{ if(dated.has(r.id)) return; const b=best[r.id]; const rm=String(r.m||''), bm=b?String(b.m||''):''; if(!b||rm>bm||(rm===bm&&r.a&&!b.a)) best[r.id]=r; });
+      undated.forEach(r=>{ if(dated.has(r.id)||(window.PREP_HIDDEN&&window.PREP_HIDDEN.has(r.id))) return; const b=best[r.id]; const rm=String(r.m||''), bm=b?String(b.m||''):''; if(!b||rm>bm||(rm===bm&&r.a&&!b.a)) best[r.id]=r; });
       undated.length=0; Object.values(best).forEach(r=>undated.push(r)); }
     if(!dates.length&&!undated.length){ plan=null; $('dayTitle').textContent='No planner loaded yet'; $('daySub').textContent='Use "Add lessons from planner" to load one.'; renderUploadGate(); return; }
     plan={dates,off,undated};
