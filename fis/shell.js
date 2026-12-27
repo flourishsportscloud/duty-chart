@@ -211,6 +211,27 @@
     }
   });
 
+  /* ---- 5b. home-screen app (iPhone / iPad): no browser bar, so give a small Hub / Refresh button ---- */
+  var SHELL_SRC = (d.currentScript && d.currentScript.src) || '';
+  var standalone = w.navigator.standalone === true || (w.matchMedia && w.matchMedia('(display-mode: standalone)').matches);
+  if (standalone) d.addEventListener('DOMContentLoaded', function () {
+    var onHub = /\/fis\/(index\.html)?$/.test(location.pathname);
+    var st = d.createElement('style');
+    st.textContent = '#fis-nav{position:fixed;left:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147482000;font:600 14px/1 system-ui,sans-serif}' +
+      '#fis-nav>button{width:40px;height:40px;border-radius:20px;border:1px solid rgba(255,255,255,.5);background:rgba(20,35,75,.82);color:#fff;font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.25)}' +
+      '#fis-nav .m{position:absolute;left:0;bottom:48px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:6px;display:none;min-width:170px}' +
+      '#fis-nav.on .m{display:block}#fis-nav .m a{display:block;padding:12px 14px;border-radius:8px;color:#14234B;text-decoration:none}#fis-nav .m a:active{background:#EEF1F8}';
+    d.head.appendChild(st);
+    var n = d.createElement('div'); n.id = 'fis-nav';
+    n.innerHTML = '<div class="m">' + (onHub ? '' : '<a href="#" data-a="hub">⌂ Staff Hub</a>') + '<a href="#" data-a="re">⟳ Refresh this page</a></div><button type="button" aria-label="Staff Hub and refresh">' + (onHub ? '⟳' : '⌂') + '</button>';
+    d.body.appendChild(n);
+    n.querySelector('button').onclick = function (e) { e.stopPropagation(); n.classList.toggle('on'); };
+    d.addEventListener('click', function () { n.classList.remove('on'); });
+    n.querySelector('.m').onclick = function (e) { var a = e.target.getAttribute('data-a'); if (!a) return; e.preventDefault();
+      if (a === 'hub') location.href = SHELL_SRC ? new URL('../fis/', SHELL_SRC).href : '../fis/';
+      else { var h = location.hash, b = location.href.split('#')[0].replace(/([?&])_r=\d+(&|$)/, function (m, x, y) { return y ? x : ''; }); location.replace(b + (b.indexOf('?') < 0 ? '?' : '&') + '_r=' + Date.now() + h); } };
+  });
+
   /* ---- 6. service worker: versioned app-shell cache, network first ---- */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     var me = d.currentScript && d.currentScript.src;
