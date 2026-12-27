@@ -513,6 +513,8 @@ function sbRow(k){const dv=sbDraftOf(k.id),v=sbVal(k.id);const b=(val,code,lbl,c
 function renderSB(){
   if(document.activeElement!==$('sbBy'))fillSbBy();
   cpRender('sbChips','sb');
+  {const el=$('sbSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('sb');}
+  try{renderSbReg()}catch(e){console.error(e)}
   const mode=$('sbMode').value;const view=$('sbBy').value===ALLBY;
   if(mode==='reg'){const cls=cpGet('sb');$('sbHint').textContent='Regular stay back list – applies to every date. Choose the classes, then tap a student to add or remove.';
     $('sbList').innerHTML=cls.length?catHead('Regular Stay Back List',Object.values(KID).filter(k=>cls.includes(k.cls)&&S.sbReg[k.id]).length,'SB')+strips(Object.values(KID).filter(k=>cls.includes(k.cls)).map(k=>({k})),r=>nrow(esc(r.k.name),esc(modeLabel(r.k)),'<button class="tg '+(S.sbReg[r.k.id]?'SB':'noSB')+'" data-sbreg="'+r.k.id+'">'+(S.sbReg[r.k.id]?'Regular':'—')+'</button>')):'<p class="muted empty">Choose one or more classes above to edit the regular list.</p>';
@@ -1667,6 +1669,7 @@ function smtLastTest(id){const t=smtTests(id)[0];if(!t)return '';const pc=t.max?
   return '<span class="smk'+(pc!==null&&pc<60?' low':'')+'"><b>'+esc(String(t.mk))+'/'+esc(String(t.max))+'</b>'+(pc!==null?' ('+pc+'%)':'')+' '+esc(t.subj)+(t.les?' · L-'+esc(t.les):'')+(t.test?' · '+esc(t.test):'')+' · '+esc(fmtD(t.d).replace(/^\w+, /,''))+'</span>'}
 function renderSmt(){const view=!canSmt();const tab=LS.get('smtTab','DAY');
   const ae=document.activeElement;if(!(ae&&$('smtCp').contains(ae)&&ae.classList.contains('cpq')))$('smtCp').innerHTML=cpHtml('smt',SMT_GRADES());
+  {const el=$('smtSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('smt',SMT_GRADES());}
   $('smtTabs').innerHTML=[['DAY','✓','Today'],['MK','📝','Marks'],['RP','📊','Report']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-smttab="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
   $('smtWho').innerHTML=view?'View only – adding and marking: Admin / management, Divyanshi, Sanjana, Sarita, Anita.':'Marking as <b>'+esc(meBy())+'</b>';
   const cls=SMT_CLS().filter(c=>cpHas('smt',c));const all=[];cls.forEach(c=>smtMembers(c).forEach(m=>all.push(m)));
@@ -1714,12 +1717,81 @@ function renderSmtReport(all){const ds=smtDates();loadSmh(ds);const per=LS.get('
   const rows=all.map(m=>{let P=0,A=0,HD=0,HN=0,mins=0;ds.forEach(d=>{const x=get(d,m.k.id);if(!x)return;if(x.p==='P'){P++;mins+=smtMin(x.from||m.from,x.to||m.to)}if(x.p==='A')A++;if(x.hw==='D')HD++;if(x.hw==='N')HN++});
     const ts=smtTests(m.k.id).filter(t=>t.d>=ds[0]&&t.d<=S.date);const avg=ts.length?Math.round(ts.reduce((a,t)=>a+(t.max?t.mk/t.max*100:0),0)/ts.length):null;return {k:m.k,P,A,HD,HN,mins,avg,ts}});
   h+='<p class="muted" style="margin:8px 0">'+ds.length+' school days: '+esc(fmtD(ds[0]))+' – '+esc(fmtD(S.date))+'</p>';
-  h+=rows.length?strips(rows,r=>'<div class="nb"><div class="nn">'+esc(r.k.name)+'</div><div class="nd"><div class="smt2"><span class="tag t-P">Present '+r.P+'</span> <span class="tag t-A">Absent '+r.A+'</span> <span class="tag t-SB">Time '+(r.mins?fmtWait(r.mins):'0 min')+'</span> <span class="tag t-P">HW ✓ '+r.HD+'</span> <span class="tag t-A">HW ✗ '+r.HN+'</span></div>'+
-      '<div class="smt2">'+(r.ts.length?r.ts.map(t=>{const pc=t.max?Math.round(t.mk/t.max*100):null;return '<span class="smk'+(pc!==null&&pc<60?' low':'')+'"><b>'+esc(String(t.mk))+'/'+esc(String(t.max))+'</b> '+esc(t.subj)+(t.les?' L-'+esc(t.les):'')+'</span>'}).join(' '):'<span class="muted">No test in this period</span>')+'</div></div></div>'+(r.avg!==null?'<div class="nr"><span class="cnt '+(r.avg<60?'c3':'c1')+'">'+r.avg+'%</span></div>':''),{sort:(a,b)=>a.k.name.localeCompare(b.k.name)}):'<p class="muted empty">No students in Smart Study for the selected classes.</p>';
+  rows.forEach(r=>{const mk=r.P+r.A;r.flag=r.A>=2||(mk>=3&&r.P/mk<0.6);r.um=ds.filter(d=>{const x=get(d,r.k.id);return !x||!x.p}).length});
+  const irr=rows.filter(r=>r.flag).length;
+  h+='<div class="sbcount"><span class="tag t-P">Coming regularly '+(rows.length-irr)+'</span><span class="tag t-A">Not coming / irregular '+irr+'</span></div>'+REGLEG([['S','Present'],['A','Absent'],['U','Not marked']]);
+  const byC={};rows.forEach(r=>(byC[r.k.cls]=byC[r.k.cls]||[]).push(r));
+  h+=rows.length?CLASSES.filter(c=>byC[c]).map(c=>{const L=byC[c].sort((a,b)=>(b.flag?1:0)-(a.flag?1:0)||b.A-a.A||a.k.name.localeCompare(b.k.name));
+    return '<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+L.length+'</small></div>'+regHead(ds)+L.map((r,i)=>'<div class="rgr'+(r.flag?' rgf':'')+'"><div class="rgn"><b>'+(i+1)+'. '+esc(r.k.name)+'</b>'+(r.flag?'<span class="cnt c3">Not coming regularly</span>':'')+(r.avg!==null?'<span class="cnt '+(r.avg<60?'c3':'c1')+'">'+r.avg+'%</span>':'')+'</div>'+
+      regCells(ds,d=>{const x=get(d,r.k.id);const v=x&&x.p==='P'?'S':x&&x.p==='A'?'A':'U';return [v,v==='S'?'Present':v==='A'?'Absent':'Not marked']})+
+      '<div class="smt2" style="margin-top:4px"><span class="tag t-P">Present '+r.P+'</span> <span class="tag t-A">Absent '+r.A+'</span> <span class="tag t-SB">Time '+(r.mins?fmtWait(r.mins):'0 min')+'</span> <span class="tag t-P">HW ✓ '+r.HD+'</span> <span class="tag t-A">HW ✗ '+r.HN+'</span></div>'+
+      '<div class="smt2">'+(r.ts.length?r.ts.map(t=>{const pc=t.max?Math.round(t.mk/t.max*100):null;return '<span class="smk'+(pc!==null&&pc<60?' low':'')+'"><b>'+esc(String(t.mk))+'/'+esc(String(t.max))+'</b> '+esc(t.subj)+(t.les?' L-'+esc(t.les):'')+'</span>'}).join(' '):'<span class="muted">No test in this period</span>')+'</div></div>').join('')}).join(''):'<p class="muted empty">No student in Smart Study for these classes.</p>';
   $('smtList').innerHTML=h}
 function smtText(){const cls=SMT_CLS().filter(c=>cpHas('smt',c));let t='*FIS Smart Study Session – '+fmtDL(S.date)+'*\n';let n=0;
   cls.forEach(c=>{const L=smtMembers(c).sort((a,b)=>a.k.name.localeCompare(b.k.name));if(!L.length)return;t+='\n*'+clsName(c)+'*\n';L.forEach((m,i)=>{n++;const d=smtDay(m.k.id)||{};const f=d.from||m.from,to=d.to||m.to;
     t+=(i+1)+'. '+m.k.name+' – '+(d.p==='P'?'Present':d.p==='A'?'Absent':'not marked')+(f&&to?' · '+smh12(f)+'–'+smh12(to):'')+(d.hw==='D'?' · HW done':d.hw==='N'?' · HW not done':'')+'\n'})});return t+'\n*Total: '+n+'*'}
+/* ---------- shared: section chips under a class picker ---------- */
+function secRowHtml(key,gl){const a=new Set(cpGet(key));const okC=c=>key==='smt'?SMT_CLS().includes(c):true;
+  const gs=(gl||GRADES).filter(g=>CLASSES.some(c=>c.split(' - ')[0]===g&&a.has(c)));
+  return gs.length?'<label class="f">Section</label>'+gs.map(g=>'<div class="rpsrow">'+CLASSES.filter(c=>c.split(' - ')[0]===g&&okC(c)).map(c=>'<button class="rpsec'+(a.has(c)?' on':'')+'" data-secp="'+esc(key+'|'+c)+'">'+esc(shortCls(c))+'</button>').join('')+'</div>').join(''):'<p class="muted" style="margin:8px 0 0;font-size:12.5px">Tap a class above, then choose its section here.</p>'}
+function secPick(key,c){const g=c.split(' - ')[0];const secs=CLASSES.filter(x=>x.split(' - ')[0]===g);const a=new Set(cpGet(key));
+  if(secs.length>1&&secs.every(x=>a.has(x))){secs.forEach(x=>a.delete(x));a.add(c)}else if(a.has(c))a.delete(c);else a.add(c);cpSet(key,[...a])}
+/* ---------- shared: past days of one collection, read once per session ---------- */
+const HIST={};const HISTL={};
+function histGet(coll,d){return d===S.date?(coll==='sb'?S.sb:coll==='ss'?S.ss:coll==='gate'?S.gate:{}):HIST[coll+'|'+d]}
+function histLoad(coll,ds){const need=ds.filter(d=>d!==S.date&&HIST[coll+'|'+d]===undefined);if(!need.length)return true;const key=coll+'|'+need.join(',');if(HISTL[key])return false;HISTL[key]=1;
+  (async()=>{try{if(store.prefetch)await store.prefetch(need);await Promise.all(need.map(async d=>{HIST[coll+'|'+d]=await store.getCol('att/'+d+'/'+coll)}))}catch(e){need.forEach(d=>{if(HIST[coll+'|'+d]===undefined)HIST[coll+'|'+d]={}})}delete HISTL[key];render()})();return false}
+function regDates(p){const out=[];const x=new Date(S.date+'T00:00');
+  if(p==='M'){const y=new Date(x.getFullYear(),x.getMonth(),1);while(ymd(y)<=S.date){if(y.getDay()!==0||ymd(y)===S.date)out.push(ymd(y));y.setDate(y.getDate()+1)}return out}
+  let g=0;while(out.length<(p==='W2'?12:6)&&g++<40){if(x.getDay()!==0||ymd(x)===S.date)out.unshift(ymd(x));x.setDate(x.getDate()-1)}return out}
+function regPerBtns(lsKey,attr){const p=LS.get(lsKey,'W');return '<div class="rpord" style="margin:0 0 10px">'+[['W','This week'],['M','This month']].map(x=>'<button class="'+(p===x[0]?'on':'')+'" '+attr+'="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'}
+function regHead(ds){return '<div class="rgw"><span></span><div class="rg" style="grid-template-columns:repeat('+ds.length+',minmax(0,1fr))">'+ds.map(d=>'<i class="rgd">'+(+d.slice(8))+'</i>').join('')+'</div></div>'}
+function regCells(ds,fn){return '<div class="rg" style="grid-template-columns:repeat('+ds.length+',minmax(0,1fr))">'+ds.map(d=>{const c=fn(d);return '<i class="rgc rg-'+c[0]+'" title="'+esc(fmtD(d)+' · '+c[1])+'">'+(c[2]||'')+'</i>'}).join('')+'</div>'}
+const REGLEG=(a)=>'<div class="rgleg">'+a.map(x=>'<span><i class="rgc rg-'+x[0]+'"></i>'+x[1]+'</span>').join('')+'</div>';
+/* Stay Back: month / week register per section */
+function renderSbReg(){const el=$('sbRegCard');if(!el)return;const cls=cpGet('sb').filter(c=>CLASSES.includes(c));
+  if(!cls.length||cls.length>6){el.innerHTML=catHead('Class view – who really stays','')+'<p class="muted empty">'+(cls.length?'Choose up to 6 sections to see the class view.':'Choose a class and its section above to see who stays back each day.')+'</p>';return}
+  const p=LS.get('sbRegPer','W');const ds=regDates(p);const ok=histLoad('sb',ds);
+  let h=catHead('Class view – who really stays',ds.length+' days')+regPerBtns('sbRegPer','data-sbper');
+  if(!ok){el.innerHTML=h+'<div class="dsload"><div class="dsspin"></div>Reading '+ds.length+' school days…</div>';return}
+  h+=REGLEG([['S','Stayed'],['N','Not staying'],['A','Absent'],['D','Doubt'],['U','Not marked'],['X','Class not marked']]);
+  cls.forEach(c=>{const sg=seg(c);const dayDoc=d=>((histGet('sb',d)||{})[sg]);
+    const val=(d,id)=>{const dd=dayDoc(d);if(!dd)return 'X';const v=(dd.kids||{})[id];return v===true?'S':v===false?'N':v==='A'?'A':v==='D'?'D':'U'};
+    const ks=Object.values(KID).filter(k=>k.cls===c&&(S.sbReg[k.id]||ds.some(d=>{const v=val(d,k.id);return v!=='X'&&v!=='U'})));
+    const marked=ds.filter(d=>dayDoc(d)).length;
+    const rows=ks.map(k=>{const n={S:0,N:0,A:0,D:0,U:0,X:0};ds.forEach(d=>n[val(d,k.id)]++);const reg=!!S.sbReg[k.id];
+      const flag=reg&&n.N>=2?['c3','Not staying '+n.N+' days']:(!reg&&n.S>=3?['c2','Stays often – not in regular list']:null);return {k,n,reg,flag}});
+    rows.sort((a,b)=>(b.flag?1:0)-(a.flag?1:0)||b.n.N-a.n.N||a.k.name.localeCompare(b.k.name));
+    const every=rows.filter(r=>r.n.S>0&&r.n.N===0&&r.n.U===0).length,miss=rows.filter(r=>r.n.N>0).length;
+    h+='<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+rows.length+'</small></div><div class="sbcount"><span class="tag t-SB">Stayed every marked day '+every+'</span><span class="tag t-U">Missed some days '+miss+'</span><span class="tag t-LATE">Class marked '+marked+' of '+ds.length+' days</span></div>'+
+      (rows.length?regHead(ds)+rows.map((r,i)=>'<div class="rgr'+(r.flag?' rgf':'')+'"><div class="rgn"><b>'+(i+1)+'. '+esc(r.k.name)+'</b><small>'+dots([r.reg?'Regular':'Today only / extra','Stayed '+r.n.S,r.n.N?'Not '+r.n.N:'',r.n.A?'Absent '+r.n.A:'',r.n.D?'Doubt '+r.n.D:''])+'</small>'+(r.flag?'<span class="cnt '+r.flag[0]+'">'+esc(r.flag[1])+'</span>':'')+'</div>'+regCells(ds,d=>{const v=val(d,r.k.id);return [v,{S:'Stayed',N:'Not staying',A:'Absent',D:'Doubt',U:'Not marked',X:'Class not marked'}[v]]})+'</div>').join(''):'<p class="muted empty">No stay back child in this section for these days.</p>')});
+  el.innerHTML=h}
+/* Route Plan: the chosen day – absent / not marked (safety) and notes from this app */
+function rpWeek(){const x=new Date(S.date+'T00:00');const dw=(x.getDay()+6)%7;x.setDate(x.getDate()-dw);const out=[];for(let i=0;i<7;i++){out.push(ymd(x));x.setDate(x.getDate()+1)}return out}
+function rpDaysHtml(){const w=rpWeek();const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];const t=todayStr();
+  return '<div class="rpdays"><button class="rpwk" data-rpwk="-7" aria-label="Previous week">‹</button>'+w.map((d,i)=>'<button class="rpday'+(d===S.date?' on':'')+(d===t?' td':'')+'" data-rpday="'+d+'">'+(+d.slice(8))+'<small>'+DN[i]+'</small></button>').join('')+'<button class="rpwk" data-rpwk="7" aria-label="Next week">›</button></div>'}
+function rpNotMarkedOk(k){const vd=S.veh[k.v]||{};if(vd.submitted)return true;if(new Date(S.date+'T00:00').getDay()===0)return false;
+  if(!VEH.some(v=>(S.veh[v.k]||{}).submitted))return false;/* no sheet at all that day = holiday or not started */const t=todayStr();return S.date<t||(S.date===t&&nowHM()>='08:30')}
+function rpDayInfo(cls){const chk=[],notes=[];
+  Object.values(KID).filter(k=>cls.includes(k.cls)).sort((a,b)=>CLASSES.indexOf(a.cls)-CLASSES.indexOf(b.cls)||a.name.localeCompare(b.name)).forEach(k=>{
+    const st=kidStatus(k.id);const g=S.gate[k.id]||{};const vd=k.walk?{}:(S.veh[k.v]||{});const veh=k.walk?modeOf(k):VBY[k.v].l;const who=x=>x?' by '+byShort(x):'';
+    if(st.IN==='A'){chk.push({k,t:'A',d:g.in&&g.in.type==='ABS'?'Absent · marked at gate (FO)'+(g.in.time?' at '+g.in.time:'')+who(g.by):'Absent · marked in '+veh+' sheet'+(vd.time?' at '+vd.time:'')+who(vd.by),veh})}
+    else if(!k.walk&&st.IN==='U'&&rpNotMarkedOk(k)){chk.push({k,t:'U',d:'Not marked · no entry in '+veh+' sheet and none at gate',veh})}
+    const away=k.walk?null:exAway(k.id);if(away)notes.push({k,t:'V',d:'Going in '+away+' today (usually '+veh+')'});
+    const it=g.in&&g.in.type,ot=g.out&&g.out.type;
+    if(it==='PD')notes.push({k,t:'P',d:'Dropped by parent'+(g.in.time?' at '+g.in.time:'')});
+    if(it==='LATE')notes.push({k,t:'L',d:'Late arrival'+(g.in.time?' at '+g.in.time:'')});
+    if(ot==='EARLY')notes.push({k,t:'E',d:'Left early'+(g.out.time?' at '+g.out.time:'')+who(g.by)});
+    if(ot==='GOWALK')notes.push({k,t:'P',d:'Parent pick-up (bus child)'+(g.out.time?' at '+g.out.time:'')});
+    if(ot==='HOME'&&!k.walk)notes.push({k,t:'P',d:'Went home'+(g.out.time?' at '+g.out.time:'')});
+    const sv=sbDay(k.id);
+    if(sv==='D')notes.push({k,t:'S',d:'Stay back doubt – confirm with parent'});
+    else if(S.sbReg[k.id]&&sv===false)notes.push({k,t:'S',d:'Regular stay back – NOT staying today'});
+    else if(!S.sbReg[k.id]&&st.IN!=='A'&&sbOf(k.id))notes.push({k,t:'S',d:'Staying back today only'});
+    if(g.rem)notes.push({k,t:'R',d:'Front Office remark: '+g.rem})});
+  return {chk,notes}}
+const RPIC={A:['✕','#fcebeb','#a32d2d'],U:['!','#faeeda','#854f0b'],V:['⇄','#eeedfe','#3c3489'],P:['P','#e1f5ee','#085041'],L:['L','#faeeda','#633806'],E:['↗','#faece7','#993c1d'],S:['SB','#efefef','#444'],R:['💬','#e6f1fb','#0c447c']};
+function rpInfoRow(x){const c=RPIC[x.t]||RPIC.R;return '<div class="rpnt"><span class="rpic" style="background:'+c[1]+';color:'+c[2]+'">'+c[0]+'</span><div class="rpn"><b>'+esc(x.k.name)+' <i class="rpcl">'+esc(shortCls(x.k.cls))+'</i></b><small>'+esc(x.d)+'</small></div>'+(x.veh?'<span class="rpv rpv-'+rpCat(x.k).toLowerCase()+'">'+esc(x.veh)+'</span>':'')+'</div>'}
 /* ---------- Route Plan: how every child goes home, per section (read only) ---------- */
 const RPLS={f:'',v:''};
 function rpCat(k){if(k.walk)return 'Walk';const m=modeOf(k);return m==='Auto'?'Auto':m==='School Van'?'Van':'Bus'}
@@ -1735,23 +1807,24 @@ function rpAcad(){const d=S.ssList.acad||{};const ts=d.ts||0;if(RPAC.ts===ts)ret
     const s=sl[slot]||{};(m[id]=m[id]||[]).push({act:act||'',slot:slot||'',f:s.f||'',t:s.t||''})});
   RPAC={ts,m};return m}
 function rpRows(cls){const ac=rpAcad();return Object.values(KID).filter(k=>k.cls===cls).map(k=>{const st=kidStatus(k.id);const away=k.walk?null:exAway(k.id);
-  return {k,cat:rpCat(k),veh:k.walk?modeOf(k):VBY[k.v].l,vk:k.walk?'~walk':k.v,away,sb:st.IN!=='A'&&sbOf(k.id),ab:st.IN==='A',ac:ac[k.id]||null}})}
+  return {k,cat:rpCat(k),veh:k.walk?modeOf(k):VBY[k.v].l,vk:k.walk?'~walk':k.v,away,sb:st.IN!=='A'&&sbOf(k.id),ab:st.IN==='A',nm:!k.walk&&st.IN==='U'&&rpNotMarkedOk(k),ac:ac[k.id]||null}})}
 function rpVehOrd(vk){if(vk==='~walk')return 9999;const i=VEH.findIndex(v=>v.k===vk);return i<0?9998:i}
 function rpChip(r){const c=r.cat.toLowerCase();if(r.away)return '<span class="rpv rpv-'+c+'"><s>'+esc(r.veh)+'</s></span><span class="rpv rpv-today">Today: '+esc(r.away)+'</span>';return '<span class="rpv rpv-'+c+'">'+esc(r.veh)+'</span>'}
-function rpRowHtml(r,i){const tags=[];if(r.ab)tags.push('Absent today');if(r.sb)tags.push('Stay back today');
+function rpRowHtml(r,i){const tags=[];if(r.ab)tags.push('Absent');if(r.nm)tags.push('Not marked');if(r.sb)tags.push('Stay back today');
   if(r.ac)tags.push('Academy: '+r.ac.map(a=>a.act+(a.f?' ('+hm12(a.f)+(a.t?'–'+hm12(a.t):'')+')':'')).join(', '));
   if(r.away)tags.push('Usually '+r.veh);
-  return '<div class="rprow'+(r.sb?' rp-sb':r.ac?' rp-ac':'')+(r.ab?' rp-ab':'')+'"><span class="no">'+(i+1)+'</span><div class="rpn"><b>'+esc(r.k.name)+'</b>'+(tags.length?'<small>'+esc(tags.join(' · '))+'</small>':'')+'</div><div class="rpc">'+rpChip(r)+'</div></div>'}
+  return '<div class="rprow'+(r.sb?' rp-sb':r.ac?' rp-ac':'')+(r.ab?' rp-ab':'')+(r.nm?' rp-nm':'')+'"><span class="no">'+(i+1)+'</span><div class="rpn"><b>'+esc(r.k.name)+'</b>'+(tags.length?'<small>'+esc(tags.join(' · '))+'</small>':'')+'</div><div class="rpc">'+rpChip(r)+'</div></div>'}
 function rpHit(r){const f=RPLS.f;if(RPLS.v)return r.vk===RPLS.v||(r.away&&VBY[RPLS.v]&&r.away===VBY[RPLS.v].l);if(!f)return true;if(f==='SB')return r.sb;if(f==='AC')return !!r.ac;return r.cat===f}
 function renderRoute(){
   const ae=document.activeElement;if(!(ae&&$('rpCp').contains(ae)&&ae.classList.contains('cpq')))$('rpCp').innerHTML=cpHtml('rp');
-  {const a=new Set(cpGet('rp'));const gs=GRADES.filter(g=>CLASSES.some(c=>c.split(' - ')[0]===g&&a.has(c)));
-    $('rpSec').innerHTML=gs.length?'<label class="f">Section</label>'+gs.map(g=>'<div class="rpsrow">'+CLASSES.filter(c=>c.split(' - ')[0]===g).map(c=>'<button class="rpsec'+(a.has(c)?' on':'')+'" data-rpsec="'+esc(c)+'">'+esc(shortCls(c))+'</button>').join('')+'</div>').join(''):'<p class="muted" style="margin:8px 0 0;font-size:12.5px">Tap a class above, then choose its section here.</p>'}
+  $('rpSec').innerHTML=secRowHtml('rp');
   const ord=LS.get('rpOrd','VEH');
   $('rpOrd').innerHTML=[['VEH','By vehicle'],['NAME','Name order']].map(x=>'<button class="'+(ord===x[0]?'on':'')+'" data-rpord="'+x[0]+'">'+x[1]+'</button>').join('');
   const picked=cpGet('rp');const cls=CLASSES.filter(c=>picked.includes(c));
   const acd=S.ssList.acad;
   $('rpNote').innerHTML='<b>'+esc(fmtDL(S.date))+'</b> · Grey = Stay back today · Purple = Academy (evening co-curricular)'+(acd&&acd.at?'<br><small>Academy list from Co-Curricular Desk, updated '+esc(new Date(acd.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+'</small>':'<br><small>Academy list not received yet – it comes in when the Co-Curricular Desk is opened on a phone that is also logged in here.</small>');
+  $('rpDays').innerHTML=rpDaysHtml();
+  if(cls.length){const I=rpDayInfo(cls);$('rpChk').innerHTML='<div class="rpbox rpbox-chk"><div class="rpbh"><span>Attendance check · '+esc(fmtD(S.date))+'</span><b>'+I.chk.length+'</b></div>'+(I.chk.length?I.chk.map(rpInfoRow).join(''):'<p class="muted" style="margin:4px 0">No absent or unmarked child.'+(S.date===todayStr()&&nowHM()<'08:30'?' Not-marked children show after the vehicle sheet is submitted or after 8:30 am.':'')+'</p>')+'</div><div class="rpbox"><div class="rpbh"><span>Notes for this day</span><b>'+I.notes.length+'</b></div>'+(I.notes.length?I.notes.map(rpInfoRow).join(''):'<p class="muted" style="margin:4px 0">No special note for this day.</p>')+'</div>'}else $('rpChk').innerHTML='';
   if(!cls.length){$('rpSum').innerHTML='';$('rpVeh').innerHTML='';$('rpList').innerHTML='<p class="muted empty">Choose a class or section above to see each child and how they go home.</p>';return}
   const all=[];cls.forEach(c=>rpRows(c).forEach(r=>all.push(r)));
   if(RPLS.v&&!all.some(r=>r.vk===RPLS.v||(r.away&&VBY[RPLS.v]&&r.away===VBY[RPLS.v].l)))RPLS.v='';
@@ -2157,8 +2230,10 @@ document.addEventListener('click',async e=>{
     if(x.recv&&x.recv.direct){await ldSet(id,v=>Object.assign(v,{off:true,offBy:meBy(),offAt:nowT()}));LD_DELAT[id]=Date.now();toast('Delivered undone');render();return}
     await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
-  if(t.dataset.rpsec){const c=t.dataset.rpsec;const g=c.split(' - ')[0];const secs=CLASSES.filter(x=>x.split(' - ')[0]===g);const a=new Set(cpGet('rp'));
-    if(secs.length>1&&secs.every(x=>a.has(x))){secs.forEach(x=>a.delete(x));a.add(c)}else if(a.has(c))a.delete(c);else a.add(c);cpSet('rp',[...a]);return}
+  if(t.dataset.secp){const q=t.dataset.secp;const x=q.indexOf('|');secPick(q.slice(0,x),q.slice(x+1));return}
+  if(t.dataset.sbper){LS.set('sbRegPer',t.dataset.sbper);render();return}
+  if(t.dataset.rpday){$('date').value=t.dataset.rpday;$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
+  if(t.dataset.rpwk){const x=new Date(S.date+'T00:00');x.setDate(x.getDate()+(+t.dataset.rpwk));$('date').value=ymd(x);$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
   if(t.dataset.rpord){LS.set('rpOrd',t.dataset.rpord);render();return}
   if(t.dataset.rpf!==undefined){RPLS.f=RPLS.f===t.dataset.rpf?'':t.dataset.rpf;RPLS.v='';render();return}
   if(t.dataset.rpv){RPLS.v=RPLS.v===t.dataset.rpv?'':t.dataset.rpv;render();return}
