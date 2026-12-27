@@ -378,6 +378,7 @@ input.cwin,select.cwin{font:inherit;font-size:13px;border:1px solid #c7cfe2;bord
 .nagb{min-width:46px;min-height:38px;border-radius:10px;border:1px solid #cfd6e4;background:#eef1f6;font-weight:800;color:#14254F;font-size:13px}
 .nac{min-width:52px;min-height:38px;border-radius:10px;border:1.5px solid #1F8A4C;background:#E6F6EC;color:#14532d;font-weight:700;font-size:13px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
 .nac.off{border-color:#cfd6e4;background:#f3f4f6;color:#8a93a6;text-decoration:line-through}.nac small{font-size:9px}.nac.ro,.nagb.ro{opacity:.6;pointer-events:none}
+.ospick{display:flex;flex-wrap:wrap;gap:8px}.osb{min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid #cfd6e4;background:#fff;font-weight:700;font-size:13.5px;color:#14254F}.osb.on{background:#1F8A4C;border-color:#1F8A4C;color:#fff}.osb.ro{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
@@ -411,9 +412,8 @@ const PEOPLE=[...PLS.map(p=>({id:p.id,name:p.name,pl:p.id})),...SENIORS.map(s=>(
 const DP=[
 {id:'dpup',name:'Day Plan Upload',time:null,items:[{id:'dpfile',name:'Day Plan (PDF / image)',one:1,rem:1,upload:1}]},
 {id:'att',name:'Attendance',time:'08:30',items:[
- {id:'total',name:'Total Attendance',kind:'num'},{id:'present',name:'Present',kind:'num'},{id:'absent',name:'Absent',kind:'num'},
- {id:'sbverify',name:'Verify Certified Attendance Register',rem:1},
- {id:'attcase',name:'Late Comer · Uniform · Early Leaver · Wellbeing',rem:1,subs:[['late','Late Comer'],['uniform','Uniform Defaulter'],['early','Early Leaver'],['wellbeing','Student Wellbeing']]}]},
+ {id:'total',name:'Total Attendance',kind:'num'},
+ {id:'sbverify',name:'Verify Certified Attendance Register',rem:1}]},
 {id:'morn',name:'Morning Observation',time:'08:30',items:[
  {id:'assembly',name:'Assembly',rem:1},{id:'fruit',name:'Fruit Break',rem:1},{id:'testexec',name:'Test Execution',rem:1}]},
 {id:'admin',name:'DCR – Action',time:'10:30',items:[
@@ -421,12 +421,9 @@ const DP=[
 {id:'comm',name:'PM Rounds',time:'12:30',items:[
  {id:'statrev',name:'Stationery Review',rem:1},{id:'sbmon',name:'Stayback Monitoring',rem:1},
  {id:'sblunchr',name:'Stayback Lunch',rem:1},{id:'distr',name:'Distribution Round',rem:1},{id:'bookrev',name:'Book Review',rem:1}]},
-{id:'welfare',name:'Student Welfare',time:'14:00',items:[
- {id:'medicalr',name:'Medical',rem:1,med:1},{id:'lunchcase',name:'Lunch Observation – Case',rem:1},{id:'washcase',name:'Washroom Cases',rem:1},{id:'sblunchcase',name:'Stayback Lunch Case',rem:1}]},
-{id:'campus',name:'Washroom',tag:'tap each time you check · up to 5 · or NA',time:null,items:[
- {id:'wr_dry',name:'Dryness',multi:1,one:1,max:5},{id:'wr_clean',name:'Cleanliness',multi:1,one:1,max:5},{id:'wr_supply',name:'Supplies',multi:1,one:1,max:5},
- {id:'wr_img',name:'Washroom Images',rem:'p',one:1},{id:'wr_light',name:'Lights',multi:1,one:1,max:5},{id:'wr_fan',name:'Fans',multi:1,one:1,max:5}]},
-{id:'audit',name:'Other Subjects – observed today',tag:'tap the class where you saw it working · turns green',time:null,items:[
+{id:'welfare',name:'Medical Cases',time:'14:00',items:[
+ {id:'medicalr',name:'Medical',rem:1,med:1}]},
+{id:'audit',name:'Other Subjects – observed today',tag:'pick the subject you observed, then tap the classes',time:null,pick:1,items:[
  {id:'osskill',name:'Skill Course',rem:0},{id:'osfl',name:'Foreign Language',rem:0},{id:'osart',name:'Art',rem:0},{id:'oslib',name:'Library',rem:0},{id:'oscomp',name:'Computer Lab',rem:0}]}
 ];
 /* Day End — ids start with e_ so they never clash with Day Plan rows. link: = "Open app ↗" button. */
@@ -708,6 +705,7 @@ function setCells(plId,list,wk){
   persist(id,patch);render();
 }
 const NEXT={'':'D',D:'N',N:'A',A:''};
+const NEXT_YN={'':'D',D:'N',N:'',A:''};   // YES / NO only (no NA)
 const OBS_MAX=10;
 function applyOps(cell,ops,by){
   const obs=((cell&&cell.obs)||[]).slice();let na=!!(cell&&cell.na);
@@ -726,7 +724,8 @@ function doObs(plId,rk,sec,op){
 function doTick(plId,rk,sec,wk){
   if(!canAct(plId,wk))return;
   const id=wk?docId(plId,'wk',S.wk):docId(plId,S.mode,S.date);const c=S.docs[id]&&S.docs[id].cells[rk+'__'+sec];
-  setCells(plId,[[rk,sec,NEXT[(c&&c.s)||'']]],wk);
+  const yn=ROWMAP[rk]&&ROWMAP[rk].item&&ROWMAP[rk].item.yn;
+  setCells(plId,[[rk,sec,(yn?NEXT_YN:NEXT)[(c&&c.s)||'']]],wk);
 }
 const timers={},pend={},typed={};
 function schedule(id,key){(pend[id]=pend[id]||new Set()).add(key);clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),700)}
@@ -756,7 +755,7 @@ function onRemInput(el){
 }
 
 /* ================= STATS ================= */
-function cellS(doc,rk,sec){if(doc&&isNA(doc.pl,doc.date,sec))return 'A';const c=doc&&doc.cells&&doc.cells[rk+'__'+sec];return (c&&c.s)||''}
+function cellS(doc,rk,sec){if(doc&&(isNA(doc.pl,doc.date,sec)||notPicked(doc.pl,doc.date,rk)))return 'A';const c=doc&&doc.cells&&doc.cells[rk+'__'+sec];return (c&&c.s)||''}
 function countRows(doc,pl,rows){
   const o={D:0,N:0,A:0,P:0,T:0};
   rows.forEach(r=>secsOf(pl,r).forEach(s=>{const v=cellS(doc,r.key,s);o.T++;o[v||'P']++}));
@@ -899,7 +898,9 @@ function blocksHTML(pl,doc,editable){
     if(S.editTime===b.id&&isSenior()){
       h+=`<div class="timed">Due time: <input type="time" id="tin" value="${info.due||'12:00'}"><button data-act="savetime" data-b="${b.id}">Save</button><button class="sec" data-act="notime" data-b="${b.id}">No fixed time</button>${b.time?`<button class="sec" data-act="deftime" data-b="${b.id}">Reset (${fmt12(b.time)})</button>`:''}<button class="sec" data-act="canceltime">Cancel</button></div>`;
     }
+    if(b.pick)h+=pickHTML(pl,b,editable);
     b.items.forEach(it=>{
+      if(b.pick&&picked(pl.id,S.date).indexOf(it.id)<0)return;
       h+=`<div class="item">`;
       if(it.subs){
         h+=`<div class="ih"><span>${esc(it.name)}${it.sec&&S.mode==='de'?' <small class="muted" style="font-weight:400">· section-wise</small>':''}</span><button class="mini ${editable?'':'ro'}" data-act="allitem" data-pl="${pl.id}" data-item="${it.id}">All ✓</button></div>`;
@@ -970,6 +971,13 @@ function naCard(pl,editable){
 function naSet(plId,list){if(!canAct(plId))return;const pl=plOf(plId);remSet(plId,'dp','_na__x',pl.sections.filter(s=>list.indexOf(s)>=0).join(','));render(true)}
 function naToggle(plId,sec){const l=naList(plId,S.date);const i=l.indexOf(sec);if(i>=0)l.splice(i,1);else l.push(sec);naSet(plId,l)}
 function naGroup(plId,secs){const l=naList(plId,S.date);const all=secs.every(s=>l.indexOf(s)>=0);naSet(plId,all?l.filter(s=>secs.indexOf(s)<0):l.concat(secs.filter(s=>l.indexOf(s)<0)))}
+/* ---- Other Subjects: pick the subject(s) observed today, then mark the classes. Unpicked subjects count as NA.
+   Kept as remark "_os__x" = "osart,oslib" in the day's Day Plan record. */
+function picked(plId,date){const d=S.docs[docId(plId,'dp',date)];const e=d&&d.rem&&d.rem['_os__x'];return e&&e.x?String(e.x).split(',').filter(Boolean):[]}
+function notPicked(plId,date,rk){const r=ROWMAP[rk];return !!(r&&r.block&&r.block.pick&&plId&&picked(plId,date).indexOf(r.item.id)<0)}
+function pickHTML(pl,b,editable){const pk=picked(pl.id,S.date);
+  return `<div class="item"><div class="ospick">`+b.items.map(it=>`<button class="osb ${pk.indexOf(it.id)>=0?'on':''} ${editable?'':'ro'}" data-act="ospick" data-pl="${pl.id}" data-v="${it.id}">${esc(it.name)}</button>`).join('')+`</div>${pk.length?'':'<div class="muted" style="margin-top:6px">Pick the subject you observed today.</div>'}</div>`}
+function osPick(plId,id){if(!canAct(plId))return;const l=picked(plId,S.date);const i=l.indexOf(id);if(i>=0)l.splice(i,1);else l.push(id);remSet(plId,'dp','_os__x',l.join(','));render(true)}
 /* ---------- Medical cases: one card per child · Noted time (when added) · Follow-up times · optional photo ---------- */
 function medPanel(pl,doc,editable){
   const list=(doc&&doc.med)||[];const did=docId(pl.id,'dp',S.date);
@@ -1147,7 +1155,7 @@ const WHO='PM';
 const TC_SECS=(pl,mode,r)=>secsOf(pl,r);
 const MEET_MIN=2;
 function isDueNow(b,date){const t=todayStr();if(date<t)return true;if(date>t)return false;return nowMin()>toMin((b&&dueOf(b))||END_DAY)}
-function stOf(doc,r,sec,date){if(doc&&isNA(doc.pl,date,sec))return 'A';const c=doc&&doc.cells&&doc.cells[r.key+'__'+sec];if(c&&c.s)return c.s;return isDueNow(r.block,date)?'M':'P'}
+function stOf(doc,r,sec,date){if(doc&&(isNA(doc.pl,date,sec)||notPicked(doc.pl,date,r.key)))return 'A';const c=doc&&doc.cells&&doc.cells[r.key+'__'+sec];if(c&&c.s)return c.s;return isDueNow(r.block,date)?'M':'P'}
 const rowLabel=r=>r.sub?r.item.name+' › '+r.label:r.label;
 const shortN=pl=>pl.name.split(' ')[0];
 function dayEmpty(pl,date){return ['dp','de'].every(m=>{const d=getDoc(pl,m,date);return !d||!Object.keys(d.cells||{}).some(k=>d.cells[k]&&(d.cells[k].s||(d.cells[k].obs&&d.cells[k].obs.length)))})}
@@ -1526,6 +1534,7 @@ document.addEventListener('click',ev=>{
   const a=t.dataset.act;
   if(a==='upl'){upPick(t.dataset.pl);return}
   if(a==='na'){naToggle(t.dataset.pl,t.dataset.v);return}
+  if(a==='ospick'){osPick(t.dataset.pl,t.dataset.v);return}
   if(a==='nagrp'){naGroup(t.dataset.pl,t.dataset.v.split(','));return}
   if(a==='updel'){if(confirmDel(t))upDel(t.dataset.pl,t.dataset.k);return}
   if(a==='ouadd'){ouAdd(t.dataset.pl);return}
