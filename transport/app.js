@@ -1745,6 +1745,8 @@ function rpRowHtml(r,i){const tags=[];if(r.ab)tags.push('Absent today');if(r.sb)
 function rpHit(r){const f=RPLS.f;if(RPLS.v)return r.vk===RPLS.v||(r.away&&VBY[RPLS.v]&&r.away===VBY[RPLS.v].l);if(!f)return true;if(f==='SB')return r.sb;if(f==='AC')return !!r.ac;return r.cat===f}
 function renderRoute(){
   const ae=document.activeElement;if(!(ae&&$('rpCp').contains(ae)&&ae.classList.contains('cpq')))$('rpCp').innerHTML=cpHtml('rp');
+  {const a=new Set(cpGet('rp'));const gs=GRADES.filter(g=>CLASSES.some(c=>c.split(' - ')[0]===g&&a.has(c)));
+    $('rpSec').innerHTML=gs.length?'<label class="f">Section</label>'+gs.map(g=>'<div class="rpsrow">'+CLASSES.filter(c=>c.split(' - ')[0]===g).map(c=>'<button class="rpsec'+(a.has(c)?' on':'')+'" data-rpsec="'+esc(c)+'">'+esc(shortCls(c))+'</button>').join('')+'</div>').join(''):'<p class="muted" style="margin:8px 0 0;font-size:12.5px">Tap a class above, then choose its section here.</p>'}
   const ord=LS.get('rpOrd','VEH');
   $('rpOrd').innerHTML=[['VEH','By vehicle'],['NAME','Name order']].map(x=>'<button class="'+(ord===x[0]?'on':'')+'" data-rpord="'+x[0]+'">'+x[1]+'</button>').join('');
   const picked=cpGet('rp');const cls=CLASSES.filter(c=>picked.includes(c));
@@ -2155,6 +2157,8 @@ document.addEventListener('click',async e=>{
     if(x.recv&&x.recv.direct){await ldSet(id,v=>Object.assign(v,{off:true,offBy:meBy(),offAt:nowT()}));LD_DELAT[id]=Date.now();toast('Delivered undone');render();return}
     await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
+  if(t.dataset.rpsec){const c=t.dataset.rpsec;const g=c.split(' - ')[0];const secs=CLASSES.filter(x=>x.split(' - ')[0]===g);const a=new Set(cpGet('rp'));
+    if(secs.length>1&&secs.every(x=>a.has(x))){secs.forEach(x=>a.delete(x));a.add(c)}else if(a.has(c))a.delete(c);else a.add(c);cpSet('rp',[...a]);return}
   if(t.dataset.rpord){LS.set('rpOrd',t.dataset.rpord);render();return}
   if(t.dataset.rpf!==undefined){RPLS.f=RPLS.f===t.dataset.rpf?'':t.dataset.rpf;RPLS.v='';render();return}
   if(t.dataset.rpv){RPLS.v=RPLS.v===t.dataset.rpv?'':t.dataset.rpv;render();return}
