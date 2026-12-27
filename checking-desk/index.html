@@ -991,7 +991,7 @@ function render(){
   else if(S.tab==='desks'||S.tab==='dash')h+=renderDesks();
   else if(S.tab==='setup')h+=renderSetup();
   else h+=renderBoard();
-  h+='<div class="ver">CM Checking Desk · version 15 · 11 Dec 2026</div>';
+  h+='<div class="ver">CM Checking Desk · version 16 · 27 Dec 2026</div>';
   h+=repOverlay();
   if(S.lightbox)h+='<div class="modal light" data-act="img-close"><img src="/_blob/'+esc(S.lightbox)+'" alt="Error photo"></div>';
   m.innerHTML=backBar()+h;
@@ -1460,7 +1460,11 @@ function rangeBar(){
   return h+'<div class="note" style="margin-top:6px">Showing: <b>'+rangeLabel()+'</b></div></div>';
 }
 const errKind=s=>/diary/i.test(s.material||'')||/diary/i.test(s.subject||'')?'diary':(/notebook/i.test(s.material||'')?'nb':'book');
-function ownerOf(u,s){const l=cmList(roster(u.id).cm);const hit=s.cmBy?l.find(n=>firstName(n)===firstName(s.cmBy)):'';return hit||l[0]||(s.cmBy&&s.cmBy!=='CM'?s.cmBy:u.label)}
+/* Class Manager handovers: work dated before `from` stays with the earlier Class Manager */
+const CM_PAST={S8:{from:'2026-12-27',cm:'Mansi'}};
+const cmOn=(id,d)=>{const h=CM_PAST[id];return h&&d&&d<h.from?h.cm:roster(id).cm};
+function cmUnits(p){const us=unitsOf(p).slice(),k=firstName(p.name);Object.keys(CM_PAST).forEach(id=>{if(firstName(CM_PAST[id].cm)===k&&!us.some(u=>u.id===id))us.push(unitById(id))});return us}
+function ownerOf(u,s,d){const l=cmList(cmOn(u.id,d));const hit=s.cmBy?l.find(n=>firstName(n)===firstName(s.cmBy)):'';return hit||l[0]||(s.cmBy&&s.cmBy!=='CM'?s.cmBy:u.label)}
 function gatherRows(units){const out=[];rangeDates().forEach(d=>units.forEach(u=>slotsOf(d,u.id).filter(isCM).forEach(s=>out.push({d:d,u:u,s:s}))));return out}
 function copiesDone(s){return s.cm==='checked'?((s.done!=null&&s.done!=='')?num(s.done):num(s.bundle)):s.cm==='due'?num(s.done):0}
 function perfOf(rows){
@@ -1482,7 +1486,7 @@ function perfOf(rows){
 }
 const r1=n=>Math.round(n*10)/10;
 const unitsOf=p=>(p.role==='admin'?[]:p.units).map(unitById).filter(Boolean);
-function cmRows(p){const k=firstName(p.name);return gatherRows(unitsOf(p)).filter(r=>firstName(ownerOf(r.u,r.s))===k)}
+function cmRows(p){const k=firstName(p.name);return gatherRows(cmUnits(p)).filter(r=>firstName(ownerOf(r.u,r.s,r.d))===k)}
 function headRowsRev(p){const k=firstName(p.name);return gatherRows(unitsOf(p)).filter(r=>(r.s.rv==='yes'||r.s.rv==='no')&&firstName(r.s.rvBy||roster(r.u.id).reviewer)===k)}
 function headRowsPend(p){return gatherRows(unitsOf(p)).filter(r=>r.s.cm&&r.s.cm!=='pending'&&r.s.rv!=='yes'&&r.s.rv!=='no')}
 const tile=(l,v,c)=>'<div class="pt'+(c?' '+c:'')+'"><b>'+v+'</b><span>'+l+'</span></div>';
@@ -1508,7 +1512,7 @@ function personDetail(name){
     }else{
       const rev=headRowsRev(p).sort((a,b)=>a.d<b.d?-1:1);
       h+='<div class="note" style="margin-top:12px"><b>As Head (PM / PL)</b></div>'+headPerfHtml(p);
-      h+=rev.length?'<div class="plist">'+rev.map(r=>{const s=r.s;return '<div class="pl"><div><b>'+esc(r.u.label)+' · '+esc(s.title||s.subject||'Checking')+'</b><small>'+dayShort(r.d)+' · CM '+esc(ownerOf(r.u,s))+'</small>'+(s.rvNames?'<small>Students: '+esc(s.rvNames)+'</small>':'')+'</div><span class="pill '+(s.rv==='yes'&&num(s.errors)?'p-bad':s.rv==='no'?'p-warn':'p-good')+'">'+(s.rv==='no'?num(s.notDone)+' not checked':num(s.errors)+' errors')+'</span></div>'}).join('')+'</div>':'<div class="empty"><b>No reviews yet</b>Reviews saved by this head appear here.</div>';
+      h+=rev.length?'<div class="plist">'+rev.map(r=>{const s=r.s;return '<div class="pl"><div><b>'+esc(r.u.label)+' · '+esc(s.title||s.subject||'Checking')+'</b><small>'+dayShort(r.d)+' · CM '+esc(ownerOf(r.u,s,r.d))+'</small>'+(s.rvNames?'<small>Students: '+esc(s.rvNames)+'</small>':'')+'</div><span class="pill '+(s.rv==='yes'&&num(s.errors)?'p-bad':s.rv==='no'?'p-warn':'p-good')+'">'+(s.rv==='no'?num(s.notDone)+' not checked':num(s.errors)+' errors')+'</span></div>'}).join('')+'</div>':'<div class="empty"><b>No reviews yet</b>Reviews saved by this head appear here.</div>';
     }
   });
   return h+'</div></div>';
@@ -1570,7 +1574,7 @@ function personCard(p){
 const REP_CSS="*{box-sizing:border-box;margin:0}.rp{width:1080px;background:#f4f1ea;font-family:Inter,'Segoe UI',Roboto,Arial,sans-serif;color:#1d2a5b}.rp .hd{background:#1d2a5b;color:#fff;padding:34px 40px 26px;border-bottom:6px solid #d9a441}.rp .hd small{letter-spacing:.2em;color:#d9a441;font-size:15px;font-weight:700}.rp .hd h1{font-size:38px;margin:8px 0 6px;font-family:Georgia,serif}.rp .hd p{font-size:20px;color:#cfd5ee}.rp .wrap{padding:26px 30px}.rp .tot{display:flex;gap:12px;margin-bottom:22px}.rp .t{flex:1;background:#fff;border:1px solid #e2ddd0;border-top:5px solid #d9a441;border-radius:14px;padding:14px 12px}.rp .t b{display:block;font-size:34px;font-family:Georgia,serif}.rp .t span{font-size:14px;color:#6a7090}.rp .t.r b{color:#a3213b}.rp .t.w b{color:#b36b00}.rp .t.g b{color:#1c7a45}.rp h2{font-size:20px;margin:6px 0 12px;font-family:Georgia,serif}.rp table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2ddd0;font-size:17px}.rp th{background:#ece7da;font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:#4b5280;padding:10px 6px;text-align:center}.rp td{padding:13px 6px;text-align:center;border-top:1px solid #eee8da}.rp th:first-child,.rp td:first-child{text-align:left;padding-left:16px}.rp td:first-child b{font-size:19px;display:block}.rp td:first-child small{color:#6a7090;font-size:13px}.rp .bad{color:#a3213b;font-weight:700}.rp .warn{color:#b36b00;font-weight:700}.rp .ok{color:#1c7a45;font-weight:700}.rp tr.total td{background:#faf6ea;font-weight:700;border-top:2px solid #d9a441}.rp .box{background:#fff;border:1px solid #e2ddd0;border-radius:14px;overflow:hidden;margin-bottom:22px}.rp .bh{padding:12px 16px;font-size:20px;font-weight:700;font-family:Georgia,serif}.rp .bh small{font:600 14px Arial,sans-serif;color:#6a7090;margin-left:12px}.rp .box.due .bh{background:#fbeede;color:#8a4b00;border-bottom:3px solid #d98a1c}.rp .box.done .bh{background:#e4f3ea;color:#145c34;border-bottom:3px solid #1c7a45}.rp .rw{display:flex;gap:10px;padding:12px 16px;border-top:1px solid #eee8da;align-items:flex-start}.rp .rw.f{border-top:0}.rp .rw .n{width:170px;flex:none}.rp .rw .n b{font-size:18px;display:block}.rp .rw .n small{color:#6a7090;font-size:13px}.rp .rw .c{flex:1}.rp .ch{display:inline-block;margin:0 6px 6px 0;padding:6px 11px;border-radius:9px;font-size:14px;background:#f4f1ea;border:1px solid #e2ddd0}.rp .ch i{font-style:normal;color:#6a7090}.rp .due .ch{background:#fff6ea;border-color:#f0cf9e}.rp .done .ch{background:#f0f9f3;border-color:#bfe2cd}.rp .ch.tk{background:#eef0fb;border-color:#c9cff0}.rp .cnt{width:100px;flex:none;text-align:right;font-size:24px;font-weight:700;font-family:Georgia,serif}.rp .due .cnt{color:#b36b00}.rp .done .cnt{color:#1c7a45}.rp .cnt small{display:block;font:600 12px Arial,sans-serif;color:#6a7090}.rp .age{color:#a3213b;font-weight:700}.rp .g1h{background:#e9edf8!important;color:#1d2a5b!important}.rp .g2h{background:#f6ead1!important;color:#7a4a00!important}.rp .ft{padding:6px 30px 26px;font-size:14px;color:#6a7090;line-height:1.5}.rp .nt{font-size:13px;color:#6a7090;margin:8px 2px 18px}";
 function repCms(units){
   const out=[],seen={};
-  units.forEach(u=>cmList(roster(u.id).cm).forEach(n=>{const k=firstName(n);if(!seen[k]){seen[k]={name:n,key:k,units:[]};out.push(seen[k])}if(seen[k].units.indexOf(u)<0)seen[k].units.push(u)}));
+  units.forEach(u=>rangeDates().reduce((a,d)=>{cmList(cmOn(u.id,d)).forEach(n=>{if(a.indexOf(n)<0)a.push(n)});return a},[]).forEach(n=>{const k=firstName(n);if(!seen[k]){seen[k]={name:n,key:k,units:[]};out.push(seen[k])}if(seen[k].units.indexOf(u)<0)seen[k].units.push(u)}));
   return out;
 }
 function dueItems(units){
@@ -1584,9 +1588,9 @@ function dailyHtml(wing){
   const units=UNITS.filter(u=>wing==='all'||u.wing===wing),cms=repCms(units),rows=gatherRows(units);
   const label=wing==='all'?'All classes':WING[wing].lab,single=rangeDates().length===1;
   const dues=dueItems(units),dueOf=n=>dues.filter(x=>firstName(ownerOf(x.u,x.s))===n.key);
-  const per=cms.map(c=>({c:c,t:perfOf(rows.filter(r=>firstName(ownerOf(r.u,r.s))===c.key)),dl:dueOf(c)}));
+  const per=cms.map(c=>({c:c,t:perfOf(rows.filter(r=>firstName(ownerOf(r.u,r.s,r.d))===c.key)),dl:dueOf(c)}));
   const T=perfOf(rows),dueTot=dues.reduce((a,x)=>a+num(x.s.due),0);
-  const tasks=c=>{const o=[];rangeDates().forEach(d=>c.units.forEach(u=>slotsOf(d,u.id).filter(s=>s.kind==='task'&&firstName(s.assignTo||cmList(roster(u.id).cm)[0])===c.key).forEach(s=>o.push(s))));return o};
+  const tasks=c=>{const o=[];rangeDates().forEach(d=>c.units.forEach(u=>slotsOf(d,u.id).filter(s=>s.kind==='task'&&firstName(s.assignTo||cmList(cmOn(u.id,d))[0])===c.key).forEach(s=>o.push(s))));return o};
   const E=x=>esc(x),nm=t=>t.eNb+t.eBook,rate=t=>t.revCopies?(Math.round(1000*t.err/t.revCopies)/10)+'%':'—';
   const cls=u=>u.map(x=>x.label.replace('Class ','')).join(', ');
   let h='<div class="rp"><div class="hd"><small>FLOURISH INTERNATIONAL SCHOOL · CM CHECKING DESK</small><h1>'+(single?'Daily Checking Report':'Checking Report')+' · '+E(label)+'</h1><p>'+E(rangeLabel())+' · made at '+E(clockTxt(Date.now()))+'</p></div><div class="wrap">';
@@ -1598,11 +1602,11 @@ function dailyHtml(wing){
   h+='<tr class="total"><td><b>Total</b></td><td>'+T.checked+' / '+T.tasks+'</td><td>'+T.copies+'</td><td>'+(T.mpc?r1(T.mpc)+' min':'—')+'</td><td>'+T.revTasks+' / '+(T.checked+T.due)+'</td><td>'+nm(T)+' · '+T.eDiary+'</td><td>'+rate(T)+'</td><td>'+dueTot+'</td><td>'+(tg?td+' / '+tg:'—')+'</td></tr></table><div style="height:22px"></div>';
   h+='<div class="box due"><div class="bh">Due status<small>What is left · subject, lesson, type · how many days old</small></div>';
   per.forEach((p,i)=>{const chips=p.dl.sort((a,b)=>a.d<b.d?-1:1).map(x=>{const age=Math.round((parseYmd(S.date)-parseYmd(x.d))/864e5)+1;return '<span class="ch"><b>'+E(x.s.title||x.s.subject||'Checking')+(x.s.sections?' '+E(x.s.sections):'')+'</b> <i>'+num(x.s.due)+' copies</i> · <span class="age">Day '+age+'</span></span>'}).join('');
-    const ns=S.date<=todayStr()?p.c.units.reduce((a,u)=>a+slotsOf(S.date,u.id).filter(s=>isCM(s)&&(!s.cm||s.cm==='pending')&&firstName(ownerOf(u,s))===p.c.key).length,0):0;
+    const ns=S.date<=todayStr()?p.c.units.reduce((a,u)=>a+slotsOf(S.date,u.id).filter(s=>isCM(s)&&(!s.cm||s.cm==='pending')&&firstName(ownerOf(u,s,S.date))===p.c.key).length,0):0;
     h+='<div class="rw'+(i?'':' f')+'"><div class="n"><b>'+E(p.c.name)+'</b><small>Class '+E(cls(p.c.units))+'</small></div><div class="c">'+(chips||'<span class="ch" style="color:#1c7a45">Nothing due ✓</span>')+(ns?'<span class="ch" style="background:#fff;border-style:dashed">'+ns+' bundle'+(ns>1?'s':'')+' not done yet</span>':'')+'</div><div class="cnt">'+p.dl.reduce((a,x)=>a+num(x.s.due),0)+'<small>copies due</small></div></div>'});
   h+='</div><div class="box done"><div class="bh">Done<small>What each Class Manager finished · copies checked</small></div>';
   per.forEach((p,i)=>{
-    const its=rows.filter(r=>firstName(ownerOf(r.u,r.s))===p.c.key&&r.s.cm==='checked').sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:bySched(a.s,b.s));
+    const its=rows.filter(r=>firstName(ownerOf(r.u,r.s,r.d))===p.c.key&&r.s.cm==='checked').sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:bySched(a.s,b.s));
     const chips=its.map(r=>'<span class="ch"><b>'+E(r.s.title||r.s.subject||'Checking')+(r.s.sections?' '+E(r.s.sections):'')+'</b> <i>'+copiesDone(r.s)+'</i></span>').join('')+tasks(p.c).map(x=>'<span class="ch tk"><b>Task</b> <i>'+E(x.title||'Task')+' · '+(x.cm==='checked'?'done':'pending')+'</i></span>').join('');
     h+='<div class="rw'+(i?'':' f')+'"><div class="n"><b>'+E(p.c.name)+'</b><small>Class '+E(cls(p.c.units))+'</small></div><div class="c">'+(chips||'<span class="ch">Nothing done yet</span>')+'</div><div class="cnt">'+p.t.copies+'<small>copies checked</small></div></div>'});
   h+='</div><h2>Reviewed by PM / PL</h2>';
@@ -1648,8 +1652,8 @@ function repInline(){
 function last7(d){const o=[];for(let i=0;i<7;i++)o.push(addDays(d,-i));return o}
 function gatherRowsD(units,dates){const out=[];dates.forEach(d=>units.forEach(u=>slotsOf(d,u.id).filter(isCM).forEach(s=>out.push({d:d,u:u,s:s}))));return out}
 function cmCard(p){
-  const U=unitsOf(p),k=firstName(p.name),own=r=>firstName(ownerOf(r.u,r.s))===k;
-  const rows=cmRows(p),t=perfOf(rows),td=perfOf(gatherRowsD(U,[S.date]).filter(own)),wk=perfOf(gatherRowsD(U,last7(S.date)).filter(own));
+  const U=unitsOf(p),k=firstName(p.name),own=r=>firstName(ownerOf(r.u,r.s,r.d))===k,CU=cmUnits(p);
+  const rows=cmRows(p),t=perfOf(rows),td=perfOf(gatherRowsD(CU,[S.date]).filter(own)),wk=perfOf(gatherRowsD(CU,last7(S.date)).filter(own));
   const pend=rows.filter(r=>r.s.cm==='checked'&&r.s.rv!=='yes'&&r.s.rv!=='no').length,cov=t.checked?Math.min(100,Math.round(100*t.revTasks/t.checked))+'%':'—';
   const dueL=rows.filter(r=>r.s.cm==='due'),doneL=rows.filter(r=>r.s.cm==='checked');
   const nm=x=>x.eNb+x.eBook,age=r=>Math.round((parseYmd(S.date)-parseYmd(r.d))/864e5)+1;
