@@ -212,7 +212,7 @@ const GAS=(()=>{
 })();
 
 /* ---------- state ---------- */
-const S={date:todayStr(),view:(v=>['duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc','smt'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
+const S={date:todayStr(),view:(v=>['duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc','smt','rp'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
 let unsubs=[];
 function subscribeDate(){
   unsubs.forEach(u=>u&&u());unsubs=[];
@@ -340,7 +340,7 @@ function vehStats(v){
 
 /* ---------- views ---------- */
 function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button,.gear').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  ['smt','ss','duty','late','unif','early','lunch','dlv','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
+  ['rp','smt','ss','duty','late','unif','early','lunch','dlv','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
 render()}
 
 let RB=0,RP=false,lastTouch=0;
@@ -352,6 +352,7 @@ function render(){
   if(S.view==='sb')renderSB();
   if(S.view==='ss')renderSS();
   if(S.view==='smt')renderSmt();
+  if(S.view==='rp')renderRoute();
   if(S.view==='late')renderLate();
   if(S.view==='early')renderEarly();
   if(S.view==='lunch')renderWell();
@@ -1719,6 +1720,56 @@ function renderSmtReport(all){const ds=smtDates();loadSmh(ds);const per=LS.get('
 function smtText(){const cls=SMT_CLS().filter(c=>cpHas('smt',c));let t='*FIS Smart Study Session – '+fmtDL(S.date)+'*\n';let n=0;
   cls.forEach(c=>{const L=smtMembers(c).sort((a,b)=>a.k.name.localeCompare(b.k.name));if(!L.length)return;t+='\n*'+clsName(c)+'*\n';L.forEach((m,i)=>{n++;const d=smtDay(m.k.id)||{};const f=d.from||m.from,to=d.to||m.to;
     t+=(i+1)+'. '+m.k.name+' – '+(d.p==='P'?'Present':d.p==='A'?'Absent':'not marked')+(f&&to?' · '+smh12(f)+'–'+smh12(to):'')+(d.hw==='D'?' · HW done':d.hw==='N'?' · HW not done':'')+'\n'})});return t+'\n*Total: '+n+'*'}
+/* ---------- Route Plan: how every child goes home, per section (read only) ---------- */
+const RPLS={f:'',v:''};
+function rpCat(k){if(k.walk)return 'Walk';const m=modeOf(k);return m==='Auto'?'Auto':m==='School Van'?'Van':'Bus'}
+const rpNorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const rpSecN=s=>rpNorm(String(s||'').replace(/nursery/i,'Nur').replace(/^p\.?\s*g\.?/i,'PG').replace(/l\.?\s*kg\.?/i,'LKG').replace(/u\.?\s*kg\.?/i,'UKG'));
+let RPAC={ts:-1,m:{}};
+function rpAcad(){const d=S.ssList.acad||{};const ts=d.ts||0;if(RPAC.ts===ts)return RPAC.m;const m={};const byName={};
+  Object.values(KID).forEach(k=>{const nk=rpNorm(k.name);(byName[nk]=byName[nk]||[]).push(k.id)});
+  const secOf={};Object.values(KID).forEach(k=>{secOf[rpNorm(k.name)+'|'+rpSecN(shortCls(k.cls))]=k.id});
+  const sl=d.slots||{};
+  (Array.isArray(d.kids)?d.kids:[]).forEach(r=>{if(!Array.isArray(r))return;const [n,sec,slot,act,from]=r;if(from&&from>S.date)return;
+    let id=secOf[rpNorm(n)+'|'+rpSecN(sec)];if(!id){const c=byName[rpNorm(n)];if(c&&c.length===1)id=c[0]}if(!id)return;
+    const s=sl[slot]||{};(m[id]=m[id]||[]).push({act:act||'',slot:slot||'',f:s.f||'',t:s.t||''})});
+  RPAC={ts,m};return m}
+function rpRows(cls){const ac=rpAcad();return Object.values(KID).filter(k=>k.cls===cls).map(k=>{const st=kidStatus(k.id);const away=k.walk?null:exAway(k.id);
+  return {k,cat:rpCat(k),veh:k.walk?modeOf(k):VBY[k.v].l,vk:k.walk?'~walk':k.v,away,sb:st.IN!=='A'&&sbOf(k.id),ab:st.IN==='A',ac:ac[k.id]||null}})}
+function rpVehOrd(vk){if(vk==='~walk')return 9999;const i=VEH.findIndex(v=>v.k===vk);return i<0?9998:i}
+function rpChip(r){const c=r.cat.toLowerCase();if(r.away)return '<span class="rpv rpv-'+c+'"><s>'+esc(r.veh)+'</s></span><span class="rpv rpv-today">Today: '+esc(r.away)+'</span>';return '<span class="rpv rpv-'+c+'">'+esc(r.veh)+'</span>'}
+function rpRowHtml(r,i){const tags=[];if(r.ab)tags.push('Absent today');if(r.sb)tags.push('Stay back today');
+  if(r.ac)tags.push('Academy: '+r.ac.map(a=>a.act+(a.f?' ('+hm12(a.f)+(a.t?'–'+hm12(a.t):'')+')':'')).join(', '));
+  if(r.away)tags.push('Usually '+r.veh);
+  return '<div class="rprow'+(r.sb?' rp-sb':r.ac?' rp-ac':'')+(r.ab?' rp-ab':'')+'"><span class="no">'+(i+1)+'</span><div class="rpn"><b>'+esc(r.k.name)+'</b>'+(tags.length?'<small>'+esc(tags.join(' · '))+'</small>':'')+'</div><div class="rpc">'+rpChip(r)+'</div></div>'}
+function rpHit(r){const f=RPLS.f;if(RPLS.v)return r.vk===RPLS.v||(r.away&&VBY[RPLS.v]&&r.away===VBY[RPLS.v].l);if(!f)return true;if(f==='SB')return r.sb;if(f==='AC')return !!r.ac;return r.cat===f}
+function renderRoute(){
+  const ae=document.activeElement;if(!(ae&&$('rpCp').contains(ae)&&ae.classList.contains('cpq')))$('rpCp').innerHTML=cpHtml('rp');
+  const ord=LS.get('rpOrd','VEH');
+  $('rpOrd').innerHTML=[['VEH','By vehicle'],['NAME','Name order']].map(x=>'<button class="'+(ord===x[0]?'on':'')+'" data-rpord="'+x[0]+'">'+x[1]+'</button>').join('');
+  const picked=cpGet('rp');const cls=CLASSES.filter(c=>picked.includes(c));
+  const acd=S.ssList.acad;
+  $('rpNote').innerHTML='<b>'+esc(fmtDL(S.date))+'</b> · Grey = Stay back today · Purple = Academy (evening co-curricular)'+(acd&&acd.at?'<br><small>Academy list from Co-Curricular Desk, updated '+esc(new Date(acd.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+'</small>':'<br><small>Academy list not received yet – it comes in when the Co-Curricular Desk is opened on a phone that is also logged in here.</small>');
+  if(!cls.length){$('rpSum').innerHTML='';$('rpVeh').innerHTML='';$('rpList').innerHTML='<p class="muted empty">Choose a class or section above to see each child and how they go home.</p>';return}
+  const all=[];cls.forEach(c=>rpRows(c).forEach(r=>all.push(r)));
+  if(RPLS.v&&!all.some(r=>r.vk===RPLS.v||(r.away&&VBY[RPLS.v]&&r.away===VBY[RPLS.v].l)))RPLS.v='';
+  const n=f=>all.filter(r=>f==='SB'?r.sb:f==='AC'?!!r.ac:r.cat===f).length;
+  const cats=[['Bus','Bus'],['Van','Van'],['Auto','Auto'],['Walk','Walk / Parent'],['SB','Stay back'],['AC','Academy']];
+  $('rpSum').innerHTML='<button class="rps'+(!RPLS.f&&!RPLS.v?' on':'')+'" data-rpf="">All<b>'+all.length+'</b></button>'+cats.map(c=>{const x=n(c[0]);return x?'<button class="rps rps-'+c[0].toLowerCase()+(RPLS.f===c[0]?' on':'')+'" data-rpf="'+c[0]+'">'+c[1]+'<b>'+x+'</b></button>':''}).join('');
+  // vehicle chips under a chosen type (e.g. Bus → Bus 1, Bus 15 …)
+  if(['Bus','Van','Auto','Walk'].includes(RPLS.f)||RPLS.v){const f=RPLS.f||(RPLS.v==='~walk'?'Walk':rpCat({walk:false,v:RPLS.v}));const by={};all.filter(r=>r.cat===f).forEach(r=>{(by[r.vk]=by[r.vk]||{l:r.veh,n:0}).n++});
+    const ks=Object.keys(by).sort((a,b)=>rpVehOrd(a)-rpVehOrd(b));
+    $('rpVeh').innerHTML=ks.length>1||RPLS.v?'<div class="rpvrow">'+ks.map(k=>'<button class="rpvb'+(RPLS.v===k?' on':'')+'" data-rpv="'+esc(k)+'">'+esc(k==='~walk'?'Walk / Parent':by[k].l)+' <b>'+by[k].n+'</b></button>').join('')+'</div>':''}
+  else $('rpVeh').innerHTML='';
+  const rows=all.filter(rpHit);
+  let h='';
+  cls.forEach(c=>{const L=rows.filter(r=>r.k.cls===c);if(!L.length)return;h+='<div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+L.length+'</small></div>';
+    if(ord==='NAME'){h+=L.sort((a,b)=>a.k.name.localeCompare(b.k.name)).map(rpRowHtml).join('');return}
+    const g={};L.forEach(r=>(g[r.vk]=g[r.vk]||[]).push(r));let ix=0;
+    Object.keys(g).sort((a,b)=>rpVehOrd(a)-rpVehOrd(b)).forEach(vk=>{const G=g[vk].sort((a,b)=>a.k.name.localeCompare(b.k.name));const r0=G[0];
+      h+='<div class="rpgh rpv-'+r0.cat.toLowerCase()+'"><span>'+esc(vk==='~walk'?'Walk / Parent pick up':r0.veh)+'</span><b>'+G.length+'</b></div>'+G.map(r=>rpRowHtml(r,ix++)).join('')})});
+  $('rpList').innerHTML=h||'<p class="muted empty">No child in this list for the chosen classes.</p>';
+}
 function renderDlv(){const T=LS.get('dlvTab','SCH');const tab=['SCH','SB','SF','RP'].includes(T)?T:'SCH';
   const A=ldStats('SCH'),B=ldStats('SB'),FL=dlvStaff();
   $('dlvTabs').innerHTML=[['SCH','🍱','School Lunch',A.pend?A.pend+'⏳':A.recv],['SB','🕓','Stayback Lunch',B.pend?B.pend+'⏳':B.recv],['SF','👤','Staff',FL.length],['RP','📊','Reports','']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-dlvt="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+(x[3]?'<b>'+x[3]+'</b>':'')+'</button>').join('');
@@ -2104,6 +2155,9 @@ document.addEventListener('click',async e=>{
     if(x.recv&&x.recv.direct){await ldSet(id,v=>Object.assign(v,{off:true,offBy:meBy(),offAt:nowT()}));LD_DELAT[id]=Date.now();toast('Delivered undone');render();return}
     await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
+  if(t.dataset.rpord){LS.set('rpOrd',t.dataset.rpord);render();return}
+  if(t.dataset.rpf!==undefined){RPLS.f=RPLS.f===t.dataset.rpf?'':t.dataset.rpf;RPLS.v='';render();return}
+  if(t.dataset.rpv){RPLS.v=RPLS.v===t.dataset.rpv?'':t.dataset.rpv;render();return}
   if(t.dataset.smttab){LS.set('smtTab',t.dataset.smttab);render();return}
   if(t.dataset.smtper){LS.set('smtPer',t.dataset.smtper);render();return}
   if(t.dataset.smtcls){cpSet('smt',[t.dataset.smtcls]);return}
