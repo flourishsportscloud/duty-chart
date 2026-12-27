@@ -354,6 +354,12 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .wrap2{display:flex;flex-wrap:wrap;gap:6px}.wrap2 .chip{flex:0 0 auto}
 #sq::placeholder{color:#1f2a44;opacity:1;font-weight:600}#sq{border:1.5px solid #1f2a44}
 .oc-card .att{display:flex;align-items:flex-start;gap:10px}.oc-card .att .b{flex:1}.oc-card .att .x{margin-left:auto;flex:none}
+.ag{margin-bottom:12px}.agc{border:1px solid #e3e7ef;border-radius:12px;padding:10px 12px;margin-top:10px}.agc.whole{border-color:#9db7e6;background:#f6f9ff}
+.agt{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}.agt .ti{font-size:17px;color:#1f2a44}.agp{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:8px;white-space:nowrap;font-weight:600}
+.agp.ac{background:#e6eefc;color:#1d4ed8}.agp.wr{background:#fff4e0;color:#8a5a00}.agp.dg{background:#fdecec;color:#b91c1c}.agp.ok{background:#e9f7ef;color:#15803d}
+.agk{margin:6px 0 2px}.agk span{display:inline-block;font-size:12px;padding:3px 8px;border-radius:8px;background:#f1f3f8;margin:0 4px 4px 0}.agb{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.agl{margin:4px 0 0 18px;padding:0;font-size:13px;line-height:1.6}
+.agn{border-top:1px solid #eef0f5;margin-top:6px;padding-top:6px;font-size:12.5px}.agr{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eef0f5}.agr .nm{flex:1;font-size:13.5px}.agm{font-size:11px;color:#b91c1c}
+.agtap{width:36px;height:36px;border-radius:50%;border:1.5px solid #c9cfdb;background:#fff;font-weight:700;font-size:14px}.agtap.d{background:#e9f7ef;border-color:#15803d;color:#15803d}.agtap.n{background:#fdecec;border-color:#b91c1c;color:#b91c1c}.agtap.a{background:#fff4e0;border-color:#b45309;color:#8a5a00;font-size:12px}
 .btn.del{color:#b91c1c;border-color:#f3c4c4}
 .ocb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 2px;padding:7px 10px;border-radius:10px;background:#f4f6fa;font-size:12.5px;color:#475069}.ocb>span{flex:1;min-width:120px}.ocb.op{background:#fff4e0;color:#8a5a00}.ocb.cl{background:#e9f7ef;color:#15803d}
 .chip{padding:5px 11px!important}
@@ -1953,6 +1959,10 @@ document.addEventListener('click',e=>{
     case'mvreq':mvReqModal(id);break;
     case'ocset':ocSet(id,v);break;
     case'fbdel':delFb(id);break;
+    case'agstart':agStart(v);break;
+    case'agx':AGX=AGX===v?'':v;render(true);break;
+    case'agtap':agTap(id,v);break;
+    case'agdone':agDone(v);break;
     case'clgr':{CLG=v;const S=myClasses().filter(c=>grOf(c)===v);if(S.length&&!S.includes(CLS)){CLS=S[0];CST='';loadIns(CLS)}render(true);break}
     case'va':viewAsModal();break;
     case'vaback':ME=REAL;REAL=null;F=newF();view='ov';fuSeg='';render();break;
@@ -2129,12 +2139,80 @@ function clPick(L){const G=[...new Set(L.map(grOf))];if(!CLG||!G.includes(CLG))C
   if(L.length<=4)return'<div class="wrap2" style="margin-bottom:10px">'+L.map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
   return'<div class="wrap2" style="margin-bottom:6px">'+G.map(g=>'<button class="chip '+(g===CLG?'on':'')+'" data-a="clgr" data-v="'+esc(g)+'">'+esc(g)+'</button>').join('')+'</div>'
    +'<div class="mut" style="font-size:12px;margin:2px 0 4px">Section</div><div class="wrap2" style="margin-bottom:10px">'+L.filter(c=>grOf(c)===CLG).map(c=>'<button class="chip '+(c===CLS?'on':'')+'" data-a="clsel" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>'}
+/* ===== Class agenda: the app reads the class's parent notes (last 30 days) and proposes what to do,
+   so the teacher does not have to read 30 records. Start turns a card into a plan with a one-tap check. ===== */
+const AG_DAYS=30,AG_WHOLE=8;
+const AG_T=[
+ {k:'maths',ic:'ti-math',ti:'Maths practice',fq:'daily',why:'Parents said weak or struggling in Maths',re:/\b(math\w*|tables?|sums?|calculation\w*)\b/i,re2:/\b(weak|difficult\w*|struggl\w*|practi[cs]e|not able|unable|improve\w*|poor|low marks|less marks|help|confus\w*|doubt\w*|understand)\b/i,min:1},
+ {k:'read',ic:'ti-book',ti:'Reading and writing practice',fq:'weekly',why:'Reading, handwriting or spelling concerns',re:/\b(read\w*|handwriting|writing|spelling\w*|dictation|pronunciation)\b/i,re2:/\b(weak|slow|poor|improve\w*|practi[cs]e|difficult\w*|struggl\w*|not able|unable|bad|messy)\b/i,min:1},
+ {k:'hw',ic:'ti-notebook',ti:'Homework check',fq:'daily',why:'Homework or class work not done',re:/\b(home ?work|class ?work|assignment|practical file|work (is |was )?(not|pending|incomplete)|could ?n'?o?t (do|complete|prepare|finish)|did ?n'?t (do|complete|finish)|not (done|completed|finished)|incomplete|pending work|grant (him|her) (one|a) day)\b/i,min:1},
+ {k:'habit',ic:'ti-message-circle',ti:'Counselling',fq:'once',why:'Study habits, screen time or behaviour',re:/\b(counsel\w*|hardly stud\w*|does ?n'?t study|not study\w*|study habit\w*|screen time|mobile|phone|lazy|attention|concentrat\w*|careless\w*|indisciplin\w*|disobe\w*|stubborn|tantrum\w*|lying|attitude|manners|junk|chocolate|chips|bad words|fight\w*|bull\w*)\b/i,min:1},
+ {k:'food',ic:'ti-bowl',ti:'Lunch and water watch',fq:'daily',why:'Lunch not finished, water, food care',re:/\b(lunch|tiffin|not eat\w*|eat (properly|full)|finish (his|her) (lunch|food|tiffin)|water|hydrat\w*|bottle|fruit\w*)\b/i,re2:/\b(not eat\w*|not finish\w*|does ?n'?t (eat|finish|drink)|hardly|less (food|water)|ensure (he|she|that) (eats?|drinks?|finish\w*)|make sure (he|she) (eats?|drinks?|finish\w*)|warm water|drink\w* (more )?water|refill|leaves? (his|her) (lunch|tiffin))\b/i,min:1},
+ {k:'health',ic:'ti-heartbeat',ti:'Health watch',fq:'daily',why:'Unwell on 2 or more days this month',cat:['Health','Injury'],min:2},
+ {k:'missed',ic:'ti-files',ti:'Share missed work',fq:'once',why:'Absent and asked for work, PDF or books',re:/\b(share|send|provide)\b[^.]{0,40}\b(work|pdf|notes|book\w*|syllabus|test|worksheet|homework)\b/i,min:1},
+ {k:'late',ic:'ti-clock',ti:'Punctuality talk with parent',fq:'once',why:'Came late on 2 or more days',re:/\b(late|delay\w*)\b/i,re2:/\b(today|by \d|minutes|will come|is late|came late|coming late|be late)\b/i,min:2},
+ {k:'uni',ic:'ti-shirt',ti:'Uniform reminder',fq:'once',why:'Wrong uniform, shoes or ID',dp:['Uniform','Uniform & Accessories'],re:/\b(uniform|shoes|socks|belt|tie|id ?card|jacket)\b/i,re2:/\b(wrong|not|different|without|allow\w*|forgot\w*|missing|torn|size)\b/i,min:1},
+ {k:'call',ic:'ti-phone',ti:'Call the parent',fq:'once',why:'Complaint about the school, or the same concern 3+ times',min:1}
+];
+function agPlans(c){return((REM['PLAN:'+c]||{}).items||[]).filter(x=>!x.del)}
+function agRows(c){const t=todayISO(),from=addDays(t,-AG_DAYS),m=rosterOf(c),out={};Object.keys(m).forEach(n=>{const L=m[n].filter(r=>r.d>=from&&r.d<=t);if(L.length)out[n]=L});return out}
+function agBuild(c){
+  const R=agRows(c),roster=Object.keys(rosterOf(c)).length||30,grp={};
+  AG_T.forEach(T=>grp[T.k]={T,kids:{}});
+  Object.keys(R).forEach(n=>{const rows=R[n],per={};
+    rows.forEach(r=>{const tx=String(r.t||'');let cat='';try{cat=window.PCcat?PCcat(r):''}catch(e){}
+      AG_T.forEach(T=>{if(T.k==='call')return;let hit=false;
+        if(T.cat)hit=T.cat.includes(cat);
+        else{hit=T.re.test(tx)&&(!T.re2||T.re2.test(tx))&&!(T.k==='uni'&&r.ct==='Query');if(!hit&&T.dp&&T.dp.includes(r.dp))hit=true}
+        if(T.k==='missed'&&hit)hit=/\b(absent|unwell|not well|fever|leave|missed|yesterday|could ?n'?o?t come|was not in school)\b/i.test(tx)||/\b(pdf|notes)\b/i.test(tx);
+        if(hit){(per[T.k]=per[T.k]||[]).push(r)}});
+      if((r.cs||caseOf(r)).includes('Complaints'))(per.call=per.call||[]).push(r)});
+    Object.keys(per).forEach(k=>{const T=AG_T.find(x=>x.k===k),days=new Set(per[k].map(r=>r.d)).size;
+      if(days>=T.min){grp[k].kids[n]=per[k]}
+      if(k!=='call'&&k!=='health'&&days>=3){grp.call.kids[n]=(grp.call.kids[n]||[]).concat(per[k])}})});
+  const started=new Set(agPlans(c).filter(p=>!p.done).map(p=>p.k));
+  let cards=Object.values(grp).map(g=>({k:g.T.k,T:g.T,kids:Object.keys(g.kids),rows:g.kids,last:Object.values(g.kids).flat().reduce((m,r)=>r.d>m?r.d:m,'')})).filter(x=>x.kids.length&&!started.has(x.k));
+  const whole=cards.filter(x=>x.kids.length>=Math.min(AG_WHOLE,Math.ceil(roster*.25))&&x.k!=='call'&&x.k!=='health');
+  cards=cards.filter(x=>!whole.includes(x));
+  cards.sort((a,b)=>(b.k==='call')-(a.k==='call')||b.kids.length-a.kids.length||b.last.localeCompare(a.last));
+  return{whole,cards:cards.slice(0,5),notes:Object.values(R).reduce((s,L)=>s+L.length,0)}}
+let AGX='';
+const agFirst=n=>String(n).split(' ')[0];
+function agNotes(card){return card.kids.map(n=>'<div class="agn"><b>'+esc(n)+'</b>'+card.rows[n].slice(-3).reverse().map(r=>'<div class="mut">'+esc(fmtS(r.d))+' · '+esc(String(r.t||'').slice(0,120))+'</div>').join('')+'</div>').join('')}
+function agendaCard(){const c=CLS,A=agBuild(c);let h='<div class="card ag"><div class="row"><b>This month\'s agenda · '+esc(c)+'</b><span class="sp"></span><span class="mut" style="font-size:12px">from '+A.notes+' parent notes</span></div><div class="mut" style="font-size:12px;margin:2px 0 8px">The app read every note for you. Tap Start on a card.</div>';
+  if(!A.whole.length&&!A.cards.length)return h+'<div class="mut">Nothing new needs a plan right now.</div></div>';
+  if(A.whole.length){const id='whole';h+='<div class="agc whole"><div class="agt">Whole class counselling<span class="agp ac">Class</span></div><div class="mut" style="font-size:12px">Raised by many parents</div><ol class="agl">'+A.whole.map(x=>'<li>'+esc(x.T.ti==='Counselling'?'Study habits / screen time':x.T.ti)+' · '+x.kids.length+' children</li>').join('')+'</ol><div class="agb"><button class="btn pri sm" data-a="agstart" data-v="whole">Start counselling</button><button class="btn sm" data-a="agx" data-v="whole">See notes</button></div>'+(AGX==='whole'?A.whole.map(agNotes).join(''):'')+'</div>'}
+  A.cards.forEach(x=>{const tone=x.k==='call'||x.k==='health'?'dg':'wr',sh=x.kids.slice(0,6);
+    h+='<div class="agc"><div class="agt">'+esc(x.T.ti)+'<span class="agp '+tone+'">'+x.kids.length+' child'+(x.kids.length>1?'ren':'')+'</span></div><div class="mut" style="font-size:12px">'+esc(x.T.why)+'</div><div class="agk">'+sh.map(n=>'<span>'+esc(agFirst(n))+'</span>').join('')+(x.kids.length>6?'<span>+'+(x.kids.length-6)+'</span>':'')+'</div><div class="agb"><button class="btn pri sm" data-a="agstart" data-v="'+x.k+'">Start · '+(x.T.fq==='daily'?'daily check':x.T.fq==='weekly'?'weekly check':'once')+'</button><button class="btn sm" data-a="agx" data-v="'+x.k+'">'+(AGX===x.k?'Hide notes':'See notes')+'</button></div>'+(AGX===x.k?agNotes(x):'')+'</div>'});
+  return h+'</div>'}
+function agStart(k){const c=CLS,A=agBuild(c);let plan;
+  if(k==='whole'){plan={k:'whole',title:'Counselling: '+A.whole.map(x=>x.T.ti==='Counselling'?'study habits / screen time':x.T.ti.toLowerCase()).join(', '),kids:'all',fq:'once'}}
+  else{const x=A.cards.find(z=>z.k===k);if(!x)return;plan={k,title:x.T.ti,kids:x.kids,fq:x.T.fq}}
+  const key='PLAN:'+c;REM[key]=REM[key]||{items:[]};
+  formModal('Start: '+plan.title,'<div class="mut">'+(plan.kids==='all'?'Whole class '+esc(c):esc(plan.kids.join(', ')))+'</div><label style="display:block;font-size:13px;font-weight:600;margin:10px 0 4px">What will you do?</label><textarea id="agnote" rows="2" placeholder="e.g. Daily 10 sums, check next morning"></textarea><div class="mut" style="font-size:12px;margin-top:6px">'+(plan.fq==='once'?'One time. Tick Done when finished.':'You will tick each child '+(plan.fq==='daily'?'every school day':'once a week')+'.')+'</div>','Start plan',()=>{
+    const note=(document.getElementById('agnote')||{}).value||'';
+    REM[key].items.push(Object.assign(plan,{id:uid(),note,by:ME.name,role:roleLbl(),at:Date.now(),start:todayISO(),checks:{}}));saveREM(key);toast('Plan started');render(true)})}
+function agTap(pid,n){const key='PLAN:'+CLS,p=(REM[key]||{items:[]}).items.find(x=>x.id===pid);if(!p)return;const t=todayISO();p.checks[t]=p.checks[t]||{};
+  const cyc=['','d','n','a'],cur=p.checks[t][n]||'';p.checks[t][n]=cyc[(cyc.indexOf(cur)+1)%4];if(!p.checks[t][n])delete p.checks[t][n];p.lastBy=ME.name;p.lastAt=Date.now();saveREM(key);render(true)}
+function agDone(pid){const key='PLAN:'+CLS,p=(REM[key]||{items:[]}).items.find(x=>x.id===pid);if(!p)return;p.done=true;p.doneAt=Date.now();p.doneBy=ME.name;saveREM(key);toast('Marked done');render(true)}
+function plansCard(){const c=CLS,P=agPlans(c).filter(p=>!p.done),D2=agPlans(c).filter(p=>p.done).slice(-3),t=todayISO();
+  const all=agPlans(c),last=all.reduce((m,p)=>Math.max(m,p.lastAt||0,p.at||0,p.doneAt||0),0),gap=last?Math.floor((Date.now()-last)/864e5):null;
+  let h='<div class="card ag"><div class="row"><b>My running plans · '+esc(c)+'</b><span class="sp"></span>'+(gap===null?'<span class="agp dg">No action yet</span>':'<span class="agp '+(gap>=3?'dg':'ok')+'">Last action '+(gap?gap+' day'+(gap>1?'s':'')+' ago':'today')+'</span>')+'</div>';
+  if(!P.length&&!D2.length)return h+'<div class="mut" style="margin-top:6px">No plan yet. Start one from the agenda above.</div></div>';
+  P.forEach(p=>{const kids=p.kids==='all'?[]:p.kids,ck=p.checks[t]||{},nd=kids.filter(n=>ck[n]==='d').length;
+    h+='<div class="agc"><div class="agt">'+esc(p.title)+'<span class="agp ac">'+(p.kids==='all'?'Whole class':kids.length+' children')+'</span></div><div class="mut" style="font-size:12px">'+(p.note?esc(p.note)+' · ':'')+(p.fq==='once'?'One time':p.fq==='daily'?'Daily':'Weekly')+' · since '+esc(fmtS(p.start))+' · '+esc(p.by)+'</div>';
+    if(p.fq==='once')h+='<div class="agb"><button class="btn pri sm" data-a="agdone" data-v="'+p.id+'">Mark done</button></div>';
+    else{h+='<div class="mut" style="font-size:12px;margin:6px 0 2px">Today · <b>'+nd+' of '+kids.length+'</b> done · tap: ✓ done → ✗ not done → Ab absent</div>'+kids.map(n=>{const v=ck[n]||'',miss=agMiss(p,n);return'<div class="agr"><span class="nm">'+esc(n)+'</span>'+(miss>=2?'<span class="agm">'+miss+' days missed</span>':'')+'<button class="agtap '+v+'" data-a="agtap" data-id="'+p.id+'" data-v="'+esc(n)+'">'+(v==='d'?'✓':v==='n'?'✗':v==='a'?'Ab':'')+'</button></div>'}).join('')+'<div class="agb"><button class="btn sm" data-a="agdone" data-v="'+p.id+'">End plan</button></div>'}
+    h+='</div>'});
+  D2.forEach(p=>{h+='<div class="agr" style="opacity:.8"><span class="nm">'+esc(p.title)+'</span><span class="agp ok">Done '+esc(fmtS(new Date(p.doneAt).toISOString().slice(0,10)))+'</span></div>'});
+  return h+'</div>'}
+function agMiss(p,n){let c=0;Object.keys(p.checks).sort().reverse().forEach((d,i)=>{if(c===i&&p.checks[d][n]==='n')c++});return c}
 function vClass(){
   const L=myClasses();
   if(!L.length)return'<div class="empty card">No class found for your login yet.'+(ME.scope&&ME.scope.length?' Your access: '+esc(scopeTxt(ME.scope))+'.':'')+' Tap the sync button at the top right to refresh the data.</div>';
   if(!CLS||!L.includes(CLS)){CLS=L[0];CST=''}
   loadIns(CLS);
-  let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div>'+clPick(L);
+  let h='<div class="hint2">Record what you did for a child or for the whole class. Pick the class, then the child.</div><div class="sect">1 · Class</div>'+clPick(L)+agendaCard()+plansCard();
   h+='<div class="sect">2 · What to see</div><div class="scroll" style="margin-bottom:10px"><button class="chip '+(CLM!=='ac'?'on':'')+'" data-a="clm" data-v="ov">Students</button><button class="chip '+(CLM==='ac'?'on':'')+'" data-a="clm" data-v="ac">Cases and actions</button></div>';
   if(INS_ID[insKey(CLS)])h+='<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center"><div><b>Parent Insight chart · Class '+esc(CLS)+'</b><div class="mut" style="font-size:12px">The full PDF for this section: every child, OHM and daily feedback</div></div><span class="sp"></span><button class="btn pri" data-a="inspdf" data-v="'+esc(CLS)+'">Open PDF</button></div></div>';
   h+=classActs()+clConfirm();
