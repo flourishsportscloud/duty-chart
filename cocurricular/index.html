@@ -454,7 +454,7 @@ html,body{max-width:100%;overflow-x:clip}
 /* ===== mobile fit: one-line chips, equal-width tabs, slim view-as bar ===== */
 .vasl{background:#EEF4FF;border:1px solid #c9d8f5;color:#1B3156;border-radius:8px;padding:5px 10px;font-size:12px;margin-bottom:8px}
 .chips.fit,.chips:has(>[data-a="period"]){flex-wrap:nowrap;gap:5px}
-.chips.fit>.chip,.chips:has(>[data-a="period"])>.chip{flex:1 1 0;min-width:0;padding:7px 3px;font-size:12.5px;text-align:center;justify-content:center;white-space:nowrap}
+.chips.fit>.chip,.chips:has(>[data-a="period"])>.chip{flex:1 1 auto;min-width:0;padding:7px 6px;font-size:11.5px;text-align:center;justify-content:center;white-space:nowrap;overflow:hidden}
 .dx-tabs{overflow:visible!important;gap:4px;flex-wrap:nowrap;padding:0}
 .dx-tabs>*{flex:1 1 0;min-width:0}
 .dx-tabs button{padding:8px 2px!important;font-size:12.5px;text-align:center}
@@ -2318,8 +2318,8 @@ function dashCoach(){return isCoachView()?coachName():(ui.dco||'')}
 function dashWho(a,b,dc){
  const sess=sessionsInRange(a,b);
  if(isCoachView()){
-  const mine=sess.filter(s=>s.coach===coachName());
-  return`<div class="cwho"><b>My dashboard · ${h(coachName())}</b><span>${mine.length?[...new Set(mine.map(actName))].sort().map(h).join(' · '):'No classes are assigned to this name yet. Ask the Director to assign you in Setup.'}</span></div>`;
+  const mine=Object.values(S.sessions).filter(x=>x.coach===coachName()||isMine(x));const nm=[...new Set([...myActs().filter(k=>ACT[k]).map(k=>ACT[k].n),...mine.map(actName)])].sort();
+  return`<div class="cwho"><b>My dashboard · ${h(coachName())}</b><span>${nm.length?nm.slice(0,8).map(h).join(' · '):'No classes are assigned to this name yet. Ask the Director to assign you in Setup.'}</span></div>`;
  }
  const by={};sess.forEach(s=>{if(!s.coach||NONCC.includes(s.lane))return;(by[s.coach]=by[s.coach]||[]).push(s)});
  const names=Object.keys(by).sort();
@@ -2711,7 +2711,7 @@ function vasHtml(){
 function vasBanner(){
  if(!ui.as)return'';
  const c=myCoachObj();
- return`<div class="vasl">Viewing <b>${h(ui.as)}</b>${c&&c.title&&c.title!==c.name?' · '+h(c.title):''} · changes save under ${h(ui.me.name)}</div>`;
+ return'';
 }
 
 /* ---------- sign-in name picker: the name must belong to the chosen role ---------- */
@@ -3588,7 +3588,6 @@ function actChips(list){
 }
 function viewLists(){
  let o=listsTabs();const t=ui.ls.tab;
- if(isCoachView())o+=`<div class="note mb">Showing the lists for <b>${h(coachName())}</b>.</div>`;
  if(t==='ovr'){o+=overviewView();return o}
  if(t==='cls'){o+=classView();return o}
  if(t==='band'){
@@ -3743,8 +3742,9 @@ function clsOther(id){
 }
 function classView(){
  TG();idx();
- const sec=ui.ls.cs&&SECTIONS.includes(ui.ls.cs)?ui.ls.cs:(SECTIONS.includes('4A')?'4A':SECTIONS[0]);
- const kids=(_secM[sec]||[]).slice().sort((a,b)=>a.n.localeCompare(b.n));const g=TG();
+ const lsc=ui.lsc=ui.lsc||{cl:[],sc:[]};if(!lsc.cl.length)lsc.cl=[String(secClass(SECTIONS.includes('4A')?'4A':SECTIONS[0]))];
+ const secsSel=SECTIONS.filter(x=>cspOk(lsc,x));const sec=secsSel.length===1?secsSel[0]:lsc.cl.join(', ');
+ const kids=secsSel.flatMap(x=>(_secM[x]||[]).slice().sort((a,b)=>a.n.localeCompare(b.n)));const g=TG();
  const flag=id=>{const r=g[id]||{};return{team:!!(r.teams&&r.teams.length),best:!!(r.best&&r.best.length),band:!!r.bd,ac:isAcademy(id),any:enrOf(id).some(e=>!e.to&&ACT[e.act])}};
  const F=kids.map(k=>flag(k.id));const cnt=f=>F.filter(x=>x[f]).length;
  /* activity-wise status of the whole section */
@@ -3754,9 +3754,9 @@ function classView(){
   (r.best||[]).forEach(a=>{if(!ACT[a])return;const p=(per[a]=per[a]||{n:new Set(),t:new Set(),b:new Set()});p.n.add(k.id);p.b.add(k.id)})});
  const pk=Object.keys(per).sort((a,b)=>LANES.findIndex(l=>l.id===ACT[a].lane)-LANES.findIndex(l=>l.id===ACT[b].lane)||ACT[a].n.localeCompare(ACT[b].n));
  const kpi=(n,l)=>`<div class="kpi" style="--c:var(--navy);padding:9px 10px"><div class="l">${l}</div><div class="v">${n}</div></div>`;
- let o=`<div class="row mb no-print" style="gap:8px"><select id="clssel" style="width:auto" aria-label="Choose class and section">${SECTIONS.map(x=>`<option ${x===sec?'selected':''}>${h(x)}</option>`).join('')}</select><span class="sp"></span><button class="btn pri" data-shx="class-${sec}">Download Excel</button><button class="btn" data-a="clsprint">Print / save PDF</button></div>
+ let o=`<div class="no-print">${cspHtml('ls',lsc,SECTIONS,1)}</div><div class="row mb no-print" style="gap:8px"><span class="sp"></span><button class="btn pri" data-shx="class-${sec}">Download Excel</button><button class="btn" data-a="clsprint">Print / save PDF</button></div>
  <div class="card mb"><h3>Class ${h(sec)} <span class="hint">${kids.length} children</span></h3>
- <div class="kpis" style="grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:0">${kpi(kids.length,'Children')}${kpi(cnt('any'),'In an activity')}${kpi(cnt('team'),'In a team')}${kpi(cnt('best'),'Best performers')}${kpi(cnt('band'),'In music')}${kpi(cnt('ac'),'In academy')}</div>
+ <div class="kpis" style="grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:0">${kpi(kids.length,'Children')}${kpi(cnt('any'),'In an activity')}${kpi(cnt('team'),'In a team')}${isCoachView()?'':kpi(cnt('best'),'Best performers')+kpi(cnt('band'),'In music')+kpi(cnt('ac'),'In academy')}</div>
  ${pk.length?`<div class="scroll" style="margin-top:10px"><table class="tbl"><thead><tr><th>Activity</th><th>Children</th><th>In a team</th><th>★ Best</th></tr></thead><tbody>${pk.map(a=>`<tr><td><b>${h(ACT[a].n)}</b></td><td>${per[a].n.size}</td><td>${per[a].t.size||'–'}</td><td>${per[a].b.size||'–'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="sm mut">No activity is recorded for this class yet.</p>'}</div>
  <div class="card"><h3>Attendance chart · ${h(sec)}</h3><div class="scroll"><table class="tbl clt"><thead><tr><th>SN</th><th>Name</th><th>Sports</th><th>Dance</th><th>Music</th><th>Fitness</th><th>Other</th></tr></thead><tbody>${kids.map((k,i)=>{const f=F[i];const nm=`<a href="#" data-a="stuprof" data-s="${k.id}">${h(k.n)}</a>${f.best?' <span class="cst" title="Best performer">★</span>':''}`;
   return`<tr class="${f.best?'clbest':''}"><td>${i+1}</td><td>${nm}</td><td>${clsCell(k.id,'sports')}</td><td>${clsCell(k.id,'dance')}</td><td>${clsBand(k.id)}</td><td>${clsCell(k.id,'fitness')}</td><td>${clsOther(k.id)}</td></tr>`}).join('')}</tbody></table></div>
@@ -5531,16 +5531,16 @@ viewFeedback=function(){
  const cls=[...new Set(base.map(x=>x.cls).filter(Boolean))].sort((a,b)=>(parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b));
  const coaches=[...new Set(base.flatMap(x=>x.coaches))].sort();
  const q=(F.q||'').toLowerCase();
- F.sel=F.sel||{t:0,w:0,d:[]};F.src=F.src||'all';const SL=F.sel;const rgOk=x=>{const d=x.date||'';if(F.src==='parent'&&x.src!=='Parent Connect')return false;if(F.src==='coach'&&x.src==='Parent Connect')return false;if(!SL.t&&!SL.w&&!SL.d.length)return true;return(SL.t&&d===TODAY)||(SL.w&&d>=wkStart(TODAY)&&d<=addDays(wkStart(TODAY),6))||SL.d.includes(d)};
+ F.sel=F.sel||{t:0,w:0,d:[]};F.src=F.src||'all';const SL=F.sel;const rgOk=x=>{const d=x.date||'';if(F.src&&F.src!=='all'&&fbType(x)!==F.src)return false;if(!SL.t&&!SL.w&&!SL.d.length)return true;return(SL.t&&d===TODAY)||(SL.w&&d>=wkStart(TODAY)&&d<=addDays(wkStart(TODAY),6))||SL.d.includes(d)};
  const l=base.filter(x=>rgOk(x)&&(F.act==='all'||x.acts.includes(F.act))&&(F.st==='all'||x.open)&&(F.kd==='all'||(F.kd==='chg'?x.chg:!x.chg))&&(F.cls==='all'||x.cls===F.cls)&&(F.coach==='all'||x.coaches.includes(F.coach))&&(!q||(x.name+' '+x.text+' '+x.sec).toLowerCase().includes(q)));
  l.sort((a,b)=>b.date.localeCompare(a.date));
  const sel=(k,t,opts)=>`<select data-ff="${k}" style="width:auto;max-width:170px"><option value="all">${t}</option>${opts.map(([v,n])=>`<option value="${h(v)}" ${F[k]===v?'selected':''}>${h(n)}</option>`).join('')}</select>`;
- const gopts=LANES.filter(x=>CO_LN.includes(x.id)).map(x=>[x.id,FN(x.id)]).concat([['acd','Academy']]);
+ const gopts=LANES.filter(x=>CO_LN.includes(x.id)&&(!isCoachView()||((myCoachObj()||{}).lanes||[]).includes(x.id))).map(x=>[x.id,FN(x.id)]).concat([['acd','Academy']]);
  return`<div class="cwho"><b>Feedback</b><span>Parent feedback about activities and academies. New cases arrive on their own.</span></div>
- <div class="row mb" data-cmp="1" style="gap:8px;flex-wrap:wrap">${sel('grp','All activities and academy',gopts)}${acts.length?sel('act','All '+FN(F.grp),acts.map(a=>[a,ACT[a].n])):''}${sel('cls','All classes',cls.map(c=>[c,/^\d+$/.test(c)?'Class '+c:c]))}${isCoachView()?'':sel('coach','All coaches',coaches.map(c=>[c,c]))}<input type="search" id="ffq" value="${h(F.q)}" placeholder="Search" style="flex:1;min-width:120px"><button class="btn pri" data-a="newreq" data-s="">Share a request</button><span class="pill ${l.length?'bad':'ok'}">${l.length}</span></div>
+ <div class="row mb" data-cmp="1" style="gap:8px;flex-wrap:wrap">${isCoachView()&&gopts.length<=2?'':sel('grp','All activities and academy',gopts)}${acts.length?sel('act','All '+FN(F.grp),acts.map(a=>[a,ACT[a].n])):''}${sel('cls','All classes',cls.map(c=>[c,/^\d+$/.test(c)?'Class '+c:c]))}${isCoachView()?'':sel('coach','All coaches',coaches.map(c=>[c,c]))}<input type="search" id="ffq" value="${h(F.q)}" placeholder="Search" style="flex:1;min-width:120px"><button class="btn pri" data-a="newreq" data-s="">Share a request</button><span class="pill ${l.length?'bad':'ok'}">${l.length}</span></div>
  <div class="chips mb">${[['all','All'],['open','Open only']].map(([k,t])=>`<button class="chip ${F.st===k?'on':''}" data-ffs="${k}">${t}</button>`).join('')}<span class="xs mut" style="align-self:center">|</span>${[['all','Feedback and requests'],['fb','Feedback'],['chg','Change requests']].map(([k,t])=>`<button class="chip ${F.kd===k?'on':''}" data-ffk="${k}">${t}</button>`).join('')}</div>
  <div class="chips mb fit"><button class="chip ${SL.t?'on':''}" data-ffm="t">Today</button><button class="chip ${SL.w?'on':''}" data-ffm="w">This week</button><button class="chip ${SL.d.length?'on':''}" data-ffm="c">Calendar${SL.d.length?' ('+SL.d.length+')':''}</button></div>
-  <div class="chips mb fit">${[['all','Parent + coach'],['parent','Parent feedback'],['coach','Coach feedback']].map(([k,t])=>`<button class="chip ${F.src===k?'on':''}" data-ffsrc="${k}">${t}</button>`).join('')}</div>
+  <div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px">${[['all','All'],['ohm','OHM feedback'],['pc','Parent Connect'],['coach','Coach remark']].map(([k,t])=>`<button class="chip ${F.src===k?'on':''}" data-ffsrc="${k}" style="flex:none">${t}</button>`).join('')}</div>
  <p class="xs mut" style="margin:0 0 8px">${l.length} shown · ${l.filter(x=>x.chg).length} change requests · synced ${CMP.at?new Date(CMP.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):'not yet'} from Parent Connect · server sent ${CMP.n==null?'–':CMP.n} rows <button class="btn sm" data-cmpa="refresh">Refresh now</button></p>
  ${CMP.nologin?`<div class="card mb" style="border-left:4px solid #B42318"><b>Not signed in to the server</b><p class="xs mut" style="margin:6px 0">Parent Connect feedback comes from the server. This phone is open with the offline password only, so nothing can load. Sign in with your Diary name and password once.</p><button class="btn pri" data-cmplogin="1">Sign in to Parent Connect</button></div>`:''}${CMP.err?`<p class="xs" style="color:#B42318">${h(CMP.err)}</p>`:''}${l.map(ffCard).join('')||`<div class="card empty">${CMP.busy&&!CMP.at?'Loading…':'No feedback or change requests found for this filter.'}</div>`}`;
 };
@@ -6048,13 +6048,13 @@ function obsPicker(){
  if(O.lane){
   const inL=ss.filter(s=>s.lane===O.lane);
   const full=[...new Set([...Object.keys(ACT).filter(k=>ACT[k].lane===O.lane).map(k=>ACT[k].n),...inL.flatMap(acts)])].sort();
-  const byC=inL.filter(s=>!O.cls||targetLabel(s.targets)===O.cls);
+  const byC=inL.filter(s=>(s.targets||[]).some(t=>cspOk(ui.obc,t)));
   const byA=inL.filter(s=>!O.act||acts(s).includes(O.act));
   const clsAll=[...new Set(inL.map(s=>targetLabel(s.targets)))];
   o+=`${step(2,'Activity · '+h(LN(O.lane))+' <span class="mut">(pick activity or class first, either order)</span>')}<div class="chips">${full.map(a=>chip('act',a,a,byC.filter(s=>acts(s).includes(a)).length,O.act===a)).join('')}</div>`;
-  o+=`${step(3,'Class')}<div class="chips">${clsAll.length?clsAll.map(c=>chip('cls',c,c,byA.filter(s=>targetLabel(s.targets)===c).length,O.cls===c)).join(''):'<span class="sm mut">No classes on this date.</span>'}</div>`;
-  const res=inL.filter(s=>(!O.cls||targetLabel(s.targets)===O.cls)&&(!O.act||acts(s).includes(O.act)));
-  if(O.act||O.cls)o+=`<div style="margin-top:12px">${res.length?res.map(s=>`<button class="btn pri" style="width:100%;margin-top:6px;justify-content:center" data-a="opensess" data-id="${h(s.id)}" data-tab="obs">Observe ${h(targetLabel(s.targets))} · ${h(O.act||acts(s).join(', '))} · ${tr(s.start,s.end)}${(c=>c?' · '+h(c):'')(obsCoachFor(s,O.act))}</button>`).join(''):'<p class="sm mut">No class matches this choice on this date.</p>'}</div>`;
+  o+=`${step(3,'Class and section')}${clsAll.length?cspHtml('ob',ui.obc,inL.flatMap(s=>s.targets||[])):'<span class="sm mut">No classes on this date.</span>'}`;
+  const res=inL.filter(s=>(s.targets||[]).some(t=>cspOk(ui.obc,t))&&(!O.act||acts(s).includes(O.act)));
+  if(O.act||ui.obc.cl.length)o+=`<div style="margin-top:12px">${res.length?res.map(s=>`<button class="btn pri" style="width:100%;margin-top:6px;justify-content:center" data-a="opensess" data-id="${h(s.id)}" data-tab="obs">Observe ${h(targetLabel(s.targets))} · ${h(O.act||acts(s).join(', '))} · ${tr(s.start,s.end)}${(c=>c?' · '+h(c):'')(obsCoachFor(s,O.act))}</button>`).join(''):'<p class="sm mut">No class matches this choice on this date.</p>'}</div>`;
   else o+=`<p class="sm mut" style="margin-top:10px">Pick an activity or a class to see the classes to observe.</p>`;
 }
  return o+'</div>';
@@ -6551,7 +6551,8 @@ function obsRecorded(){
  l.sort((a,b)=>String(b.o.ts).localeCompare(String(a.o.ts)));
  const sc=avg(l.map(x=>obsScore(x.o)).filter(v=>v!=null));
  const chip=(v,t,n,on)=>`<button class="chip ${on?'on':''}" data-obf="${h(v)}">${h(t)}<span class="n">${n}</span></button>`;
- let o=`<div class="card mb" style="padding:10px 12px"><div class="chips">${chip('','All',all.length,!O.fl)}${lanes.map(x=>chip(x.id,x.short||x.name,all.filter(y=>y.s.lane===x.id).length,O.fl===x.id)).join('')}</div>
+ l=l.filter(x=>(x.s.targets||[]).some(t=>cspOk(ui.obr,t)));
+ let o=`<div class="card mb" style="padding:8px 12px 2px">${cspHtml('obr',ui.obr,all.flatMap(x=>x.s.targets||[]))}</div><div class="card mb" style="padding:10px 12px"><div class="chips">${chip('','All',all.length,!O.fl)}${lanes.map(x=>chip(x.id,x.short||x.name,all.filter(y=>y.s.lane===x.id).length,O.fl===x.id)).join('')}</div>
  <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap;align-items:center"><select id="obcoachf" style="width:auto"><option value="">Every coach</option>${coaches.map(c=>`<option ${c===O.fc?'selected':''}>${h(c)}</option>`).join('')}</select><label class="row sm"><input type="checkbox" id="opend" ${ui.op?'checked':''}> Action pending only</label><span class="sp"></span><span class="sm"><b>${l.length}</b> observations · average <b style="color:${sc!=null?obsCol(sc):'inherit'}">${sc!=null?sc.toFixed(1):'–'}</b> / 5 · <b>${l.filter(x=>!x.o.conv).length}</b> private · <b>${l.filter(x=>x.o.action&&!x.o.done).length}</b> action pending</span></div></div>`;
  if(!l.length)return o+'<div class="card empty">No observations yet. Tap "Observe a class" above to add one.</div>';
  let last='';
@@ -6575,11 +6576,11 @@ function obsSimple(){
  const ok=new Set(lanes.map(l=>l.id));
  const ss=sessionsOn(ui.date).filter(s=>sstate(s)!=='notheld'&&ok.has(s.lane)).sort((a,b)=>a.start.localeCompare(b.start));
  const LN=id=>({lab:'Computer Lab',comp:'Computer Theory',skill:'Skill Courses'})[id]||(LANE[id].short||LANE[id].name);
- const vis=O.lane?ss.filter(s=>s.lane===O.lane):ss;
+ const vis=(O.lane?ss.filter(s=>s.lane===O.lane):ss).filter(s=>(s.targets||[]).some(t=>cspOk(ui.obc,t)));
  const chip=(v,t,n,on)=>`<button class="chip ${on?'on':''}" data-ob="lane" data-v="${h(v)}">${h(t)}<span class="n">${n}</span></button>`;
  let o=`<div class="card mb" style="padding:10px 12px"><div class="xs mut" style="margin:0 0 6px"><b>${h(fd(ui.date))}</b> · tap Observe next to a class</div>
  <div class="chips">${chip('','All',ss.length,!O.lane)}${lanes.filter(l=>ss.some(s=>s.lane===l.id)).map(l=>chip(l.id,LN(l.id),ss.filter(s=>s.lane===l.id).length,O.lane===l.id)).join('')}</div>
- <input type="search" id="obq" placeholder="Search class, activity or coach" style="width:100%;margin-top:8px"></div>`;
+ ${cspHtml('ob',ui.obc,ss.flatMap(s=>s.targets||[]))}<input type="search" id="obq" placeholder="Search class, activity or coach" style="width:100%;margin-top:4px"></div>`;
  if(!vis.length)return o+`<div class="card mb"><p class="sm mut" style="margin:0">No classes on this date.</p></div>`;
  return o+`<div class="card" style="padding:0">`+vis.map(s=>{
   const La=LANE[s.lane],g=sessActCoaches(s),n=visObs(s).length;
@@ -7162,10 +7163,11 @@ obsRecorded=function(){
  l.sort((a,b)=>String(b.o.ts).localeCompare(String(a.o.ts)));
  const sc=avg(l.map(x=>obsScore(x.o)).filter(v=>v!=null));
  const chip=(a,v,t,n,on)=>`<button class="chip ${on?'on':''}" data-a2="${a}" data-v="${h(v)}">${h(t)}${n!=null?`<span class="n">${n}</span>`:''}</button>`;
- let o=`<div class="card mb" style="padding:10px 12px"><div class="xs mut"><b>Segment</b></div><div class="chips">${chip('obseg','','All',all.length,!O.fl)}${lanes.map(x=>chip('obseg',x.id,x.short||x.name,all.filter(y=>y.s.lane===x.id).length,O.fl===x.id)).join('')}</div>
+ l=l.filter(x=>(x.s.targets||[]).some(t=>cspOk(ui.obr,t)));
+ let o=`<div class="card mb" style="padding:10px 12px">${cspHtml('obr',ui.obr,all.flatMap(x=>x.s.targets||[]))}<div class="xs mut"><b>Segment</b></div><div class="chips">${chip('obseg','','All',all.length,!O.fl)}${lanes.map(x=>chip('obseg',x.id,x.short||x.name,all.filter(y=>y.s.lane===x.id).length,O.fl===x.id)).join('')}</div>
  <div class="xs mut" style="margin-top:8px"><b>Date</b></div><div class="chips" style="align-items:center">${chip('obdate','','All dates',null,!O.fd)}${chip('obdate',TODAY,'Today',null,O.fd===TODAY)}${dts.filter(d=>d!==TODAY).slice(0,6).map(d=>chip('obdate',d,fds(d),null,O.fd===d)).join('')}<input type="date" id="obdatef" value="${h(O.fd||'')}" max="${TODAY}" style="width:auto" title="Pick any date"></div>
  ${acts.length?`<div class="xs mut" style="margin-top:8px"><b>Activity</b></div><div class="chips">${chip('obact','','All '+LANE[O.fl].name,null,!O.fa)}${acts.map(a=>chip('obact',a,ACT[a].n,all.filter(y=>y.s.lane===O.fl&&sessActs(y.s).includes(a)).length,O.fa===a)).join('')}</div>`:''}
- <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap;align-items:center"><select id="obclsf" style="width:auto"><option value="">All classes</option>${classes.map(c=>`<option ${c===O.fcl?'selected':''}>${h(c)}</option>`).join('')}</select><select id="obcoachf" style="width:auto"><option value="">All coaches</option>${coaches.map(c=>`<option ${c===O.fc?'selected':''}>${h(c)}</option>`).join('')}</select><label class="row sm"><input type="checkbox" id="opend" ${ui.op?'checked':''}> Action pending only</label><span class="sp"></span><span class="sm"><b>${l.length}</b> observations · average <b style="color:${sc!=null?obsCol(sc):'inherit'}">${sc!=null?sc.toFixed(1):'–'}</b> / 5 · <b>${l.filter(x=>x.o.action&&!x.o.done).length}</b> action pending</span></div></div>`;
+ <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap;align-items:center"><select id="obcoachf" style="width:auto"><option value="">All coaches</option>${coaches.map(c=>`<option ${c===O.fc?'selected':''}>${h(c)}</option>`).join('')}</select><label class="row sm"><input type="checkbox" id="opend" ${ui.op?'checked':''}> Action pending only</label><span class="sp"></span><span class="sm"><b>${l.length}</b> observations · average <b style="color:${sc!=null?obsCol(sc):'inherit'}">${sc!=null?sc.toFixed(1):'–'}</b> / 5 · <b>${l.filter(x=>x.o.action&&!x.o.done).length}</b> action pending</span></div></div>`;
  if(!l.length)return o+'<div class="card empty">No observations for this selection.</div>';
  let last='';
  o+=l.slice(0,80).map(x=>{const d=String(x.o.ts).slice(0,10);const n=l.filter(y=>String(y.o.ts).slice(0,10)===d).length;
@@ -9108,7 +9110,7 @@ sessionsInRange=function(a,b){const r=_sir0(a,b);return DCF.on&&ui.dcls?r.filter
 const _vdash1=viewDashboard;
 viewDashboard=function(){DCF.on=true;try{return _vdash1()}finally{DCF.on=false}};
 const clsNum=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
-function allClasses(){return[...new Set(Object.values(S.sessions).flatMap(x=>(x.targets||[]).map(t=>String(secClass(t)))))].sort(clsNum)}
+function allClasses(){return[...new Set(Object.values(S.sessions).filter(x=>!isCoachView()||isMine(x)).flatMap(x=>(x.targets||[]).map(t=>String(secClass(t)))))].sort(clsNum)}
 dashTabs=function(){
  const home=isCoachView()?['mydesk','Home']:['control','Home'];
  const main=[home,...(can.pending()?[['pending','Pending']]:[]),['cal','Schedule'],['hist','History'],['reports','Reports']];
@@ -9132,6 +9134,13 @@ document.addEventListener('click',e=>{
  const s=e.target.closest&&e.target.closest('[data-ffsrc]');
  if(s){e.preventDefault();e.stopImmediatePropagation();ui.ff.src=s.dataset.ffsrc;render()}
 },true);
+function fbType(x){if(x.src==='Coach remark')return'coach';if(/ohm|open house/i.test(String(x.src)+' '+String(x.kind)+' '+String(x.local&&x.local.cat||'')))return'ohm';if(x.src==='Parent Connect')return'pc';return'call'}
+const _ffi3=ffItems;
+ffItems=function(){const out=_ffi3();const lane=a=>ACT[a]?ACT[a].lane:'';const mine=isCoachView()?myActs():null;
+ const add=(key,sid,act,date,text,by)=>{if(!text||!stu(sid)||(mine&&!mine.includes(act)))return;const st=stu(sid);out.push({key,sid,name:st.n,sec:st.sec,cls:String(secClass(st.sec)),date:String(date).slice(0,10),text,kind:'Coach remark',acts:[act],lanes:[lane(act)],actN:[ACT[act]?ACT[act].n:''],coaches:by?[by]:[],src:'Coach remark',open:false})};
+ try{Object.keys(MSC()).forEach(k=>{const[m,act]=k.split('|');Object.keys(MSC()[k]).forEach(sid=>{const r=MSC()[k][sid];if(r&&r.n)add('cm'+k+sid,sid,act,r.ts||m+'-28',r.n,r.by)})});
+  Object.keys(RCG()).forEach(k=>{const[sid,act]=k.split('|');const r=RCG()[k];if(r&&r.n)add('cr'+k,sid,act,r.ts||TODAY,r.n,r.by)})}catch(e){}
+ return out};
 /* ---- Progress page: Scorecard | Live tests | Monthly report ---- */
 const _viewTracker0=viewTracker;
 const pgActs=()=>myActs().filter(a=>ACT[a]&&LT_LANES.includes(ACT[a].lane));
@@ -9140,7 +9149,14 @@ const monLast=m=>{const[y,mm]=m.split('-').map(Number);return m+'-'+String(new D
 const prevMon=m=>{const[y,mm]=m.split('-').map(Number);const x=new Date(y,mm-2,1);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')};
 const MSC=()=>{S.msc=S.msc||{};return S.msc};
 const mscRec=(m,a,sid)=>(MSC()[m+'|'+a]||{})[sid];
-const mscCrit=a=>(LT_CRIT[ACT[a].lane]||['Skill','Effort','Discipline','Confidence']).slice(0,4);
+const SC_SKILLS={BB:['Dribbling','Passing','Shooting','Game sense','Defence'],CR:['Batting','Bowling','Fielding','Game sense','Fitness'],LT:['Forehand','Backhand','Serve','Footwork','Match play'],TT:['Forehand','Backhand','Serve','Footwork','Match play'],
+KA:['Stance','Kata','Kumite (sparring)','Flexibility','Discipline'],TK:['Kicks','Poomsae','Sparring','Flexibility','Discipline'],WU:['Basics','Form (Taolu)','Balance','Flexibility','Discipline'],YO:['Asana posture','Breathing','Balance','Flexibility','Focus'],
+GT:['Chords','Strumming and plucking','Rhythm','Song','Practice'],HM:['Notes and scales','Fingering','Rhythm','Song','Practice'],KB:['Notes and scales','Fingering','Rhythm','Song','Practice'],TB:['Bols','Taal and rhythm','Hand technique','Composition','Practice'],UK:['Chords','Strumming','Rhythm','Song','Practice'],XY:['Notes','Hand control','Rhythm','Song','Practice'],RH:['Beat','Coordination','Rhythm patterns','Group play','Practice'],
+DC:['Mudras','Footwork','Expression','Rhythm','Item learnt'],DW:['Steps','Rhythm and timing','Expression','Coordination','Stamina'],
+FR:['Speaking','Listening','Vocabulary','Writing','Pronunciation'],GE:['Speaking','Listening','Vocabulary','Writing','Pronunciation'],
+AB:['Speed','Accuracy','Concept','Practice'],AC:['Voice','Expression','Dialogue','Stage presence'],AG:['Practical work','Knowledge','Effort','Observation'],CU:['Hygiene','Technique','Presentation','Creativity'],PH:['Composition','Camera handling','Creativity','Editing'],PO:['Shaping','Finishing','Creativity','Patience'],TX:['Design','Technique','Colour sense','Finishing'],VM:['Speed','Accuracy','Concepts','Practice'],
+LC:['Participation','Expression','Teamwork','Initiative'],FC:['Participation','Practical work','Teamwork','Initiative'],DR:['Participation','Expression','Teamwork','Initiative'],EC:['Participation','Awareness','Teamwork','Initiative']};
+const mscCrit=a=>(SC_SKILLS[a]||LT_CRIT[ACT[a].lane]||['Skill','Effort','Discipline','Confidence']).slice(0,5);
 const mscPct=r=>{if(!r)return null;const v=(r.s||[]).filter(x=>x>0);return v.length?Math.round(v.reduce((x,y)=>x+y,0)/(5*v.length)*100):null};
 function pgClasses(kids){return[...new Set(kids.map(id=>stu(id).sec))].sort(clsNum)}
 function stMap(lane,from,to){const ss=Object.values(S.sessions).filter(x=>x.lane===lane&&x.date>=from&&x.date<=to);const m={};try{studentStats(ss,lane).forEach(r=>m[r.id]=r)}catch(e){}return m}
@@ -9148,38 +9164,54 @@ function ltAvg(act,sid,mon){const v=[];const Lt=LT();Object.values(Lt.t).forEach
 function latestSc(a,sid){const ks=Object.keys(MSC()).filter(k=>k.endsWith('|'+a)).sort().reverse();for(const k of ks){const r=MSC()[k][sid];const p=mscPct(r);if(p!=null)return{p,m:k.split('|')[0]}}return null}
 viewTracker=function(){
  const P=ui.pg=ui.pg||{v:'sc',act:'',cls:'',mon:TODAY.slice(0,7)};
- const seg=`<div class="seg mb pgseg">${[['sc','Scorecard'],['lt','Live tests'],['mr','Monthly report']].map(([k,t])=>`<button class="${P.v===k?'on':''}" data-pg="${k}">${t}</button>`).join('')}</div>`;
+ const seg=`<div class="seg mb pgseg">${[['sc','Scorecard'],['lt','Live tests'],['mr','Monthly'],['ln','Learning']].map(([k,t])=>`<button class="${P.v===k?'on':''}" data-pg="${k}">${t}</button>`).join('')}</div>`;
  if(P.v==='lt')return seg+viewLiveTest();
- return seg+(P.v==='mr'?pgMonthly():pgScore());
+ return seg+(P.v==='mr'?pgMonthly():P.v==='ln'?pgLearning():pgScore());
 };
+const kidCls=id=>String(secClass(stu(id).sec));
+function pgClassesOf(kids){return[...new Set(kids.map(kidCls))].sort(clsNum)}
+function pgSel(P,kids){const all=pgClassesOf(kids);P.cl=(P.cl||[]).filter(c=>all.includes(c));return P.cl}
 function pgControls(a,acts,kids,withMon){
- const P=ui.pg;const cls=pgClasses(kids);if(P.cls&&!cls.includes(P.cls))P.cls='';
- return`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-pgf="act" style="flex:1.3;min-width:0">${acts.map(x=>`<option value="${x}" ${x===a?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select><select data-pgf="cls" style="flex:1;min-width:0"><option value="">All classes</option>${cls.map(c=>`<option ${P.cls===c?'selected':''}>${h(c)}</option>`).join('')}</select>${withMon?`<input type="month" data-pgf="mon" value="${h(P.mon)}" style="flex:1;min-width:0">`:''}</div>`}
+ const P=ui.pg;const cls=pgClassesOf(kids);pgSel(P,kids);
+ return`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-pgf="act" style="flex:1.3;min-width:0">${acts.map(x=>`<option value="${x}" ${x===a?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select>${withMon?`<input type="month" data-pgf="mon" value="${h(P.mon)}" style="flex:1;min-width:0">`:''}</div>
+ <div class="xs mut" style="margin:0 0 3px 2px">Class · choose one or many</div><div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px"><button class="chip ${P.cl.length?'':'on'}" data-pgc="" style="flex:none">All</button>${cls.map(c=>`<button class="chip ${P.cl.includes(c)?'on':''}" data-pgc="${h(c)}" style="flex:none">${/^\d+$/.test(c)?c:h(c)}</button>`).join('')}</div>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-pgc]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();const P=ui.pg;P.cl=P.cl||[];const c=t.dataset.pgc;if(!c)P.cl=[];else{const i=P.cl.indexOf(c);if(i>=0)P.cl.splice(i,1);else P.cl.push(c)}render()},true);
 function pgScore(){
  const P=ui.pg;const acts=pgActs();
  if(!acts.length)return`<div class="card empty">No scorecard activity is assigned to this name.</div>`;
  if(!P.act||!acts.includes(P.act))P.act=acts[0];
  const a=P.act;
  if(TRK[a]){ui.tk.act=a;return`<div class="row mb"><select data-pgf="act" style="width:100%">${acts.map(x=>`<option value="${x}" ${x===a?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select></div>`+_viewTracker0()}
- const kidsAll=enrolledIn(a,1);const kids=kidsAll.filter(id=>!P.cls||stu(id).sec===P.cls);
+ const kidsAll=enrolledIn(a,1);const kids=kidsAll.filter(id=>cspOk(P,stu(id).sec));
  const crit=mscCrit(a);const ed=canAct(a);const m=P.mon;
- let o=`<div class="cwho"><b>${h(ACT[a].n)} · monthly skill scorecard</b><span>Rate each child 1 to 5 on four skills once a month. 1 needs work · 3 good · 5 excellent.</span></div>
+ let o=`<div class="cwho"><b>${h(ACT[a].n)} · monthly skill scorecard</b><span>Rate each child 1 to 5 on the skills below once a month. 1 needs work · 3 good · 5 excellent.</span></div>
  <div class="note mb">This holds identifiable student performance data. Keep it to the coach, manager and Director, and use it to support the child, not to rank staff.</div>`+pgControls(a,acts,kidsAll,true);
- o+=kids.map(id=>{const r=mscRec(m,a,id)||{s:[0,0,0,0],n:''};const p=mscPct(r);
+ o+=kids.map(id=>{const r=mscRec(m,a,id)||{s:[0,0,0,0,0],n:''};r.s=r.s||[];const p=mscPct(r);
   return`<div class="card mb" style="padding:10px"><div class="row" style="justify-content:space-between"><b>${h(stu(id).n)}</b><span class="xs mut">${h(stu(id).sec)}</span>${p!=null?`<span class="pill ${p>=60?'ok':'amb'}">${p}%</span>`:'<span class="pill">Not rated</span>'}</div>
   <div class="mscg">${crit.map((c,i)=>`<div><label>${h(c)}</label><select data-msc="s" data-sid="${id}" data-i="${i}" ${ed?'':'disabled'}><option value="0">–</option>${[1,2,3,4,5].map(n=>`<option ${r.s[i]===n?'selected':''}>${n}</option>`).join('')}</select></div>`).join('')}</div>
   <input type="text" data-msc="n" data-sid="${id}" value="${h(r.n||'')}" placeholder="Remark" ${ed?'':'disabled'} style="width:100%"></div>`}).join('')||`<div class="card empty">No children enrolled.</div>`;
  return o}
-document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-msc]');if(!t)return;e.stopImmediatePropagation();const P=ui.pg,k=P.mon+'|'+P.act,M=MSC();M[k]=M[k]||{};const sid=t.dataset.sid;const r=M[k][sid]=M[k][sid]||{s:[0,0,0,0],n:''};
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-msc]');if(!t)return;e.stopImmediatePropagation();const P=ui.pg,k=P.mon+'|'+P.act,M=MSC();M[k]=M[k]||{};const sid=t.dataset.sid;const r=M[k][sid]=M[k][sid]||{s:[0,0,0,0,0],n:''};
  if(t.dataset.msc==='n')r.n=t.value.trim();else r.s[+t.dataset.i]=+t.value||0;r.by=ui.me.name;r.ts=nowIso();save();render()},true);
-document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-pgf]');if(!t)return;e.stopImmediatePropagation();ui.pg[t.dataset.pgf]=t.value;if(t.dataset.pgf==='act')ui.pg.cls='';render()},true);
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-pgf]');if(!t)return;e.stopImmediatePropagation();ui.pg[t.dataset.pgf]=t.value;if(t.dataset.pgf==='act'){ui.pg.cl=[];ui.pg.sc=[]}render()},true);
+function pgLearning(){
+ const P=ui.pg;const acts=pgActs();
+ if(!acts.length)return`<div class="card empty">No activity is assigned to this name.</div>`;
+ if(!P.act||!acts.includes(P.act))P.act=acts[0];
+ const a=P.act;const kidsAll=enrolledIn(a,1);
+ let o=`<div class="cwho"><b>${h(ACT[a].n)} · learning report</b><span>What was taught and how each child is learning, class by class.</span></div>`+pgControls(a,acts,kidsAll,true);
+ const cl=(P.cl||[])[0];
+ if(!cl)return o+`<div class="card empty">Choose a class above to see its learning report.</div>`;
+ const F=cpF();F.lane=ACT[a].lane;F.act=a;F.cls=cl;F.months=[P.mon];
+ const sess=cpMonthSess(F);const kids=cpKids(sess.length?sess:cpAll(F).slice(0,1),cl,a);
+ return o+(P.cl.length>1?`<div class="note mb">Showing Class ${h(cl)}. Choose one class at a time for the learning report.</div>`:'')+cpLearn(F,kids)}
 let PGROWS=[];
 function pgMonthly(){
  const P=ui.pg;const acts=pgActs();
  if(!acts.length)return`<div class="card empty">No activity is assigned to this name.</div>`;
  if(!P.act||!acts.includes(P.act))P.act=acts[0];
  const a=P.act,lane=ACT[a].lane,m=P.mon;
- const kidsAll=enrolledIn(a,1);const kids=kidsAll.filter(id=>!P.cls||stu(id).sec===P.cls);
+ const kidsAll=enrolledIn(a,1);const kids=kidsAll.filter(id=>cspOk(P,stu(id).sec));
  const st=stMap(lane,m+'-01',monLast(m));
  const rows=kids.map(id=>{const s=st[id];const att=s&&s.held?Math.round(s.P*100/s.held):null;
   const r=mscRec(m,a,id);const sc=mscPct(r);const pr=mscPct(mscRec(prevMon(m),a,id));
@@ -9211,8 +9243,8 @@ function viewRCard(){
  const R=ui.rc=ui.rc||{cls:'',sid:''};
  const acts=(isCoachView()?myActs():Object.keys(ACT)).filter(a=>ACT[a]&&LT_LANES.includes(ACT[a].lane));
  const ids=[...new Set(acts.flatMap(a=>enrolledIn(a,1)))];
- const cls=pgClasses(ids);if(R.cls&&!cls.includes(R.cls))R.cls='';
- const list=ids.filter(id=>!R.cls||stu(id).sec===R.cls).sort((a,b)=>stu(a).n.localeCompare(stu(b).n));
+ const cls=pgClassesOf(ids);if(R.cls&&!cls.includes(R.cls))R.cls='';
+ const list=ids.filter(id=>!R.cls||kidCls(id)===R.cls).sort((a,b)=>stu(a).n.localeCompare(stu(b).n));
  if(R.sid&&!list.includes(R.sid))R.sid='';
  let o=`<div class="cwho"><b>Co-curricular Report Card</b><span>One sheet for each child: measurements, then every activity with attendance, scores and the coach's grade and remark.</span></div>
  <div class="note mb rc-noprint">Height, weight and BMI of a child are sensitive student data. They are kept for the coach, manager and Director only.</div>
@@ -9235,6 +9267,267 @@ document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closes
  if(t.dataset.rch){const M=HW();const o=M[sid]||{h:0,w:0,hist:[]};const prev={h:o.h,w:o.w};o[t.dataset.rch]=+t.value||0;o.d=TODAY;o.by=ui.me.name;o.hist=o.hist||[];if(prev.h||prev.w)o.hist.push({d:o.d,h:prev.h,w:prev.w});M[sid]=o}
  else{const k=sid+'|'+t.dataset.a2;const M=RCG();const o=M[k]=M[k]||{g:'',n:''};if(t.dataset.rcg==='g')o.g=t.value;else o.n=t.value.trim();o.by=ui.me.name;o.ts=nowIso()}
  save();render()},true);
+
+/* ===== Dashboard: Class report (lesson plan sequence, attendance, notes, learning plan, feedback, observations, tests) ===== */
+Object.keys(PLAN).forEach(l=>{if(!PLAN[l].some(x=>x[0]==='hw'))PLAN[l].push(['hw','Homework / practice at home'])});
+ui.cx=ui.cx||{v:'lp',lane:'',act:'',init:0};
+const CX_V=[['lp','Lesson plan'],['att','Attendance'],['attc','Attendance chart'],['notes','Notes / checking'],['learn','Learning plan'],['fb','Feedback'],['obs','Observations'],['tests','Tests']];
+const _dashTabs2=dashTabs;
+dashTabs=function(){return _dashTabs2().replace('<button class="${ui.dtab===\'x\'}"','').replace(/(<div class="dx-tabs">)(<button[^>]*data-t="(?:control|mydesk)"[^>]*>Home<\/button>)/,`$1$2<button class="${ui.dtab==='creport'?'on':''}" data-a="dtab" data-t="creport">Class</button>`)};
+const _vdash3=viewDashboard;
+viewDashboard=function(){
+ if(ui.dtab!=='creport')return _vdash3();
+ DCF.on=true;try{return dashTabs().replace(/<select class="dcls"[\s\S]*?<\/select>/,'')+creport()}finally{DCF.on=false}};
+function cxLanes(){
+ const mine=isCoachView()?[...new Set([...((myCoachObj()||{}).lanes||[]),...myActs().filter(a=>ACT[a]).map(a=>ACT[a].lane),...Object.values(S.sessions).filter(isMine).map(x=>x.lane)])]:null;
+ return LANES.filter(l=>LT_LANES.includes(l.id)||['art','library','lab','comp'].includes(l.id)).filter(l=>!mine||mine.includes(l.id)).map(l=>l.id)}
+function creport(){
+ const X=ui.cx;if(!X.init){X.init=1;ui.period='all'}
+ const lanes=cxLanes();if(!lanes.length)return`<div class="card empty">No activity is assigned to this name.</div>`;
+ if(!X.lane||!lanes.includes(X.lane))X.lane=lanes[0];
+ const LN=LANE[X.lane];const acts=(LN.acts||[]).filter(a=>ACT[a]);if(X.act&&!acts.includes(X.act))X.act='';
+ const[a,b]=rangeFor(ui.period,ui.date);
+ const ss=sessionsInRange(a,b).filter(s=>s.lane===X.lane&&(!X.act||!s.acts||s.acts.includes(X.act))&&(!isCoachView()||isMine(s))&&s.date<=TODAY).sort((p,q)=>(p.date+p.start).localeCompare(q.date+q.start));
+ const cl=ui.dcls;
+ let o=`<div class="cwho"><b>Class report · ${h(cl?(/^\d+$/.test(cl)?'Class '+cl:cl):'All classes')}</b><span>${h(LN.name)}${X.act?' · '+h(ACT[X.act].n):''} · ${h(dpLabel(a,b))}. Choose the class below.</span></div>`;
+ o+=periodRow();
+ o+=`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-cxf="lane" style="flex:1;min-width:0">${lanes.map(l=>`<option value="${l}" ${l===X.lane?'selected':''}>${h(LANE[l].name)}</option>`).join('')}</select>${acts.length?`<select data-cxf="act" style="flex:1;min-width:0"><option value="">All ${h(LN.name)}</option>${acts.map(x=>`<option value="${x}" ${x===X.act?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select>`:''}<select data-cxf="v" style="flex:1.2;min-width:0;font-weight:700">${CX_V.map(([k,t])=>`<option value="${k}" ${X.v===k?'selected':''}>${t}</option>`).join('')}</select></div>`;
+ const cellS='padding:7px 6px;border-bottom:1px solid #E6E9F0;vertical-align:top;font-size:12.5px';
+ const tbl=(head,rows)=>`<div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${head.length}" class="empty">Nothing found for this selection.</td></tr>`}</tbody></table></div></div>`;
+ const cname=s=>(s.targets||[]).map(t=>String(secClass(t))).filter((v,i,ar)=>ar.indexOf(v)===i).join(', ');
+ if(X.v==='lp'){
+  const pf=planFields(X.lane).filter(x=>x[0]!=='hw');const held=ss.filter(s=>sstate(s)!=='notheld');
+  const filed=held.filter(s=>{const l=lpList(s)[0];return l&&(l.title||Object.values(l.plan||{}).some(v=>String(v).trim()))});
+  const rows=held.slice().sort((p,q)=>clsNum(cname(p),cname(q))||(p.date+p.start).localeCompare(q.date+q.start)).slice(0,400).map(s=>{const l=lpList(s)[0]||{};const pl=l.plan||{};
+   const txt=[l.title?`<b>${h(l.title)}</b>`:'',...pf.filter(([k])=>pl[k]&&String(pl[k]).trim()).map(([k,lb])=>`<span class="xs mut">${h(lb)}:</span> ${h(String(pl[k]).trim().slice(0,160))}`)].filter(Boolean).join('<br>');
+   const hw=pl.hw&&String(pl.hw).trim();
+   return`<tr><td style="white-space:nowrap">${h(cpDM(s.date))}<div class="xs mut">${h(t12(s.start))}</div></td><td>${h(cname(s))}</td><td>${txt||'<span style="color:#B7791F">Not filed</span>'}</td><td>${hw?h(hw.slice(0,160)):'–'}</td><td class="xs">${h(sOwner(s)||'')}</td></tr>`}).join('');
+  return o+`<div class="row mb" style="gap:6px;flex-wrap:nowrap">${[[held.length,'Classes held'],[filed.length,'Plans filed'],[held.length-filed.length,'Not filed']].map(([v,l],i)=>`<div style="flex:1;text-align:center;padding:8px 4px;background:#F3F5FA;border-radius:10px"><div style="font-size:19px;font-weight:800;color:${i===2&&v?'#D93A4B':'#1B3156'}">${v}</div><div class="xs mut">${l}</div></div>`).join('')}</div>`+tbl(['Date','Class','Topic and technique','Homework','Coach'],rows)}
+ if(X.v==='att'){
+  const hs=ss.filter(s=>sstate(s)==='held');
+  if(cl){const st=studentStats(hs,X.lane).filter(r=>{const k=stu(r.id);return k&&String(secClass(k.sec))===cl}).sort((p,q)=>(p.held?p.P/p.held:1)-(q.held?q.P/q.held:1));
+   return o+tbl(['Child','Class','Held','Present','Att.'],st.map(r=>{const k=stu(r.id);const p=r.held?Math.round(r.P*100/r.held):0;return`<tr><td><b>${h(k.n)}</b></td><td>${h(k.sec)}</td><td class="num">${r.held}</td><td class="num">${r.P}</td><td class="num" style="color:${p<75?'#D93A4B':'#1E9E6A'}"><b>${p}%</b></td></tr>`}).join(''))}
+  const by={};hs.forEach(s=>{const t=tally(s);(s.targets||[]).map(x=>String(secClass(x))).filter((v,i,ar)=>ar.indexOf(v)===i).forEach(c=>{const r=by[c]=by[c]||{n:0,P:0,den:0,miss:0};r.n++;r.P+=t.P;r.den+=t.marked;r.miss+=t.miss})});
+  return o+tbl(['Class','Held','Present','Absent / other','Att.'],Object.keys(by).sort(clsNum).map(c=>{const r=by[c];const p=r.den?Math.round(r.P*100/r.den):0;return`<tr><td><b>${h(c)}</b></td><td class="num">${r.n}</td><td class="num">${r.P}</td><td class="num">${r.miss}</td><td class="num" style="color:${p<75?'#D93A4B':'#1E9E6A'}"><b>${r.den?p+'%':'–'}</b></td></tr>`}).join(''))}
+ if(X.v==='notes'||X.v==='learn'){
+  if(!cl)return o+`<div class="card empty">Choose one class in the box above to see ${X.v==='learn'?'the learning plan':'notes and checking'}.</div>`;
+  const F=cpF();F.lane=X.lane;F.act=X.act;F.cls=cl;F.months=[...new Set(ss.map(s=>s.date.slice(0,7)))].sort().reverse();if(!F.months.length)F.months=[TODAY.slice(0,7)];
+  const sess=cpMonthSess(F);const kids=cpKids(sess.length?sess:cpAll(F).slice(0,1),cl,X.act);
+  return o+(X.v==='learn'?cpLearn(F,kids):cpNotesBlock(F,sess,kids))}
+ if(X.v==='fb'){
+  cmpFetch();const l=ffItems().filter(x=>x.lanes.includes(X.lane)&&(!X.act||x.acts.includes(X.act))&&(!cl||x.cls===cl)).sort((p,q)=>q.date.localeCompare(p.date));
+  return o+`<p class="xs mut" style="margin:0 0 8px">${l.length} feedback and requests</p>`+(l.slice(0,60).map(ffCard).join('')||`<div class="card empty">No feedback for this selection.</div>`)}
+ if(X.v==='obs'){
+  const rows=ss.flatMap(s=>(visObs(s)||[]).map(ob=>({ob,s}))).sort((p,q)=>q.s.date.localeCompare(p.s.date)).slice(0,100).map(({ob,s})=>`<tr><td style="white-space:nowrap">${h(cpDM(s.date))}</td><td>${h(cname(s))}</td><td class="xs">${h(ob.by||'')}</td><td>${h(String(ob.remark||ob.action||'–').slice(0,200))}</td></tr>`).join('');
+  return o+tbl(['Date','Class','By','Remark'],rows)}
+ const tests=Object.values(LT().t).filter(t=>ACT[t.act]&&ACT[t.act].lane===X.lane&&(!X.act||t.act===X.act)&&(!cl||(t.secs||[]).some(sc=>String(secClass(sc))===cl))).sort((p,q)=>String(q.date).localeCompare(String(p.date)));
+ return o+tbl(['Date','Test','Activity','Classes','Avg'],tests.slice(0,100).map(t=>{const ps=ltKids(t).filter(id=>!cl||String(secClass(stu(id).sec))===cl).map(id=>ltPct(ltRes(t.id,id),t)).filter(p=>p!=null);return`<tr><td style="white-space:nowrap">${h(cpDM(t.date||TODAY))}</td><td><b>${h(t.title||'Test')}</b></td><td>${h(ACT[t.act].n)}</td><td class="xs">${h([...new Set((t.secs||[]).map(x=>String(secClass(x))))].join(', '))}</td><td class="num">${ps.length?Math.round(ps.reduce((x,y)=>x+y,0)/ps.length)+'%':'–'}</td></tr>`}).join(''))
+}
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-cxf]');if(!t)return;e.stopImmediatePropagation();ui.cx[t.dataset.cxf]=t.value;if(t.dataset.cxf==='lane')ui.cx.act='';render()},true);
+
+/* ===== Attendance chart (many activities), mobile-width report images ===== */
+ui.cx.sel=ui.cx.sel||[];ui.cx.q=ui.cx.q||'';
+function attOf(s,act){let P=0,m=0,tot=0;try{expected(s).forEach(id=>{if(act&&!cpActKid(id,s,act))return;tot++;const mk=effMark(s,id);if(mk){m++;if(mk.st==='P'||mk.st==='D')P++}})}catch(e){}return{P,m,tot}}
+function cxAttChart(o0,a,b){
+ const X=ui.cx;const lanes=cxLanes();
+ const items=[];lanes.forEach(l=>{items.push({id:l,n:LANE[l].name,lane:l});(LANE[l].acts||[]).filter(x=>ACT[x]).forEach(x=>items.push({id:x,n:ACT[x].n,lane:l,act:x}))});
+ const q=(X.q||'').toLowerCase();
+ const shown=items.filter(i=>!q||i.n.toLowerCase().includes(q)||X.sel.includes(i.id));
+ const sel=X.sel.length?items.filter(i=>X.sel.includes(i.id)):items.filter(i=>!i.act);
+ let o=o0+`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-cxf="v" style="flex:1;font-weight:700">${CX_V.map(([k,t])=>`<option value="${k}" ${X.v===k?'selected':''}>${t}</option>`).join('')}</select><input type="search" id="cxq" value="${h(X.q)}" placeholder="Type activity name" style="flex:1.4;min-width:0"></div>
+ <div class="chips mb" style="max-height:112px;overflow-y:auto">${shown.map(i=>`<button class="chip ${X.sel.includes(i.id)?'on':''}" data-cxs="${i.id}" style="${i.act?'':'font-weight:800'}">${h(i.n)}</button>`).join('')}${X.sel.length?`<button class="chip" data-cxs="">Clear</button>`:''}</div>`;
+ const all=sessionsInRange(a,b).filter(s=>sstate(s)==='held'&&(!isCoachView()||isMine(s)));
+ const dates=[...new Set(all.map(s=>s.date))].sort().slice(-14);
+ const rows=sel.map(i=>{const ss=all.filter(s=>s.lane===i.lane&&(!i.act||!s.acts||s.acts.includes(i.act)));const cells=dates.map(d=>{const z=ss.filter(s=>s.date===d);if(!z.length)return{t:'–'};let P=0,m=0,tot=0;z.forEach(s=>{const r=attOf(s,i.act);P+=r.P;m+=r.m;tot+=r.tot});const p=m?Math.round(P*100/m):null;return{t:m+'/'+tot,sub:p==null?'':P+' present · '+p+'%',p}});
+  let P=0,m=0,tot=0;ss.filter(s=>dates.includes(s.date)).forEach(s=>{const r=attOf(s,i.act);P+=r.P;m+=r.m;tot+=r.tot});return{i,cells,P,m,tot,n:ss.length}}).filter(r=>r.n);
+ o+=`<p class="xs mut" style="margin:0 0 6px">Each box: children marked / children expected. Under it, how many were present.</p>`;
+ o+=`<div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th style="position:sticky;left:0;background:#fff">Activity</th>${dates.map(d=>`<th>${h(cpDM(d))}</th>`).join('')}<th>Total</th></tr></thead><tbody>${rows.map(r=>`<tr><td style="position:sticky;left:0;background:#fff"><b>${h(r.i.n)}</b><div class="xs mut">${r.n} classes</div></td>${r.cells.map(c=>`<td class="num" style="text-align:center;background:${c.p==null?'':c.p>=85?'#E6F6EE':c.p>=70?'#FFF4DB':'#FDE8EA'}">${c.t}${c.sub?`<div class="xs mut">${h(c.sub)}</div>`:''}</td>`).join('')}<td class="num" style="text-align:center"><b>${r.P}</b><div class="xs mut">present of ${r.m} marked${r.tot>r.m?' · '+(r.tot-r.m)+' not marked':''}</div></td></tr>`).join('')||`<tr><td colspan="${dates.length+2}" class="empty">No class was held in this period.</td></tr>`}</tbody></table></div></div>`;
+ return o}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-cxs]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();const X=ui.cx,v=t.dataset.cxs;if(!v)X.sel=[];else{const i=X.sel.indexOf(v);if(i>=0)X.sel.splice(i,1);else X.sel.push(v)}render()},true);
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='cxq'){ui.cx.q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById('cxq');if(n){n.focus();try{n.setSelectionRange(p,p)}catch(x){}}}});
+const _creport0=creport;
+creport=function(){
+ const X=ui.cx;if(X.v!=='attc')return _creport0();
+ if(!X.init){X.init=1;ui.period='all'}
+ const[a,b]=rangeFor(ui.period,ui.date);
+ const hd=`<div class="cwho"><b>Attendance chart · ${h(ui.dcls?(/^\d+$/.test(ui.dcls)?'Class '+ui.dcls:ui.dcls):'All classes')}</b><span>${h(dpLabel(a,b))}. Pick one or many activities, or type a name.</span></div>`+periodRow();
+ return cxAttChart(hd,a,b)};
+/* WhatsApp image: narrow, portrait, big text, one card per row (reads on a phone without zoom) */
+r2Canvas=function(m){
+ const SC=2,W=420,pad=14,gap=8;const cv=document.createElement('canvas');const cx=cv.getContext('2d');
+ const F=(w,s)=>w+' '+s+'px system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif';
+ const blocks=[];
+ if(m.kind==='concern'||m.groups){
+  if(m.tomorrow&&m.tomorrow.rows.length)blocks.push({head:'Tomorrow · '+fd(m.tomorrow.d)+': make sure these children reach class',lead:'Child',cols:[{t:'Time'},{t:'Activity'},{t:'Why'},{t:'Last attended'}],rows:m.tomorrow.rows});
+  m.groups.forEach(g=>blocks.push({head:g.head!==undefined?g.head:g.name+' · '+g.rows.length+' children'+(g.rows.length>25?' (worst 25 shown)':''),lead:g.lead||'Child',cols:m.cols,rows:g.head!==undefined?g.rows:g.rows.slice(0,25)}));
+ }else blocks.push({head:'',lead:m.kind==='coach'?'Coach':m.kind==='acdaily'?'Academy list':'Child',cols:m.cols,rows:m.rows});
+ const cw=(W-pad*2-gap*3)/2;
+ const mc=document.createElement('canvas').getContext('2d');mc.font=F('bold',13);
+ const wrap=(t,w,font)=>{mc.font=font;const words=String(t).split(/\s+/);const out=[];let l='';words.forEach(x=>{const n=l?l+' '+x:x;if(mc.measureText(n).width>w&&l){out.push(l);l=x}else l=n});if(l)out.push(l);return out};
+ const build=cap=>blocks.map(b=>({b,more:Math.max(0,b.rows.length-cap),head:b.head?wrap(b.head,W-pad*2-20,F('bold',16)):[],rows:b.rows.slice(0,cap).map(r=>{const cells=b.cols.map((c,i)=>({c,v:r.cells[i]||r2Cell('','na')})).filter(x=>!(x.v.c==='na'&&/^[–-]?$/.test(String(x.v.t).trim())));const ncell=Math.ceil(cells.length/2);const notes=(r.notes||[]).flatMap(n=>wrap(n,W-pad*2-36,F('',13)));return{r,cells,h:34+ncell*44+notes.length*18+10,notes}})}));
+ const subL=wrap(m.sub||'',W-pad*2,F('',14));
+ const hOf=L=>pad+30+subL.length*18+L.reduce((a,l)=>a+l.head.length*22+(l.head.length?12:0)+l.rows.reduce((z,x)=>z+x.h+gap,0)+10+(l.more?24:0),0)+pad;
+ let cap=30,layout=build(cap),H=hOf(layout);while(H>7000&&cap>2){cap=Math.max(2,cap-3);layout=build(cap);H=hOf(layout)}
+ cv.width=W*SC;cv.height=Math.max(H,140)*SC;cx.scale(SC,SC);cx.fillStyle='#fff';cx.fillRect(0,0,W,cv.height);
+ const fit=(t,w,font)=>{cx.font=font;t=String(t);while(t.length>3&&cx.measureText(t).width>w)t=t.slice(0,-2);return t};
+ let y=pad;cx.fillStyle='#1B3156';cx.font=F('bold',22);cx.fillText(fit(m.title,W-pad*2,F('bold',22)),pad,y+22);cx.fillStyle='#6b7690';cx.font=F('',14);subL.forEach((t,i)=>cx.fillText(t,pad,y+46+i*18));y+=30+subL.length*18;
+ layout.forEach(L=>{
+  if(L.head.length){const hh=L.head.length*22+10;cx.fillStyle='#E8227A';cx.fillRect(pad,y,W-pad*2,hh);cx.fillStyle='#fff';cx.font=F('bold',16);L.head.forEach((t,i)=>cx.fillText(t,pad+10,y+20+i*22));y+=hh+12}
+  L.rows.forEach(R=>{
+   cx.fillStyle='#F6F8FC';cx.strokeStyle='#DCE2EE';cx.lineWidth=1;cx.fillRect(pad,y,W-pad*2,R.h);cx.strokeRect(pad+.5,y+.5,W-pad*2-1,R.h-1);
+   cx.fillStyle='#1B3156';cx.font=F('bold',17);cx.fillText(fit(R.r.lead,W-pad*2-20,F('bold',17)),pad+10,y+24);
+   R.cells.forEach((c,i)=>{const col=i%2,row=Math.floor(i/2);const x=pad+8+col*(cw+gap),yy=y+34+row*44;
+    cx.fillStyle=RC_BG[c.v.c];cx.fillRect(x,yy,cw,40);
+    cx.fillStyle='#6b7690';cx.font=F('',11);cx.fillText(fit(c.c.t,cw-10,F('',11)),x+8,yy+14);
+    cx.fillStyle=RC_COL[c.v.c];cx.font=F('bold',15);cx.fillText(fit(c.v.t,cw-12,F('bold',15)),x+8,yy+32)});
+   let ny=y+34+Math.ceil(R.cells.length/2)*44+4;cx.font=F('',13);cx.fillStyle=R.r.nc||'#B42318';R.notes.forEach(n=>{cx.fillText(n,pad+12,ny+12);ny+=18});
+   y+=R.h+gap});
+  if(L.more){cx.fillStyle='#6b7690';cx.font=F('',13);cx.fillText('+ '+L.more+' more. Open the app for the full list.',pad+4,y+14);y+=24}
+  y+=10});
+ return cv};
+
+/* ===== Block 4: class + section picker everywhere, Class tab for all activities, Learning, Register ===== */
+ui.cxs=ui.cxs||{cl:[],sc:[]};ui.obc=ui.obc||{cl:[],sc:[]};ui.obr=ui.obr||{cl:[],sc:[]};ui.lsc=ui.lsc||{cl:[],sc:[]};ui.enc=ui.enc||{cl:[],sc:[]};ui.pg=ui.pg||{v:'sc',act:'',cls:'',mon:TODAY.slice(0,7)};ui.pg.sc=ui.pg.sc||[];
+const CSPR={pg:{g:()=>ui.pg,m:1},cx:{g:()=>ui.cxs,m:0},ob:{g:()=>ui.obc,m:1},obr:{g:()=>ui.obr,m:1},ls:{g:()=>ui.lsc,m:0},en:{g:()=>ui.enc,m:1}};
+function cspOk(st,sec){if(!st)return true;const cl=st.cl||[],sc=st.sc||[];if(cl.length&&!cl.includes(String(secClass(sec))))return false;if(sc.length&&!sc.includes(sec))return false;return true}
+function cspHtml(id,st,secs,noAll){
+ st.cl=st.cl||[];st.sc=st.sc||[];secs=[...new Set(secs.filter(Boolean))];
+ const cls=[...new Set(secs.map(s=>String(secClass(s))))].sort(clsNum);
+ st.cl=st.cl.filter(c=>cls.includes(c));
+ const sc=secs.filter(s=>st.cl.includes(String(secClass(s)))).sort((a,b)=>SECTIONS.indexOf(a)-SECTIONS.indexOf(b));
+ st.sc=st.sc.filter(s=>sc.includes(s));
+ const row='display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;padding:0 0 4px 0;-webkit-overflow-scrolling:touch';
+ const b=(k,v,t,on)=>`<button class="chip ${on?'on':''}" data-csp="${id}|${k}|${h(v)}" style="flex:none">${h(t)}</button>`;
+ let o=`<div class="cspx" style="margin:0 0 8px"><div class="xs mut" style="margin:0 0 3px 2px">Class${CSPR[id]&&CSPR[id].m?' · choose one or many':''}</div><div style="${row}">${noAll?'':b('c','','All',!st.cl.length)}${cls.map(c=>b('c',c,/^\d+$/.test(c)?c:c,st.cl.includes(c))).join('')}</div>`;
+ if(sc.length&&(sc.length>st.cl.length||st.sc.length))o+=`<div class="xs mut" style="margin:4px 0 3px 2px">Section</div><div style="${row}">${b('s','','All sections',!st.sc.length)}${sc.map(s=>b('s',s,s,st.sc.includes(s))).join('')}</div>`;
+ return o+'</div>'}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-csp]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();
+ const[id,k,v]=t.dataset.csp.split('|');const R=CSPR[id];if(!R)return;const st=R.g();st.cl=st.cl||[];st.sc=st.sc||[];
+ if(k==='c'){if(!v)st.cl=[];else if(R.m){const i=st.cl.indexOf(v);if(i>=0)st.cl.splice(i,1);else st.cl.push(v)}else st.cl=[v];st.sc=[]}
+ else{if(!v)st.sc=[];else{const i=st.sc.indexOf(v);if(i>=0)st.sc.splice(i,1);else st.sc.push(v)}}
+ if(id==='cx')ui.dcls=st.cl[0]||'';render()},true);
+/* ---- Progress: class and section ---- */
+pgControls=function(a,acts,kids,withMon){
+ const P=ui.pg;
+ return`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-pgf="act" style="flex:1.3;min-width:0">${acts.map(x=>`<option value="${x}" ${x===a?'selected':''}>${h(ACT[x].n)}</option>`).join('')}</select>${withMon?`<input type="month" data-pgf="mon" value="${h(P.mon)}" style="flex:1;min-width:0">`:''}</div>`+cspHtml('pg',P,kids.map(id=>stu(id).sec))};
+pgLearning=function(){
+ const P=ui.pg;const acts=pgActs();
+ if(!acts.length)return`<div class="card empty">No activity is assigned to this name.</div>`;
+ if(!P.act||!acts.includes(P.act))P.act=acts[0];
+ const a=P.act,lane=ACT[a].lane,m=P.mon;const kidsAll=enrolledIn(a,1);const kids=kidsAll.filter(id=>cspOk(P,stu(id).sec));
+ let o=`<div class="cwho"><b>${h(ACT[a].n)} · monthly learning report</b><span>What was taught this month and how each child is learning. Every enrolled child is listed.</span></div>`+pgControls(a,acts,kidsAll,true);
+ const ss=Object.values(S.sessions).filter(s=>s.lane===lane&&String(s.date).startsWith(m)&&sstate(s)!=='notheld'&&(!isCoachView()||isMine(s))&&(!s.acts||!s.acts.length||s.acts.includes(a))).sort((p,q)=>(p.date+p.start).localeCompare(q.date+q.start));
+ const bycls={};ss.forEach(s=>{(s.targets||[]).filter(t=>cspOk(P,t)).forEach(t=>{const c=String(secClass(t));const l=lpList(s)[0]||{};const tx=(l.title||Object.values(l.plan||{}).map(v=>String(v).trim()).filter(Boolean)[0]||'').toString().slice(0,60);(bycls[c]=bycls[c]||[]).push(cpDM(s.date)+(tx?': '+tx:''))})});
+ const cs=Object.keys(bycls).sort(clsNum);
+ o+=`<div class="card mb"><h3>Taught in ${h(m)}</h3>${cs.length?`<div class="scroll"><table class="tbl"><thead><tr><th>Class</th><th>Classes and topics</th></tr></thead><tbody>${cs.map(c=>`<tr><td><b>${h(c)}</b></td><td class="xs">${[...new Set(bycls[c])].slice(0,12).map(h).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No class held for this selection in this month.</div>'}</div>`;
+ const rows=kids.map(id=>{const recs=ss.filter(s=>s.learn&&s.learn[id]&&lrHas(s,id));return{id,recs:recs.slice().reverse()}}).sort((p,q)=>clsNum(stu(p.id).sec,stu(q.id).sec)||stu(p.id).n.localeCompare(stu(q.id).n));
+ const done=rows.filter(r=>r.recs.length).length;
+ o+=`<div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Child</th><th>Latest learning remark</th><th>Date</th></tr></thead><tbody>${rows.map(r=>{const k=stu(r.id);const x=r.recs[0];return`<tr><td><a href="#" data-a="stuprof" data-s="${r.id}" style="color:var(--navy);font-weight:700;text-decoration:none">${h(k.n)}</a><div class="xs mut">${h(k.sec)}</div></td><td>${x?`<div class="tagwrap">${lrSummary(x.learn[r.id])}</div>`:'<span class="pill bad">No report</span>'}</td><td class="num">${x?h(cpDM(x.date)):'–'}</td></tr>`}).join('')||'<tr><td colspan="3" class="empty">No children enrolled.</td></tr>'}</tbody></table></div></div><p class="xs mut" style="margin-top:6px">${done} of ${rows.length} children have a learning report this month.</p>`;
+ return o};
+/* ---- Class tab: all activities, class and section ---- */
+const CXALL=['fb','obs','learn'];
+function cxKids(lane){const L=lane?[lane]:cxLanes();const my=isCoachView()?new Set(myActs()):null;return[...new Set(L.flatMap(l=>(LANE[l].acts||[]).filter(a=>ACT[a]&&(!my||my.has(a))).flatMap(a=>enrolledIn(a,1))))]}
+function cxSecOk(x){const st=ui.cxs;if(!st.cl.length&&!st.sc.length)return true;const sec=x.sec||'';if(sec)return cspOk(st,sec);return !st.cl.length||st.cl.includes(String(x.cls))}
+const _creport4=creport;
+creport=function(){
+ const X=ui.cx,st=ui.cxs;ui.dcls=st.cl[0]||'';
+ if(CXALL.includes(X.v)&&X.all===undefined)X.all=1;
+ if(!X.all||!CXALL.includes(X.v)){
+  let o=_creport4();
+  const secs=cxKids(X.all?'':X.lane).map(id=>stu(id).sec);
+  o=o.replace(/<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-cxf="lane"/,cspHtml('cx',st,secs)+'$&').replace(/(<select data-cxf="lane"[^>]*>)/,'$1<option value="__all">All activities</option>');
+  if(X.v==='att'&&!X.all){
+   const vi=o.indexOf('<select data-cxf="v"');const ei=vi<0?-1:o.indexOf('</select></div>',vi);
+   if(ei>0){
+    const[a,b]=rangeFor(ui.period,ui.date);
+    const ss=sessionsInRange(a,b).filter(x=>x.lane===X.lane&&(!X.act||(x.acts||[]).includes(X.act))&&(!isCoachView()||isMine(x))&&(x.targets||[]).some(t=>cspOk(st,t))).sort((p,q)=>(p.date+p.start).localeCompare(q.date+q.start));
+    const cls=[...new Set(ss.flatMap(x=>(x.targets||[]).filter(t=>cspOk(st,t)).map(t=>String(secClass(t)))))].sort(clsNum);
+    const blocks=cls.slice(0,8).map(c=>{const sc=ss.filter(x=>(x.targets||[]).some(t=>String(secClass(t))===c&&cspOk(st,t)));const kids=cpKids(sc,null,X.act||'').filter(k=>String(secClass(k.sec))===c&&cspOk(st,k.sec));return kids.length?cpAtt({},sc,kids).replace('<h3 style="margin:0;font-size:16px">Attendance register</h3>','<h3 style="margin:0;font-size:16px">Attendance register · Class '+h(c)+'</h3>'):''}).join('');
+    return o.slice(0,ei+15)+(blocks||'<div class="card empty">No classes held for this choice. Pick a class above or change the period.</div>')+(cls.length>8?'<p class="xs mut">Showing 8 classes. Choose a class to see the rest.</p>':'')}}
+  return o}
+ const lanes=cxLanes();if(!lanes.length)return`<div class="card empty">No activity is assigned to this name.</div>`;
+ const[a,b]=rangeFor(ui.period,ui.date);
+ let o=`<div class="cwho"><b>Class report · ${h(st.cl.length?'Class '+st.cl.join(', ')+(st.sc.length?' · '+st.sc.join(', '):''):'All classes')}</b><span>All activities · ${h(dpLabel(a,b))}</span></div>`+periodRow()+cspHtml('cx',st,cxKids('').map(id=>stu(id).sec));
+ o+=`<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-cxf="lane" style="flex:1;min-width:0"><option value="__all" selected>All activities</option>${lanes.map(l=>`<option value="${l}">${h(LANE[l].name)}</option>`).join('')}</select><select data-cxf="v" style="flex:1.2;min-width:0;font-weight:700">${CX_V.map(([k,t])=>`<option value="${k}" ${X.v===k?'selected':''}>${t}</option>`).join('')}</select></div>`;
+ const inR=d=>ui.period==='all'||(d>=a&&d<=b);
+ if(X.v==='fb'){
+  cmpFetch();X.src=X.src||'all';
+  const base=ffItems().filter(x=>cxSecOk(x)&&inR(x.date||TODAY));
+  const nm={all:'All',ohm:'OHM feedback',pc:'Parent Connect',coach:'Coach remark'};
+  const tp=x=>{const t=fbType(x);return t==='call'?'pc':t};
+  const l=base.filter(x=>X.src==='all'||tp(x)===X.src).sort((p,q)=>String(q.date).localeCompare(String(p.date)));
+  o+=`<div class="chips mb" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px">${Object.keys(nm).map(k=>`<button class="chip ${X.src===k?'on':''}" data-cxsrc="${k}" style="flex:none">${nm[k]}<span class="n">${k==='all'?base.length:base.filter(x=>tp(x)===k).length}</span></button>`).join('')}</div><p class="xs mut" style="margin:0 0 8px">${l.length} shown</p>`;
+  return o+(l.slice(0,60).map(ffCard).join('')||`<div class="card empty">No feedback for this selection.${CMP.nologin?' Parent Connect is not signed in on this phone.':''}</div>`)}
+ if(X.v==='obs'){
+  const ss=sessionsInRange(a,b).filter(s=>(!isCoachView()||isMine(s))&&(s.targets||[]).some(t=>cspOk(st,t)));
+  const rows=ss.flatMap(s=>(visObs(s)||[]).map(ob=>({ob,s}))).sort((p,q)=>String(q.ob.ts||q.s.date).localeCompare(String(p.ob.ts||p.s.date)));
+  return o+`<p class="xs mut" style="margin:0 0 8px">${rows.length} observations</p><div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Date</th><th>Class</th><th>Activity</th><th>By</th><th>Remark</th></tr></thead><tbody>${rows.slice(0,120).map(({ob,s})=>`<tr><td style="white-space:nowrap">${h(cpDM(s.date))}</td><td>${h(targetLabel(s.targets))}</td><td class="xs">${h((s.acts&&s.acts.length?s.acts.filter(x=>ACT[x]).map(x=>ACT[x].n).join(', '):'')||LANE[s.lane].name)}</td><td class="xs">${h(ob.by||'')}</td><td>${h(String(ob.remark||ob.action||'–').slice(0,200))}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">No observations for this selection.</td></tr>'}</tbody></table></div></div>`}
+ /* learning report across all activities */
+ const ss=sessionsInRange(a,b).filter(s=>sstate(s)!=='notheld'&&(!isCoachView()||isMine(s))&&s.learn);
+ const rows=[];ss.forEach(s=>Object.keys(s.learn).forEach(id=>{const k=stu(id);if(!k||!cspOk(st,k.sec)||!lrHas(s,id))return;rows.push({id,k,s,x:s.learn[id]})}));
+ const last={};rows.sort((p,q)=>(q.s.date+q.s.start).localeCompare(p.s.date+p.s.start)).forEach(r=>{const key=r.id+'|'+r.s.lane+(r.s.acts&&r.s.acts[0]||'');if(!last[key])last[key]=r});
+ const list=Object.values(last).sort((p,q)=>clsNum(p.k.sec,q.k.sec)||p.k.n.localeCompare(q.k.n));
+ return o+`<p class="xs mut" style="margin:0 0 8px">${list.length} children with a learning report</p><div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Child</th><th>Activity</th><th>Learning remark</th><th>Date</th></tr></thead><tbody>${list.slice(0,200).map(r=>`<tr><td><b>${h(r.k.n)}</b><div class="xs mut">${h(r.k.sec)}</div></td><td class="xs">${h((r.s.acts&&r.s.acts.length&&ACT[r.s.acts[0]]?ACT[r.s.acts[0]].n:LANE[r.s.lane].name))}</td><td><div class="tagwrap">${lrSummary(r.x)}</div></td><td class="num">${h(cpDM(r.s.date))}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">No learning reports for this selection.</td></tr>'}</tbody></table></div></div>`};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-cxsrc]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();ui.cx.src=t.dataset.cxsrc;render()},true);
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-cxf]');if(!t)return;
+ if(t.dataset.cxf==='lane'){if(t.value==='__all'){ui.cx.all=1;ui.cx.v=CXALL.includes(ui.cx.v)?ui.cx.v:'fb'}else ui.cx.all=0}
+ if(t.dataset.cxf==='v'){if(CXALL.includes(t.value)){if(ui.cx.all===undefined||!CXALL.includes(ui.cx.v))ui.cx.all=1}else ui.cx.all=0}},true);
+/* ---- Feedback sources: OHM feedback, Parent Connect, Coach remark ---- */
+const _fbType4=fbType;
+fbType=function(x){const t=_fbType4(x);return t==='call'?'pc':t};
+/* ---- Enrolment: class and section ---- */
+const ENF={on:0};const _reqVis4=reqVisible;
+reqVisible=function(r){return _reqVis4(r)&&(!ENF.on||!r.sid||!stu(r.sid)||cspOk(ui.enc,stu(r.sid).sec))};
+const _viewEnr4=viewEnrolment;
+viewEnrolment=function(){ENF.on=1;let o;try{o=_viewEnr4()}finally{ENF.on=0}
+ const secs=[...new Set((S.requests||[]).filter(r=>stu(r.sid)).map(r=>stu(r.sid).sec))];
+ return cspHtml('en',ui.enc,secs)+o};
+/* ---- Academy attendance register ---- */
+ui.acR=ui.acR||{k:''};
+CSPR.acr={g:()=>ui.acR,m:1};ui.acR=Object.assign({coach:'',opt:'',cl:[],sc:[]},ui.acR||{});
+function acRegister(){
+ const[a,b]=rangeFor(ui.period,ui.date);const R=ui.acR;R.cl=R.cl||[];R.sc=R.sc||[];
+ const all=acClasses(a,b).filter(c=>acVis(c.sl).some(x=>x.id===c.opt));
+ const coaches=[...new Set(all.map(c=>c.coach).filter(Boolean))].sort();
+ const games=[...new Map(all.map(c=>[c.slot+'|'+c.opt,c.op.n+' · '+c.sl.name.replace(/^Academy \d · /,'')])).entries()].sort((p,q)=>p[1].localeCompare(q[1]));
+ const f=all.filter(c=>(!R.coach||c.coach===R.coach)&&(!R.opt||c.slot+'|'+c.opt===R.opt));
+ const by={};f.forEach(c=>{const k=c.slot+'|'+c.opt;(by[k]=by[k]||[]).push(c)});
+ const kidsOf=k=>{const[sl,op]=k.split('|');return acEnrolled(sl,op).filter(id=>stu(id))};
+ const secs=[...new Set(Object.keys(by).flatMap(kidsOf).map(id=>stu(id).sec))];
+ const so=(v,t,cur)=>`<option value="${h(v)}" ${v===cur?'selected':''}>${h(t)}</option>`;
+ let o=`<div class="cwho"><b>Academy attendance register</b><span>${h(dpLabel(a,b))}. Choose a coach, a game or a class.</span></div>`+periodRow()+
+  `<div class="row mb" style="gap:6px;flex-wrap:nowrap"><select data-acrf="coach" style="flex:1;min-width:0"><option value="">All coaches</option>${coaches.map(x=>so(x,x,R.coach)).join('')}</select><select data-acrf="opt" style="flex:1;min-width:0"><option value="">All games</option>${games.map(([k,t])=>so(k,t,R.opt)).join('')}</select></div>`+cspHtml('acr',R,secs);
+ const keys=Object.keys(by).sort((p,q)=>by[p][0].op.n.localeCompare(by[q][0].op.n));
+ if(!keys.length)return o+`<div class="card empty">No academy attendance found for this choice.</div>`;
+ const one=R.opt||keys.length===1;
+ const out=keys.slice(0,one?1:8).map(k=>{
+  const g=by[k].sort((p,q)=>p.date.localeCompare(q.date));const c0=g[0];
+  const kids=kidsOf(k).map(id=>stu(id)).filter(x=>cspOk(R,x.sec)).sort((p,q)=>String(p.sec).localeCompare(String(q.sec))||String(p.n).localeCompare(String(q.n)));
+  if(!kids.length)return'';
+  const oneSec=new Set(kids.map(x=>x.sec)).size<2;
+  const head=g.map(c=>`<th ${TH}>${cpDM(c.date)}<br><span style="font-weight:500;color:#889">${t12(c.sl.start)}</span></th>`).join('');
+  const rows=kids.map((x,i)=>{let P=0,n=0;const cells=g.map(c=>{const m=c.rec.marks[x.id];if(!m)return`<td ${TDC}><span style="color:#ccd">–</span></td>`;n++;if(m[0]==='P'||m[0]==='D')P++;return`<td ${TDC}><b style="color:${cpCol[m[0]]||'#445'};font-size:13px">${h(m[0])}</b></td>`}).join('');
+   return`<tr><td ${TDN}><span class="xs mut">${i+1}</span> ${h(x.n)}${oneSec?'':` <span class="xs mut">${h(x.sec||'')}</span>`}</td>${cells}<td ${TDC}><b style="font-size:12px">${P}/${n}</b></td><td ${TDC}><b style="font-size:12px;color:${n&&P*100/n<75?'#D93A4B':'#1E9E6A'}">${n?Math.round(P*100/n)+'%':'–'}</b></td></tr>`}).join('');
+  const coachNm=[...new Set(g.map(c=>c.coach).filter(Boolean))].join(', ');
+  return cpBlock('Attendance register',`${g.length} classes held · P present · A absent · S sick · L leave`,`<div class="xs mut" style="margin:-2px 0 8px"><b>${h(c0.op.n)}</b> · ${h(c0.sl.name)}${coachNm?' · Coach '+h(coachNm):''}${oneSec&&kids[0]?' · '+h(kids[0].sec):''}</div><div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:100%"><thead><tr><th ${TH} style="text-align:left;position:sticky;left:0;background:#fff;padding:6px 4px;font-size:11px;border-bottom:2px solid #1B3156">Name</th>${head}<th ${TH}>Present</th><th ${TH}>%</th></tr></thead><tbody>${rows}</tbody></table></div>`)}).join('');
+ return o+(out||`<div class="card empty">No children match this class.</div>`)+(!one&&keys.length>8?`<p class="xs mut">Showing 8 of ${keys.length} games. Choose a game or coach to see the rest.</p>`:'')}
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-acrf]');if(!t)return;ui.acR[t.dataset.acrf]=t.value;if(t.dataset.acrf!=='coach')ui.acR.cl=[],ui.acR.sc=[];render()},true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-acr]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();ui.acR.k=t.dataset.acr;render()},true);
+const _viewAcad4=viewAcademy;
+viewAcademy=function(){
+ if(ui.acT==='reg'){const adm=can.setup();const tabs=[['mark','Mark attendance'],['reg','Register'],['stu','Students & list'],...(adm?[['set','Slots & options']]:[])];
+  return`<div class="tabs">${tabs.map(([k,l])=>`<button class="${ui.acT===k?'on':''}" data-a="actab" data-t="${k}">${l}</button>`).join('')}</div>`+acRegister()}
+ return _viewAcad4().replace(/(data-t="mark">Mark attendance<\/button>)/,'$1<button class="" data-a="actab" data-t="reg">Register</button>')};
+const _vdash9=viewDashboard;
+viewDashboard=function(){
+ if(isCoachView()&&!ui._pdf){ui._pdf=1;try{if(!Object.values(S.sessions).some(x=>x.date===TODAY&&isMine(x))&&ui.period==='day')ui.period='week'}catch(e){}}
+ return _vdash9()};
+const _viewHist4=viewHistory;
+viewHistory=function(){
+ if(isCoachView()&&!ui.hs._c){ui.hs._c=1;const L=cxLanes();const ms=Object.values(S.sessions).filter(isMine);if(L.length&&!L.includes(ui.hs.lane)){ui.hs.lane=L[0];ui.hs.act=''}
+  const f=ms.find(x=>x.lane===ui.hs.lane);if(f&&f.targets&&f.targets[0])ui.hs.cls=String(secClass(f.targets[0]))}
+ return _viewHist4()};
+/* ===== end block 4 ===== */
 
 hubStart();
 
