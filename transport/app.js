@@ -1646,11 +1646,11 @@ function sbRegular(){const doc=lsbDoc(),kept=doc.kids||{},off=doc.off||{};const 
 async function lsbSave(fn){let cur=null;try{const r=await window.FIS_CALL('days',[[]]);const d=(r.docs||[]).find(x=>x.p==='config/ss-lsbreg');if(d)cur=d.j||{};else if(r.docs)cur={}}catch(e){}
   if(!cur)cur=JSON.parse(JSON.stringify(lsbDoc()));cur.kids=cur.kids||{};cur.off=cur.off||{};const next=fn(cur)||cur;next.ts=Date.now();await store.set('config/ss-lsbreg',next);return next}
 
-/* ===== SMART STUDY SESSION (27 Dec 2026) – Classes 1-9 stay-back study (like a coaching centre) =====
+/* ===== SMART STUDY SESSION (27 Dec 2026) – Classes 1-11 (10, 11 added 28 Dec) stay-back study (like a coaching centre) =====
    Roster per class: config/ss-smt_<class> {cls, kids:{id:{by,at,from,to,rm?}}, tests:{id:[{d,subj,les,test,max,mk,by,at}]}}
    Daily record per child: att/<date>/ss/smt_<kidId> {p:'P'|'A', hw:'D'|'N', from, to, by, at}
    Who can add / mark: Admin & management, Divyanshi, Sanjana, Sarita, Anita. Everyone else views. */
-const SMT_GRADES=()=>GRADES.filter(g=>/^\d+$/.test(String(ORD[g]))&&+ORD[g]>=1&&+ORD[g]<=9);
+const SMT_GRADES=()=>GRADES.filter(g=>/^\d+$/.test(String(ORD[g]))&&+ORD[g]>=1&&+ORD[g]<=11);
 const SMT_CLS=()=>CLASSES.filter(c=>SMT_GRADES().includes(c.split(' - ')[0]));
 const SMT_EDIT=['divyanshi','sanjana','sarita','anita'];
 function canSmt(){if(meRole()==='admin')return true;const st=meStaff();const n=(st?st.n:String(window.FIS_ME||'')).trim().toLowerCase().split(' ')[0];return SMT_EDIT.includes(n)}
