@@ -403,12 +403,28 @@ input.cwin,select.cwin{font:inherit;font-size:13px;border:1px solid #c7cfe2;bord
 .box .sl{font-size:10px;font-weight:600}
 .ih{padding:2px 0 4px;font-size:14px}
 .tlr{grid-template-columns:64px 1fr!important;padding:8px 12px!important}
-.tlb{display:grid!important;grid-template-columns:1fr auto;gap:6px!important;align-items:center}
-.tlb>*:not(.tlo){grid-column:1/-1}
-.tlb>input:first-child{grid-column:1/2}
-.tlo{grid-column:2/3;grid-row:1}
+.tlb{display:flex!important;flex-direction:column;gap:6px!important}
+.tlb>input:first-child{width:100%;font-weight:700;font-size:14px;box-sizing:border-box}
 .tlb textarea{min-height:36px}
 .legend{line-height:1.45}
+
+/* schedule → timeline, tasks */
+.tlact{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px 0}
+.tlsecs button.hs{box-shadow:inset 0 -3px 0 #1F7A52}
+.tlempty{padding:14px 12px;color:var(--mut);font-size:13px;line-height:1.5;border-top:1px solid var(--line)}
+.sbusy{display:flex;align-items:center;gap:10px;padding:14px 0}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid #E6E2D8;border-top-color:var(--navy);animation:sp 0.9s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.schwrap{overflow-x:auto;margin:0 -4px}
+.scht{border-collapse:collapse;min-width:100%}.scht th{background:var(--navy);color:#fff;font-size:12px;padding:6px;text-align:center}
+.scht td{border-bottom:1px solid var(--line);padding:4px;vertical-align:top}
+.schtm{white-space:nowrap}.schtm input{width:52px;font:inherit;font-size:13px;padding:6px 4px;border:1px solid #c7cfe2;border-radius:6px;text-align:center}.schtm span{margin:0 2px;color:var(--mut)}
+.scht textarea{width:100%;min-width:118px;font:inherit;font-size:13px;border:1px solid #c7cfe2;border-radius:6px;padding:5px;resize:vertical}
+.schopt{display:block;font-size:13px;margin:8px 0;line-height:1.45;padding-left:26px;position:relative}.schopt input{position:absolute;left:0;top:2px;width:18px;height:18px}
+.box.rv{background:#E8EEFB;border:2px solid #2F5BB5}.box.rv .sy{color:#2F5BB5}
+.tkadd input.ouin{width:100%;min-height:42px;border:1px solid #cfd6e4;border-radius:10px;padding:0 10px;font-size:15px;box-sizing:border-box}
+.tkchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tkc{min-width:44px;min-height:34px;border-radius:9px;border:1.5px solid #cfd6e4;background:#fff;font-weight:700;font-size:12.5px;color:#14254F}.tkc.on{background:var(--navy);border-color:var(--navy);color:#fff}
 </style>
 </head>
 <body>
@@ -420,6 +436,146 @@ input.cwin,select.cwin{font:inherit;font-size:13px;border:1px solid #c7cfe2;bord
 <nav id="tabs"></nav>
 <div class="wrap"><div id="msg"></div><div id="root"></div></div>
 
+<script>
+/* ===== Read a class schedule picture / PDF into a timeline (runs on the phone, no server) =====
+   SCHED.read(file, allowedSections, paths) -> {cls, secs:[..], slots:[{f:'08:30',t:'09:00'}], cells:{'7A':[text per slot]}, notest, subjects:[...], text}
+   Works on the FIS "CLASS 7 · MONDAY PLAN" style chart: a TIME column on the left (8:30–9:00 …),
+   section headers (7A 7B 7C) above, one coloured block per period. A block that spans several rows is copied to each row. */
+window.SCHED=(function(){
+  const TESS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const loaded={};
+  function load(src){if(loaded[src])return loaded[src];return loaded[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete loaded[src];rej(new Error('Could not load the reader — check the internet.'))};document.head.appendChild(s)})}
+  async function toCanvas(file,paths){
+    const W=1500;let c=document.createElement('canvas');
+    if(/pdf/i.test(file.type)||/\.pdf$/i.test(file.name||'')){
+      await load((paths&&paths.pdfjs)||PDFJS);pdfjsLib.GlobalWorkerOptions.workerSrc=(paths&&paths.pdfw)||PDFW;
+      const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;const pg=await pdf.getPage(1);
+      const v0=pg.getViewport({scale:1});const vp=pg.getViewport({scale:W/v0.width});c.width=vp.width;c.height=vp.height;
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;return c;
+    }
+    const url=URL.createObjectURL(file);
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Could not open that picture.'));i.src=url});
+    const sc=Math.min(3,W/img.width);c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);return c;
+  }
+  function wordsOf(d){
+    if(d.words&&d.words.length)return d.words;
+    const out=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>(l.words||[]).forEach(w=>out.push(w)))));return out;
+  }
+  const TRE=/^(\d{1,2})[:.;](\d{2})[-–—~−_]+(\d{1,2})[:.;](\d{2})/;
+  const h24=(h,m)=>{h=+h;if(h<7)h+=12;return String(h).padStart(2,'0')+':'+m};
+  const cen=b=>({x:(b.x0+b.x1)/2,y:(b.y0+b.y1)/2});
+  function parse(words,W,H,px,allowed,fullText){
+    const ws=words.filter(w=>w.text&&w.text.trim()).map(w=>({t:w.text.trim(),b:w.bbox,c:cen(w.bbox),cf:w.confidence||0}));
+    /* 1. time labels in the left column (8:30–9:00 …). Reading slips such as "1:00-1:30" for 11:00–11:30 or "12:30-1115"
+       are fixed by the order of the day: each period starts when the one before ends. The next table (far below) is left out. */
+    const TP=/^([\d%]{1,2})[:.;]([\d%]{2})[-–—~−_=]+([\d%]{1,2})[:.;%]?([\d%]{2})/;
+    const num=x=>+String(x).replace(/%/g,'1');
+    const cands=(h,m)=>{const out=[];[h,h+10,h>=10?h%10:-1].forEach(v=>{if(v<1)return;if(v>12)return;const vv=v<7?v+12:v;out.push(vv*60+m)});return out};
+    let labs=ws.filter(w=>w.b.x0<W*0.22&&TP.test(w.t.replace(/\s/g,''))).sort((a,b)=>a.c.y-b.c.y);
+    if(labs.length>2){const dy=[];for(let i=1;i<labs.length;i++)dy.push(labs[i].c.y-labs[i-1].c.y);
+      const med=dy.slice(0,6).sort((a,b)=>a-b)[Math.floor(Math.min(6,dy.length)/2)];
+      let n=1;while(n<labs.length&&dy[n-1]<med*2.4)n++;labs=labs.slice(0,n)}
+    const mm=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+    const rows=[];let prevT=null,prevF=7*60-1;
+    for(const w of labs){const m=w.t.replace(/\s/g,'').match(TP);const fc=cands(num(m[1]),num(m[2])),tc=cands(num(m[3]),num(m[4]));
+      let f=prevT!=null&&fc.indexOf(prevT)>=0?prevT:(fc.filter(v=>v>prevF).sort((a,b)=>a-b)[0]);
+      if(f==null&&prevT!=null)f=prevT;if(f==null)continue;
+      let t=tc.filter(v=>v>f).sort((a,b)=>a-b)[0];if(t==null)t=f+30;
+      rows.push({fm:f,tm:t,y:w.c.y,b:w.b});prevT=t;prevF=f}
+    for(let i=0;i<rows.length-1;i++){if(rows[i].tm>rows[i+1].fm)rows[i].tm=rows[i+1].fm}
+    rows.forEach(r=>{r.f=mm(r.fm);r.t=mm(r.tm)});
+    if(rows.length<2)throw new Error('Could not find the TIME column in this picture.');
+    /* a time row the reader missed: the gap in the times shows it (11:00–11:30 … 12:00–12:30 → 11:30–12:00) */
+    for(let i=rows.length-1;i>0;i--){const a=rows[i-1],z=rows[i];if(a.t<z.f)rows.splice(i,0,{f:a.t,t:z.f,y:(a.y+z.y)/2,b:{x0:0,x1:0,y0:0,y1:0},ins:1})}
+    const timeRight=Math.max(...rows.filter(r=>!r.ins).map(r=>r.b.x1))+4;
+    const gap=(rows[rows.length-1].y-rows[0].y)/(rows.length-1);
+    let top=rows[0].y-gap*0.75;const bottom=rows[rows.length-1].y+gap*0.75;
+    /* 2. class + section headers above the first row */
+    const cm=(fullText||'').match(/CLASS\s*[-–]?\s*(\d{1,2})/i);let cls=cm?cm[1]:'';
+    let heads=ws.filter(w=>w.c.y<top&&w.c.y>top-gap*4&&w.b.x0>=timeRight-6&&/^\d{1,2}[A-C]$/.test(w.t.replace(/[^0-9A-C]/g,'')))
+      .map(w=>({s:w.t.replace(/[^0-9A-C]/g,''),x:w.c.x,y:w.c.y}));
+    if(heads.length){const yb=Math.max(...heads.map(h=>h.y));heads=heads.filter(h=>Math.abs(h.y-yb)<gap*0.6)}
+    /* the header row (TIME · 7A Swati · 7B …) ends a little above the first period: keep teacher names out of the table */
+    const tw=ws.find(w=>/^TIME$/i.test(w.t)&&w.c.y<rows[0].y&&w.b.x0<W*0.22);
+    const hy=tw?tw.c.y:(heads.length?Math.max(...heads.map(h=>h.y)):null);
+    if(hy!=null){const hb=ws.filter(w=>w.c.y>hy-4&&w.c.y<rows[0].y-gap*0.45&&w.b.x0>=timeRight-6).reduce((m,w)=>Math.max(m,w.b.y1),hy);top=Math.max(top,hb+2)}
+    if(!cls&&heads.length)cls=heads[0].s.replace(/[A-C]$/,'');
+    let cols;
+    const mine=(allowed||[]).filter(s=>cls&&s.replace(/[A-C]$/,'')===cls);
+    if(heads.length&&(!mine.length||heads.length===mine.length)){heads.sort((a,b)=>a.x-b.x);cols=heads.map(h=>({s:h.s,x:h.x}))}
+    else if(mine.length){const w=(W-timeRight)/mine.length;cols=mine.map((s,i)=>({s,x:timeRight+w*(i+.5)}))}
+    else throw new Error('Could not find the class sections (like 7A 7B 7C) in this picture.');
+    cols.forEach((c,i)=>{c.l=i?(cols[i-1].x+c.x)/2:timeRight;c.r=i<cols.length-1?(c.x+cols[i+1].x)/2:W});
+    /* 3. coloured blocks: in each column, rows joined by the same colour with no gap between them are one period */
+    const same=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2])<30;
+    const white=a=>a[0]>246&&a[1]>246&&a[2]>246;
+    const sx=ci=>cols[ci].l+(cols[ci].r-cols[ci].l)*0.1;
+    const joined=(ri,ci)=>{const x=sx(ci),a=rows[ri].y,z=rows[ri+1].y,c0=px(x,a);if(white(c0))return false;for(let y=a;y<=z;y+=2){if(!same(px(x,y),c0))return false}return true};
+    const blk=cols.map((c,ci)=>{const id=[0];for(let ri=1;ri<rows.length;ri++)id.push(joined(ri-1,ci)?id[ri-1]:ri);return id});
+    /* every other word goes to its nearest row, its column and that row's block */
+    const grid=rows.map(()=>cols.map(()=>[]));
+    const used=new Set(rows.map(r=>r.b));
+    ws.forEach(w=>{if(used.has(w.b)||w.c.y<=top||w.c.y>bottom||w.c.x<timeRight)return;
+      let ri=0,bd=1e9;rows.forEach((r,i)=>{const d=Math.abs(r.y-w.c.y);if(d<bd){bd=d;ri=i}});
+      const ci=cols.findIndex(c=>w.c.x>=c.l&&w.c.x<c.r);if(ci<0)return;grid[blk[ci][ri]][ci].push(w)});
+    const txt=l=>l.sort((a,b)=>(Math.abs(a.c.y-b.c.y)<12?a.c.x-b.c.x:a.c.y-b.c.y)).map(w=>w.t).join(' ')
+      .replace(/[|‘’`'“”]+/g,'').replace(/\s*[·•]\s*/g,' · ').replace(/\s+/g,' ').replace(/(^|\s)[^A-Za-z0-9\s(]{1,2}(?=\s|$)/g,' ').replace(/\s+/g,' ').replace(/^[-–·:;.,=\s]+|[-–·:;,=\s]+$/g,'').trim();
+    /* bold letters are sometimes read twice ("Maths: aths: L-2 L- Exp. xp."): drop a word that repeats its neighbour */
+    const dedupe=t=>{const k=t.split(' ');return k.filter((w,i)=>{if(/^[a-z]$/.test(w))return false;const p=k[i-1]||'',n=k[i+1]||'';
+      return !((p.length>w.length&&p.indexOf(w)>=0)||(n.length>w.length&&n.indexOf(w)===0&&w.length<=2))}).join(' ')};
+    const conf=grid.map(r=>r.map(l=>l.length?l.reduce((a,w)=>a+(w.cf||0),0)/l.length:0));
+    const cell=grid.map(r=>r.map(l=>{const t=dedupe(txt(l));return t.length<2?'':t}));
+    for(let ci=0;ci<cols.length;ci++)for(let ri=0;ri<rows.length;ri++){const b=blk[ci][ri];if(b!==ri){cell[ri][ci]=cell[b][ci];conf[ri][ci]=conf[b][ci]}}
+    /* 4. a block covering several rows: copy its text into the empty rows with the same colour */
+    const col=(ri,ci)=>px(sx(ci),rows[ri].y);
+    for(let ci=0;ci<cols.length;ci++){let ch=true;while(ch){ch=false;
+      for(let ri=0;ri<rows.length;ri++){if(cell[ri][ci])continue;const me=col(ri,ci);if(white(me))continue;
+        for(const n of [ri-1,ri+1]){if(n<0||n>=rows.length||!cell[n][ci])continue;if(same(me,col(n,ci))){cell[ri][ci]=cell[n][ci];ch=true;break}}}}}
+    const secs=cols.map(c=>c.s);const cells={},confs={};secs.forEach((s,i)=>{cells[s]=rows.map((r,ri)=>cell[ri][i]);confs[s]=rows.map((r,ri)=>conf[ri][i])});
+    const all=(fullText||'')+' '+cell.flat().join(' ');
+    const subjects=[];[['oscomp',/computer\s*lab/i],['osskill',/skill\s*course/i],['osart',/\bart\b/i],['oslib',/library/i],['osfl',/french|german|foreign/i]].forEach(([k,re])=>{if(re.test(cell.flat().join(' ')))subjects.push(k)});
+    return {cls,secs,slots:rows.map(r=>({f:r.f,t:r.t})),cells,confs,notest:/no\s*test\s*today/i.test(all),subjects};
+  }
+  async function read(file,allowed,paths,onStep){
+    onStep&&onStep('Opening the file…');
+    const c=await toCanvas(file,paths);
+    onStep&&onStep('Loading the reader (first time can take ~20 s)…');
+    await load((paths&&paths.tess)||TESS);
+    const wk=await Tesseract.createWorker('eng',1,Object.assign({},paths&&paths.worker?{workerPath:paths.worker,corePath:paths.core,langPath:paths.lang}:{}));
+    onStep&&onStep('Reading the schedule…');
+    const ctx=c.getContext('2d',{willReadFrequently:true});const px=(x,y)=>{const p=ctx.getImageData(Math.round(x),Math.round(y),1,1).data;return [p[0],p[1],p[2]]};
+    const variant=mode=>{const g=document.createElement('canvas');g.width=c.width;g.height=c.height;const gx=g.getContext('2d',{willReadFrequently:true});gx.drawImage(c,0,0);
+      const im=gx.getImageData(0,0,g.width,g.height),D=im.data,GW=g.width,GH=g.height,gr=new Float32Array(GW*GH);
+      for(let i=0,j=0;j<GW*GH;i+=4,j++)gr[j]=0.3*D[i]+0.59*D[i+1]+0.11*D[i+2];
+      if(mode==='grey'){for(let j=0;j<GW*GH;j++){const o=Math.max(0,Math.min(255,Math.round((gr[j]-40)*255/195)));D[j*4]=D[j*4+1]=D[j*4+2]=o}}
+      else{ /* local (adaptive) threshold: text is darker than the colour of its own block, whatever that colour is */
+        const I=new Float64Array((GW+1)*(GH+1));
+        for(let y=0;y<GH;y++){let rs=0;for(let x=0;x<GW;x++){rs+=gr[y*GW+x];I[(y+1)*(GW+1)+x+1]=I[y*(GW+1)+x+1]+rs}}
+        const R=Math.max(12,Math.round(GW/60));
+        for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const x0=Math.max(0,x-R),x1=Math.min(GW,x+R+1),y0=Math.max(0,y-R),y1=Math.min(GH,y+R+1);
+          const m=(I[y1*(GW+1)+x1]-I[y0*(GW+1)+x1]-I[y1*(GW+1)+x0]+I[y0*(GW+1)+x0])/((x1-x0)*(y1-y0));
+          const o=gr[y*GW+x]<m-18?0:255;const i=(y*GW+x)*4;D[i]=D[i+1]=D[i+2]=o}}
+      gx.putImageData(im,0,0);return g};
+    const res=[];
+    try{for(const mode of ['adapt','grey']){
+      onStep&&onStep(mode==='adapt'?'Reading the schedule…':'Checking the reading…');
+      const d=(await wk.recognize(variant(mode),{},{text:true,blocks:true})).data;
+      try{const r=parse(wordsOf(d),c.width,c.height,px,allowed,d.text||'');r.text=d.text||'';res.push(r)}catch(e){res.push({err:e})}}}
+    finally{try{await wk.terminate()}catch(e){}}
+    const ok=res.filter(r=>!r.err);if(!ok.length)throw res[0].err;
+    ok.sort((a,b)=>b.slots.length-a.slots.length);const r=ok[0];
+    /* the second reading wins a cell when it is clearer (same rows and sections) */
+    ok.slice(1).forEach(o=>{if(o.slots.map(x=>x.f+x.t).join()!==r.slots.map(x=>x.f+x.t).join())return;
+      r.secs.forEach(sec=>{if(!o.cells[sec])return;r.cells[sec].forEach((t,i)=>{const t2=o.cells[sec][i];if(t2&&(!t||o.confs[sec][i]>r.confs[sec][i]+3)){r.cells[sec][i]=t2;r.confs[sec][i]=o.confs[sec][i]}})});
+      r.notest=r.notest||o.notest;o.subjects.forEach(k=>{if(r.subjects.indexOf(k)<0)r.subjects.push(k)})});
+    delete r.confs;return r;
+  }
+  return {read,parse};
+})();
+</script>
 <script>
 /* ================= CONFIG ================= */
 const secList=(cls,letters)=>{const o=[];cls.forEach(c=>[...letters].forEach(l=>o.push(c+l)));return o};
@@ -492,9 +648,8 @@ B('dpup'),B('att'),
  {id:'p_lessoninsp',name:'Lesson Inspection',multi:1},{id:'p_learninginsp',name:'Learning Inspection',multi:1},{id:'p_tor',name:'Teaching Observation Report',rem:'n',multi:1}]},
 B('admin'),
 {id:'plact',name:'Activity',time:null,items:[
- {id:'p_cupboard',name:'Class Cupboard'},{id:'p_folder',name:'Class Folder'},{id:'p_display',name:'Class Display'},
- {id:'p_weeklysub',name:'Weekly Submission'},{id:'p_leftover',name:'Leftover Checked Assignment'},{id:'p_diststatus',name:'Distribution Status'},
- {id:'p_record',name:'Record Register',rem:'n'}]},
+ {id:'p_cupboard',name:'Class Cupboard'},{id:'p_display',name:'Class Display'},
+ {id:'p_weeklysub',name:'Weekly Submission'},{id:'p_leftover',name:'Leftover Checked Assignment'},{id:'p_diststatus',name:'Distribution Status'}]},
 {id:'plrounds',name:'PL Rounds',time:'11:30',items:[
  {id:'p_stayback',name:'Stayback'},{id:'p_lunchann',name:'PL Announcement'},{id:'p_distround',name:'Distribution Round'},
  {id:'p_club10',name:'Club 10'},{id:'p_stationery',name:'Stationery'},{id:'p_bookreading',name:'Book Reading'},{id:'p_acadmot',name:'Academic Motivation'}]},
@@ -550,6 +705,8 @@ const WKROWS=WEEKLY.map(w=>({key:'wk-'+w[0],item:{},label:w[1],block:WKBLOCK,mod
 const WEROWS=WEEKEND.map(w=>({key:'wk-'+w[0],item:{},label:w[1],block:WEBLOCK,mode:'wk',rem:1,kind:'',sub:false}));
 WKROWS.concat(WEROWS).forEach(r=>ROWMAP[r.key]=r);
 TLSLOTS.forEach(t=>{ROWMAP[t.key]={key:t.key,item:{tl:1},label:'',block:TLBLOCK,mode:'dp',rem:1,kind:'',sub:false,tl:1}});
+/* periods from an attached class schedule start at any 5-minute mark (8:30, 12:30, 1:15 …) */
+for(let m=7*60;m<18*60;m+=5){const k='tl'+String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0');if(!ROWMAP[k])ROWMAP[k]={key:k,item:{tl:1},label:'',block:TLBLOCK,mode:'dp',rem:1,kind:'',sub:false,tl:1}}
 const wkRowsFor=mode=>mode==='de'?WEROWS:WKROWS;
 const DAYN=['Mon','Tue','Wed','Thu','Fri','Sat'];
 const secsOf=(pl,r)=>((r.mode==='dp'&&!r.item.one)||r.item.sec)?pl.sections:['x'];
@@ -571,7 +728,7 @@ const docId=(pl,mode,date)=>pl+'_'+mode+'_'+date;
 function curWk(){const n=new Date();if(n.getDay()===0){const y=new Date(n);y.setDate(y.getDate()-1);return ds(mondayOf(y))}return ds(mondayOf(n))}
 
 /* ================= STATE ================= */
-const S={who:'',me:null,token:'',view:null,users:null,busy:false,tab:'dash',mode:'dp',wk:null,date:null,docs:{},times:{},conn:'init',openRem:{},editTime:null,dirty:false,tcTab:'nd',rep:{pl:null,kind:'week'}};
+const S={tkSel:{},who:'',me:null,token:'',view:null,users:null,busy:false,tab:'dash',mode:'dp',wk:null,date:null,docs:{},times:{},conn:'init',openRem:{},editTime:null,dirty:false,tcTab:'nd',rep:{pl:null,kind:'week'}};
 const DET={};const detOpen=(k,def)=>k in DET?DET[k]:def;
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.k)DET[d.dataset.k]=d.open},true);
 try{S.token=localStorage.getItem('pmplan_token')||'';S.me=JSON.parse(localStorage.getItem('pmplan_me')||'null');if(S.me)S.who=S.me.id}catch(e){}
@@ -879,6 +1036,7 @@ function render(force){
   if(!S.me){root.innerHTML=loginHTML();return}
   if(S.view==='pw'){root.innerHTML=pwHTML();return}
   if(S.view==='logins'){root.innerHTML=loginsHTML();return}
+  if(S.view==='sched'){root.innerHTML=schedHTML();return}
   if(S.view==='eod'&&window.EOD){const sc=window.scrollY;root.innerHTML=`<div class="noprint">${strip()}</div>`+EOD.html();window.scrollTo(0,sc);setTimeout(()=>EOD.after(),30);return}
   if(S.view==='seg'&&window.SEG){const sc=window.scrollY;root.innerHTML=`<div class="noprint">${strip()}</div>`+SEG.html();window.scrollTo(0,sc);setTimeout(()=>SEG.after(),30);return}
   if(S.view==='report'){const sc=window.scrollY;root.innerHTML=`<div class="noprint">${strip()}</div>`+reportHTML();window.scrollTo(0,sc);return}
@@ -969,7 +1127,7 @@ function blocksHTML(pl,doc,editable){
     const info=blockInfo(doc,pl,b,S.date);
     const timeTxt=info.due?fmt12(info.due):'No fixed time';
     h+=`<div class="blk ${info.cls==='Overdue'?'over':''}"><div class="bh"><span class="bn">${esc(b.name)}${b.tag?`<small>${esc(b.tag)}</small>`:''}</span><span class="st ${info.cls}">${info.st}</span>`+
-      (info.due||isSenior()?`<button class="tm-chip" ${isSenior()?`data-act="edittime" data-b="${b.id}"`:'disabled style="opacity:1"'}>⏰ ${timeTxt}${isSenior()?' ✎':''}</button>`:'')+`<span class="bpc">${info.c.pct}%</span></div>`;
+      `<span class="bpc">${info.c.pct}%</span></div>`;
     if(S.editTime===b.id&&isSenior()){
       h+=`<div class="timed">Due time: <input type="time" id="tin" value="${info.due||'12:00'}"><button data-act="savetime" data-b="${b.id}">Save</button><button class="sec" data-act="notime" data-b="${b.id}">No fixed time</button>${b.time?`<button class="sec" data-act="deftime" data-b="${b.id}">Reset (${fmt12(b.time)})</button>`:''}<button class="sec" data-act="canceltime">Cancel</button></div>`;
     }
@@ -985,6 +1143,7 @@ function blocksHTML(pl,doc,editable){
     });
     if(b.updates)h+=ownUpdHTML(pl,doc,editable);
     h+='</div>';
+    if(b.id==='dpup'&&S.mode==='dp')h+=tasksHTML(pl,editable);
   });
   return h;
 }
@@ -1001,8 +1160,8 @@ function upListHTML(pl,editable){
   return `<div class="uplist">`+f.map(x=>`<div class="upf"><a href="${esc(x.url)}" target="_blank" rel="noopener">${/pdf/i.test(x.type)?'📄':/video/i.test(x.type)?'🎬':'🖼'} ${esc(x.name)}</a><span class="muted">${esc((x.by||'').split(' ')[0])}${x.at?' · '+fmtT(x.at):''}</span>${editable?`<button class="mini" data-act="updel" data-pl="${pl.id}" data-k="${x.k}">Remove</button>`:''}</div>`).join('')+`</div>`;
 }
 function remSet(plId,mode,key,x){const id=docId(plId,mode,S.date);const doc=ensureDoc(id,plId,mode,S.date);const e={x:x,by:whoName(),at:Date.now()};doc.rem[key]=e;persist(id,{rem:{[key]:e}})}
-function upPick(plId){if(!canAct(plId))return;const i=document.createElement('input');i.type='file';i.accept='application/pdf,image/*,video/*';i.onchange=()=>{if(i.files&&i.files[0])upSend(plId,i.files[0])};i.click()}
-function upSend(plId,file){
+function upPick(plId){if(!canAct(plId))return;const i=document.createElement('input');i.type='file';i.accept='application/pdf,image/*,video/*';i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return;upSend(plId,f);if(/^image\//.test(f.type)||/pdf/i.test(f.type))schedRun(plId,f)};i.click()}
+function upSend(plId,file,quiet){
   if(file.size>UP_MAX){showMsg('File is too big — keep it under 20 MB.');return}
   const date=S.date;showOk('Uploading '+file.name+' …');
   const rd=new FileReader();
@@ -1029,6 +1188,31 @@ function ownUpdHTML(pl,doc,editable){
 function ouAdd(plId){if(!canAct(plId))return;const el=document.getElementById('ou_'+plId);const t=((el&&el.value)||'').replace(/\|/g,' ').trim().slice(0,80);if(!t)return;remSet(plId,'de','_u'+uidS()+'__x',t+'|D');render(true)}
 function ouTick(plId,k){if(!canAct(plId))return;const u=ownUpd(plId,S.date).find(x=>x.k===k);if(!u)return;remSet(plId,'de',k,u.t+'|'+(u.s==='D'?'':'D'));render(true)}
 function ouDel(plId,k){if(!canAct(plId))return;remSet(plId,'de',k,'');render(true)}
+/* ---- Tasks (Day Plan): type a task, allocate classes, then mark each class ✓ Done or R Reviewed ----
+   Kept as remark "_k<id>__x" = {"t":"…","s":["7A","7B"],"st":{"7A":"D","7B":"R"},"c":created} in the day's Day Plan record. Not in the %. */
+function myTasks(plId,date){const d=S.docs[docId(plId,'dp',date)];if(!d||!d.rem)return [];
+  return Object.keys(d.rem).filter(k=>/^_k[a-z0-9]+__x$/.test(k)&&d.rem[k].x).map(k=>{let v=null;try{v=JSON.parse(d.rem[k].x)}catch(e){}
+    return v&&v.t?{k:k,t:v.t,s:v.s||[],st:v.st||{},c:v.c||d.rem[k].at||0,by:v.by||d.rem[k].by||''}:null}).filter(Boolean).sort((a,b)=>a.c-b.c)}
+const TKN={'':'D',D:'R',R:''};
+function tasksHTML(pl,editable){
+  const L=myTasks(pl.id,S.date);const sel=(S.tkSel&&S.tkSel[pl.id])||[];
+  let nT=0,nD=0;L.forEach(t=>{const ss=t.s.length?t.s:['x'];ss.forEach(x=>{nT++;if(t.st[x])nD++})});
+  let h=`<div class="blk"><div class="bh"><span class="bn">Tasks<small>type a task, choose the classes, then mark ✓ Done or R Reviewed</small></span><span class="bpc">${nD}/${nT}</span></div>`;
+  if(!L.length)h+=`<div class="item"><div class="muted">No task added for today.</div></div>`;
+  L.forEach(t=>{const ss=t.s.length?t.s:['x'];
+    h+=`<div class="item"><div class="row ${t.s.length?'':'de'}"><div class="rl"><span class="lbl"><b>${esc(t.t)}</b>${t.by?` <span class="muted">· ${esc(t.by.split(' ')[0])}</span>`:''}</span><span class="rb">${editable?`<button class="mini" data-act="tkdel" data-pl="${pl.id}" data-k="${t.k}">Remove</button>`:''}</span></div><div class="boxes">`+
+      ss.map(x=>{const v=t.st[x]||'';return `<button class="box ${v==='D'?'d':v==='R'?'rv':''} ${editable?'':'ro'}" data-act="tktick" data-pl="${pl.id}" data-k="${t.k}" data-sec="${x}"><span class="sl">${x==='x'?'':esc(x)}</span><span class="sy">${v==='D'?'✓':v==='R'?'R':'·'}</span><span class="tm">${v==='D'?'Done':v==='R'?'Rev.':''}</span></button>`}).join('')+`</div></div></div>`});
+  if(editable)h+=`<div class="item tkadd"><input class="ouin" id="tk_${pl.id}" placeholder="e.g. Review 7B notebooks · Observe 8A Science" autocomplete="off" maxlength="120">`+
+    `<div class="tkchips"><span class="muted">Classes:</span>`+pl.sections.map(x=>`<button class="tkc ${sel.indexOf(x)>=0?'on':''}" data-act="tksel" data-pl="${pl.id}" data-v="${x}">${esc(x)}</button>`).join('')+`</div>`+
+    `<div class="muted" id="tkn_${pl.id}" style="margin:4px 0 8px">${sel.length?sel.length+' class'+(sel.length>1?'es':'')+' chosen':'No class chosen = one tick for the whole task'}</div><button class="btn2 sm" data-act="tkadd" data-pl="${pl.id}">＋ Add task</button></div>`;
+  return h+`</div>`;
+}
+function tkSave(plId,k,o){remSet(plId,'dp',k,JSON.stringify(o));render(true)}
+function tkAdd(plId){if(!canAct(plId))return;const el=document.getElementById('tk_'+plId);const t=((el&&el.value)||'').trim().slice(0,120);if(!t){showMsg('Type the task first.');return}
+  const sel=((S.tkSel&&S.tkSel[plId])||[]).slice();const pl=plOf(plId);
+  tkSave(plId,'_k'+uidS()+'__x',{t:t,s:pl.sections.filter(x=>sel.indexOf(x)>=0),st:{},c:Date.now(),by:whoName()});S.tkSel[plId]=[];render(true)}
+function tkTick(plId,k,sec){if(!canAct(plId))return;const t=myTasks(plId,S.date).find(x=>x.k===k);if(!t)return;t.st[sec]=TKN[t.st[sec]||''];if(!t.st[sec])delete t.st[sec];tkSave(plId,k,{t:t.t,s:t.s,st:t.st,c:t.c,by:t.by})}
+function tkDel(plId,k){if(!canAct(plId))return;remSet(plId,'dp',k,'');render(true)}
 
 /* ================= CLASS NOT APPLICABLE (per person, per day) =================
    Remark "_na__x" = "6A,7B" in that day's Day Plan record. A class marked NA counts as NA in every Day Plan and
@@ -1090,14 +1274,28 @@ function confirmDel(t){if(t.dataset.arm)return true;t.dataset.arm=1;const o=t.te
 
 /* ---------- Class Timeline: pick a section, then each half hour: activity · Observed (time) · remark ---------- */
 const fmtM=m=>{const h=Math.floor(m/60),mm=m%60;return (h%12||12)+':'+pad(mm)};
+/* The timeline comes from the attached class schedule: periods per section are kept in remark "_tls__x"
+   = {"7A":"08:30-09:00,09:00-10:00,…"} and each period's activity in tl<HHMM>__<sec>.a (same place as typed activities). */
+const tlKey=m=>'tl'+String(Math.floor(m/60)).padStart(2,'0')+String(m%60).padStart(2,'0');
+const hm2m=x=>{const a=String(x).split(':');return +a[0]*60+ +a[1]};
+function tlSched(doc){const e=doc&&doc.rem&&doc.rem['_tls__x'];if(!e||!e.x)return {};try{return JSON.parse(e.x)||{}}catch(x){return {}}}
+function tlSlots(doc,sec){
+  const sc=tlSched(doc)[sec];
+  if(sc)return sc.split(',').filter(Boolean).map(p=>{const q=p.split('-');const a=hm2m(q[0]),b=hm2m(q[1]);return {key:tlKey(a),from:a,to:b}});
+  const has=doc&&TLSLOTS.some(t=>{const e=doc.rem&&doc.rem[t.key+'__'+sec];const c=doc.cells&&doc.cells[t.key+'__'+sec];return (e&&(String(e.a||'').trim()||String(e.x||'').trim()))||(c&&c.obs&&c.obs.length)});
+  return has?TLSLOTS:[];   // older days kept their half-hour rows
+}
 function timelineHTML(pl,doc,editable){
   const sec=pl.sections.indexOf(S.tlSec)>=0?S.tlSec:pl.sections[0];
-  const today=S.date===todayStr();const nm=nowMin();
-  let filled=0,obs=0;pl.sections.forEach(x=>TLSLOTS.forEach(t=>{const e=doc&&doc.rem[t.key+'__'+x];const c=doc&&doc.cells[t.key+'__'+x];if(e&&(String(e.a||'').trim()||String(e.x||'').trim()))filled++;if(c&&c.obs&&c.obs.length)obs++}));
-  const dpf=upFiles(pl.id,S.date);
-  let h=(dpf.length?`<div class="card tldp"><b>📎 Today’s Day Plan</b>${upListHTML(pl,false)}</div>`:'')+`<div class="blk"><div class="bh"><span class="bn">Class Timeline<small>every half hour · ${fmt12('08:00')} – ${fmt12('14:30')}</small></span><span class="bpc">${obs} observed · ${filled} noted</span></div>`;
-  h+=`<div class="tlsecs">Section:`+pl.sections.map(x=>`<button data-act="tlsec" data-v="${x}" class="${x===sec?'on':''}">${esc(x)}</button>`).join('')+`</div>`;
-  TLSLOTS.forEach(t=>{
+  const today=S.date===todayStr();const nm=nowMin();const sch=tlSched(doc);
+  let filled=0,obs=0;pl.sections.forEach(x=>tlSlots(doc,x).forEach(t=>{const e=doc&&doc.rem[t.key+'__'+x];const c=doc&&doc.cells[t.key+'__'+x];if(e&&(String(e.a||'').trim()||String(e.x||'').trim()))filled++;if(c&&c.obs&&c.obs.length)obs++}));
+  const dpf=upFiles(pl.id,S.date);const nSch=pl.sections.filter(x=>sch[x]).length;
+  let h=(dpf.length?`<div class="card tldp"><b>📎 Today’s Day Plan</b>${upListHTML(pl,false)}</div>`:'')+`<div class="blk"><div class="bh"><span class="bn">Class Timeline<small>built from the attached class schedule · ${nSch} of ${pl.sections.length} classes</small></span><span class="bpc">${obs} observed · ${filled} noted</span></div>`;
+  if(editable)h+=`<div class="tlact"><button class="btn2 sm" data-act="schedpick" data-pl="${pl.id}">📎 Attach class schedule</button><button class="mini" data-act="schededit" data-pl="${pl.id}" data-v="${sec}">✎ Edit ${esc(sec)} timeline</button></div>`;
+  h+=`<div class="tlsecs">Section:`+pl.sections.map(x=>`<button data-act="tlsec" data-v="${x}" class="${x===sec?'on':''} ${sch[x]?'hs':''}">${esc(x)}</button>`).join('')+`</div>`;
+  const slots=tlSlots(doc,sec);
+  if(!slots.length)h+=`<div class="tlempty">No timeline for <b>${esc(sec)}</b> yet. ${editable?'Tap <b>📎 Attach class schedule</b> and choose the class plan (picture or PDF): the periods and subjects are read from it and you check them before saving.':'It appears here once the class schedule is attached.'}</div>`;
+  slots.forEach(t=>{
     const key=t.key+'__'+sec;const e=(doc&&doc.rem[key])||{};const c=doc&&doc.cells[key];const o=c&&c.obs&&c.obs.length?c.obs[0]:0;
     const isNow=today&&nm>=t.from&&nm<t.to,past=today&&nm>=t.to;
     h+=`<div class="tlr ${isNow?'now':''} ${past?'past':''}"><div class="tlt">${fmtM(t.from)} – ${fmtM(t.to)}${isNow?'<small>NOW</small>':''}</div><div class="tlb">`+
@@ -1107,12 +1305,66 @@ function timelineHTML(pl,doc,editable){
   });
   return h+`</div>`;
 }
+/* ---------- Attach class schedule → read it → check screen → timeline ---------- */
+const normT=v=>{const m=String(v||'').trim().match(/^(\d{1,2})[:.](\d{2})$/);if(!m)return '';let h=+m[1];if(h<7)h+=12;if(h>23||+m[2]>59)return '';return String(h).padStart(2,'0')+':'+m[2]};
+function schedPick(plId){if(!canAct(plId))return;const i=document.createElement('input');i.type='file';i.accept='application/pdf,image/*';i.onchange=()=>{const f=i.files&&i.files[0];if(f){upSend(plId,f,true);schedRun(plId,f)}};i.click()}
+async function schedRun(plId,file){
+  const pl=plOf(plId);S.sched={pl:plId,step:'Starting…',file:file.name};S.view='sched';render(true);window.scrollTo(0,0);
+  try{
+    if(!window.SCHED)throw new Error('The schedule reader did not load. Reload the page and try again.');
+    const r=await SCHED.read(file,pl.sections,window.SCHED_PATHS,st=>{if(S.sched&&S.sched.pl===plId&&!S.sched.slots){S.sched.step=st;if(S.view==='sched')render(true)}});
+    const secs=r.secs.filter(x=>pl.sections.indexOf(x)>=0);
+    if(!secs.length)throw new Error('This schedule is for '+r.secs.join(', ')+', not for '+pl.name+'’s classes.');
+    S.sched={pl:plId,file:file.name,secs,slots:r.slots.map(x=>({f:x.f,t:x.t})),cells:secs.reduce((o,x)=>(o[x]=r.cells[x].slice(),o),{}),notest:r.notest,subjects:r.subjects||[],useTest:!!r.notest,useSub:(r.subjects||[]).length>0};
+  }catch(e){S.sched={pl:plId,file:file.name,err:(e&&e.message)||String(e)}}
+  if(S.view==='sched')render(true);
+}
+function schedEdit(plId,sec){
+  if(!canAct(plId))return;const pl=plOf(plId);const doc=getDoc(pl,'dp',S.date);const cls=sec.replace(/[A-Z]$/,'');
+  const secs=pl.sections.filter(x=>x.replace(/[A-Z]$/,'')===cls);
+  let base=tlSlots(doc,sec);if(!base.length){const o=secs.find(x=>tlSlots(doc,x).length);base=o?tlSlots(doc,o):[]}
+  const slots=base.length?base.map(t=>({f:mm2(t.from),t:mm2(t.to)})):[{f:'08:30',t:'09:00'}];
+  const cells={};secs.forEach(x=>{cells[x]=slots.map(t=>{const e=doc&&doc.rem[tlKey(hm2m(t.f))+'__'+x];return (e&&e.a)||''})});
+  S.sched={pl:plId,file:'',secs,slots,cells,notest:false,subjects:[],useTest:false,useSub:false,manual:1};S.view='sched';render(true);window.scrollTo(0,0);
+}
+const mm2=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const SUBN={oscomp:'Computer Lab',osskill:'Skill Course',osart:'Art',oslib:'Library',osfl:'Foreign Language'};
+function schedHTML(){
+  const D=S.sched;if(!D)return '';const pl=plOf(D.pl);
+  let h=`<div class="card"><h3>Class schedule → Class Timeline <span class="muted" style="font-weight:400">· ${esc(pl.name)}</span></h3>`;
+  if(D.err)return h+`<div class="notice bad">${esc(D.err)}</div><div class="muted" style="margin-bottom:8px">Try a clearer picture (the whole chart, straight, not cut off), or type the timeline in yourself.</div><div class="repbar"><button class="go" data-act="schedblank">✎ Type it in</button><button data-act="closeview">Close</button></div></div>`;
+  if(!D.slots)return h+`<div class="sbusy"><span class="spin"></span><b>${esc(D.step||'Reading…')}</b></div><div class="muted">${esc(D.file||'')} · keep this screen open.</div><div class="repbar" style="margin-top:10px"><button data-act="closeview">Cancel</button></div></div>`;
+  h+=`<div class="muted" style="margin-bottom:8px">${D.manual?'Change the periods or subjects, then Save.':'Read from <b>'+esc(D.file)+'</b>. Check every cell and fix anything wrong, then Save.'} Time is written like 8:30 (1:15 means afternoon).</div>`;
+  h+=`<div class="schwrap"><table class="scht"><tr><th>Time</th>${D.secs.map(x=>`<th>${esc(x)}</th>`).join('')}<th></th></tr>`+
+    D.slots.map((t,i)=>`<tr><td class="schtm"><input class="schin" data-k="f" data-i="${i}" value="${esc(t.f)}" inputmode="numeric"><span>–</span><input class="schin" data-k="t" data-i="${i}" value="${esc(t.t)}" inputmode="numeric"></td>`+
+      D.secs.map(x=>`<td><textarea class="schin" rows="2" data-k="c" data-s="${x}" data-i="${i}">${esc(D.cells[x][i]||'')}</textarea></td>`).join('')+`<td><button class="mini" data-act="schdel" data-i="${i}" aria-label="Remove row">✕</button></td></tr>`).join('')+`</table></div>`;
+  h+=`<button class="mini" data-act="schadd" style="margin:8px 0">＋ Add a period</button>`;
+  const tk=pl.pl?'Test Observation':'Test Execution';
+  if(D.notest||D.useTest)h+=`<label class="schopt"><input type="checkbox" data-act="schopt" data-v="useTest" ${D.useTest?'checked':''}> “No test today” — mark <b>${tk}</b> NA for ${D.secs.join(', ')}</label>`;
+  if(D.subjects.length)h+=`<label class="schopt"><input type="checkbox" data-act="schopt" data-v="useSub" ${D.useSub?'checked':''}> Pick in Other Subjects: <b>${D.subjects.map(k=>SUBN[k]).join(', ')}</b></label>`;
+  return h+`<div class="repbar" style="margin-top:10px"><button class="go" data-act="schedsave">✓ Save to timeline</button><button data-act="closeview">Cancel</button></div></div>`;
+}
+function schedInput(el){const D=S.sched;if(!D||!D.slots)return;const i=+el.dataset.i;if(el.dataset.k==='c')D.cells[el.dataset.s][i]=el.value;else D.slots[i][el.dataset.k]=el.value}
+function schedSave(){
+  const D=S.sched;if(!D||!D.slots)return;const plId=D.pl;if(!canAct(plId)){showMsg('Only today can be changed.');return}
+  const rows=D.slots.map((x,i)=>({f:normT(x.f),t:normT(x.t),i})).filter(x=>x.f&&x.t&&x.f<x.t).sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);
+  if(rows.length!==D.slots.length){showMsg('Check the times: each period needs a start and an end, like 8:30 and 9:00.');return}
+  for(let i=1;i<rows.length;i++)if(rows[i].f<rows[i-1].t){showMsg('Two periods overlap ('+rows[i-1].f+'–'+rows[i-1].t+' and '+rows[i].f+'–'+rows[i].t+').');return}
+  const id=docId(plId,'dp',S.date);const doc=ensureDoc(id,plId,'dp',S.date);const now=Date.now(),by=whoName();
+  const sch=tlSched(doc);const patch={rem:{},cells:{}};
+  D.secs.forEach(sec=>{sch[sec]=rows.map(r=>r.f+'-'+r.t).join(',');
+    rows.forEach(r=>{const k=tlKey(hm2m(r.f))+'__'+sec;const e=Object.assign({},doc.rem[k]||{});e.a=String(D.cells[sec][r.i]||'').trim().slice(0,200);e.by=by;e.at=now;doc.rem[k]=e;patch.rem[k]=clone(e)})});
+  const se={x:JSON.stringify(sch),by:by,at:now};doc.rem['_tls__x']=se;patch.rem['_tls__x']=clone(se);
+  if(D.useTest){const rk=plOf(plId).pl?'p_testobs':'testexec';D.secs.forEach(sec=>{const key=rk+'__'+sec;const c=mkCell(rk,'A',now,false);c.l=0;doc.cells[key]=c;patch.cells[key]=clone(c)})}
+  if(D.useSub&&D.subjects.length){const l=picked(plId,S.date);D.subjects.forEach(k=>{if(l.indexOf(k)<0)l.push(k)});const oe={x:l.join(','),by:by,at:now};doc.rem['_os__x']=oe;patch.rem['_os__x']=clone(oe)}
+  persist(id,patch);S.tlSec=D.secs[0];const n=D.secs.join(', ');S.sched=null;S.view=null;S.mode='dp';render(true);showOk('Timeline saved for '+n+'.');
+}
 /* ---------- Day Summary (built from the timeline, remarks and medical log) ---------- */
 function daySummary(list){
   let h=`<div class="card"><h3>Day Summary · ${parseD(S.date).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})}</h3>`;let any=false;
   list.forEach(pl=>{
     const doc=getDoc(pl,'dp',S.date);const rows=[];
-    pl.sections.forEach(x=>TLSLOTS.forEach(t=>{const k=t.key+'__'+x;const e=(doc&&doc.rem[k])||{};const c=doc&&doc.cells[k];const o=c&&c.obs&&c.obs.length?c.obs[0]:0;
+    pl.sections.forEach(x=>tlSlots(doc,x).forEach(t=>{const k=t.key+'__'+x;const e=(doc&&doc.rem[k])||{};const c=doc&&doc.cells[k];const o=c&&c.obs&&c.obs.length?c.obs[0]:0;
       if(String(e.a||'').trim()||String(e.x||'').trim()||o)rows.push({x,t,a:e.a||'',r:e.x||'',o})}));
     const med=(doc&&doc.med)||[];
     const st=stats(doc,pl,'dp');
@@ -1612,6 +1864,17 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('[data-act]');if(!t)return;
   const a=t.dataset.act;
   if(a==='upl'){upPick(t.dataset.pl);return}
+  if(a==='schedpick'){schedPick(t.dataset.pl);return}
+  if(a==='schededit'){schedEdit(t.dataset.pl,t.dataset.v);return}
+  if(a==='schedblank'){const D=S.sched;if(D){const pl=plOf(D.pl);const sec=pl.sections.indexOf(S.tlSec)>=0?S.tlSec:pl.sections[0];schedEdit(D.pl,sec)}return}
+  if(a==='schedsave'){schedSave();return}
+  if(a==='schadd'){const D=S.sched;if(D&&D.slots){const l=D.slots[D.slots.length-1];D.slots.push({f:l?l.t:'08:30',t:''});D.secs.forEach(x=>D.cells[x].push(''));render(true)}return}
+  if(a==='schdel'){const D=S.sched;const i=+t.dataset.i;if(D&&D.slots&&D.slots.length>1){D.slots.splice(i,1);D.secs.forEach(x=>D.cells[x].splice(i,1));render(true)}return}
+  if(a==='schopt'){const D=S.sched;if(D)D[t.dataset.v]=t.checked;return}
+  if(a==='tkadd'){tkAdd(t.dataset.pl);return}
+  if(a==='tktick'){tkTick(t.dataset.pl,t.dataset.k,t.dataset.sec);return}
+  if(a==='tkdel'){if(confirmDel(t))tkDel(t.dataset.pl,t.dataset.k);return}
+  if(a==='tksel'){const l=S.tkSel[t.dataset.pl]=S.tkSel[t.dataset.pl]||[];const i=l.indexOf(t.dataset.v);if(i>=0)l.splice(i,1);else l.push(t.dataset.v);t.classList.toggle('on',i<0);const n=document.getElementById('tkn_'+t.dataset.pl);if(n)n.textContent=l.length?l.length+' class'+(l.length>1?'es':'')+' chosen':'No class chosen = one tick for the whole task';return}
   if(a==='na'){naToggle(t.dataset.pl,t.dataset.v);return}
   if(a==='ospick'){osPick(t.dataset.pl,t.dataset.v);return}
   if(a==='oscourse'){osCourse(t.dataset.pl,t.dataset.v,t.dataset.c);return}
@@ -1672,7 +1935,7 @@ document.addEventListener('click',ev=>{
   }
 });
 document.addEventListener('change',ev=>{if(ev.target.dataset&&ev.target.dataset.act==='phup')uploadPhoto(ev.target)});
-document.addEventListener('input',ev=>{if(ev.target.classList&&ev.target.classList.contains('remin'))onRemInput(ev.target);else if(ev.target.classList&&ev.target.classList.contains('cwin')&&ev.target.dataset.id)cwAc(ev.target)});
+document.addEventListener('input',ev=>{if(ev.target.classList&&ev.target.classList.contains('schin')){schedInput(ev.target);return}if(ev.target.classList&&ev.target.classList.contains('remin'))onRemInput(ev.target);else if(ev.target.classList&&ev.target.classList.contains('cwin')&&ev.target.dataset.id)cwAc(ev.target)});
 document.addEventListener('focusout',ev=>{
   if(ev.target.classList&&ev.target.classList.contains('remin')){flushAll();setTimeout(()=>{if(!typing()&&S.dirty)render(true)},80)}
 });
