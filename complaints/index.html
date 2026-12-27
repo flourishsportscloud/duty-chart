@@ -62,6 +62,9 @@ textarea{width:100%;min-height:70px;resize:vertical}
 .hrem{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fff;display:flex;flex-direction:column;gap:6px;width:100%}.hrem textarea{width:100%;box-sizing:border-box;min-height:70px;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:8px}
 .hlast{font-size:13px;margin-top:3px;color:var(--ink)}.hlast small,.hrl small{color:var(--mute)}.hrls{margin:6px 0;display:flex;flex-direction:column;gap:4px}.hrl{font-size:13px;background:var(--cream,#F6F3EC);border-radius:8px;padding:6px 8px}.hrl i{font-style:normal;color:var(--red);font-weight:600}
 .rowred td{background:#FBE9EC!important}.vc.vleft{border-color:#E7A9B3;background:#FDF3F5;opacity:.85}.vc .tag{margin-left:6px;font-size:10.5px}
+.ndb{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;margin:0 0 14px;box-shadow:0 2px 10px rgba(20,35,63,.06)}.ndh{display:flex;justify-content:space-between;align-items:baseline;width:100%;background:none;border:0;padding:2px 4px;cursor:pointer;gap:8px}.ndh b{font:700 17px var(--head);color:var(--red)}.ndh small{color:var(--mute);font-size:12px}
+.ndg{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;border:0;border-left:5px solid #E3A62B;background:var(--ambbg);border-radius:12px;padding:9px 10px;margin-top:8px;color:var(--ink);cursor:pointer}.ndg.r{border-left-color:var(--red);background:var(--redbg)}
+.ndi{font-size:19px;flex:none;width:24px;text-align:center}.ndt{flex:1;min-width:0}.ndt b{display:block;font-size:14.5px}.ndt small{display:block;font-size:12.5px;line-height:1.5;margin-top:2px}.ndt small small{display:inline;color:var(--mute);font-size:11px}.ndt em{font-style:normal;font-weight:700;color:var(--red)}.nda{color:var(--mute);font-size:20px}
 .rpt{font-size:12.5px;margin-top:5px;padding:5px 9px;border-radius:8px;background:var(--purbg);color:var(--pur)}
 .rpc{border-top:1px solid var(--line);padding:9px 2px;cursor:pointer}.rpc:first-of-type{border-top:0}.rpn{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rpn em{font-style:normal;color:var(--mute);font-size:13px}
 .rpd{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.rpd span{font-size:11.5px;background:#F6F3EC;border-radius:6px;padding:2px 7px}.rpd span.o{background:var(--redbg);color:var(--red)}.rps{font-size:12.5px;color:var(--mute);margin-top:4px}
@@ -777,6 +780,20 @@ function loginView(){return `<div class="card gold login"><div class="sh"><span>
   <label for="ln">Full name</label><input id="ln" autocomplete="name" value="${esc(S.name||'')}">
   <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password">
   <div style="margin-top:14px"><button class="btn" id="lgo">Log in</button></div><div class="err" id="lerr"></div></div>`}
+/* "Needs attention" box at the top of every tab: what is pending too long, with how long */
+function agoT(ms){const m=Math.max(0,Math.round((Date.now()-ms)/6e4));return m<60?m+' min':m<1440?Math.floor(m/60)+' h':Math.floor(m/1440)+' day'+(m>=2880?'s':'')}
+function daysSince(d){return Math.max(0,Math.round((Date.parse(today())-Date.parse(d))/864e5))}
+function needGroups(){const E=S.entries,G=[],add=(sev,ico,t,items,go)=>{if(items.length)G.push({sev,ico,t,items,go})};
+  add('r','📞','Follow-ups to check today',E.filter(e=>{const f=fuOf(e);return f&&fuState(f)==='today'}).map(e=>({a:esc(e.name)+' <small>'+esc(e.cls)+'</small>',w:fuMissed(fuOf(e))?fuMissed(fuOf(e))+' day(s) missed':'due today',k:fuMissed(fuOf(e))})).sort((a,b)=>b.k-a.k),{tab:'comp',cst:'FU',fuk:'today'});
+  add('r','⌛','Follow-ups ended · extend or close',E.filter(e=>{const f=fuOf(e);return f&&fuState(f)==='over'}).map(e=>({a:esc(e.name),w:'ended '+fmtS(fuOf(e).due)})),{tab:'comp',cst:'FU',fuk:'over'});
+  add('r','⚠','Complaints open, no action',E.filter(e=>isComp(e)&&statusOf(e)==='Open'&&!e.action&&!remsOf(e).length&&daysSince(e.d)>=1).sort((a,b)=>a.d<b.d?-1:1).map(e=>({a:esc(e.name)+' <small>'+esc(catOf(e))+'</small>',w:daysSince(e.d)+' day'+(daysSince(e.d)>1?'s':'')+' waiting'})),{tab:'comp',cst:'Open'});
+  add('r','🚌','Transport requests not decided',E.filter(e=>isReq(e)&&stageOf(e)==='New'&&daysSince(e.d)>=1).sort((a,b)=>a.d<b.d?-1:1).map(e=>({a:esc(e.name)+' <small>'+esc(e.cls)+'</small>',w:daysSince(e.d)+' day'+(daysSince(e.d)>1?'s':'')+' waiting'})),{tab:'req',rst:'New'});
+  add('w','🧭','Approved requests · steps pending over 2 days',E.filter(e=>isReq(e)&&stageOf(e)==='Approved'&&rqOf(e).decAt&&Date.now()-rqOf(e).decAt>2*864e5).map(e=>({a:esc(e.name)+' <small>'+stepsLeft(e).map(k=>RSHORT[k]).join(', ')+'</small>',w:agoT(rqOf(e).decAt)+' since approval'})),{tab:'req',rst:'Approved'});
+  add('w','📝','Parent information · no action',E.filter(e=>isInfo(e)&&!piOf(e).dec&&daysSince(e.d)<=7&&(Date.now()-(e.at||Date.parse(e.d+'T04:00:00Z')))>3*36e5).map(e=>({a:esc(e.name)+' <small>'+esc(String(e.text).slice(0,40))+'</small>',w:agoT(e.at||Date.parse(e.d+'T04:00:00Z'))+' ago'})),{tab:'info',pf:'pend'});
+  add('w','🔁','Changes in app · not closed over 2 days',E.filter(e=>isChg(e)&&!ov(e.id).chk&&chgSt(e)!=='Denied'&&daysSince(e.d)>2&&daysSince(e.d)<=60).map(e=>({a:esc(e.name)+' <small>'+esc((e.from||'-')+' → '+(e.to||'-'))+'</small>',w:daysSince(e.d)+' days'})),{tab:'req',rview:'chg'});
+  return G}
+function needBox(){if(S.tab==='sal'||S.tab==='plan')return'';const G=needGroups();if(!G.length)return'';const tot=G.reduce((n,g)=>n+g.items.length,0),op=S.needOpen!==false;
+  return `<div class="ndb"><button class="ndh" data-ndtog="1"><b>⚠ Needs attention · ${tot}</b><small>${op?'tap to hide':'tap to see what is pending'}</small></button>${op?G.map(g=>`<button class="ndg ${g.sev}" data-tab="${g.go.tab}"${g.go.cst?` data-cst="${g.go.cst}"`:''}${g.go.rst?` data-rst="${g.go.rst}"`:''}${g.go.rview?` data-rview="${g.go.rview}"`:''}${g.go.pf?` data-pf="${g.go.pf}"`:''}${g.go.fuk?` data-fukgo="${g.go.fuk}"`:''}><span class="ndi">${g.ico}</span><span class="ndt"><b>${g.items.length} · ${esc(g.t)}</b><small>${g.items.slice(0,6).map(x=>`${x.a} <em>${esc(x.w)}</em>`).join(' · ')}${g.items.length>6?` · +${g.items.length-6} more`:''}</small></span><span class="nda">›</span></button>`).join(''):''}</div>`}
 function render(){
   if(!S.token){$('nav').innerHTML='';$('main').innerHTML=loginView();$('sync').textContent='Log in';return}
   const a=document.activeElement;if(a&&a.closest&&a.closest('#sheet')&&!render.force){nav();return}
@@ -785,7 +802,7 @@ function render(){
   switch(S.tab){case'comp':h=compTab();break;case'req':h=reqTab();break;case'info':h=infoTab();break;case'fu':h=fuTab();break;case'wait':h=waitTab();break;case'drv':h=drvTab();break;case'bus':h=busTab();break;
     case'stu':h=stuTab();break;case'chg':h=chgTab();break;case'fleet':h=fleetTab();break;case'hire':h=hireTab();break;case'plan':h=planTab();break;case'sal':h=salTab();break;default:h=dash()}
   const fid=a&&a.id,pos=a&&a.selectionStart,keep=S.open&&$('rem-text')?$('rem-text').value:'',sc=(document.querySelector('.sheet .in')||{}).scrollTop||0;
-  $('main').innerHTML=h+`<datalist id="vlist">${[...new Set(FLEET.map(f=>f.label).concat(S.entries.flatMap(e=>e.vehs||[]),Object.keys(cfgMap())))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`;
+  $('main').innerHTML=needBox()+h+`<datalist id="vlist">${[...new Set(FLEET.map(f=>f.label).concat(S.entries.flatMap(e=>e.vehs||[]),Object.keys(cfgMap())))].sort().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`;
   sheet();if(keep&&$('rem-text'))$('rem-text').value=keep;const si=document.querySelector('.sheet .in');if(si)si.scrollTop=sc;
   if(fid&&$(fid)&&!fid.startsWith('rem')){$(fid).focus();try{if(pos!=null)$(fid).setSelectionRange(pos,pos)}catch(e){}}
 }
@@ -814,7 +831,8 @@ document.addEventListener('click',async ev=>{if(ev.target.closest('input,textare
   if(t.id==='lgo'){const n=$('ln').value,p=$('lp').value;$('lerr').textContent='Checking…';
     try{const v=await call('login',[n,p]);S.token=v.token;S.name=v.name;LS.set('token',v.token);LS.set('name',v.name);render();load(false)}catch(e){$('lerr').textContent=e.message==='SETUP'?'Not connected.':e.message}return}
   if(d.close!=null){S.open=null;render();return}
-  if(d.tab){setTab(d.tab);if(d.cst!=null)S.cf.st=d.cst;if(d.rst!=null){S.rf=d.rst;S.rview='list'}if(d.rview!=null)S.rview=d.rview;if(d.pf!=null)S.pf=d.pf;render();return}
+  if(d.ndtog){S.needOpen=S.needOpen===false;render();return}
+  if(d.tab){setTab(d.tab);if(d.fukgo!=null)S.fuk=d.fukgo;if(d.cst!=null)S.cf.st=d.cst;if(d.rst!=null){S.rf=d.rst;S.rview='list'}if(d.rview!=null)S.rview=d.rview;if(d.pf!=null)S.pf=d.pf;render();return}
   if(d.per){S.per=d.per;LS.set('per',d.per);render();return}
   if(d.cst!=null){S.cf.st=d.cst;render();return}
   if(d.rst!=null){S.rf=d.rst;render();return}
