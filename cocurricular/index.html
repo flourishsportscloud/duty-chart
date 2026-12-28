@@ -5122,7 +5122,7 @@ function viewHistory(){
  o+=hsClassMonths(rows);
  o+=hsCalendar(rows,a,b);
  o+=`<div class="xs mut mb">Tap a coloured date to see only that day. Green held, red not held, orange class date passed but nothing recorded.</div>`;
- o+=`<div class="card"><div class="row"><b style="flex:1">${h.day?fd(h.day):'All dates'} · ${shown.length} ${shown.length===1?'class':'classes'}</b>${h.day?'<button class="btn sm" data-a="hsday" data-d="">Show all</button>':''}<button class="btn sm" data-a="hscopy">Copy</button></div><div class="scroll"><table class="tbl stk"><thead><tr><th>Date</th><th>Time</th><th>Class</th><th>Activity</th><th>Coach</th><th>Status</th><th class="r">Present</th></tr></thead><tbody>${shown.slice().reverse().map(r=>{const[c,l]=HS_C[r.st];return`<tr><td>${fd(r.d)}</td><td>${tr(r.s.start,r.s.end)}</td><td>${h_(targetLabel(r.s.targets))}</td><td>${h_(actName(r.s))}</td><td>${h_(r.s.coach||'–')}</td><td><b style="color:${c}">${l}</b>${r.reason?`<div class="xs mut">${h_(r.reason)}</div>`:''}</td><td class="r">${r.st==='held'?`${r.t.P}/${r.t.total}`:'–'}</td></tr>`}).join('')}</tbody></table></div></div>`;
+ o+=`<div class="card"><div class="row"><b style="flex:1">${h.day?fd(h.day):'All dates'} · ${shown.length} ${shown.length===1?'class':'classes'}</b>${h.day?'<button class="btn sm" data-a="hsday" data-d="">Show all</button>':''}<button class="btn sm" data-a="hscopy">Copy</button></div></div>${shown.slice().reverse().slice(0,ui.hsn||60).map(r=>{const[c,l]=HS_C[r.st];return`<button class="v2c" data-a="opensess" data-id="${h_(r.s.id)}" style="--c:${c};margin-top:8px"><div class="r1"><b>${h_(targetLabel(r.s.targets))}</b><span>${h_(actName(r.s))}</span><i>${tr(r.s.start,r.s.end)}</i></div><div class="r2"><b style="color:${c}">${l}</b><span>${fd(r.d)}${r.st==='held'?' · '+r.t.P+' present of '+r.t.total:''}</span></div><div class="r3">${h_(r.s.coach||'Coach not set')}${r.reason?' · '+h_(r.reason):''}</div></button>`}).join('')}${shown.length>(ui.hsn||60)?`<button class="btn" style="width:100%;margin-top:8px" data-hsmore="1">Show 60 more</button>`:''}`;
  return o;
 }
 const h_=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -6893,14 +6893,14 @@ function r2CoachRow(c,lane,dates,fake){
  const sc=rcStaff(dates,c,fake).cells;
  let cls=0,aN=0,aD=0,lpN=0,lpD=0,kN=0,kD=0,lrN=0,lrD=0,obsN=0,rmN=0;const attTip=[],lpTip=[],lrTip=[],attOk=[];
  dates.forEach(d=>{
-  const tag=multi?rcDL(d)+' ':'';
+  const tag=multi?rcDL(d)+' · ':'';
   sessionsOn(d).filter(s=>s.lane===lane&&sstate(s)!=='notheld'&&r2Started(s,d)).forEach(s=>{
    const owns=sOwner(s)===c.name||sessActCoaches(s).some(g=>g.coaches.includes(c.name));
    const mk=s.marks||{};const kids=r2Kids(s,c);
    const markedBy=Object.keys(mk).some(id=>mk[id]&&mk[id][2]===c.name);
    if(!owns&&!markedBy)return;
    if(!kids.length&&!markedBy)return;
-   cls++;const lab=tag+targetLabel(s.targets)+' '+s.start;
+   cls++;const lab=tag+'Class '+targetLabel(s.targets)+' · '+tr(s.start,s.end);
    const secs=[...new Set(kids.map(r2SecOf))].filter(Boolean).sort();
    const secOk=secs.filter(x=>kids.some(id=>r2SecOf(id)===x&&mk[id]));
    aD+=secs.length;aN+=secOk.length;
@@ -7036,7 +7036,7 @@ function r2Model(){
  if(O.kind==='coach'){
   const m=r2CoachModel();
   return{kind:'coach',title:'Coach report · '+grp,sub:scopeN+' · '+ttl,cols:R2_COLS.map(c=>({t:c[1],w:c[2]})),
-   rows:m.rows.map(r=>({lead:r.name,cells:R2_COLS.map(c=>r.cells[c[0]]),notes:r.notes.map(n=>'✗ '+n[0]+': '+n[1].slice(0,5).join('; ')+(n[1].length>5?' (+'+(n[1].length-5)+' more)':''))}))};
+   rows:m.rows.map(r=>({lead:r.name,cells:R2_COLS.map(c=>r.cells[c[0]]),notes:r.notes.map(n=>{const L=n[1].slice().reverse();return'✗ '+n[0]+': '+(L.length>3?L.length+' classes · latest: ':'')+L.slice(0,3).join('; ')})}))};
  }
  if(O.kind==='concern'){
   const rows=r2ConcernRows();const tm=r2Tomorrow(rows);
@@ -7063,7 +7063,7 @@ function r2Chips(){
 }
 function r2Table(m){
  const th=m.cols.map(c=>`<th style="font-size:11.5px;white-space:nowrap">${h(c.t)}</th>`).join('');
- const row=r=>`<tr><td style="position:sticky;left:0;background:#fff;white-space:nowrap"><b>${h(r.lead)}</b></td>${r.cells.map(x=>`<td style="text-align:center;white-space:nowrap;background:${RC_BG[x.c]};color:${RC_COL[x.c]};font-weight:600;font-size:12.5px">${h(x.t)}</td>`).join('')}</tr>${(r.notes||[]).map(n=>`<tr><td colspan="${m.cols.length+1}" class="xs" style="color:${r.nc||'#B42318'};padding:0 8px 6px 18px">${h(n)}</td></tr>`).join('')}`;
+ const row=r=>`<tr><td style="position:sticky;left:0;background:#fff;white-space:nowrap"><b>${h(r.lead)}</b></td>${r.cells.map(x=>`<td style="text-align:center;white-space:nowrap;background:${RC_BG[x.c]};color:${RC_COL[x.c]};font-weight:600;font-size:12.5px">${h(x.t)}</td>`).join('')}</tr>${(r.notes||[]).map(n=>`<tr><td colspan="${m.cols.length+1}" class="xs" style="color:${r.nc||'#B42318'};padding:0 8px 6px 18px"><div style="position:sticky;left:14px;width:calc(100vw - 80px);white-space:normal;line-height:1.35">${h(n)}</div></td></tr>`).join('')}`;
  const tb=(rows,lab)=>`<div class="scroll"><table class="tbl"><thead><tr><th style="text-align:left;position:sticky;left:0;background:#fff">${lab}</th>${th}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
  let o='';
  if(m.kind==='concern'||m.groups){
@@ -8582,13 +8582,13 @@ function pbHtml(){
  let c='';for(let i=0;i<lead;i++)c+='<span></span>';
  for(let i=1;i<=n;i++){const d=p.m+'-'+String(i).padStart(2,'0');const on=sel.has(d);
   c+=`<button type="button" data-pb="d" data-v="${d}" style="padding:4px 0 2px;border-radius:8px;border:1px solid ${d===TODAY?'#1B3156':'#D5DAE5'};background:${on?'#1B3156':'#fff'};color:${on?'#fff':(d>TODAY?'#B8BFCC':'#1B3156')};font-weight:700;font-size:13px;line-height:1.1">${i}<div style="font-size:8px;height:8px;color:${on?'#fff':'#1E9E6A'}">${has(d)?'●':''}</div></button>`}
- const arr=[...sel].sort();
+ const arr=[...sel].sort();const arr0=arr;
  const sum=arr.length?(arr.length===1?fds(arr[0]):arr.length+' days · '+fds(arr[0])+' to '+fds(arr[arr.length-1])):'Nothing chosen: showing today';
  return`<div class="card mb" data-pbx="1"><div class="xs mut" style="margin-bottom:4px">Period · choose one or many</div><div class="chips">${PB_Q.map(([k,l])=>`<button class="chip ${p.q.includes(k)?'on':''}" data-pb="q" data-v="${k}">${l}</button>`).join('')}</div>
- <div class="row" style="align-items:center;margin:10px 0 6px"><button class="btn sm" data-pb="m" data-v="-1">‹</button><span class="sp"></span><b>${MON[m-1]} ${y}</b><span class="sp"></span><button class="btn sm" data-pb="m" data-v="1">›</button></div>
+ <details style="margin-top:8px"${p.q.length||!arr0.length?'':' open'}><summary style="font-weight:700;color:var(--navy);padding:6px 0">Pick dates from the calendar</summary><div class="row" style="align-items:center;margin:10px 0 6px"><button class="btn sm" data-pb="m" data-v="-1">‹</button><span class="sp"></span><b>${MON[m-1]} ${y}</b><span class="sp"></span><button class="btn sm" data-pb="m" data-v="1">›</button></div>
  <div class="xs mut" style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-bottom:3px"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
- <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${c}</div>
- <div class="row" style="margin-top:8px;align-items:center"><span class="sm"><b>${h(sum)}</b></span><span class="sp"></span><button class="btn sm" data-pb="clr">Clear</button></div><div class="xs mut" style="margin-top:2px">● a class was scheduled</div></div>`}
+ <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">${c}</div><div class="xs mut" style="margin-top:2px">● a class was scheduled</div></details>
+ <div class="row" style="margin-top:8px;align-items:center"><span class="sm"><b>${h(sum)}</b></span><span class="sp"></span><button class="btn sm" data-pb="clr">Clear</button></div></div>`}
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-pb]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();
  const p=pbS();const a=t.dataset.pb,v=t.dataset.v;
  if(a==='q'){const i=p.q.indexOf(v);if(i>=0)p.q.splice(i,1);else p.q.push(v)}
@@ -10004,7 +10004,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 /* ===== end block 13 ===== */
 
 /* ===== block 14: Dashboard v2 - five plain tabs (Today, Attendance, Classes, Reports, People), same filter bar on all ===== */
-ui.dxs=ui.dxs||'b';ui.dxa=ui.dxa||'';ui.dxp=ui.dxp||'stu';ui.dxm=ui.dxm||60;
+_ddInit=1;ui.dxs=ui.dxs||'b';ui.dxa=ui.dxa||'';ui.dxp=ui.dxp||'stu';ui.dxm=ui.dxm||60;
 const V2_LEG=['setup','actlog','hist','cal','reports','pending','creport','overview','grade','attn','cancelled','lists','runrate','students','coaches','obs','gaps'];
 const v2Tabs=()=>isCoachView()?[['control','Today'],['att','Attendance'],['cls','Classes']]:[['control','Today'],['att','Attendance'],['cls','Classes'],['rep','Reports'],['ppl','People']];
 function v2Bar(){
@@ -10097,9 +10097,11 @@ document.addEventListener('click',e=>{
  t=e.target.closest&&e.target.closest('[data-v2a]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.dxa=ui.dxa===t.dataset.v2a?'':t.dataset.v2a;render();return}
  t=e.target.closest&&e.target.closest('[data-v2p]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.dxp=t.dataset.v2p;render();return}
  t=e.target.closest&&e.target.closest('[data-v2more]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.dxn=(ui.dxn||40)+40;render();return}
- t=e.target.closest&&e.target.closest('[data-v2rep]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.r2=ui.r2||{};ui.r2.kind=t.dataset.v2rep;ui.dtab='reports';render();return}
+ t=e.target.closest&&e.target.closest('[data-v2rep]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.r2=ui.r2||{};ui.r2.kind=t.dataset.v2rep;try{const q=pbS();q.q=['today'];q.d=[];pbApply()}catch(x){ui.period='day';ui.date=TODAY;ui.dates=[]}ui.dtab='reports';render();return}
  t=e.target.closest&&e.target.closest('[data-v2go]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.dtab=t.dataset.v2go;render()}
 },true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hsmore]');if(t){e.preventDefault();e.stopImmediatePropagation();ui.hsn=(ui.hsn||60)+60;render()}},true);
+
 /* ===== end block 14 ===== */
 
 hubStart();
