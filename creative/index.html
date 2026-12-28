@@ -266,7 +266,7 @@ body{background:radial-gradient(1200px 400px at 50% -120px,#dfe6f5,transparent),
 .qadd{display:flex;gap:8px;margin:10px 0}.qadd input{flex:1;min-width:0;padding:12px 14px;border:1.5px solid #d5dbe6;border-radius:12px;font-size:15px;background:#fff}
 .mfix{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:64px;z-index:5;background:var(--bg,#f4f6fb);padding:8px 0}
 
-html,body{overflow-x:hidden}
+html,body{overflow-x:clip}
 .top-in,main{max-width:none!important}
 main{padding-left:clamp(12px,2.2vw,32px);padding-right:clamp(12px,2.2vw,32px)}
 .tgtabs{flex-wrap:wrap;overflow:visible;gap:8px}
@@ -530,7 +530,11 @@ function renderChrome(){
 }
 function go(v){view=v;lsSet("cd_view",v);try{history.replaceState(null,"","#"+v)}catch(e){}renderChrome();render();window.scrollTo(0,0)}
 let lastHTML="",pendR=false;const TXTSEL='input:not([type=date]):not([type=checkbox]):not([type=time]):not([type=month]):not([type=radio]):not([type=color]),textarea';
+let lastScr=0;
+["scroll","wheel","touchmove"].forEach(n=>window.addEventListener(n,()=>{lastScr=Date.now()},{passive:true}));
+let scrT=0;
 function render(){
+  if(Date.now()-lastScr<450){if(!scrT)scrT=setTimeout(()=>{scrT=0;render()},500);return}
   const v=$("#view"),a=document.activeElement;
   if(a&&v.contains(a)&&a.matches(TXTSEL)){pendR=true;return}
   pendR=false;
@@ -1343,12 +1347,19 @@ async function plFetch(){
 
 /* ---------- Automatic calendar import (every upcoming Activity Planner event except exams) ---------- */
 let calAutoBusy=false,calState="",calLast=0;
-function calMatch(g){
-  const ids=new Set(g.ids||[]);
-  let e=events.find(x=>(x.plIds||[]).some(i=>ids.has(i)));
-  if(!e)e=events.find(x=>x.fromCalendar===g.key);
-  if(!e)e=events.find(x=>!x.plIds&&x.gk===g.gk&&x.date&&x.date<=addDays(g.last,3)&&(x.dateEnd||x.date)>=addDays(g.first,-3));
-  return e;
+function calPair(all){
+  const m=new Map(),used=new Set();
+  all.forEach(g=>{
+    const ids=new Set(g.ids||[]);
+    let e=events.find(x=>!used.has(x.id)&&(x.plIds||[]).some(i=>ids.has(i)))||events.find(x=>!used.has(x.id)&&x.fromCalendar===g.key);
+    if(e){m.set(g.key,e);used.add(e.id)}
+  });
+  // older events saved before ids were stored: same activity, nearest date
+  all.filter(g=>!m.has(g.key)).forEach(g=>{
+    const c=events.filter(x=>!used.has(x.id)&&!x.plIds&&x.gk===g.gk&&x.date).sort((p,q)=>Math.abs(new Date(p.date)-new Date(g.first))-Math.abs(new Date(q.date)-new Date(g.first)));
+    if(c.length){m.set(g.key,c[0]);used.add(c[0].id)}
+  });
+  return m;
 }
 async function calAuto(manual){
   if(calAutoBusy||!db||!HUB.edit)return;
@@ -1363,8 +1374,9 @@ async function calAuto(manual){
     let added=0,upd=0,del=0;
     const ops=[];
     const used=new Set();
+    const pair=calPair(all);
     all.forEach(g=>{
-      const e=calMatch(g);
+      const e=pair.get(g.key);
       if(e){
         used.add(e.id);
         const nd={},dateEnd=g.last>g.first?g.last:"";
@@ -1385,8 +1397,10 @@ async function calAuto(manual){
     });
     // events removed from the calendar: delete only if nobody has started work on them
     events.forEach(e=>{
-      if(used.has(e.id)||!e.plIds||!e.plIds.length||!e.date||e.date<t0||evTouched(e))return;
-      const stillThere=f.evs.some(x=>e.plIds.indexOf(x.id)>=0);
+      if(used.has(e.id)||!e.date||e.date<t0||evTouched(e))return;
+      const fromCal=(e.plIds&&e.plIds.length)||(e.by==="Activity Planner"&&e.fromCalendar);
+      if(!fromCal)return;
+      const stillThere=e.plIds&&e.plIds.length?f.evs.some(x=>e.plIds.indexOf(x.id)>=0):false;
       if(!stillThere){ops.push(db.doc("events/"+e.id).delete());del++}
     });
     for(let i=0;i<ops.length;i+=10)await Promise.all(ops.slice(i,i+10));
@@ -1413,7 +1427,8 @@ async function calConnectGo(){
     closeSheet();toast("Calendar connected");calAuto(true);
   }catch(e){er.textContent="No connection. Try again.";b.disabled=false;b.textContent="Connect"}
 }
-setInterval(()=>{if(!document.hidden&&db&&HUB.edit&&Object.keys(HUB.docs).length)calAuto()},180000);
+setInterval(()=>{if(!document.hidden&&db&&HUB.edit&&Object.keys(HUB.docs).length)calAuto()},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db&&HUB.edit&&Object.keys(HUB.docs).length&&Date.now()-calLast>20000)calAuto()});
 setTimeout(function w(){if(db&&HUB.edit&&Object.keys(HUB.docs).length)calAuto();else setTimeout(w,5000)},7000);
 
 /* ---------- Import from the Activity Planner calendar ---------- */
