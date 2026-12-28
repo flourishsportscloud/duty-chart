@@ -1671,7 +1671,8 @@ async function lsbSave(fn){let cur=null;try{const r=await window.FIS_CALL('days'
 const SMT_GRADES=()=>GRADES.filter(g=>/^\d+$/.test(String(ORD[g]))&&+ORD[g]>=1&&+ORD[g]<=11);
 const SMT_CLS=()=>CLASSES.filter(c=>SMT_GRADES().includes(c.split(' - ')[0]));
 const SMT_EDIT=['divyanshi','sanjana','sarita','anita'];
-function canSmt(){if(meRole()==='admin')return true;const st=meStaff();const n=(st?st.n:String(window.FIS_ME||'')).trim().toLowerCase().split(' ')[0];return SMT_EDIT.includes(n)}
+function canSmt(){const r=meRole();if(r==='admin'||r==='fm')return true;const st=meStaff();if(st&&(['PL','CM','Floor Manager','Primary Manager'].includes(st.c)||/program leader|class manager|in-?charge|floor manager|primary manager/i.test(st.p)))return true;  /* 28 Dec: incharges, PLs, floor / primary managers and CMs can add too */
+  const n=(st?st.n:String(window.FIS_ME||'')).trim().toLowerCase().split(' ')[0];return SMT_EDIT.includes(n)}
 const SMT_SLOTS=[['15:00','16:00'],['16:00','17:00'],['17:00','18:00'],['15:00','17:00'],['16:00','18:00'],['15:00','18:00']];
 const smtKey=c=>'smt_'+seg(c);
 function smtDoc(c){return (S.ssList||{})[smtKey(c)]||{}}
@@ -1691,7 +1692,7 @@ function renderSmt(){const view=!canSmt();const tab=LS.get('smtTab','DAY');
   const ae=document.activeElement;if(!(ae&&$('smtCp').contains(ae)&&ae.classList.contains('cpq')))$('smtCp').innerHTML=cpHtml('smt',SMT_GRADES());
   {const el=$('smtSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('smt',SMT_GRADES());}
   $('smtTabs').innerHTML=[['DAY','✓','Today'],['MK','📝','Marks'],['RP','📅','Register (week / month)']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-smttab="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
-  $('smtWho').innerHTML=view?'View only – adding and marking: Admin / management, Divyanshi, Sanjana, Sarita, Anita.':'Marking as <b>'+esc(meBy())+'</b>';
+  $('smtWho').innerHTML=view?'View only – adding and marking: Admin / management, PLs, Floor / Primary Managers, Class Managers / incharges, Divyanshi, Sanjana, Sarita, Anita.':'Marking as <b>'+esc(meBy())+'</b>';
   const cls=SMT_CLS().filter(c=>cpHas('smt',c));const all=[];cls.forEach(c=>smtMembers(c).forEach(m=>all.push(m)));
   // dashboard: class-wise table
   const st=m=>{const d=smtDay(m.k.id)||{};return d};const cnt=(L,f)=>L.filter(f).length;
