@@ -220,19 +220,24 @@ function fileGet(me, id) {
 function scan(me, mime, data) {
   const bytes = Utilities.base64Decode(String(data || ""));
   if (!bytes.length || bytes.length > MAX_FILE) fail("File is empty or larger than 12 MB.");
-  const blob = Utilities.newBlob(bytes, String(mime || "image/jpeg"), "scan");
-  let docId = null;
-  try {
-    const f = Drive.Files.create({ name: "FO scan " + Date.now(), mimeType: "application/vnd.google-apps.document" }, blob, { ocrLanguage: "en" });
-    docId = f.id;
-  } catch (e) {
+  const type = String(mime || "image/jpeg");
+  const ocr = function (lang) {
+    const blob = Utilities.newBlob(bytes, type, "scan");
+    let docId = null;
     try {
-      const f = Drive.Files.insert({ title: "FO scan " + Date.now(), mimeType: "application/vnd.google-apps.document" }, blob, { ocr: true, ocrLanguage: "en" });
-      docId = f.id;
-    } catch (e2) { fail("Scan is not switched on yet (add the Drive service — see SETUP.md)."); }
-  }
-  let text = "";
-  try { text = DocumentApp.openById(docId).getBody().getText(); }
-  finally { try { DriveApp.getFileById(docId).setTrashed(true); } catch (e) {} }
-  return { text: text };
+      docId = Drive.Files.create({ name: "FO scan " + Date.now(), mimeType: "application/vnd.google-apps.document" }, blob, { ocrLanguage: lang }).id;
+    } catch (e) {
+      try { docId = Drive.Files.insert({ title: "FO scan " + Date.now(), mimeType: "application/vnd.google-apps.document" }, blob, { ocr: true, ocrLanguage: lang }).id; }
+      catch (e2) { return null; }
+    }
+    let t = "";
+    try { t = DocumentApp.openById(docId).getBody().getText(); }
+    finally { try { DriveApp.getFileById(docId).setTrashed(true); } catch (e) {} }
+    return t;
+  };
+  const text = ocr("en");
+  if (text === null) fail("Scan is not switched on yet (add the Drive service — see SETUP.md).");
+  let textHi = "";
+  if (/^image\//.test(type) || type === "application/pdf") { try { textHi = ocr("hi") || ""; } catch (e) {} }
+  return { text: text, textHi: textHi };
 }
