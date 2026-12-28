@@ -1758,7 +1758,7 @@ function secPick(key,c){const g=c.split(' - ')[0];const secs=CLASSES.filter(x=>x
   if(secs.length>1&&secs.every(x=>a.has(x))){secs.forEach(x=>a.delete(x));a.add(c)}else if(a.has(c))a.delete(c);else a.add(c);cpSet(key,[...a])}
 /* ---------- shared: past days of one collection, read once per session ---------- */
 const HIST={};const HISTL={};
-function histGet(coll,d){return d===S.date?(coll==='sb'?S.sb:coll==='ss'?S.ss:coll==='gate'?S.gate:{}):HIST[coll+'|'+d]}
+function histGet(coll,d){return d===S.date?(coll==='sb'?S.sb:coll==='ss'?S.ss:coll==='gate'?S.gate:coll==='veh'?S.veh:{}):HIST[coll+'|'+d]}
 function histLoad(coll,ds){const need=ds.filter(d=>d!==S.date&&HIST[coll+'|'+d]===undefined);if(!need.length)return true;const key=coll+'|'+need.join(',');if(HISTL[key])return false;HISTL[key]=1;
   (async()=>{try{if(store.prefetch)await store.prefetch(need);await Promise.all(need.map(async d=>{HIST[coll+'|'+d]=await store.getCol('att/'+d+'/'+coll)}))}catch(e){need.forEach(d=>{if(HIST[coll+'|'+d]===undefined)HIST[coll+'|'+d]={}})}delete HISTL[key];render()})();return false}
 function regDates(p){const out=[];const x=new Date(S.date+'T00:00');
@@ -2074,7 +2074,65 @@ function dayData(){const ks=Object.values(KID).filter(k=>cpHas('day',k.cls));con
   return {late:ks.filter(k=>G(k).in&&G(k).in.type==='LATE'&&!isBusL(G(k))).map(k=>({k,g:G(k)})),busLate:ks.filter(k=>isBusL(G(k))).map(k=>({k,g:G(k)})),early:ks.filter(k=>G(k).out&&G(k).out.type==='EARLY').map(k=>({k,g:G(k)})),
     sb:ks.filter(k=>{const s=kidStatus(k.id);return s.present&&s.OUT==='SB'&&!sbDoubt(k.id)}).map(k=>({k,g:G(k)})),doubt:ks.filter(k=>sbDoubt(k.id)).map(k=>({k,g:G(k)})),ss:ks.filter(k=>ssDayVal(k.id)==='P').map(k=>({k,g:G(k)})),unif:ks.filter(k=>G(k).unif&&(G(k).unif.items||[]).length).map(k=>({k,g:G(k)})),lunch:ks.filter(k=>G(k).lunch).map(k=>({k,g:G(k)}))}}
 function sbSrc(k){const v=sbDay(k.id);const d=S.sb[seg(k.cls)]||{};if(((S.gate[k.id]||{}).out||{}).type==='SB')return 'Front Office';if(v===true)return 'Marked by '+byShort(d.by||'PL');if(v==='D')return 'Doubt – to confirm';return 'Regular list – not marked yet'}
+/* ===== CLASS RECORD – Class performance (28 Dec): scorecard per section + calendar card per child ===== */
+const CRC=[['L','Late','#EF9F27','#412402'],['B','Bus late','#378ADD','#fff'],['U','Uniform','#E24B4A','#fff'],['E','Early leave','#D85A30','#fff'],['S','Stay back missed','#7F77DD','#fff'],['A','Absent','#5E5E5E','#fff']];
+const CRL=Object.fromEntries(CRC.map(c=>[c[0],c]));
+const CRS={open:'',cell:'',zero:false};
+function crRange(){const r=LS.get('crRange','M');const t=S.date;const x=new Date(t+'T00:00');let from;
+  if(r==='7'||r==='15'){const y=new Date(x);y.setDate(y.getDate()-(+r-1));from=ymd(y)}
+  else if(r==='M')from=t.slice(0,8)+'01';
+  else if(r==='LM'){const y=new Date(x.getFullYear(),x.getMonth()-1,1);const z=new Date(x.getFullYear(),x.getMonth(),0);return {from:ymd(y),to:ymd(z),r}}
+  else if(r==='2M'||r==='3M'){const y=new Date(x.getFullYear(),x.getMonth()-(r==='2M'?1:2),1);from=ymd(y)}
+  else {const c=LS.get('crCustom',{});from=c.from||t.slice(0,8)+'01';let to=c.to||t;if(to<from)to=from;return {from,to,r}}
+  return {from,to:t,r}}
+function crDates(){const {from,to}=crRange();const out=[];const y=new Date(from+'T00:00');let g=0;while(ymd(y)<=to&&g++<120){if(y.getDay()!==0)out.push(ymd(y));y.setDate(y.getDate()+1)}return out}
+function crDay(d,k){const gate=(histGet('gate',d)||{})[k.id]||{};const out=[];const it=gate.in&&gate.in.type;
+  if(it==='LATE')out.push(gate.in.src==='Transport'?['B',gate.in.time||'']:['L',(gate.in.time||'')+(gate.in.min?', '+gate.in.min+' min':'')]);
+  if(gate.unif&&(gate.unif.items||[]).length)out.push(['U',unifTxt(gate.unif)]);
+  if(gate.out&&gate.out.type==='EARLY')out.push(['E',gate.out.time||'']);
+  const vm=k.walk?null:(((histGet('veh',d)||{})[k.v]||{}).marks||{})[k.n];
+  if(it==='ABS'||(!it&&vm==='A'))out.push(['A',it==='ABS'?'gate':'vehicle sheet']);
+  else if(S.sbReg[k.id]){const sd=(histGet('sb',d)||{})[seg(k.cls)];if(sd&&(sd.kids||{})[k.id]===false)out.push(['S','']);}
+  return out}
+function crCell(n,c){if(!n)return '<td class="crz">–</td>';const L=CRL[c];const a=n>=3?1:n===2?.7:.42;return '<td class="crn" style="background:'+L[2]+';opacity:1;'+(n>=3?'color:'+L[3]:'color:#1f2937;background:color-mix(in srgb,'+L[2]+' '+Math.round(a*100)+'%,#fff)')+'" data-crc="__ID__|'+c+'">'+n+'</td>'}
+function crCal(k,ds,per){const set=new Set(ds);const months=[...new Set(ds.map(d=>d.slice(0,7)))];const t=todayStr();
+  return months.map(m=>{const [y,mo]=m.split('-').map(Number);const first=new Date(y,mo-1,1);const last=new Date(y,mo,0).getDate();const lead=(first.getDay()+6)%7;
+    let h='<div class="crmh">'+first.toLocaleDateString('en-IN',{month:'long',year:'numeric'})+'</div><div class="crcal">'+['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=>'<b>'+x+'</b>').join('')+'<i></i>'.repeat(lead);
+    for(let d=1;d<=last;d++){const ds2=m+'-'+String(d).padStart(2,'0');const dow=new Date(y,mo-1,d).getDay();const ev=per[ds2]||[];
+      if(!set.has(ds2)){h+='<div class="crd '+(dow===0?'crsun':'crout')+'">'+d+'</div>';continue}
+      h+='<div class="crd" title="'+esc(ev.map(e=>CRL[e[0]][1]+(e[1]?' '+e[1]:'')).join(' · '))+'">'+d+(ev.length?'<span>'+ev.map(e=>'<i style="background:'+CRL[e[0]][2]+';color:'+CRL[e[0]][3]+'">'+e[0]+'</i>').join('')+'</span>':'<span class="crok">✓</span>')+'</div>'}
+    return h+'</div>'}).join('')}
+function renderCR(){const el=$('crBody');if(!el)return;
+  {const ae=document.activeElement;if(!(ae&&$('crCp').contains(ae)))$('crCp').innerHTML=cpHtml('crp');if(!(ae&&$('crSec').contains(ae)))$('crSec').innerHTML=secRowHtml('crp');}
+  const rg=crRange();
+  $('crRange').innerHTML='<div class="cprow" style="display:flex;flex-wrap:wrap;gap:6px">'+[['7','7 days'],['15','15 days'],['M','This month'],['LM','Last month'],['2M','2 months'],['3M','3 months'],['C','Custom']].map(x=>'<button class="cpc sm'+(rg.r===x[0]?' on':'')+'" data-crr="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
+    (rg.r==='C'?'<div class="crcust"><label>From<input type="date" id="crFrom" value="'+rg.from+'" max="'+S.date+'"></label><label>To<input type="date" id="crTo" value="'+rg.to+'" max="'+S.date+'"></label></div>':'<p class="muted" style="margin:6px 0 0;font-size:12.5px">'+esc(fmtD(rg.from))+' – '+esc(fmtD(rg.to))+'</p>');
+  const cls=cpGet('crp').filter(c=>CLASSES.includes(c));
+  if(!cls.length||cls.length>4){el.innerHTML='<div class="card"><p class="muted empty">'+(cls.length?'Choose up to 4 sections.':'Choose a class above, then its section, to see the class record.')+'</p></div>';return}
+  const ds=crDates();const ok=[histLoad('gate',ds),histLoad('veh',ds),histLoad('sb',ds)].every(Boolean);
+  if(!ok){el.innerHTML='<div class="card"><div class="dsload"><div class="dsspin"></div>Reading '+ds.length+' school days…</div></div>';return}
+  let h='';
+  cls.forEach(c=>{const ks=Object.values(KID).filter(k=>k.cls===c);
+    const rows=ks.map(k=>{const per={};const n={L:0,B:0,U:0,E:0,S:0,A:0};ds.forEach(d=>{const ev=crDay(d,k);if(ev.length){per[d]=ev;ev.forEach(e=>n[e[0]]++)}});return {k,per,n,tot:Object.values(n).reduce((a,b)=>a+b,0)}});
+    rows.sort((a,b)=>b.tot-a.tot||a.k.name.localeCompare(b.k.name));
+    const T={L:0,B:0,U:0,E:0,S:0,A:0};rows.forEach(r=>CRC.forEach(x=>T[x[0]]+=r.n[x[0]]));
+    const withE=rows.filter(r=>r.tot),zero=rows.filter(r=>!r.tot);const call=rows.filter(r=>CRC.some(x=>x[0]!=='A'&&r.n[x[0]]>=3)).length;
+    h+='<div class="card"><div class="cstrip"><span>'+esc(clsName(c))+'</span><small>'+ks.length+'</small></div>'+
+      '<p class="muted" style="margin:6px 0 8px;font-size:12.5px">'+ds.length+' school days · '+withE.length+' children with entries · <b style="color:#a32d2d">'+call+' with 3+ in one type (to call)</b></p>'+
+      '<div class="crwrap"><table class="crt"><tr><th class="crnm">Child</th>'+CRC.map(x=>'<th><i style="background:'+x[2]+'"></i>'+({L:'Late',B:'Bus late',U:'Unif.',E:'Early',S:'SB miss',A:'Absent'}[x[0]])+'</th>').join('')+'</tr>'+
+      withE.map(r=>{const open=CRS.open===r.k.id;const cellOpen=CRS.cell.startsWith(r.k.id+'|')?CRS.cell.split('|')[1]:'';
+        let row='<tr'+(open?' class="cron"':'')+'><td class="crnm" data-crk="'+r.k.id+'"><b>'+esc(r.k.name)+'</b><small>'+r.tot+' entries ▸</small></td>'+CRC.map(x=>crCell(r.n[x[0]],x[0]).replace('__ID__',r.k.id)).join('')+'</tr>';
+        if(cellOpen){const L=CRL[cellOpen];const list=Object.keys(r.per).sort().map(d=>{const e=r.per[d].find(e=>e[0]===cellOpen);return e?fmtD(d)+(e[1]?' ('+e[1]+')':''):''}).filter(Boolean);
+          row+='<tr><td colspan="7" class="crdet"><b style="color:'+L[2]+'">'+L[1]+' – '+list.length+'×</b> '+esc(list.join(' · '))+'</td></tr>'}
+        if(open)row+='<tr><td colspan="7" class="crdet">'+crCal(r.k,ds,r.per)+'<div class="crlegs">'+CRC.filter(x=>r.n[x[0]]).map(x=>'<span style="background:'+x[2]+';color:'+x[3]+'">'+x[1]+' '+r.n[x[0]]+'×</span>').join('')+'</div></td></tr>';
+        return row}).join('')+
+      (zero.length?'<tr><td colspan="7" class="crzero" data-crz="1">'+(CRS.zero?'▾ ':'▸ ')+zero.length+' children with no entries – all clear'+(CRS.zero?': '+esc(zero.map(r=>r.k.name).join(', ')):'')+'</td></tr>':'')+
+      '<tr class="crtot"><td class="crnm"><b>Section total</b></td>'+CRC.map(x=>'<td style="background:'+x[2]+';color:'+x[3]+'">'+T[x[0]]+'</td>').join('')+'</tr></table></div>'+
+      '<p class="muted" style="margin:8px 0 0;font-size:11.5px">Tap a number to see its dates · tap a name for the calendar. Late = came late at the gate; Bus late = boarded the bus late (Transport Operations); Stay back missed = on the regular stay back list but marked not staying.</p></div>'});
+  el.innerHTML=h}
 function renderDay(){
+  {const t=LS.get('dayTab','DAY');$('dayTabs').innerHTML=[['DAY','📋 Day Summary'],['CR','📊 Class performance']].map(x=>'<button class="'+(t===x[0]?'on':'')+'" data-daytab="'+x[0]+'">'+x[1]+'</button>').join('');
+   ['dayTop','dayBody'].forEach(i=>$(i).classList.toggle('hide',t==='CR'));$('crWrap').classList.toggle('hide',t!=='CR');if(t==='CR'){renderCR();return}}
   $('dayH').textContent='Day Summary – '+fmtDL(S.date);cpRender('dayCp','day');const D=dayData();const DA=allDoubts();
   const kp=[['Late Comers'+timesChips(D.late,'LATE'),D.late.length,'LATE'],['Bus Late Comers'+timesChips(D.busLate,'BLATE'),D.busLate.length,'LATE'],['Early Leavers'+timesChips(D.early,'EARLY'),D.early.length,'EARLY'],['Stay Back',D.sb.length,'SB'],['Uniform Defaulters',D.unif.length,'A'],['Stay Back Doubts received',DA.length,'LATE'],['Unresolved doubts',DA.filter(x=>x.pending).length,DA.filter(x=>x.pending).length?'A':'SB'],['Lunches received',ldItems().length+(ldItems().some(x=>!x.del)?' <small style="font-size:12px">('+ldItems().filter(x=>!x.del).length+' pending)</small>':''),'SB'],['Errors',errRows([S.date]).length,'A'],['Smart Study present',(()=>{const L=SMT_CLS().filter(c=>cpHas('day',c)).flatMap(c=>smtMembers(c));return L.filter(m=>(smtDay(m.k.id)||{}).p==='P').length+' <small style="font-size:12px">of '+L.length+'</small>'})(),'P']];
   $('dayBody').innerHTML='<div class="daykp">'+kp.map(x=>'<div class="c-'+x[2]+'"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+'</div>'+
@@ -2121,7 +2179,7 @@ function renderAlloc(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('button,[data-dsca],[data-smtcls],[data-wbdot],[data-tclist],[data-pick],[data-unif],[data-veh],#mbg,#fobg');if(!t)return;
+  const t=e.target.closest('button,[data-crk],[data-crc],[data-crz],[data-dsca],[data-smtcls],[data-wbdot],[data-tclist],[data-pick],[data-unif],[data-veh],#mbg,#fobg');if(!t)return;
   if(t.dataset.v){setView(t.dataset.v);return}
   if(t.dataset.pvan){const id=t.dataset.pvan;const kids=Object.assign({},S.privVan);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/privateVan',{kids,ts:Date.now()});toast(KID[id].name+' → '+(kids[id]?'Private Van':'By Walk'));renderFO();return}
   if(t.id==='mgrAdd'){const n=$('mgrName').value.trim();if(!n)return;if(S.managers.includes(n)||STAFF.includes(n)){toast('Already in the list');return}
@@ -2251,6 +2309,11 @@ document.addEventListener('click',async e=>{
     await ldSet(id,v=>Object.assign(v,{del:null,delUndo:(v.delUndo||[]).concat([{del:v.del,by:meBy(),at:nowT()}]).slice(-10)}));toast('Delivered undone');render();return}
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
   if(t.dataset.secp){const q=t.dataset.secp;const x=q.indexOf('|');secPick(q.slice(0,x),q.slice(x+1));return}
+  if(t.dataset.daytab){LS.set('dayTab',t.dataset.daytab);render();return}
+  if(t.dataset.crr){LS.set('crRange',t.dataset.crr);CRS.open='';CRS.cell='';render();return}
+  if(t.dataset.crk){CRS.open=CRS.open===t.dataset.crk?'':t.dataset.crk;render();return}
+  if(t.dataset.crc){CRS.cell=CRS.cell===t.dataset.crc?'':t.dataset.crc;render();return}
+  if(t.dataset.crz){CRS.zero=!CRS.zero;render();return}
   if(t.dataset.sbview){LS.set('sbView',t.dataset.sbview);render();return}
   if(t.dataset.sbper){LS.set('sbRegPer',t.dataset.sbper);render();return}
   if(t.dataset.rpday){$('date').value=t.dataset.rpday;$('date').dispatchEvent(new Event('change',{bubbles:true}));return}
@@ -2414,6 +2477,7 @@ $('ldQ').addEventListener('input',()=>{clearTimeout(window._dq);window._dq=setTi
 $('lsQ').addEventListener('input',()=>{clearTimeout(window._dq);window._dq=setTimeout(renderDlv,200)});
 $('dlvName').addEventListener('input',()=>{S.dlvSel='';clearTimeout(window._dq);window._dq=setTimeout(renderDlv,150)});
 $('dlvBy').addEventListener('change',e=>{LS.set('dlvBy',e.target.value);renderDlv()});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='crFrom'||t.id==='crTo'){const c=LS.get('crCustom',{});c[t.id==='crFrom'?'from':'to']=t.value;LS.set('crCustom',c);CRS.open='';CRS.cell='';render()}});
 $('smtQ').addEventListener('input',()=>{clearTimeout(window._sq);window._sq=setTimeout(renderSmt,200)});
 $('wbQ').addEventListener('input',()=>{clearTimeout(window._wq);window._wq=setTimeout(renderWell,200)});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='wbAddQ'&&S.wbAdd){S.wbAdd.q=t.value;S.wbAdd.why=($('wbAddWhy').value||'');clearTimeout(window._waq);window._waq=setTimeout(()=>{renderWell();const x=$('wbAddQ');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)}});
