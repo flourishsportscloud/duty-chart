@@ -9933,6 +9933,63 @@ document.addEventListener('click',e=>{
 },true);
 /* ===== end block 11 ===== */
 
+/* ===== block 12: Dashboard Home - Today live strip, period numbers (past days only), breakdown by activity / class / coach ===== */
+ui.dxc=ui.dxc||'';ui.dxby=ui.dxby||'act';
+function dxHome(){
+ let[a,b]=rangeFor(ui.period,ui.date);if(b>TODAY)b=TODAY;if(a>b)a=b;
+ const inScope=s=>s.lane!=='events'&&s.date<=TODAY;
+ const base=sessionsInRange(a,b).filter(inScope);
+ const sess=base.filter(s=>(!ui.dxl||s.lane===ui.dxl)&&(!ui.dxc||(sOwner(s)||s.coach||'Not set')===ui.dxc));
+ const ag=aggregate(sess);const D=ctlData(sess,a,b);const P=pendData(TODAY);
+ const tod=sessionsOn(TODAY).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane)&&(!ui.dcls||(s.targets||[]).some(t=>String(secClass(t))===ui.dcls))&&(!ui.dxl||s.lane===ui.dxl));
+ const tHeld=tod.filter(s=>sstate(s)==='held').length,tCx=tod.filter(s=>sstate(s)==='notheld').length,tSub=tod.filter(s=>s.sub).length,tLp=tod.filter(s=>{try{return lpHasPlan(s)}catch(e){return false}}).length;
+ const obs=sess.flatMap(s=>{try{return visObs(s)}catch(e){return[]}});
+ const hr=new Date().getHours();const gr=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
+ const nm=(ui.me&&ui.me.name)?', '+h(String(ui.me.name).split(' ')[0]):'';
+ const staffLate=S.coaches.filter(c=>{try{const k=staffState(TODAY,c).k;return k==='late'||k==='na'}catch(e){return false}}).length;
+ const T=(c,l,v,d,go)=>`<button class="dx-t ${c}" data-dxn="${go}" style="text-align:left;border:0;cursor:pointer"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></button>`;
+ const N=(c,n,t,sub,go)=>`<button class="dx-n ${n?'':'z'}" style="--c:${c}" data-dxn="${go}"><b class="n">${n}</b><span><div class="t">${t}</div><div class="s">${sub}</div></span></button>`;
+ const PER=[['day','Today'],['week','This week'],['month','This month'],['all','Till date'],['pick','Pick dates']];
+ const chip=(k,l,on,at)=>`<button class="chip ${on?'on':''}" ${at}>${l}</button>`;
+ const act=[];if(ui.dxl)act.push(['dxl',(LANE[ui.dxl]||{}).name||ui.dxl]);if(ui.dcls)act.push(['dcls','Class '+ui.dcls]);if(ui.dxc)act.push(['dxc',ui.dxc]);
+ let o=`<div class="dx-hero"><h2>${gr}${nm}</h2><div class="sub">${h(fds(TODAY))}</div></div>`;
+ o+=`<div class="dx-sec">Today, live</div><div class="card" style="padding:12px 14px"><div class="row" style="gap:18px;flex-wrap:wrap;justify-content:space-between">
+  <div><div class="xs mut">Classes</div><b style="font-size:20px;color:var(--navy)">${tod.length}</b> <span class="xs mut">${tHeld} held · ${tCx} cancelled</span></div>
+  <div><div class="xs mut">Attendance submitted</div><b style="font-size:20px;color:var(--navy)">${tSub}</b><span class="xs mut"> of ${tod.length-tCx}</span></div>
+  <div><div class="xs mut">Lesson plans</div><b style="font-size:20px;color:var(--navy)">${tLp}</b><span class="xs mut"> of ${tod.length-tCx}</span></div>
+  <div><div class="xs mut">Staff late / not in</div><b style="font-size:20px;color:${staffLate?'#D93A4B':'var(--navy)'}">${staffLate}</b></div></div></div>`;
+ o+=`<div class="dx-sec">Needs attention today <span class="xs mut" style="font-weight:400">whole school</span></div><div class="dx-need">
+  ${N('#D93A4B',P.att.length,'Attendance not submitted','classes already started','pending')}
+  ${N('#572686',P.lp.length,'Lesson plans missing','classes with no plan','pending')}
+  ${N('#2B9BD6',(P.acad||[]).length,'Academy not submitted','evening classes','pending')}
+  ${N('#EFA11D',staffLate,'Staff late or not in','check-in today','staff')}
+  ${N('#E91D69',D.openC.length,'Open concerns','parent feedback','feedback')}
+  ${N('#1E9E6A',D.att.length,'Students below 60%','tap to see names','attn')}</div>`;
+ o+=`<div class="dx-sec">Performance <span class="xs mut" style="font-weight:400">${h(dpLabel(a,b))} · till today only</span></div><div class="chips mb">${PER.map(([k,l])=>chip(k,l,ui.period===k,`data-a="period" data-p="${k==='pick'?'pick':k}"`)).join('')}</div>`;
+ if(act.length)o+=`<div class="chips mb">${act.map(([k,l])=>`<button class="chip on" data-dxclr="${k}">${h(l)} ✕</button>`).join('')}</div>`;
+ o+=`<div class="dx-tiles">${T('b1','Classes held',`${ag.held}<span style="font-size:15px;opacity:.8"> / ${ag.planned}</span>`,`${ag.notheld} cancelled · ${ag.pending} not recorded`,'hist')}${T('b2','Attendance',pf(ag.rate),`${ag.P} present of ${ag.den}`,'attn')}${T('b3','Misses',ag.A+ag.S+ag.I+ag.L+ag.N,`${ag.A} absent · ${ag.S} sick · ${ag.L} leave · ${ag.N} no-show`,'students')}${T('b5','Lesson plans',pf(pct(ag.lp,ag.held)),`${ag.lp} of ${ag.held} held`,'coaches')}${T('b4','Cancelled',ag.notheld,'classes not held','cancelled')}${T('b6','Observations',obs.length,obs.length?'recorded':'none recorded','obs')}</div>`;
+ const by=ui.dxby;const grp={};
+ const add=(k,s)=>{const r=grp[k]=grp[k]||[];r.push(s)};
+ base.forEach(s=>{if(by==='act')add(s.lane,s);else if(by==='cls')[...new Set((s.targets||[]).map(t=>String(secClass(t))))].forEach(c=>add(c,s));else add(sOwner(s)||s.coach||'Not set',s)});
+ let keys=Object.keys(grp);if(by==='cls')keys.sort(clsNum);else if(by==='act')keys.sort((x,y)=>LANES.findIndex(l=>l.id===x)-LANES.findIndex(l=>l.id===y));else keys.sort();
+ const lab=k=>by==='act'?((LANE[k]||{}).name||k):by==='cls'?(/^\d+$/.test(k)?'Class '+k:k):k;
+ const on=k=>(by==='act'&&ui.dxl===k)||(by==='cls'&&ui.dcls===k)||(by==='coach'&&ui.dxc===k);
+ o+=`<div class="dx-sec">Breakdown</div><div class="chips mb">${[['act','By activity'],['cls','By class'],['coach','By coach']].map(([k,l])=>chip(k,l,by===k,`data-dxby="${k}"`)).join('')}</div>
+ <div class="card" style="padding:4px 0;overflow:auto"><table class="tbl" style="min-width:100%"><thead><tr><th>${by==='act'?'Activity':by==='cls'?'Class':'Coach'}</th><th class="r">Held</th><th class="r">Attend.</th><th class="r">Plans</th></tr></thead><tbody>${keys.map(k=>{const g=aggregate(grp[k]);return`<tr data-dxrow="${h(k)}" style="cursor:pointer;${on(k)?'background:#E9EEF8':''}"><td><b>${h(lab(k))}</b></td><td class="r num">${g.held}<span class="xs mut"> / ${g.planned}</span></td><td class="r num"><span class="pill ${g.rate==null?'grey':g.rate>=85?'ok':g.rate>=60?'amb':'bad'}">${pf(g.rate)}</span></td><td class="r num"><span class="pill ${!g.held?'grey':pct(g.lp,g.held)>=85?'ok':pct(g.lp,g.held)>=60?'amb':'bad'}">${pf(pct(g.lp,g.held))}</span></td></tr>`}).join('')||'<tr><td colspan="4" class="empty">No classes in this period.</td></tr>'}</tbody></table></div><p class="xs mut">Tap a row to show only that ${by==='act'?'activity':by==='cls'?'class':'coach'} in the numbers above. Tap again to clear.</p>`;
+ if(D.att.length)o+=`<div class="dx-sec">Children who need attention <span class="xs mut" style="font-weight:400">${D.att.length}</span></div><div class="card">${ctlPchips(D.att,12)}</div>`;
+ o+=`<div class="dx-sec">Quick open</div><div class="dx-q"><a href="#classes">Class</a><a href="#timetable">Timetable</a><a href="#staff">Staff Check-in</a><a href="#feedback">Feedback</a><a href="#lists">Best performers</a><a href="#observations">Observations</a></div>`;
+ return o;
+}
+document.addEventListener('click',e=>{
+ let t=e.target.closest&&e.target.closest('[data-dxby]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();ui.dxby=t.dataset.dxby;render();return}
+ t=e.target.closest&&e.target.closest('[data-dxrow]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();const k=t.dataset.dxrow,f=ui.dxby==='act'?'dxl':ui.dxby==='cls'?'dcls':'dxc';ui[f]=ui[f]===k?'':k;render();return}
+ t=e.target.closest&&e.target.closest('[data-dxclr]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();ui[t.dataset.dxclr]='';render()}
+},true);
+/* ===== end block 12 ===== */
+
 hubStart();
 
 </script></body></html>
