@@ -1859,7 +1859,7 @@ function renderHA(){
         h+='<div class="card"><div class="hahd" style="background:'+x[2]+';color:'+x[3]+'"><span>'+x[1]+' House</span><b>'+L.length+'</b></div>'+
           (L.length?picked.map(c=>{const S=L.filter(r=>r.k.cls===c);return S.length?(picked.length>1?'<div class="hasec">'+esc(clsName(c))+' · '+S.length+'</div>':'')+S.map((r,i)=>'<div class="hanm"><span class="no">'+(i+1)+'</span>'+esc(r.k.name)+'</div>').join(''):''}).join(''):'<p class="muted empty">No child of this section in '+x[1]+'.</p>')+'</div>'});
       const noH=rows.filter(r=>r.d&&!r.d.h);
-      if(noH.length&&!f)h+='<div class="card">'+catHead('No house given',noH.length)+noH.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
+      if(noH.length&&!f)h+='<div class="card hawide">'+catHead('No house given',noH.length)+noH.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
     }
   } else {
     const isClub=tab==='C';const cats=HA_ACTS.map((c,i)=>[c,i]).filter(x=>isClub?x[0][0]==='Clubs':x[0][0]!=='Clubs');
@@ -1880,7 +1880,7 @@ function renderHA(){
       if(none.length)body+='<div class="haline hanone"><div class="hal"><b>Not enrolled</b><span class="hacnt">'+none.length+'</span></div><div class="hachips">'+none.map(chip).join('')+'</div></div>';
       h+='<div class="card"><div class="hahd"><span>'+HA_ICON[C[0]]+' '+esc(C[0])+'</span><b>'+(picked.length?esc(picked.map(shortCls).join(', ')):'Whole school')+'</b></div>'+(body||'<p class="muted empty">No child in this list.</p>')+'</div>'});
   }
-  if(missing.length&&!school)h+='<div class="card">'+catHead('Not found in the house / activity lists',missing.length)+'<p class="muted" style="font-size:12px;margin:0 0 6px">Name or section differs from the 2026-27 lists, or a new admission – please get it checked.</p>'+missing.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
+  if(missing.length&&!school)h+='<div class="card hawide">'+catHead('Not found in the house / activity lists',missing.length)+'<p class="muted" style="font-size:12px;margin:0 0 6px">Name or section differs from the 2026-27 lists, or a new admission – please get it checked.</p>'+missing.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
   {const lv=S.ssList.ccenr;h='<p class="muted hasrc">'+(lv&&lv.at?'Live from Co-Curricular Desk · updated '+esc(new Date(lv.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):'From the 2026-27 house and activity lists (Co-Curricular Desk changes appear here once it is opened on a phone logged in to this app)')+'</p>'+h}
   $('haBody').innerHTML=h||'<div class="card"><p class="muted empty">No data for this choice. The lists cover Classes 1–11.</p></div>';
 }
