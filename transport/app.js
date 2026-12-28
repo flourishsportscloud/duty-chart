@@ -216,7 +216,7 @@ const GAS=(()=>{
 })();
 
 /* ---------- state ---------- */
-const S={date:todayStr(),view:(v=>['duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc','smt','rp','ha'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
+const S={date:todayStr(),view:(v=>['home','duty','late','unif','early','lunch','rem','sb','day','dep','dash','school','alloc','smt','rp','ha'].includes(v)?v:'school')(LS.get('view','duty')),veh:{},gate:{},sb:{},alloc:{},sbReg:{},walkReg:{},out:{},derr:{},sbSeg:LS.get('sbSeg','sb'),ss:{},ssList:{},managers:[],privVan:{},lateAfter:'07:45',openVeh:null,depVeh:null};
 let unsubs=[];
 function subscribeDate(){
   unsubs.forEach(u=>u&&u());unsubs=[];
@@ -345,9 +345,46 @@ function vehStats(v){
 }
 
 /* ---------- views ---------- */
-function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);document.querySelectorAll('nav button,.gear').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  ['ha','rp','smt','ss','duty','late','unif','early','lunch','dlv','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==v));
+function setView(v){if(!NAV.nav&&S.view&&S.view!==v&&NAV.ready){NAV.stack.push(S.view);if(NAV.stack.length>20)NAV.stack.shift()}S.view=v;LS.set('view',v);const TV=['duty','dep','dash'];document.querySelectorAll('nav button,.gear').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(b.dataset.v==='duty'&&TV.includes(v))));
+  const sec=v==='home'?'dash':v;['ha','rp','smt','ss','duty','late','unif','early','lunch','dlv','rem','sb','day','dep','dash','school','alloc'].forEach(x=>$('v-'+x).classList.toggle('hide',x!==sec));
+  tsegRender();if(v==='home'){if(!['smart','rec'].includes($('dashV').value))$('dashV').value='smart'}else if(v==='dash'){if(!REPV.some(x=>x[0]===$('dashV').value))$('dashV').value=LS.get('repV','today')}
 render()}
+
+/* 28 Dec: tab 2 "Transport" = Arrival · Departure · Reports (old tabs 1, 9 and 12). Dashboard (home) = the overview + all records. */
+const REPV=[['today','📋 Today – vehicle-wise'],['vehw','🚌 Departure audit'],['week','📅 Date-wise audit'],['arr','📈 Trends']];
+function tsegRender(){const v=S.view;document.querySelectorAll('.tseg').forEach(el=>{el.classList.toggle('home',v==='home');el.innerHTML=[['duty','🌅 Arrival','Morning boarding'],['dep','🌇 Departure','Evening boarding'],['dash','📊 Reports','Today · audit · trends']].map(x=>'<button class="'+(v===x[0]?'on':'')+'" data-v="'+x[0]+'">'+x[1]+'<span class="tsn">'+x[2]+'</span></button>').join('')})}
+function repChips(){const el=$('repChips');if(!el)return;const dv=$('dashV').value;let h='';
+  const main=S.view==='home'?[['smart','⭐ Overview'],['rec','🗂 All records']]:REPV;
+  h+='<div class="rcrow main">'+main.map(x=>'<button class="'+(dv===x[0]?'on':'')+'" data-repv="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>';
+  const fr=(id,lbl,key)=>{const sel=$(id);if(!sel||sel.classList.contains('hide'))return '';return '<div class="rcrow"><span class="rcl">'+lbl+'</span>'+[...sel.options].map(o=>'<button class="'+(o.value===sel.value?'on':'')+'" data-'+key+'="'+esc(o.value)+'">'+esc(o.textContent)+'</button>').join('')+'</div>'};
+  h+=fr('dashF','Vehicles','repf')+fr('dashS','Duty staff','reps');el.innerHTML=h;
+  const hero=$('dHero');if(hero){hero.classList.toggle('hide',S.view!=='home'||dv!=='smart');if(S.view==='home'&&dv==='smart')hero.innerHTML=heroHtml()}}
+function heroHtml(){let T={roll:0,present:0,abs:0,un:0,late:0,walkin:0,early:0,gowalk:0,sb:0,dep:0};let am=0,pm=0,err=0;const L=VEH.filter(v=>!PP_VEH.test(v.k));
+  VEH.forEach(v=>{const x=vehStats(v);Object.keys(T).forEach(k=>T[k]+=x[k]);if(x.submitted)am++;if((S.out[v.k]||{}).submitted)pm++;err+=((S.derr[v.k]||{}).items||[]).length});
+  const pc=T.roll?Math.round(T.present*100/T.roll):0;const d=new Date(S.date+'T00:00');
+  const box=(l,v,c,e,bar)=>'<div><span>'+l+'</span><b class="'+(c||'')+'">'+v+'</b>'+(e?'<em>'+e+'</em>':'')+(bar!==undefined?'<div class="dhbar"><i style="width:'+bar+'%"></i></div>':'')+'</div>';
+  return '<h2>Good '+(new Date().getHours()<12?'morning':new Date().getHours()<17?'afternoon':'evening')+' · '+esc(d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}))+'</h2><div class="sub">Student Entry Exit · today at a glance (transport children)</div><div class="dhg">'+
+    box('Present in school',T.present,'g',pc+'% of '+T.roll,pc)+box('Absent',T.abs,T.abs?'r':'ok',T.un?T.un+' not marked yet':'all marked')+
+    box('Arrival sheets',am+'/'+VEH.length,am===VEH.length?'ok':'g',VEH.length-am?(VEH.length-am)+' vehicles pending':'all submitted',VEH.length?Math.round(am*100/VEH.length):0)+
+    box('Departure sheets',pm+'/'+VEH.length,pm===VEH.length?'ok':'g',err?err+' departure errors':'no errors',VEH.length?Math.round(pm*100/VEH.length):0)+
+    box('Late / walk-in',T.late+T.walkin,'')+box('Early + pick-up',T.early+T.gowalk,'')+box('Stay back',T.sb,'')+box('Going by vehicle',T.dep,'')+'</div>'}
+function renderToday(list){
+  const T={roll:0,bus:0,abs:0,un:0,late:0,walkin:0,early:0,gowalk:0,sb:0,dep:0,present:0,sub:0,b:0,pm:0,err:0};
+  const u=x=>x==='OK'?'<span class="tag t-P">✓</span>':x==='NOT'?'<span class="tag t-A">✗</span>':'<span class="muted">–</span>';
+  const rows=list.map(v=>{const s=vehStats(v);const od=S.out[v.k]||{};const de=S.derr[v.k]||{};const ch=de.checks||{};const b=Object.keys(od.marks||{}).length;const ne=(de.items||[]).length;
+    ['roll','bus','abs','un','late','walkin','early','gowalk','sb','dep','present'].forEach(k=>T[k]+=s[k]);if(s.submitted)T.sub++;T.b+=b;if(od.submitted)T.pm++;T.err+=ne;
+    const am=s.submitted?'<span class="pill done">'+esc(s.time||'Done')+'</span>':s.un<s.roll?'<span class="pill part">Partial</span>':'<span class="pill pend">Pending</span>';
+    const pmS=od.submitted?'<span class="pill done">'+esc(od.time||'Done')+'</span>':b?'<span class="pill part">Partial</span>':'<span class="pill pend">Pending</span>';
+    return '<tr class="click" data-veh="'+v.k+'"><td><b>'+esc(v.l)+'</b></td><td class="l">'+esc(staffOf(v.k))+'</td><td>'+s.roll+'</td><td>'+s.bus+'</td><td style="color:var(--a)">'+(s.abs||'')+'</td><td>'+(s.un||'')+'</td><td>'+(s.late+s.walkin||'')+'</td><td>'+am+'</td><td><b>'+s.dep+'</b></td><td>'+b+'</td><td>'+(s.early||'')+'</td><td>'+(s.gowalk||'')+'</td><td>'+(s.sb||'')+'</td><td>'+u(ch.driver)+' '+u(ch.conductor)+'</td><td style="color:var(--a)">'+(ne?'<b>'+ne+'</b>':'')+'</td><td>'+pmS+'</td></tr>'}).join('');
+  $('dashT').classList.add('tdt');
+  $('dashT').innerHTML='<thead><tr><th rowspan="2">Vehicle</th><th rowspan="2">Duty</th><th rowspan="2">Total</th><th colspan="5" class="am">🌅 Morning arrival</th><th colspan="8" class="pm">🌇 Evening departure</th></tr><tr><th class="am">IN</th><th class="am">Absent</th><th class="am">Not marked</th><th class="am">Late / walk-in</th><th class="am">Sheet</th><th class="pm">Going</th><th class="pm">Boarded</th><th class="pm">Early</th><th class="pm">By walk</th><th class="pm">SB</th><th class="pm">Uniform D · C</th><th class="pm">Errors</th><th class="pm">Sheet</th></tr></thead><tbody>'+rows+
+    '<tr class="tot"><td>Total</td><td class="l">'+T.sub+'/'+list.length+' · '+T.pm+'/'+list.length+'</td><td>'+T.roll+'</td><td>'+T.bus+'</td><td>'+T.abs+'</td><td>'+T.un+'</td><td>'+(T.late+T.walkin)+'</td><td>'+T.sub+'/'+list.length+'</td><td>'+T.dep+'</td><td>'+T.b+'</td><td>'+T.early+'</td><td>'+T.gowalk+'</td><td>'+T.sb+'</td><td></td><td>'+T.err+'</td><td>'+T.pm+'/'+list.length+'</td></tr></tbody>';
+  $('kpis').innerHTML=[['Transport students',T.roll],['Present in school',T.present,'var(--p)'],['Absent',T.abs,'var(--a)'],['Not marked',T.un,'var(--un)'],['Arrival sheets',T.sub+'/'+list.length],['Late / walk-in',T.late+T.walkin,'var(--late)'],['Early + pick-up',T.early+T.gowalk,'var(--early)'],['Stay back',T.sb,'var(--sb)'],['Going by vehicle',T.dep,'var(--brand)'],['Departure sheets',T.pm+'/'+list.length],['Departure errors',T.err,'var(--a)']].map(k=>'<div class="kpi"><span>'+k[0]+'</span><b style="color:'+(k[2]||'var(--ink)')+'">'+k[1]+'</b></div>').join('');
+  S.lastReport={list,T};
+  const errs=[];list.forEach(v=>((S.derr[v.k]||{}).items||[]).forEach(it=>errs.push([v,it])));
+  $('dashNote').textContent='Tap a vehicle for the child-wise IN / OUT sheet. Going = Present in school − Leaving early − Going by walk − Stay back.';
+  $('dashExtra').classList.remove('hide');
+  $('dashExtra').innerHTML=(errs.length?'<div class="row"><h2 style="margin:0">⚠ Departure errors</h2><button class="btn ghost sm" id="berrDayCp">Copy day-wise message</button><button class="btn sm" id="berrDayWa">Send to WhatsApp</button></div><div class="tw" style="max-height:none"><table><tr><th>Vehicle</th><th>Error</th><th>Child</th><th>Remark</th><th>By / time</th></tr>'+errs.map(([v,it])=>'<tr><td><b>'+esc(v.l)+'</b></td><td><span class="tag t-A">'+esc(it.type)+'</span></td><td class="l">'+(it.kid&&KID[it.kid]?esc(KID[it.kid].name)+' <span class="muted">'+esc(KID[it.kid].cls)+'</span>':'')+'</td><td class="l">'+esc(it.rem||'')+'</td><td>'+esc(it.by||'')+' '+esc(it.time||'')+'</td></tr>').join('')+'</table></div>':'')+morningNames(list)}
 
 let RB=0,RP=false,lastTouch=0;
 function uiBusy(){const m=$('modalRoot');const a=document.activeElement;const typing=!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='button'&&a.type!=='checkbox'&&a.type!=='radio');
@@ -367,7 +404,7 @@ function render(){
   if(S.view==='rem')renderRem();
   if(S.view==='day')renderDay();
   if(S.view==='unif')renderUnif();
-  if(S.view==='dash')renderDash();
+  if(S.view==='dash'||S.view==='home')renderDash();
   if(S.view==='school')renderSchool();
   if(S.view==='dep')renderDep();
   if(S.view==='alloc')renderAlloc();
@@ -732,13 +769,15 @@ function allDoubts(){const out=[];Object.keys(S.sb||{}).forEach(sg=>{const d=S.s
   return out.sort((a,b)=>CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls)||a.k.name.localeCompare(b.k.name))}
 
 /* DASHBOARD */
-function renderDash(){
+function renderDash(){$('dashT').classList.remove('tdt');renderDash0();repChips()}
+function renderDash0(){
   const f=$('dashF').value, sf=$('dashS').value;
   const sel=$('dashS');const cur=sel.value;const staffs=[...new Set(VEH.map(v=>staffOf(v.k)))];
   sel.innerHTML='<option value="">All staff</option>'+staffs.map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('');
   const list=VEH.filter(v=>(!f||v.t===f)&&(!sf||staffOf(v.k)===sf));
-  if(['latem','unifm','berr'].includes($('dashV').value)||!$('dashV').value&&$('dashV').selectedIndex<0)$('dashV').value='rec';
-  const dv=$('dashV').value;{const o=$('dashV').selectedOptions[0];$('dashTitle').textContent=o?o.textContent.replace(/^\d+\.\s*/,''):''}$('copyRep').classList.toggle('hide',!!dv);$('dashExtra').classList.toggle('hide',!dv);$('dashT').parentElement.classList.remove('hide');$('dashNote').classList.remove('hide');$('dashF').classList.remove('hide');$('dashS').classList.remove('hide');
+  if(S.view==='home'){if(!['smart','rec'].includes($('dashV').value))$('dashV').value='smart'}else if(!REPV.some(x=>x[0]===$('dashV').value))$('dashV').value=LS.get('repV','today');
+  const dv=$('dashV').value;{const o=$('dashV').selectedOptions[0];$('dashTitle').textContent=o?o.textContent.replace(/^\d+\.\s*/,''):''}$('copyRep').classList.toggle('hide',!(dv===''||dv==='today'));$('dashExtra').classList.toggle('hide',!dv);$('dashT').parentElement.classList.remove('hide');$('dashNote').classList.remove('hide');$('dashF').classList.remove('hide');$('dashS').classList.remove('hide');
+  if(dv==='today'){renderToday(list);return}
   if(dv==='smart'){renderSmartDash();return}
   if(dv==='rec'){renderDashRecords();return}
   if(dv==='latem'){renderLateMonthly();return}
@@ -797,7 +836,7 @@ async function loadWeek(){
   WK.loading=true;WK.key=key;const data={};
   await store.prefetch(dates);
   for(const d of dates){data[d]={};for(const c of ['veh','gate','sb','out','derr']){data[d][c]=await store.getCol('att/'+d+'/'+c)}}
-  WK.data=data;WK.loading=false;if(S.view==='dash')renderDash();
+  WK.data=data;WK.loading=false;if(S.view==='dash'||S.view==='home')renderDash();
 }
 function withDate(dd,fn){const keep={veh:S.veh,gate:S.gate,sb:S.sb,out:S.out,derr:S.derr,ss:S.ss};Object.assign(S,dd);try{return fn()}finally{Object.assign(S,keep)}}
 function fmtD(d){return new Date(d+'T00:00').toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'})}
@@ -1019,7 +1058,7 @@ async function loadRange(dates){const key=dates.join(',')+'#'+(S.recTick||0);if(
   RG.loading=true;RG.key=key;const data={};
   await store.prefetch(dates);
   await Promise.all(dates.map(async d=>{data[d]={};for(const c of ['veh','gate','sb','ss','derr']){data[d][c]=await store.getCol('att/'+d+'/'+c)}}));
-  RG.data=data;RG.loading=false;if(S.view==='dash')renderDash();else if(S.view==='dlv')renderDlv();}
+  RG.data=data;RG.loading=false;if(S.view==='dash'||S.view==='home')renderDash();else if(S.view==='dlv')renderDlv();}
 function dayEvents(date){const ev=[];
   Object.values(KID).forEach(k=>{const id=k.id;const st=kidStatus(id);const g=st.g||{};
     if(g.in&&g.in.type==='LATE')ev.push({date,id,seg:'LATE',time:g.in.time,rem:g.rem,by:g.by,extra:outPlan(k,g).t});
@@ -2255,6 +2294,9 @@ function renderAlloc(){
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-haact],[data-crk],[data-crc],[data-crz],[data-dsca],[data-smtcls],[data-wbdot],[data-tclist],[data-pick],[data-unif],[data-veh],#mbg,#fobg');if(!t)return;
+  if(t.dataset.repv){$('dashV').value=t.dataset.repv;if(S.view==='dash')LS.set('repV',t.dataset.repv);render();return}
+  if(t.dataset.repf!==undefined){$('dashF').value=t.dataset.repf;render();return}
+  if(t.dataset.reps!==undefined){$('dashS').value=t.dataset.reps;render();return}
   if(t.dataset.v){setView(t.dataset.v);return}
   if(t.dataset.pvan){const id=t.dataset.pvan;const kids=Object.assign({},S.privVan);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/privateVan',{kids,ts:Date.now()});toast(KID[id].name+' → '+(kids[id]?'Private Van':'By Walk'));renderFO();return}
   if(t.id==='mgrAdd'){const n=$('mgrName').value.trim();if(!n)return;if(S.managers.includes(n)||STAFF.includes(n)){toast('Already in the list');return}
@@ -2270,8 +2312,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.dsp){S.dsP=t.dataset.dsp;S.dsSel='';renderDash();return}
   if(t.dataset.dsc!==undefined){S.dsSel=S.dsSel===t.dataset.dsc?'':t.dataset.dsc;renderDash();return}
   if(t.dataset.dsca!==undefined){S.dsCa=S.dsCa===t.dataset.dsca?'':t.dataset.dsca;renderDash();if(S.dsCa)setTimeout(()=>{const d=$('dsCaDrill');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})},60);return}
-  if(t.dataset.dsgo==='recDOUBT'){S.recSeg='DOUBT';$('dashV').value='rec';renderDash();return}
-  if(t.dataset.dsgo){const g=t.dataset.dsgo;if(g==='rec'){$('dashV').value='rec';renderDash()}else setView(g);return}
+  if(t.dataset.dsgo==='recDOUBT'){S.recSeg='DOUBT';$('dashV').value='rec';if(S.view!=='home')setView('home');else renderDash();return}
+  if(t.dataset.dsgo){const g=t.dataset.dsgo;if(g==='rec'){$('dashV').value='rec';if(S.view!=='home')setView('home');else renderDash()}else setView(g);return}
   if(t.id==='recRefresh'){S.recTick=(S.recTick||0)+1;RG.key='';renderDash();return}
   if(t.dataset.derrcp!==undefined||t.dataset.derrwa!==undefined){const v=VEH.find(x=>x.k===S.depVeh);const it=((S.derr[S.depVeh]||{}).items||[])[+(t.dataset.derrcp!==undefined?t.dataset.derrcp:t.dataset.derrwa)];if(!it)return;const m=errMsg(S.date,v,it);if(t.dataset.derrwa!==undefined)await waSend(m);else await copyTxt(m);return}
   if(t.dataset.derrall){const v=VEH.find(x=>x.k===S.depVeh);const its=(S.derr[S.depVeh]||{}).items||[];const m='*Bus Errors – '+v.l+' – '+fmtD(S.date)+'*\nDuty: '+staffOf(v.k)+'\n'+its.map((it,i)=>{const k=it.kid&&KID[it.kid];return (i+1)+'. '+it.type+(k?' – '+k.name+' ('+shortCls(k.cls)+')':'')+(it.rem?' – '+it.rem:'')+(it.by?' [by '+it.by+(it.time?' '+it.time:'')+']':'')}).join('\n');if(t.dataset.derrall==='wa')await waSend(m);else await copyTxt(m);return}
@@ -2281,7 +2323,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='berrDayWa'||t.id==='berrDayCp'){const f=$('dashF').value;const m=busErrDayText(VEH.filter(v=>!f||v.t===f));if(t.id==='berrDayWa')await waSend(m);else await copyTxt(m);return}
   if(t.id==='berrCopy'){const f=$('dashF').value;const txt=busErrText(VEH.filter(v=>!f||v.t===f));try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
   if(t.id==='unifCopy'){const txt=unifMonthlyText();try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(err){showText(txt)}return}
-  if(t.id==='goVday'){$('dashV').value='vday';setView('dash');return}
+  if(t.id==='goVday'){LS.set('repV','today');$('dashV').value='today';setView('dash');return}
   if(t.id==='csvDay'){exportDayCsv();return}
   if(t.id==='csvMonth'){toast('Preparing the month…');for(let i=0;i<60&&(await loadMonthGate(),MG.loading);i++)await new Promise(r=>setTimeout(r,500));exportMonthCsv();return}
   if(t.dataset.recview){S.recView=t.dataset.recview;render();return}
