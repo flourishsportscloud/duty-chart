@@ -193,7 +193,7 @@ select.rsel{flex:0 0 auto;width:auto!important;max-width:118px;font-size:12px!im
 <aside class="side"><div class="brand"><img src="../fis/fis-logo-192.png" alt="" onerror="this.style.visibility='hidden'"><div><b>Mentor Record</b><small>Flourish International School</small></div></div><a class="hublink" href="../fis/">‹ FIS Staff Hub</a><nav id="bn"></nav><div class="strip"></div></aside>
 <div class="main"><header class="topbar"><button class="btn ghost sm hide" id="bkBtn" data-act="gback" aria-label="Back" style="margin-right:8px">‹ Back</button><div style="flex:1;min-width:0"><h1 id="pgT"></h1><div class="sub" id="pgS"></div></div><button class="role" id="meBtn"></button></header>
 <div class="work"><div id="banner"></div>
-<div class="ctx" id="ctx"><div class="grp"><div class="sw" id="segSw"></div></div><div class="grp"><span class="lab">Class</span><div class="scroll" id="clsRow"></div></div><div class="grp"><span class="lab">Section</span><div class="scroll" id="secRow"></div></div><span class="sync" id="syncSt" style="margin-left:auto"></span></div>
+<div class="ctx" id="ctx"><div class="grp"><div class="sw" id="segSw"></div></div><div class="grp"><span class="lab">Class</span><div class="scroll" id="clsRow"></div></div><div class="grp"><span class="lab">Section</span><div class="scroll" id="secRow"></div></div><span class="sync" id="syncSt" data-act="pullask" title="Tap to reload all records" style="margin-left:auto;cursor:pointer"></span></div>
 <main id="view"></main></div></div></div>
 <div id="sheet"></div>
 <div class="toast" id="toast"></div>
@@ -375,12 +375,14 @@ const PI={n:null,err:'',at:0,full:false};let PULLING=0;
 async function pull(full){
   if(!API_URL||!TOKEN)return;PULLING++;setSync(statusText());
   try{const r=await call('pull',[full===true?0:Math.max(0,REV-60),fromDay()]);let ch=false,resend=0;PI.n=(r.docs||[]).length;PI.err='';PI.at=Date.now();PI.full=full===true;
-    r.docs.forEach(x=>{const cfg=x.p==='config/setup'||x.p==='config/lessons';
+    let skip=0;const fixJ=j=>{if(j&&typeof j==='object'){if(j.lg!=null&&!Array.isArray(j.lg))j.lg=[];['m','mt','rm'].forEach(k=>{if(j[k]!=null&&(typeof j[k]!=='object'||Array.isArray(j[k])))j[k]={}})}return j};r.docs.forEach(x=>{try{if(x)fixJ(x.j);pull1(x)}catch(e){skip++;try{if(x&&x.p&&!x.del&&x.j&&typeof x.j==='object'&&!OUT[x.p]){DB[x.p]=Object.assign({p:x.p},x.j);CHG.add(x.p);ch=true}}catch(_){}}});PI.skip=skip;
+    function pull1(x){const cfg=x.p==='config/setup'||x.p==='config/lessons';
       if(!x.del&&!cfg&&DB[x.p]){const inc=Object.assign({p:x.p},x.j),loc=DB[x.p];if(stab(loc)===stab(inc))return;
         const mg=mergeDoc(loc,inc,!!OUT[x.p]),mine=stab(mg)!==stab(inc);if(stab(mg)===stab(loc)&&!OUT[x.p]&&!mine)return;
         Object.keys(loc).forEach(k=>delete loc[k]);Object.assign(loc,mg);CHG.add(x.p);ch=true;
         if(mine||OUT[x.p]){OUT[x.p]=loc;resend++}return}
-      if(OUT[x.p])return;ch=true;if(x.del){delete DB[x.p];CHG.add(x.p)}else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else{DB[x.p]=Object.assign({p:x.p},x.j);CHG.add(x.p)}});
+      if(OUT[x.p])return;ch=true;if(x.del){delete DB[x.p];CHG.add(x.p)}else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else{DB[x.p]=Object.assign({p:x.p},x.j);CHG.add(x.p)}}
+    /* 28 Dec 2026: one record that could not be merged used to stop the whole download, so that phone kept showing only older checks for good. Now that record takes the server copy and the rest load. */
     if(resend){saveOut();flushSoon()}
     REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist(null);if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){PI.err=(e&&e.net)?'no connection to the server':((e&&e.message)||String(e));PI.at=Date.now()}
   PULLING--;setSync(statusText());
@@ -2106,6 +2108,7 @@ document.addEventListener('click',ev=>{
     case'titem':{CFG.items=CFG.items||{};const k=U.cls+'|'+D.n;let cu=itemsFor(U.cls,D.n).slice();cu=cu.includes(D.i)?cu.filter(x=>x!==D.i):cu.concat([D.i]);cu=ITEMS.filter(x=>cu.includes(x));if(!cu.length){toast('Keep at least one item');break}CFG.items[k]=cu;saveCfg();render();break}
     case'lsimport':{const tx=$('lsTxt').value.split('\n');let k=0;tx.forEach(l=>{const p=l.split(',');if(p.length<4)return;const c=p[0].trim(),sub=p[1].trim(),no=p[2].trim(),ti=p.slice(3).join(',').trim();if(!c||!sub||!no)return;const key=c+'|'+sub;(LESSONS[key]=LESSONS[key]||[]).push([no,ti]);k++});if(k){saveLessons();toast(k+' lessons added')}else toast('No valid rows found');render();break}
     case'lsclear':if(sure('ls')){LESSONS={};saveLessons();render()}break;
+    case'pullask':{if(!confirm('Reload all records from the server? Use this if recent checks are missing. Nothing on the server is changed.'))break;toast('Reloading…');pull(true).then(()=>{render();toast(PI.err?'Failed: '+PI.err:'Reloaded '+(PI.n||0)+' records')});break}
     case'pullnow':{toast('Reloading…');pull(true).then(()=>{render();toast(PI.err?'Failed: '+PI.err:'Reloaded '+(PI.n||0)+' records')});break}
     case'rsug':{if(!isAdmin())break;const x=SUG[+D.i];if(x){applySug(x);render();toast('Done')}break}
     case'radd':{if(!isAdmin())break;const sec=U.ra1&&ROSTER[U.ra1]?U.ra1:Object.keys(ROSTER).sort(secSort)[0],n=(($('ran')||{}).value||'').trim().replace(/\s+/g,' ');if(n.length<3){toast('Type the full name');break}if((ROSTER[sec]||[]).some(x=>nzN(x)===nzN(n))){toast('Already in '+sec);break}if(!confirm('Add '+n+' at the end of '+sec+'?'))break;addStudent(sec,n);render();toast('Added');break}
