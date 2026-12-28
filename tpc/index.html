@@ -1300,15 +1300,16 @@ function ctDay(at){ const n=Number(at), d=new Date(isFinite(n)?n:at); return isN
 function ctUpcoming(r,D){ for(let k=0;k<4;k++){ if(onPlan(r,addDays(D,k))) return true; } return false; }
 function ctCol(xs,mode){ const m=new Map(); xs.forEach(x=>{ const k=mode==='by'?x.lab+'|'+x.dd:x.lab; if(!m.has(k)) m.set(k,{lab:x.lab,dd:x.dd,its:[]}); const o=m.get(k); if(x.it) o.its.push(x.it); if(mode==='since'&&x.dd<o.dd) o.dd=x.dd; });
   const L=[...m.values()]; if(mode==='by') L.sort((a,b)=>a.dd<b.dd?-1:a.dd>b.dd?1:0); return L.map(o=>({h:o.lab,t:o.its.join(', '),d:mode==='by'?'Due by '+nice(o.dd):mode==='since'?'Pending since '+nice(o.dd):''})); }
-function ctRow(name,Y){ const du=Y.filter(x=>x.due), dn=Y.filter(x=>x.done), na=Y.filter(x=>x.na);
-  return {name,cols:[ctCol(du.filter(x=>!x.late&&!x.fut)).concat(ctCol(du.filter(x=>x.fut),'by')).concat(ctCol(du.filter(x=>x.late),'since')),ctCol(dn),ctCol(na)],red:du.length>0&&dn.length===0}; }
+function ctSyl(xs){ const out=[]; [...new Set(xs.map(x=>x.dd))].sort().forEach(dd=>{ const m=new Map(); xs.filter(x=>x.dd===dd).forEach(x=>{ const k=x.cl+x.s; if(!m.has(k)) m.set(k,[]); if(m.get(k).indexOf(x.l)<0) m.get(k).push(x.l); }); out.push({h:'January–February course',t:'',d:'Due by '+nice(dd)}); m.forEach((ls,k)=>out.push({h:k,t:ls.join(', '),d:''})); }); return out; }
+function ctRow(name,Y){ const dn=Y.filter(x=>x.done), na=Y.filter(x=>x.na), dAll=Y.filter(x=>x.due), sy=dAll.filter(x=>x.syl), du=dAll.filter(x=>!x.syl);
+  return {name,cols:[ctCol(du.filter(x=>!x.late&&!x.fut)).concat(ctCol(du.filter(x=>x.fut),'by')).concat(ctCol(du.filter(x=>x.late),'since')).concat(ctSyl(sy)),ctCol(dn),ctCol(na)],red:dAll.length>0&&dn.length===0}; }
 function ctBuild(u,all,D){ const W=Object.keys(SECTIONS), names=u.names||[], cls=cs=>cs.replace(/[A-C]$/,''), work=r=>(r.kind==='prep'||r.kind==='check')&&W.indexOf(r.wing)>=0&&!r.st.notIn&&!OV.subRm[r.wing+'|'+r.g];
   const keep=r=>u.mode==='class'?u.secs.indexOf(r.cs)>=0&&r.g!=='Hindi'&&ctOf(r.cs).indexOf(r.t)>=0:u.mode==='subject'?r.g===u.g:names.indexOf(r.t)>=0;
   const A={prep:[],check:[]}, out={};
   all.forEach(r=>{ if(!work(r)||!keep(r)) return; const j=DOCS[r.dp]||{}, up=ctUpcoming(r,D), lab=ctPar((u.mode==='names'?r.cs+' · ':'')+r.s+' '+r.l);
     r.els.forEach(e=>{ const v=getSt(e,r); let on=''; try{ const at=j[slotOf(r,e)+'_at']; on=at?ctDay(at):''; }catch(x){} const b={t:r.t,cs:r.cs,lab,it:e.name,dd:e.due||D};
       if(v==='D'||v==='N'){ if(on===D) A[r.kind].push(Object.assign(b,v==='D'?{done:1}:{na:1})); }
-      else if(b.dd>=D||up) A[r.kind].push(Object.assign(b,{due:1,late:b.dd<D,fut:b.dd>D})); }); });
+      else if(b.dd>=D||up){ if(r.kind==='prep'&&(r.d===SYL_DUE||(b.dd>='2027-01-01'&&b.dd<='2027-02-28'))){ b.it=''; b.syl=1; b.s=r.s; b.l=ctPar(r.l); b.cl=u.mode==='names'?r.cs+' · ':''; } /* for now (Director, 28 Dec 2026): a January–February syllabus lesson shows in Due by its name only, without its items; these are listed together, subject by subject */ A[r.kind].push(Object.assign(b,{due:1,late:b.dd<D,fut:b.dd>D})); } }); });
   ['prep','check'].forEach(kind=>{ if(u.tables.indexOf(kind)<0) return; const rows=[];
     if(u.mode==='names') names.forEach(n=>{ if(u.sib&&!all.some(r=>work(r)&&r.t===n)) return; rows.push(ctRow(n,A[kind].filter(x=>x.t===n))); });
     else if(u.mode==='class') u.secs.forEach(cs=>ctOf(cs).forEach(t=>rows.push(ctRow(cs+' · '+t,A[kind].filter(x=>x.cs===cs&&x.t===t)))));
