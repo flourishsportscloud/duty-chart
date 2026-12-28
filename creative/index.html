@@ -1374,6 +1374,7 @@ async function calAuto(manual){
     let added=0,upd=0,del=0;
     const ops=[];
     const used=new Set();
+    const gone=new Set((HUB.docs["meta/caldel"]||{}).ids||[]);
     const pair=calPair(all);
     all.forEach(g=>{
       const e=pair.get(g.key);
@@ -1391,7 +1392,7 @@ async function calAuto(manual){
           if(ch)nd.steps=st;
         }
         if(Object.keys(nd).length){nd.updatedAt=Date.now();ops.push(db.doc("events/"+e.id).update(nd));upd++}
-      }else if(!seen.has(g.key)){
+      }else if(!(g.ids||[]).some(i=>gone.has(i))){
         ops.push(db.doc("events/cg_"+g.key).set(groupDoc(g,"Activity Planner")));added++;
       }
     });
@@ -1411,6 +1412,14 @@ async function calAuto(manual){
     if(view==="events")render();
   }catch(e){calState="The calendar could not be reached.";if(manual)toast(calState)}
   finally{calAutoBusy=false}
+}
+async function calForget(ids){
+  try{
+    const add=[];ids.forEach(i=>{const e=events.find(x=>x.id===i);if(e&&e.plIds)add.push(...e.plIds)});
+    if(!add.length)return;
+    const cur=(HUB.docs["meta/caldel"]||{}).ids||[];
+    await db.doc("meta/caldel").set({ids:[...new Set([...cur,...add])],at:Date.now()});
+  }catch(e){}
 }
 function calConnectSheet(){
   openSheet("Connect calendar",()=>`<div class="card" style="padding:14px"><div style="font-size:13px;color:var(--muted);margin-bottom:8px">Use the same name and password as the Diary app. This is needed only once on this device.</div><div id="ccErr" style="color:#c0262d;font-size:13px;font-weight:600;min-height:16px"></div><input type="text" id="ccN" placeholder="Name" value="${esc(me())}" style="width:100%;box-sizing:border-box;margin:6px 0"><input type="password" id="ccP" placeholder="Password" autocomplete="current-password" style="width:100%;box-sizing:border-box;margin:6px 0"><button class="btn" id="ccB" style="width:100%;margin-top:8px" data-act="ccgo">Connect</button></div>`);
@@ -1861,7 +1870,7 @@ document.addEventListener("click",async e=>{
   if(a==="caladd"){calAdd();return}
   if(a==="editevent"){evForm(id);return}
   if(a==="delevent"){
-    if(pendDel===id){pendDel=null;try{await db.doc("events/"+id).delete();closeSheet()}catch(x){toast("Remove failed")}}
+    if(pendDel===id){pendDel=null;try{await calForget([id]);await db.doc("events/"+id).delete();closeSheet()}catch(x){toast("Remove failed")}}
     else{pendDel=id;refreshSheet()}return}
   if(a==="team"){teamSheet();return}
   if(a==="evshow"){F.evShow=el.dataset.v;render();return}
@@ -1887,7 +1896,7 @@ document.addEventListener("click",async e=>{
     if(!evArm){evArm=true;render();return}
     if(!db){toast("Not connected");return}
     const ids=[...evSel];evArm=false;
-    try{setSync("busy","Removing");await Promise.all(ids.map(i=>db.doc("events/"+i).delete()));evSel.clear();F.evSelMode=false;setSync("live","Live");toast(ids.length+" removed")}catch(x){setSync("err","Remove failed");toast("Remove failed. Try again.")}
+    try{setSync("busy","Removing");await calForget(ids);await Promise.all(ids.map(i=>db.doc("events/"+i).delete()));evSel.clear();F.evSelMode=false;setSync("live","Live");toast(ids.length+" removed")}catch(x){setSync("err","Remove failed");toast("Remove failed. Try again.")}
     render();return}
   if(a==="kgtab"){KF.tab=el.dataset.v;render();return}
   if(a==="tsubj"&&db){patch(id,{cat:el.dataset.v,updatedAt:Date.now()});return}
