@@ -303,7 +303,7 @@ async function call(fn,args){
   return j.v;
 }
 let syncMsg='',lastSync=0,lastErr='';
-function statusText(){const n=Object.keys(OUT).length;if(!API_URL)return 'Saved on this phone';if(navigator.onLine===false)return 'Offline · '+n+' change'+(n===1?'':'s')+' waiting';if(OUTSAVE)return '⚠ '+OUTSAVE;if(lastErr)return '⚠ '+lastErr+(n?' · '+n+' waiting':'');if(PULLING)return 'Loading records…';if(PI.err)return n?'⚠ No connection · '+n+' change'+(n===1?'':'s')+' kept on this phone, will send':'⚠ Records not loaded: '+PI.err;if(DBSAVE)return '⚠ '+DBSAVE+' — records reload from the server each time';if(n)return 'Saving… '+n+' pending';return 'Synced ✓'+(lastSync?' '+pad(new Date(lastSync).getHours())+':'+pad(new Date(lastSync).getMinutes()):'')+' · '+Object.keys(DB).filter(k=>DB[k]&&DB[k].sec).length+' records'}
+function statusText(){const n=Object.keys(OUT).length;if(!API_URL)return 'Saved on this phone';if(navigator.onLine===false)return 'Offline · '+n+' change'+(n===1?'':'s')+' waiting';if(OUTSAVE)return '⚠ '+OUTSAVE;if(lastErr)return '⚠ '+lastErr+(n?' · '+n+' waiting':'');if(PULLING)return 'Loading records…';if(PI.err)return n?'⚠ No connection · '+n+' change'+(n===1?'':'s')+' kept on this phone, will send':'⚠ Records not loaded: '+PI.err;if(DBSAVE)return '⚠ '+DBSAVE+' — records reload from the server each time';if(n)return 'Saving… '+n+' pending';if(lsGet('fullErr',''))return '⚠ Full reload failed — tap here to retry';const nw=Object.values(DB).reduce((m,d)=>d&&d.sec&&(d.k==='e'||d.k==='t')&&d.date>m&&!isDcr(d)?d.date:m,'');return 'Synced ✓'+(nw?' · newest '+fD(nw):'')+(lastSync?' '+pad(new Date(lastSync).getHours())+':'+pad(new Date(lastSync).getMinutes()):'')+' · '+Object.keys(DB).filter(k=>DB[k]&&DB[k].sec).length+' records'}
 function setSync(m){syncMsg=m;const e=$('syncSt');if(e)e.textContent=m}
 addEventListener('online',()=>{setSync(statusText());if(TOKEN){flush();pull()}});addEventListener('offline',()=>setSync(statusText()));
 let _pt=null,CHG=new Set(),CHGALL=false;
@@ -384,7 +384,7 @@ async function pull(full){
       if(OUT[x.p])return;ch=true;if(x.del){delete DB[x.p];CHG.add(x.p)}else if(x.p==='config/setup'){CFG=x.j;lsPut('cfg',CFG);rebuildRoster()}else if(x.p==='config/lessons'){LESSONS=x.j;lsPut('lessons',LESSONS)}else{DB[x.p]=Object.assign({p:x.p},x.j);CHG.add(x.p)}}
     /* 28 Dec 2026: one record that could not be merged used to stop the whole download, so that phone kept showing only older checks for good. Now that record takes the server copy and the rest load. */
     if(resend){saveOut();flushSoon()}
-    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',2)}lastSync=Date.now();persist(null);if(ch){if(busy())needRefresh=true;else softRender()}}catch(e){PI.err=(e&&e.net)?'no connection to the server':((e&&e.message)||String(e));PI.at=Date.now()}
+    REV=r.rev;lsPut('rev',REV);if(full===true){lsPut('fullAt',Date.now());lsPut('syncv',3)}lastSync=Date.now();persist(null);if(ch){if(busy())needRefresh=true;else softRender()}if(full===true)lsPut('fullErr','')}catch(e){PI.err=(e&&e.net)?'no connection to the server':((e&&e.message)||String(e));PI.at=Date.now();if(full===true)lsPut('fullErr',PI.err)}
   PULLING--;setSync(statusText());
 }
 async function loadRoster(){if(!API_URL||!TOKEN)return;try{const r=await call('roster');if(r&&Object.keys(r).length){RAWR=fixRoster(r);lsPut('roster',RAWR);ROSTER=applyAdds(RAWR)}}catch(e){}}
@@ -2162,7 +2162,7 @@ $('gf').addEventListener('submit',async ev=>{
   try{const r=await call('login',[n,$('gp').value]);TOKEN=r.token;ME=r.name;lsPut('token',TOKEN);lsPut('me',ME);$('gp').value='';$('gate').classList.add('hide');boot()}
   catch(e){$('ge').textContent=e.net?'No internet connection.':e.message}
 });
-async function boot(){await loadStore();render();await loadRoster();await pull(!Object.keys(DB).some(k=>DB[k]&&DB[k].sec)||lsGet('syncv',0)<2||Date.now()-lsGet('fullAt',0)>6*36e5);try{paJoinOld()}catch(e){}await flush();render();}
+async function boot(){await loadStore();render();await loadRoster();await pull(!Object.keys(DB).some(k=>DB[k]&&DB[k].sec)||lsGet('syncv',0)<3||Date.now()-lsGet('fullAt',0)>6*36e5);try{paJoinOld()}catch(e){}await flush();render();}
 if(API_URL?!TOKEN:!ME)showGate();else{boot()}
 (function poll(){setTimeout(()=>{if(!document.hidden&&TOKEN&&navigator.onLine!==false){flush();pull()}poll()},25000+Math.floor(Math.random()*10000))})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TOKEN){flush();pull()}});
