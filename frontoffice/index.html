@@ -4381,6 +4381,57 @@ input.scanned{background:#fff8e6!important}
 .mxt td:not(:first-child),.mxt th:not(:first-child){text-align:right}
 `;document.head.appendChild(st)}
 
+/* ================= v7.4 (28 Dec): resume reading — name, city and each qualification in its own box; Class Manager post ================= */
+{const p=F.cand.find(f=>f.k==='post');if(p&&!p.o.includes('Class Manager'))p.o.splice(p.o.indexOf('Coordinator'),0,'Class Manager');if(!C_LVL.includes('Class Manager'))C_LVL.splice(C_LVL.indexOf('Coordinator'),0,'Class Manager')}
+const RS_BLOCK=/\b(resume|r[eé]sum[eé]|curriculum|vitae|bio.?data|objective|profile|summary|address|contact|e-?mail|phone|mobile|career|personal|details|education|educational|qualifications?|academic|skills?|experience|declaration|hobbies|languages?|strengths?|reference|teacher|teaching|computer|primary|secondary|school|university|college|institute|board|nagar|colony|road|street|rajasthan|bikaner|india|date|place|signature|male|female|married|unmarried|father|mother|husband|dob|birth|nationality|religion|class|marks|percentage|year|session)\b/i;
+const rsName=l=>{const t=l.replace(/^(name|candidate'?s? name)\s*[:\-]\s*/i,'').replace(/[|_*•·]+/g,' ').trim();if(!/^[A-Za-z][A-Za-z.\s']{2,40}$/.test(t))return '';const w=t.split(/\s+/).filter(Boolean);if(w.length<2||w.length>4)return '';if(w.some(x=>x.replace(/\./g,'').length<1))return '';if(RS_BLOCK.test(t))return '';return tcase(t.replace(/\s+/g,' '))};
+const RS_CITIES=['Bikaner','Jaipur','Jodhpur','Delhi','New Delhi','Nagaur','Churu','Sriganganagar','Sri Ganganagar','Ganganagar','Hanumangarh','Jhunjhunu','Sikar','Ajmer','Udaipur','Kota','Bhilwara','Alwar','Barmer','Jaisalmer','Pali','Suratgarh','Nokha','Lunkaransar','Kolayat','Deshnok','Sardarshahar','Ratangarh','Sujangarh','Dungargarh','Shri Dungargarh','Chandigarh','Hisar','Sirsa','Gurugram','Noida','Mumbai','Pune','Ahmedabad','Indore','Bhopal','Lucknow','Kolkata','Bengaluru','Hyderabad','Chennai'];
+const rsCity=s=>{const t=String(s||'');for(const c of RS_CITIES)if(new RegExp('\\b'+c.replace(/\s+/g,'\\s*')+'\\b','i').test(t))return c.replace('Sri Ganganagar','Sriganganagar');return ''};
+/* degrees, most specific first; each found once, cut where the next degree starts */
+const RS_DEG=[
+ ['pg',/\b(M\.?\s?C\.?\s?A|M\.?\s?B\.?\s?A|M\.?\s?Sc|M\.?\s?Com|M\.?\s?Tech|M\.?\s?Phil|M\.?\s?Ed|M\.?\s?A|M\.?\s?P\.?\s?Ed|Master(?:'?s)?(?:\s+of|\s+in|\s+degree)?|Post\s*Graduat\w*|PGDCA|PG\s*Diploma)\b/i],
+ ['grad',/\b(B\.?\s?C\.?\s?A|B\.?\s?B\.?\s?A|B\.?\s?Sc|B\.?\s?Com|B\.?\s?Tech|B\.?\s?E\b|B\.?\s?A|B\.?\s?P\.?\s?Ed|B\.?\s?F\.?\s?A|B\.?\s?Lib|Bachelor(?:'?s)?(?:\s+of|\s+in|\s+degree)?|Graduation)\b(?![.\s]?\s?Ed\b)/i],
+ ['bed',/\b(B\.?\s?Ed|D\.?\s?El\.?\s?Ed|B\.?\s?S\.?\s?T\.?\s?C|BSTC|NTT|N\.?T\.?T)\b/i],
+ ['q12',/\b(Class\s*(?:12|XII)(?:th)?|12\s*(?:th)?\s*(?:class|standard|std|board)?|XII(?:th)?|Senior\s+Secondary|Sr\.?\s*Secondary|Higher\s+Secondary|Intermediate|H\.?\s?S\.?\s?C)\b/i],
+ ['q10',/\b(Class\s*(?:10|X)(?:th)?|10\s*(?:th)?\s*(?:class|standard|std|board)?|X(?:th)?\b|Secondary(?!\s*School\s*cert)|Matric\w*|High\s+School|S\.?\s?S\.?\s?C)\b/i]];
+const RS_NOISE=/\b(seeking|looking|position|opportunit\w*|aspiring|passionate|objective|dedicated|motivated|eager|enthusiastic|responsible|career|goal|role|job|work(?:ing)?\s+as|i\s+am|to\s+obtain|to\s+secure)\b/i;
+const RS_ANY=new RegExp(RS_DEG.map(d=>d[1].source).join('|'),'gi');
+function rsEdu(text){const out={};const lines=text.split(/\r?\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
+  lines.forEach((ln,i)=>{if(RS_NOISE.test(ln))return;
+    const hits=[];let m;RS_ANY.lastIndex=0;while((m=RS_ANY.exec(ln))){if(!m[0].trim()){RS_ANY.lastIndex++;continue}hits.push(m.index)}
+    if(!hits.length)return;
+    hits.forEach((st,hi)=>{let seg=ln.slice(st,hits[hi+1]!=null?hits[hi+1]:ln.length).trim();
+      if(seg.length<14&&!/\d{4}|%/.test(seg)&&lines[i+1]&&!RS_ANY.test(lines[i+1])){RS_ANY.lastIndex=0;seg=(seg+' '+lines[i+1]).trim()}RS_ANY.lastIndex=0;
+      seg=seg.replace(/[,;|]+\s*$/,'').slice(0,90);
+      for(const[k,re]of RS_DEG){if(re.test(seg.slice(0,30))&&new RegExp('^'+re.source,'i').test(seg)){if((k==='q10'||k==='q12')&&!/(19|20)\d\d|%|\b(rbse|cbse|icse|board|bser|nios)\b/i.test(seg))break;if(!out[k])out[k]=seg;else if(k==='pg'||k==='grad'){if(!out[k].includes(seg))out[k+'2']=(out[k+'2']?out[k+'2']+' · ':'')+seg}break}}})});
+  return out}
+{const p0=parseScan;parseScan=function(c,text,W){const n0=p0(c,text,W);if(c!=='cand')return n0;let n=n0;
+  const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);const all=text.replace(/\s+/g,' ');
+  /* name: "Name:" label first; else the first clean 2–4 word line near the top; else the line just above the email / phone */
+  if(!rsName(W.name||'')){let nm='';const lab=lines.find(l=>/^(name|candidate'?s? name)\s*[:\-]/i.test(l));if(lab)nm=rsName(lab);
+    if(!nm)for(const l of lines.slice(0,15)){const v=rsName(l);if(v){nm=v;break}}
+    if(!nm){const i=lines.findIndex(l=>/@|[6-9]\d{9}/.test(l.replace(/\s/g,'')));if(i>0)for(let j=i-1;j>=Math.max(0,i-3);j--){const v=rsName(lines[j]);if(v){nm=v;break}}}
+    if(!nm){const em=all.match(/([a-z]+)[._]?([a-z]+)?\d*@/i);if(em&&em[2])nm=tcase(em[1]+' '+em[2])}
+    W.name=nm;if(nm)n++}
+  /* city: a city name, never the whole address */
+  if(W.city&&(/\d|,/.test(W.city)||W.city.length>25)){W.city=rsCity(W.city)||rsCity(all)}else if(!W.city){const c2=rsCity(all);if(c2){W.city=c2;n++}}
+  /* qualifications: each in its own box */
+  const E=rsEdu(text);
+  if(E.q10)W.q10=E.q10;if(E.q12)W.q12=E.q12;if(E.grad)W.grad=E.grad+(E.grad2?' · '+E.grad2:'');if(E.pg)W.pg=E.pg+(E.pg2?' · '+E.pg2:'');
+  if(!E.pg&&W.pg&&(RS_NOISE.test(W.pg)||!RS_DEG[0][1].test(W.pg)))W.pg='';if(!E.grad&&W.grad&&RS_NOISE.test(W.grad))W.grad='';
+  if(E.bed){const q=new Set(csv(W.qx));if(/b\.?\s?ed/i.test(E.bed))q.add('B.Ed');if(/d\.?\s?el|bstc|b\.?s\.?t\.?c/i.test(E.bed))q.add('D.El.Ed');if(/ntt|n\.t\.t/i.test(E.bed))q.add('NTT');W.qx=[...q].join(', ');W.bed='Yes'}
+  else if(W.bed==='Yes'&&!/\bb\.?\s?ed\b|d\.?\s?el\.?\s?ed|bstc/i.test(all))W.bed='';
+  /* level and subject from the degrees when the resume does not say */
+  const deg=[W.pg,W.grad].join(' ');if(!W.subjs){const s=[];if(/\b(m|b)\.?\s?c\.?\s?a\b|computer|\bit\b|pgdca/i.test(deg+' '+lines.slice(0,25).join(' ')))s.push('Computer Science / IT');if(s.length)W.subjs=s.join(', ')}
+  if(!W.subj&&W.subjs)W.subj=csv(W.subjs)[0];
+  /* mobile written with spaces, e.g. +91 7014 555 666 */
+  if(!W.mobile){const d=all.replace(/(\+?91)[\s-]*/g,' ').replace(/(\d)[\s-](?=\d)/g,'$1');const m=d.match(/\b[6-9]\d{9}\b/);if(m){W.mobile=m[0];n++}}
+  /* experience as a number of years */
+  if(W.exp&&!/^\d+(\.\d+)?$/.test(String(W.exp).trim())){const m=String(W.exp).match(/(\d{1,2}(?:\.\d)?)\s*\+?\s*(?:years?|yrs?)/i)||String(W.exp).match(/^\s*(\d{1,2})/);W.exp=m?m[1]:''}
+  W.xp=/\bfresher\b/i.test(all)&&!+W.exp?'Fresher':W.exp!==''&&W.exp!=null?(+W.exp>0?'Experienced':'Fresher'):(W.xp||'');
+  ['bed','ctet'].forEach(k=>{if(W[k]&&!/^(yes|no)$/i.test(W[k]))W[k]='Yes'});
+  return n}}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
