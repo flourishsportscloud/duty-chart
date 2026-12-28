@@ -309,6 +309,7 @@ main{padding-left:clamp(12px,2.2vw,32px);padding-right:clamp(12px,2.2vw,32px)}
  .plh{padding:12px 14px}.plh h3{font-size:19px}.plb{padding:4px 10px 2px}.plf{padding:8px 10px 12px}.plr{gap:8px}
  .tmgb span{display:none}.tmgb input{height:32px;font-size:13px}.plnew input{min-width:100%}
 }
+.plrt{border:1px solid var(--line,#d7dde8);background:#fff;border-radius:99px;font:700 10.5px Inter,sans-serif;padding:3px 8px;margin-left:6px;cursor:pointer;color:#475569;white-space:nowrap}.plrt.none{border-style:dashed;color:#b45309;border-color:#f59e0b}.plrt.post{color:#15803d;border-color:#86efac;background:#f0fdf4}.plrt.prod{color:#1d4ed8;border-color:#93c5fd;background:#eff6ff}.plrt.na{color:#64748b;background:#f1f5f9}
 </style>
 </head>
 <body>
@@ -705,7 +706,7 @@ function taskRow(t,showRole){
     <div class="main"><div class="t">${esc(t.title)}</div><div class="sub">${bits.join("")}</div></div>
     <div class="trail">${["todo","done"].includes(s)?"":`<span class="pill ${STKIND[s]}">${STAT[s]}</span>`}${ma?`<button class="btn sm ${ma[1]}" data-act="run" data-a="${ma[2]}" data-id="${t.id}">${ma[0]}</button>`:""}</div></div>`;
 }
-const TGS=[["pre","Pre-Primary tab","Pre-Primary",["Pre-Primary","Pre-Primary Reels"]],["design","Design Tasks","Design Tasks",["Design Tasks"]],["dproj","Design Projects","Design Projects",["Design Projects","Projects","Group Tasks"]],["shoot","Shoot Projects","Shoot Projects",["Shoot Projects","Shoot","Reels","Reel Projects"]],["pedit","Photo Editing","Photo Editing",["Photo Editing"]],["vedit","Reel Editing","Reel Editing",["Reel Editing","Editing"]],["post","Ready to post","Ready to Post",["Ready to Post","Posting"]]];
+const TGS=[["pre","Pre-Primary tab","Pre-Primary",["Pre-Primary","Pre-Primary Reels"]],["design","Design To Do","Design Tasks",["Design Tasks"]],["dproj","Design Projects","Design Projects",["Design Projects","Projects","Group Tasks"]],["shoot","Shoot To Do","Shoot Projects",["Shoot Projects","Shoot","Reels","Reel Projects"]],["pedit","Photo Editing","Photo Editing",["Photo Editing"]],["vedit","Reel Editing","Reel Editing",["Reel Editing","Editing"]],["post","Ready to post","Ready to Post",["Ready to Post","Posting"]]];
 const TTAB=["design","dproj","shoot","pedit","vedit"];
 const inTg=(t,g)=>tgOf(t)===g||(t.also||[]).indexOf(g)>=0;
 const inAnyTab=t=>TTAB.some(g=>inTg(t,g));
@@ -766,7 +767,7 @@ function vTasks(){
   ${tg!=="all"?`<div class="tmgb"><span>Tab</span><input type="text" data-pltabname="${tg}" value="${esc(tabName(tg))}" maxlength="40" aria-label="Rename this tab"><button class="btn sm ghost" data-act="tabdel" data-g="${tg}">Delete tab</button></div>`:""}${TTAB.some(g=>tabHidden(g))?`<div class="tmgb"><button class="btn sm ghost" data-act="plshowtabs">Show hidden tabs</button></div>`:""}
   <div class="bar">
     <div class="chips">${st.map(x=>`<button class="chip ${F.status===x[0]?"on":""}" data-act="fstat" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>
-    ${tg!=="all"?"":`<div class="qadd"><input type="text" id="qaT" maxlength="160" placeholder="＋ Add task to ${esc((TGS.find(x=>x[0]===(TTAB.indexOf(F.tg)>=0?F.tg:"design"))||[])[1]||"Design Tasks")}: type the task name" aria-label="New task name"><button class="btn" data-act="qadd">Add task</button></div>`}
+    ${tg!=="all"?"":`<div class="qadd"><input type="text" id="qaT" maxlength="160" placeholder="＋ Add task to ${esc((TGS.find(x=>x[0]===(TTAB.indexOf(F.tg)>=0?F.tg:"design"))||[])[1]||"Design To Do")}: type the task name" aria-label="New task name"><button class="btn" data-act="qadd">Add task</button></div>`}
     <input type="search" id="tq" data-act="tq" placeholder="Search tasks" value="${esc(F.q)}" aria-label="Search tasks">
   </div>
   ${tg==="all"?groups:planCard({tab:tg},list.filter(t=>inTg(t,tg)).sort(cmpG(tg)))}`;
@@ -851,6 +852,27 @@ async function plTabMeta(tab,obj){
 function plMut(sc,fn,extra){plBackup("plans",{sc,pl:plGet(sc)});const pl=plClone(plGet(sc));fn(pl);return plSave(sc,pl,extra)}
 function plGen(pl){let g=pl.find(x=>x.h==="");if(!g){g={id:"gen",h:"",items:[]};pl.unshift(g)}return g}
 const dShort=d=>{const n=dayDiff(d);return n===0?"Today":n===1?"Tomorrow":fmtD(d)};
+const ROUTES={post:"Ready to post",prod:"Ready for production",na:"Not applicable"};
+const routeTabs=t=>t==="design"||t==="dproj";
+const rdyDone=(t,tab)=>t.status==="ready"&&(routeTabs(tab)||tab==="pedit"||tab==="vedit");
+function routeChip(t,tab){
+  if(!(routeTabs(tab)||tab==="pedit"||tab==="vedit"))return"";
+  const r=t.route||(tab==="pedit"||tab==="vedit"?"post":"");
+  const lab=r==="post"?"Post":r==="prod"?"Production":r==="na"?"N/A":"Post?";
+  return `<button class="plrt ${r||"none"}" data-act="plroute" data-id="${t.id}" title="After this task: ${r?ROUTES[r]:"choose where it goes"}">${lab}</button>`;
+}
+function plRouteSheet(id){
+  const t=tasks.find(x=>x.id===id);if(!t)return;const tab=F.tg,ed=tab==="pedit"||tab==="vedit",cur=t.route||(ed?"post":"");
+  const opts=ed?["post","na"]:["post","prod","na"];
+  openSheet(t.title,()=>`<div class="plms"><div class="dim" style="margin:0 4px 6px">When this task is done, where does it go?</div>${opts.map(k=>`<button class="plmb${cur===k?" cur":""}" data-act="plrset" data-id="${id}" data-r="${k}">${ROUTES[k]}${cur===k?" ✓":""}</button>`).join("")}</div>`,false);
+}
+function doneTask(t,tab){
+  const r=t.route||(tab==="pedit"||tab==="vedit"?"post":"");
+  if(r==="post"){patch(t.id,{status:"ready"});toast("Sent to Posts → Post ready");return}
+  patch(t.id,{status:"done",doneOn:today(),doneAt:Date.now()});
+  if(r==="prod")toast("Done → Posts → Task done");
+  else if(!r&&routeTabs(tab))toast("Tip: tap the “Post?” chip to choose Post / Production / N/A");
+}
 function planCard(sc,list){
   const pl0=plGet(sc),sel=PLSEL,pl=plClone(pl0);
   let gen=pl.find(x=>x.h==="");if(!gen)gen={id:"gen",h:"",items:[]};
@@ -862,10 +884,10 @@ function planCard(sc,list){
   const nm=sc.ev?((plEv(sc)||{}).title||"Event"):tabName(sc.tab);
   const scA=sc.ev?`data-sc="e:${sc.ev}"`:`data-sc="t:${sc.tab}"`;
   const taskRowC=t=>{
-    const done=isDone(t)||t.status==="approved"||((sc.tab==="pedit"||sc.tab==="vedit")&&t.status==="ready"),d=String(t.due||"").slice(0,10),over=d&&!done&&d<today(),st=eff(t),pill=["todo","done","working"].indexOf(st)<0&&!(st==="ready"&&(sc.tab==="pedit"||sc.tab==="vedit"))?`<span class="plst">${esc(STAT[st]||st)}</span>`:"";
+    const done=isDone(t)||t.status==="approved"||(!!sc.tab&&rdyDone(t,sc.tab)),d=String(t.due||"").slice(0,10),over=d&&!done&&d<today(),st=eff(t),pill=["todo","done","working"].indexOf(st)<0&&!(st==="ready"&&sc.tab&&rdyDone(t,sc.tab))?`<span class="plst">${esc(STAT[st]||st)}</span>`:"";
     const pk=isPk("t:"+t.id);
     return `<div class="plr${done?" dn":""}${pk?" pkd":""}" data-drop="t:${t.id}" data-tid="${t.id}">${sel?`<button class="pck${pk?" on":""}" data-act="plpick" data-k="t:${t.id}" aria-label="Select">${pk?"✓":""}</button>`:`<button class="ptk${done?" on":""}" data-act="pltick" data-id="${t.id}" aria-label="Done">${done?"✓":""}</button>`}
-      <button class="plt" data-act="edtask" data-id="${t.id}">${esc(t.title)}</button>${pill}
+      <button class="plt" data-act="edtask" data-id="${t.id}">${esc(t.title)}</button>${sc.tab?routeChip(t,sc.tab):""}${pill}
       <label class="pdc${over?" ov":""}${d?"":" no"}" title="Deadline">${d?esc(dShort(d)):"📅"}<input type="date" data-ddl="${t.id}" value="${esc(d)}"></label>
       ${sel?"":`<button class="plx" data-act="plmore" data-id="${t.id}" aria-label="Status">⋯</button><span class="pdg" data-pd="t" data-id="${t.id}" data-label="${esc(t.title)}" ${scA} title="Drag, or tap to move under a heading">⠿</span>`}</div>`};
   const itemRow=(g,i)=>{const pk=isPk("i:"+g.id+":"+i.id);
@@ -1005,8 +1027,15 @@ document.addEventListener("click",async e=>{
   const sc=el.dataset.sc?plScope(el):null;
   if(a==="pltick"){const t=tasks.find(x=>x.id===el.dataset.id);if(!t)return;const tab=F.tg,st=eff(t),done=isDone(t)||t.status==="approved";
     if(tab==="shoot"){if(done){patch(t.id,{status:"todo"});return}plShootSheet(t.id,true);return}
-    if(tab==="pedit"||tab==="vedit"){if(st==="ready"){patch(t.id,{status:"editing"});return}if(done){toast("Already posted. Undo it from Posts.");return}patch(t.id,{status:"ready"});toast("Sent to Posts → Post ready");return}
-    patch(t.id,done?{status:"todo"}:{status:"done"});return}
+    if(tab==="pedit"||tab==="vedit"){if(st==="ready"){patch(t.id,{status:"editing"});return}if(done&&t.postedOn){toast("Already posted. Undo it from Posts.");return}if(done){patch(t.id,{status:"editing"});return}doneTask(t,tab);return}
+    if(done||st==="ready"){patch(t.id,{status:"todo",doneOn:"",doneAt:""});return}
+    doneTask(t,tab);return}
+  if(a==="plroute"){plRouteSheet(el.dataset.id);return}
+  if(a==="plrset"){const id=el.dataset.id,t=tasks.find(x=>x.id===id),r=el.dataset.r;closeSheet();if(!t)return;
+    const up={route:r};
+    if(r==="post"&&t.status==="done")up.status="ready";
+    else if(r!=="post"&&t.status==="ready"&&routeTabs(F.tg))up.status="done",up.doneOn=today();
+    patch(id,up);toast(ROUTES[r]);return}
   if(a==="plmore"){plStatusSheet(el.dataset.id);return}
   if(a==="plst"){const id=el.dataset.id,t=tasks.find(x=>x.id===id),n=el.dataset.s;closeSheet();if(!t)return;patch(id,{status:n});toast(STAT[n]);return}
   if(a==="plshoot"){const id=el.dataset.id,to=el.dataset.to;closeSheet();await plShootDone(id,to,el.dataset.md==="1");return}
@@ -1153,7 +1182,8 @@ function vEvents(){
     body=byDay.length?byDay.map(g=>`<div class="group"><h2>${g.k?fmtDW(g.k):"No date"}</h2><span class="n">${g.l.length}</span></div><div class="card">${g.l.map(card).join("")}</div>`).join(""):`<div class="card"><div class="empty">No events here.</div></div>`;
   }
   const mlab=ym==="all"?"All months":new Date(ym+"-01T00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"});
-  return `<div class="page-h"><div><h1>Events</h1><div class="sub">From the Activity Planner calendar · ${list.length} ${show==="due"?"due soon":"in "+esc(mlab)}</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="calsheet">From calendar</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
+  const calBan=calState&&calState!=="ok"?`<div class="card" style="padding:12px 14px;margin-bottom:10px;border-left:4px solid #c0262d;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px;font-size:13.5px"><b>Calendar not connected.</b> Changes made in the Activity Planner will not come here until you connect.</div><button class="btn sm" data-act="calconnect">Connect calendar</button></div>`:"";
+  return calBan+`<div class="page-h"><div><h1>Events</h1><div class="sub">From the Activity Planner calendar · ${list.length} ${show==="due"?"due soon":"in "+esc(mlab)}</div></div><div class="sp"></div><button class="btn ghost sm" data-act="team">Team</button><button class="btn ghost sm" data-act="calsync">Sync calendar</button><button class="btn ghost sm" data-act="calsheet">From calendar</button><button class="btn ghost sm" data-act="evselmode">${sel?"Done":"Select"}</button><button class="btn" data-act="newevent">New event</button></div>
   ${show==="due"?`<div class="monbar"><button class="chip on" data-act="evshow" data-v="month">‹ Back to month view</button><b>Due &amp; overdue</b></div>`:`<div class="monbar mfix">${MONS().map(m=>`<button class="chip ${ym===m[0]?"on":""}" data-act="evmset" data-v="${m[0]}">${m[1]}</button>`).join("")}<button class="chip ${ym==="all"?"on":""}" data-act="evm" data-v="all">All</button><span style="flex:1"></span><button class="btn sm ghost" data-act="evshow" data-v="due">Due &amp; overdue (${events.filter(e=>{if(isDone(e))return false;const d=dueOf.get(e.id);return !!d&&d.n<=2}).length})</button></div>`}
   ${body}
   ${sel?`<div class="selbar"><span>${evSel.size} selected</span><button class="btn sm ghost" data-act="evselall">All shown</button><button class="btn sm bad" data-act="evremove" ${evSel.size?"":"disabled"}>${evArm?"Tap again":"Remove"}</button></div>`:""}`;
@@ -1296,7 +1326,7 @@ function groupPlanner(evs){
   });
 }
 function mkSteps(first,last){const st={};ESTEPS.forEach(s=>{st[s.k]={st:s.opt?"na":"todo",due:addDays(s.off>=1?last:first,s.off),owner:""}});return st}
-function groupDoc(g,by){return{title:g.title,date:g.first,dateEnd:g.last>g.first?g.last:"",note:g.note||"",club:"",kind:"event",steps:mkSteps(g.first,g.last),createdAt:Date.now(),by:by,gk:g.gk,fromCalendar:g.key}}
+function groupDoc(g,by){return{title:g.title,date:g.first,dateEnd:g.last>g.first?g.last:"",note:g.note||"",club:"",kind:"event",steps:mkSteps(g.first,g.last),createdAt:Date.now(),by:by,gk:g.gk,fromCalendar:g.key,plIds:g.ids||[]}}
 const evTouched=ev=>ESTEPS.some(s=>{const x=(ev.steps||{})[s.k]||{};return x.st==="done"||x.st==="doing"||!!x.owner});
 function groupExists(g){return events.some(e=>e.gk===g.gk&&e.date&&e.date<=addDays(g.last,3)&&(e.dateEnd||e.date)>=addDays(g.first,-3))||events.some(e=>(e.title||"").toLowerCase().startsWith(g.title.toLowerCase())&&e.date===g.first)}
 async function plFetch(){
@@ -1312,31 +1342,76 @@ async function plFetch(){
 }
 
 /* ---------- Automatic calendar import (every upcoming Activity Planner event except exams) ---------- */
-let calAutoBusy=false;
-async function calAuto(){
+let calAutoBusy=false,calState="",calLast=0;
+function calMatch(g){
+  const ids=new Set(g.ids||[]);
+  let e=events.find(x=>(x.plIds||[]).some(i=>ids.has(i)));
+  if(!e)e=events.find(x=>x.fromCalendar===g.key);
+  if(!e)e=events.find(x=>!x.plIds&&x.gk===g.gk&&x.date&&x.date<=addDays(g.last,3)&&(x.dateEnd||x.date)>=addDays(g.first,-3));
+  return e;
+}
+async function calAuto(manual){
   if(calAutoBusy||!db||!HUB.edit)return;
   calAutoBusy=true;
   try{
-    const f=await plFetch();if(f.err)return;
+    const f=await plFetch();
+    if(f.err){calState=f.err;if(manual)toast(f.err);if(view==="events")render();return}
+    calState="ok";calLast=Date.now();
     const t0=today();
     let seen=new Set((HUB.docs["meta/calseen"]||{}).ids||[]);
-    if(!HUB.docs["meta/calgrp1"]){
-      const old=events.filter(e=>e.date&&e.date>=t0&&!e.gk&&(e.by==="Activity Planner"||e.fromCalendar)&&!evTouched(e));
-      for(let i=0;i<old.length;i+=20)await Promise.all(old.slice(i,i+20).map(e=>db.doc("events/"+e.id).delete()));
-      seen=new Set();
-      await db.doc("meta/calseen").set({ids:[],at:Date.now()});
-      await db.doc("meta/calgrp1").set({at:Date.now(),removed:old.length});
-      events=events.filter(e=>!old.some(o=>o.id===e.id));
-    }
-    const groups=groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0)).filter(g=>!seen.has(g.key)&&!groupExists(g));
-    for(let i=0;i<groups.length;i+=10){
-      await Promise.all(groups.slice(i,i+10).map(g=>db.doc("events/cg_"+g.key).set(groupDoc(g,"Activity Planner"))));
-    }
-    const all=new Set([...seen]);groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0)).forEach(g=>all.add(g.key));
-    if(groups.length||all.size!==seen.size)await db.doc("meta/calseen").set({ids:[...all],at:Date.now()});
-    if(groups.length)toast(groups.length+" events grouped and added from the calendar");
-  }catch(e){}
+    const all=groupPlanner(f.evs.filter(e=>e.type!=="exam"&&e.date>=t0));
+    let added=0,upd=0,del=0;
+    const ops=[];
+    const used=new Set();
+    all.forEach(g=>{
+      const e=calMatch(g);
+      if(e){
+        used.add(e.id);
+        const nd={},dateEnd=g.last>g.first?g.last:"";
+        if((e.title||"")!==g.title)nd.title=g.title;
+        if((e.date||"")!==g.first)nd.date=g.first;
+        if((e.dateEnd||"")!==dateEnd)nd.dateEnd=dateEnd;
+        if((e.note||"")!==(g.note||"")&&e.by==="Activity Planner")nd.note=g.note||"";
+        if(JSON.stringify(e.plIds||[])!==JSON.stringify(g.ids||[]))nd.plIds=g.ids||[];
+        if(nd.date!==undefined||nd.dateEnd!==undefined){
+          const st=Object.assign({},e.steps||{});let ch=false;
+          ESTEPS.forEach(x=>{const cur=st[x.k];if(cur&&cur.st==="todo"&&!cur.owner){const d=addDays(x.off>=1?g.last:g.first,x.off);if(cur.due!==d){st[x.k]=Object.assign({},cur,{due:d});ch=true}}});
+          if(ch)nd.steps=st;
+        }
+        if(Object.keys(nd).length){nd.updatedAt=Date.now();ops.push(db.doc("events/"+e.id).update(nd));upd++}
+      }else if(!seen.has(g.key)){
+        ops.push(db.doc("events/cg_"+g.key).set(groupDoc(g,"Activity Planner")));added++;
+      }
+    });
+    // events removed from the calendar: delete only if nobody has started work on them
+    events.forEach(e=>{
+      if(used.has(e.id)||!e.plIds||!e.plIds.length||!e.date||e.date<t0||evTouched(e))return;
+      const stillThere=f.evs.some(x=>e.plIds.indexOf(x.id)>=0);
+      if(!stillThere){ops.push(db.doc("events/"+e.id).delete());del++}
+    });
+    for(let i=0;i<ops.length;i+=10)await Promise.all(ops.slice(i,i+10));
+    const keys=new Set([...seen]);all.forEach(g=>keys.add(g.key));
+    if(added||keys.size!==seen.size)await db.doc("meta/calseen").set({ids:[...keys],at:Date.now()});
+    if(added||upd||del)toast("Calendar synced: "+[added&&added+" new",upd&&upd+" updated",del&&del+" removed"].filter(Boolean).join(", "));
+    else if(manual)toast("Calendar is up to date");
+    if(view==="events")render();
+  }catch(e){calState="The calendar could not be reached.";if(manual)toast(calState)}
   finally{calAutoBusy=false}
+}
+function calConnectSheet(){
+  openSheet("Connect calendar",()=>`<div class="card" style="padding:14px"><div style="font-size:13px;color:var(--muted);margin-bottom:8px">Use the same name and password as the Diary app. This is needed only once on this device.</div><div id="ccErr" style="color:#c0262d;font-size:13px;font-weight:600;min-height:16px"></div><input type="text" id="ccN" placeholder="Name" value="${esc(me())}" style="width:100%;box-sizing:border-box;margin:6px 0"><input type="password" id="ccP" placeholder="Password" autocomplete="current-password" style="width:100%;box-sizing:border-box;margin:6px 0"><button class="btn" id="ccB" style="width:100%;margin-top:8px" data-act="ccgo">Connect</button></div>`);
+}
+async function calConnectGo(){
+  const n=($("#ccN")||{}).value,p=($("#ccP")||{}).value,er=$("#ccErr"),b=$("#ccB");
+  if(!n||!p){er.textContent="Type your name and password.";return}
+  b.disabled=true;b.textContent="Connecting…";er.textContent="";
+  try{
+    const r=await fetch(PL_API,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"login",args:[n.trim(),p],code:null})});
+    const j=await r.json();
+    if(!j.ok||!j.data||!j.data.token){er.textContent=j.error||"Name or password is wrong.";b.disabled=false;b.textContent="Connect";return}
+    try{localStorage.setItem("fis-planner-tok",j.data.token)}catch(e){}
+    closeSheet();toast("Calendar connected");calAuto(true);
+  }catch(e){er.textContent="No connection. Try again.";b.disabled=false;b.textContent="Connect"}
 }
 setInterval(()=>{if(!document.hidden&&db&&HUB.edit&&Object.keys(HUB.docs).length)calAuto()},180000);
 setTimeout(function w(){if(db&&HUB.edit&&Object.keys(HUB.docs).length)calAuto();else setTimeout(w,5000)},7000);
@@ -1624,15 +1699,16 @@ function postDetailHTML(id){
 const postedDate=t=>t.postedOn||(t.postedAt&&!isNaN(+t.postedAt)?localDate(new Date(+t.postedAt)):"");
 const srcLbl=t=>{const g=tgOf(t);return TTAB.indexOf(g)>=0?tabName(g):(t.section||"Task")};
 function postReadyItems(){
-  const a=tasks.filter(t=>t.status==="ready").map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t),at:t.readyAt&&!isNaN(+t.readyAt)?localDate(new Date(+t.readyAt)):""}));
+  const a=tasks.filter(t=>t.status==="ready"&&t.route!=="na").map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t),at:t.readyAt&&!isNaN(+t.readyAt)?localDate(new Date(+t.readyAt)):""}));
   const b=reelsReady().map(t=>({k:"p",id:t.id,title:t.title,src:"Pre-Primary",at:phOf(t).appr||phOf(t).edit||""}));
   return [...a,...b].sort((x,y)=>(y.at||"").localeCompare(x.at||""));
 }
 function postDoneItems(){
-  const a=tasks.filter(t=>t.status==="done"&&postedDate(t)).map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t),date:postedDate(t),by:t.by}));
+  const a=tasks.filter(t=>t.status==="done"&&postedDate(t)).map(t=>({k:"t",id:t.id,title:t.title,src:srcLbl(t)+" · Posted",date:postedDate(t),by:t.by}));
+  const pr=tasks.filter(t=>t.status==="done"&&t.route==="prod"&&!postedDate(t)).map(t=>({k:"d",id:t.id,title:t.title,src:srcLbl(t)+" · Production done",date:t.doneOn||(t.doneAt&&!isNaN(+t.doneAt)?localDate(new Date(+t.doneAt)):"")||(t.updatedAt&&!isNaN(+t.updatedAt)?localDate(new Date(+t.updatedAt)):""),by:t.by}));
   const b=reelTopics().filter(t=>phOf(t).post).map(t=>({k:"p",id:t.id,title:t.title,src:"Pre-Primary",date:phOf(t).post}));
   const c=posts.map(p=>({k:"l",id:p.id,title:p.title,src:p.type||"Logged post",date:p.date||"",by:p.by}));
-  return [...a,...b,...c].filter(x=>x.date).sort((x,y)=>y.date.localeCompare(x.date)||String(x.title).localeCompare(String(y.title)));
+  return [...a,...pr,...b,...c].filter(x=>x.date).sort((x,y)=>y.date.localeCompare(x.date)||String(x.title).localeCompare(String(y.title)));
 }
 function vPosts(){
   const pf=F.postF==="done"?"done":"ready",rd=postReadyItems(),pw=backWin(),dn=postDoneItems().filter(x=>!pw||inWin(x.date,pw)),dnAll=postDoneItems();
@@ -1641,10 +1717,10 @@ function vPosts(){
     body=rd.length?`<div class="card">${rd.map(x=>`<div class="row"><div class="main"><div class="t">${esc(x.title)}</div><div class="sub"><span>${esc(x.src)}</span>${x.at?`<span>Ready ${fmtD(x.at)}</span>`:""}</div></div><div class="trail"><label class="pdc" title="Posted on another date">📅<input type="date" data-pdate="${x.k}:${x.id}" max="${today()}"></label><button class="btn sm ok" data-act="mkposted" data-k="${x.k}" data-id="${x.id}">Mark posted</button></div></div>`).join("")}</div>`:`<div class="card"><div class="empty">Nothing is waiting to be posted. Finish a task in Photo Editing or Reel Editing, or edit a Pre-Primary reel, and it shows up here.</div></div>`;
   }else{
     const by=[];dn.forEach(x=>{let g=by.find(y=>y.d===x.date);if(!g){g={d:x.date,l:[]};by.push(g)}g.l.push(x)});
-    body=by.length?by.map(g=>`<div class="group"><h2>${fmtDW(g.d)}</h2><span class="n">${g.l.length}</span></div><div class="card">${g.l.map(x=>`<div class="row" ${x.k==="l"?`data-act="postopen" data-id="${x.id}" style="cursor:pointer"`:""}><div class="main"><div class="t">${esc(x.title)}</div><div class="sub"><span>${esc(x.src)}</span>${x.by?`<span>${esc(x.by)}</span>`:""}</div></div><div class="trail">${x.k==="l"?"":`<button class="btn sm ghost" data-act="unposted" data-k="${x.k}" data-id="${x.id}">Undo</button>`}</div></div>`).join("")}</div>`).join(""):`<div class="card"><div class="empty">Nothing was posted in this period. Use the date strip above to look at another day, week or month.</div></div>`;
+    body=by.length?by.map(g=>`<div class="group"><h2>${fmtDW(g.d)}</h2><span class="n">${g.l.length}</span></div><div class="card">${g.l.map(x=>`<div class="row" ${x.k==="l"?`data-act="postopen" data-id="${x.id}" style="cursor:pointer"`:""}><div class="main"><div class="t">${esc(x.title)}</div><div class="sub"><span>${esc(x.src)}</span>${x.by?`<span>${esc(x.by)}</span>`:""}</div></div><div class="trail">${x.k==="l"?"":`<button class="btn sm ghost" data-act="unposted" data-k="${x.k}" data-id="${x.id}">Undo</button>`}</div></div>`).join("")}</div>`).join(""):`<div class="card"><div class="empty">Nothing is done in this period. Use the date strip above to look at another day, week or month.</div></div>`;
   }
-  return `<div class="page-h"><div><h1>Posts</h1><div class="sub">${rd.length} ready to post · ${dnAll.length} posted</div></div><div class="sp"></div><button class="btn" data-act="newpost">Log a post</button></div>
-  <div class="bar"><div class="seg">${[["ready","Post ready ("+rd.length+")"],["done","Post done ("+dn.length+")"]].map(x=>`<button class="${pf===x[0]?"on":""}" data-act="postf" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>
+  return `<div class="page-h"><div><h1>Posts</h1><div class="sub">${rd.length} ready to post · ${dnAll.length} task done</div></div><div class="sp"></div><button class="btn" data-act="newpost">Log a post</button></div>
+  <div class="bar"><div class="seg">${[["ready","Post ready ("+rd.length+")"],["done","Task done ("+dn.length+")"]].map(x=>`<button class="${pf===x[0]?"on":""}" data-act="postf" data-v="${x[0]}">${x[1]}</button>`).join("")}</div></div>
   ${body}`;
 }
 async function markPosted(k,id,date){
@@ -1763,6 +1839,9 @@ document.addEventListener("click",async e=>{
   if(a==="event"){stepOpen.clear();eventSheet(id);return}
   if(a==="newevent"){evForm(null);return}
   if(a==="calsheet"){calSheet();return}
+  if(a==="calsync"){calAuto(true);return}
+  if(a==="calconnect"){calConnectSheet();return}
+  if(a==="ccgo"){calConnectGo();return}
   if(a==="calall"){if(calPick.size===calList.length)calPick.clear();else calList.forEach(x=>calPick.add(x.id));refreshCal();return}
   if(a==="caladd"){calAdd();return}
   if(a==="editevent"){evForm(id);return}
@@ -1851,7 +1930,7 @@ document.addEventListener("click",async e=>{
   if(a==="postopen"){openSheet("Post",()=>postDetailHTML(id)||"<div class=\"empty\">Removed</div>",true);return}
   if(a==="postf"){F.postF=el.dataset.v;render();return}
   if(a==="mkposted"){markPosted(el.dataset.k,id);return}
-  if(a==="unposted"&&db){const k=el.dataset.k;if(k==="t")patch(id,{status:"ready",postedAt:"",postedOn:""});else{const tk=tasks.find(x=>x.id===id);if(tk){const ph=Object.assign({},phOf(tk));delete ph.post;await db.doc("tasks/"+id).update({ph,status:"todo",updatedAt:Date.now()})}}toast("Back to Post ready");return}
+  if(a==="unposted"&&db){const k=el.dataset.k;if(k==="d"){patch(id,{status:"todo",doneOn:"",doneAt:""});toast("Back to To do");return}if(k==="t")patch(id,{status:"ready",postedAt:"",postedOn:""});else{const tk=tasks.find(x=>x.id===id);if(tk){const ph=Object.assign({},phOf(tk));delete ph.post;await db.doc("tasks/"+id).update({ph,status:"todo",updatedAt:Date.now()})}}toast("Back to Post ready");return}
   if(a==="newpost"){postSheet();return}
   if(a==="plat"&&db){const p=posts.find(x=>x.id===id),k=el.dataset.k;if(!p)return;const plat=Object.assign({},p.plat||{}),on=!plat[k];plat[k]=on;if(on)plat[k+"_t"]=nowT();else delete plat[k+"_t"];
     try{await db.doc("posts/"+id).update({plat,updatedAt:Date.now()})}catch(x){toast("Save failed")}return}
