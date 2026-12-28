@@ -9685,7 +9685,7 @@ function r8GroupId(){const l=ui.r2.lane||'';if(LANE[l])return l;const k=Object.k
 function r8GroupName(gid){return(LANE[gid]&&(LANE[gid].name||LANE[gid].short))||gid}
 function r8Stats(c,dates){
  const o={held:0,att:0,lp:0,lrFull:0,lrSess:0,lrKids:0,lrTot:0,obs:0,mkd:0,sess:[]};const now=mins(hhmm());
- dates.forEach(d=>{sessionsOn(d).filter(s=>sOwner(s)===c.name).forEach(s=>{
+ dates.forEach(d=>{sessionsOn(d).filter(s=>sOwner(s)===c.name&&r17ClsOK(s)).forEach(s=>{
   o.obs+=(s.obs||[]).length;
   if(sstate(s)==='notheld'||NONCC.includes(s.lane))return;
   if(!(d<TODAY||mins(s.start)<=now))return;
@@ -9697,13 +9697,13 @@ const r8Cnt=(n,tot)=>tot===0?r2Cell('–','na'):r2Cell(n+' of '+tot,n>=tot?'ok':
 const r8Num=(n,badZero)=>r2Cell(String(n),n?'info':(badZero?'bad':'na'));
 const R8_LEFT=['Gokul Vyas'];/* coaches who have left the school: not shown in these two reports */
 function r8Ctx(){
- const dates=r2Dates().filter(d=>d<=TODAY);const gid=r8GroupId();const coaches=S.coaches.filter(c=>grpOf(c)===gid&&!R8_LEFT.includes(c.name));
+ const dates=r2Dates().filter(d=>d<=TODAY);const O17=ui.r2,L17=(O17.lanes&&O17.lanes.length)?O17.lanes:LANES.filter(l=>l.id!=='events').map(l=>l.id);const gid=(O17.lanes&&O17.lanes.length===1)?O17.lanes[0]:'';const gname=(O17.lanes&&O17.lanes.length)?O17.lanes.map(r8GroupName).join(', '):'All activities';const coaches=S.coaches.filter(c=>L17.includes(grpOf(c))&&!R8_LEFT.includes(c.name)&&!R15_GONE.includes(c.name)&&(!(O17.cs&&O17.cs.length)||O17.cs.includes(c.name)));
  const Ib={};dates.forEach(d=>{Ib[d]=pendData(d)});
  const ttl=dates.length===1?fd(dates[0]):dates.length?rcDL(dates[0])+' to '+rcDL(dates[dates.length-1])+' ('+dates.length+' days)':'No date';
- return{dates,gid,coaches,Ib,ttl,multi:dates.length>1}}
+ return{dates,gid,gname,coaches,Ib,ttl,multi:dates.length>1}}
 function r8Own(c,o){const a=coachActsOf(c.name)||[];return a.includes(o.id)||o.coach===c.name}
 function r8Academy(x,c,dates){
- const ar=[];dates=dates||x.dates;try{acInit();
+ const ar=[];if(ui.r2.cls&&ui.r2.cls.length)return ar;dates=dates||x.dates;try{acInit();
   dates.forEach(d=>{S.ac.slots.forEach(sl=>sl.opts.forEach(o=>{if(!r8Own(c,o))return;const r=acRec(d,sl.id,o.id,false);if(!r||!Object.keys(r.marks||{}).length)return;const en=acEnrolled(sl.id,o.id).length;const p=Object.keys(r.marks).length;
    const rem=Object.keys(r.marks).filter(i=>String((r.marks[i]||[])[1]||'').trim()).length,lp=acLpDone(r),sub=!!r.sub;
    ar.push({lead:o.n,sub:tr(sl.start,sl.end)+(x.multi?' · '+rcDL(d):''),mk:p,en,rem,lp,subm:sub,cells:[sub?r2Cell('Submitted · '+p+' of '+en,'ok'):r2Cell(p+' of '+en+' marked · not submitted','amb'),lp?r2Cell('Filed','ok'):r2Cell('Not filed','bad'),r8Cnt(rem,p)]})}));
@@ -9717,7 +9717,7 @@ function r8Merge(sess,multi){
   return{lead:targetLabel(f.s.targets),sub:actName(f.s)+' · '+g.map(r=>r.s.start).join(', ')+(P>1?' ('+P+' periods)':'')+(multi?' · '+rcDL(f.d):''),
    cells:[att,lp===P?r2Cell('Filed','ok'):lp?r2Cell(lp+' of '+P+' filed','amb'):r2Cell('Not filed','bad'),r8Cnt(n,tot),r8Num(obs)]}})}
 function r8DpModel(){
- const x=r8Ctx();const sec=[];const idle=[];let tH=0,tA=0,tM=0,tL=0;const all=Object.keys(S.days||{}).filter(d=>d<=TODAY&&S.days[d]&&(S.days[d].ids||[]).length).sort();
+ const x=r8Ctx();if(ui.r2.view==='class')return r17ClassModel(x);const sec=[];const idle=[];let tH=0,tA=0,tM=0,tL=0;const all=Object.keys(S.days||{}).filter(d=>d<=TODAY&&S.days[d]&&(S.days[d].ids||[]).length).sort();
  x.coaches.forEach(c=>{
   const k=r8Stats(c,x.dates),sx=rcStaff(x.dates,c,x.Ib),ar=r8Academy(x,c);
   if(!k.held&&!ar.length){idle.push(c.name);return}
@@ -9730,7 +9730,7 @@ function r8DpModel(){
   if(tl)aRows.push({lead:'Till date',sub:tl+' academy classes',cells:[r8Cnt(aA.filter(r=>r.subm).length,tl),r8Cnt(aA.filter(r=>r.lp).length,tl),r8Cnt(aA.reduce((q,r)=>q+r.rem,0),aA.reduce((q,r)=>q+r.mk,0))]});
   sec.push({head:'Academy',sub:true,lead:'Academy',cols:[{t:'Attendance'},{t:'Lesson plan'},{t:'Learning remarks'}],rows:aRows});
  });
- return{kind:'dp',title:'Day Performance · '+r8GroupName(x.gid),sub:x.ttl+' · '+tH+' classes · attendance submitted '+tA+' · marked but not submitted '+Math.max(0,tM-tA)+' · lesson plans filed '+tL,sections:sec,note:idle.length?'No class or academy work: '+idle.join(', ')+'.':''};
+ return{kind:'dp',title:'Day Performance · '+x.gname,sub:x.ttl+' · '+tH+' classes · attendance submitted '+tA+' · marked but not submitted '+Math.max(0,tM-tA)+' · lesson plans filed '+tL,sections:sec,note:idle.length?'No class or academy work: '+idle.join(', ')+'.':''};
 }
 function r8WhModel(){
  const x=r8Ctx();const g=TG();
@@ -9767,7 +9767,7 @@ function r8WhModel(){
   z.ac=[z.a0,z.aA];
   sec.push({head:'',sub:true,lead:'',cols:[{t:t0},{t:'Till date'}],rows,half:1});
  });
- return{kind:'wh',title:'Work Review · '+r8GroupName(x.gid),sub:x.ttl+' · '+cnt.ok+' OK · '+cnt.amb+' to review',sections:sec,note:'OK = 4 or fewer pending items. Review = 5 or more. Pending = attendance not submitted, lesson plans, learning remarks and academy work not done. Attendance and academy are in Day Performance. Till date counts every day since the app was started.'};
+ return{kind:'wh',title:'Work Review · '+x.gname,sub:x.ttl+' · '+cnt.ok+' OK · '+cnt.amb+' to review',sections:sec,note:'OK = 4 or fewer pending items. Review = 5 or more. Pending = attendance not submitted, lesson plans, learning remarks and academy work not done. Attendance and academy are in Day Performance. Till date counts every day since the app was started.'};
 }
 const _r2ModelB8=r2Model;
 r2Model=function(){const O=ui.r2;if(O.kind==='dayperf')return r8DpModel();if(O.kind==='health')return r8WhModel();return _r2ModelB8()};
@@ -10170,22 +10170,22 @@ function r16Cards(m){
  const tile=(l,rows,idx)=>{const R=rows.filter(r=>r.cells[idx]&&r.cells[idx].c!=='na');const ok=R.filter(r=>r.cells[idx].c==='ok').length;
   return R.length?{l,v:ok+' of '+R.length,c:ok===R.length?'ok':ok===0?'bad':'amb'}:{l,v:'–',c:'na'}};
  m.sections.forEach(s=>{
-  if(s.coach){cur={t:'coach',name:s.coach,tag:s.tag||'',sum:null};out.push(cur);return}
+  if(s.coach){cur={t:'coach',name:s.coach,tag:s.tag||'',sum:null,i:out.filter(z=>z.t==='coach').length};out.push(cur);return}
   if(!cur)return;
   if(s.head==='Staff routine'){const r=s.rows[0];const items=r.cells.map((c,i)=>({l:s.cols[i].t,v:c.t,c:c.c}));out.push({t:'head',text:'Staff routine'},{t:'grid',cells:items});return}
   const real=s.rows.filter(r=>r.cells.some(c=>c.c!=='na'));
   if(s.head==='Classes'){cur.sum=cur.sum||[];cur.sum.push(tile('Attendance',real,0),tile('Lesson plans',real,1),tile('Remarks',real,2))}
-  if(s.head==='Academy'){cur.sum=cur.sum||[];const R=real.filter(r=>r.lead!=='Till date');cur.sum.push(tile('Academy',R,0))}
+  if(s.head==='Academy'){cur.sum=cur.sum||[];const R=real.filter(r=>r.lead!=='Till date');cur.sum.push(tile('Academy',R,0),tile('Acad. plan',R,1))}
   out.push({t:'head',text:s.head});
   if(!real.length){out.push({t:'note',text:s.rows[0]?s.rows[0].lead:'Nothing in this period'});return}
-  real.forEach(r=>out.push({t:'item',title:(s.head==='Classes'&&r.lead!=='No class in this period'?'Class ':'')+r.lead,sub:r.sub||'',lines:r.cells.map((c,i)=>({l:s.cols[i].t,v:c.t,c:c.c})).filter(keep)}))});
+  real.forEach(r=>out.push({t:'item',title:(s.head==='Classes'&&!s.noprefix&&r.lead!=='No class in this period'?'Class ':'')+r.lead,sub:r.sub||'',lines:r.cells.map((c,i)=>({l:s.cols[i].t,v:c.t,c:c.c})).filter(keep)}))});
  return out}
 function r16Html(m){
  const col=c=>`background:${RC_BG[c]||'#f4f5f8'};color:${RC_COL[c]||'#667391'}`;
  const L=r16Cards(m);let o='';
  L.forEach(b=>{
-  if(b.t==='coach'){o+=`<div style="margin-top:16px;padding:10px 12px;background:#E8227A;color:#fff;border-radius:10px 10px 0 0;display:flex;gap:8px;align-items:center"><b style="font-size:16px;flex:1;min-width:0">${h(b.name)}</b><span style="font-size:11.5px;font-weight:700;background:rgba(255,255,255,.25);padding:2px 9px;border-radius:99px">${h(b.tag)}</span></div>`;
-   if(b.sum&&b.sum.length)o+=`<div style="display:flex;gap:6px;padding:8px;background:#fff;border:1px solid #DCE2EE;border-top:0">${b.sum.map(x=>`<div style="flex:1;min-width:0;border-radius:10px;padding:7px 2px;text-align:center;${col(x.c)}"><div style="font-size:16px;font-weight:800;line-height:1.1">${h(x.v)}</div><div style="font-size:10px;margin-top:2px">${h(x.l)}</div></div>`).join('')}</div>`;return}
+  if(b.t==='coach'){o+=`<div style="margin-top:16px;padding:10px 12px;background:#E8227A;color:#fff;border-radius:10px 10px 0 0;display:flex;gap:8px;align-items:center"><b style="font-size:16px;flex:1;min-width:0">${h(b.name)}</b><span style="font-size:11.5px;font-weight:700;background:rgba(255,255,255,.25);padding:2px 9px;border-radius:99px">${h(b.tag)}</span><button data-r17one="${b.i}" data-r17k="img" style="border:0;background:#fff;color:#E8227A;font-weight:800;font-size:11px;border-radius:8px;padding:4px 8px">Image</button><button data-r17one="${b.i}" data-r17k="pdf" style="border:0;background:#fff;color:#E8227A;font-weight:800;font-size:11px;border-radius:8px;padding:4px 8px">PDF</button></div>`;
+   if(b.sum&&b.sum.length)o+=`<div style="display:flex;gap:6px;padding:8px;background:#fff;border:1px solid #DCE2EE;border-top:0">${b.sum.map(x=>`<div style="flex:1;min-width:0;border-radius:10px;padding:7px 2px;text-align:center;${col(x.c)}"><div style="font-size:14px;font-weight:800;line-height:1.1">${h(x.v)}</div><div style="font-size:10px;margin-top:2px">${h(x.l)}</div></div>`).join('')}</div>`;return}
   if(b.t==='head'){o+=`<div style="padding:5px 12px;background:#EEF2FA;color:#1B3156;font-weight:800;font-size:12px;border:1px solid #DCE2EE;border-top:0">${h(b.text)}</div>`;return}
   if(b.t==='note'){o+=`<div class="xs mut" style="padding:8px 12px;background:#fff;border:1px solid #DCE2EE;border-top:0">${h(b.text)}</div>`;return}
   if(b.t==='grid'){o+=`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:8px;background:#fff;border:1px solid #DCE2EE;border-top:0">${b.cells.map(c=>`<div style="border-radius:8px;padding:5px 7px;min-width:0;${col(c.c)}"><div style="font-size:10px;opacity:.75">${h(c.l)}</div><div style="font-size:12px;font-weight:700;word-break:break-word">${h(c.v)}</div></div>`).join('')}</div>`;return}
@@ -10223,6 +10223,93 @@ function r16Canvas(m){
  return cv}
 const _r2TableB16=r2Table;r2Table=function(m){return m.kind==='dp'?r16Html(m):_r2TableB16(m)};
 const _r2CanvasB16=r2Canvas;r2Canvas=function(m){return m.kind==='dp'?r16Canvas(m):_r2CanvasB16(m)};
+
+/* ===== block 17: two staff reports (Daily performance, Work review) with many-at-once filters, by coach or by class, one-person copy ===== */
+function r17ClsOK(s){const C=ui.r2&&ui.r2.cls;return!C||!C.length||(s.targets||[]).some(t=>C.includes(String(secClass(t))))}
+R2_KINDS.length=0;R2_KINDS.push(['dayperf','Daily performance'],['health','Work review'],['concern','Children not attending'],['inclass','In class']);
+if(!['dayperf','health','concern','inclass'].includes(ui.r2.kind))ui.r2.kind='dayperf';
+function r17ClassModel(x){
+ const cl={};
+ x.coaches.forEach(c=>{const k=r8Stats(c,x.dates);k.sess.forEach(r=>{[...new Set((r.s.targets||[]).map(t=>String(secClass(t))))].forEach(q=>{(cl[q]=cl[q]||[]).push({r,c})})})});
+ const sec=[];let nS=0,nA=0,nL=0;
+ Object.keys(cl).sort(clsNum).forEach(q=>{const L=cl[q].sort((a,b)=>a.r.d.localeCompare(b.r.d)||a.r.s.start.localeCompare(b.r.s.start));
+  sec.push({coach:/^\d+$/.test(q)?'Class '+q:q,tag:L.length+(L.length===1?' class':' classes')});
+  L.forEach(({r})=>{nS++;if(r.att)nA++;if(r.lp)nL++});
+  sec.push({head:'Classes',noprefix:true,sub:true,lead:'Class',cols:[{t:'Attendance'},{t:'Lesson plan'},{t:'Learning remarks'}],rows:L.map(({r,c})=>({lead:actName(r.s)+' · '+c.name,sub:(targetLabel(r.s.targets)!==q?'Section '+targetLabel(r.s.targets)+' · ':'')+tr(r.s.start,r.s.end)+(x.multi?' · '+rcDL(r.d):''),cells:[r.att?r2Cell('Submitted · '+r.mk+' of '+r.tot,'ok'):r.mk?r2Cell(r.mk+' of '+r.tot+' marked · not submitted','amb'):r2Cell('Not marked','bad'),r.lp?r2Cell('Filed','ok'):r2Cell('Not filed','bad'),r8Cnt(r.n,r.tot)]}))})});
+ return{kind:'dp',title:'Daily performance by class · '+x.gname,sub:x.ttl+' · '+nS+' classes · attendance submitted '+nA+' · lesson plans filed '+nL+(ui.r2.cls&&ui.r2.cls.length?' · classes '+ui.r2.cls.join(', '):''),sections:sec,note:'Academy is shown in the by-coach view.'}}
+/* the page for the two staff reports */
+function r17Chips(){
+ const O=ui.r2;const lanes=LANES.filter(l=>l.id!=='events');const A=O.lanes||[],C=O.cls||[],P=O.cs||[];
+ const cl=[...new Set(S.students.map(s=>String(secClass(s.sec))))].filter(Boolean).sort(clsNum);
+ const pool=S.coaches.filter(c=>(!A.length||A.includes(grpOf(c)))&&lanes.some(l=>l.id===grpOf(c))&&!R15_GONE.includes(c.name)&&!R8_LEFT.includes(c.name)).map(c=>c.name).sort();
+ const ch=(a,v,on,l)=>`<button class="chip ${on?'on':''}" data-r17="${a}" data-v="${h(v)}">${h(l)}</button>`;
+ return`<div class="card mb" style="padding:12px"><div class="xs mut" style="margin:0 2px 3px">Show</div><div class="seg mb">${[['coach','By coach'],['class','By class']].map(([k,l])=>`<button class="${(O.view||'coach')===k?'on':''}" data-r17="view" data-v="${k}">${l}</button>`).join('')}</div>
+ <div class="xs mut" style="margin:0 2px 3px">Activity group · one or many</div><div class="chips mb">${ch('all','',!A.length,'All')}${lanes.map(l=>ch('lane',l.id,A.includes(l.id),l.name)).join('')}</div>
+ <div class="xs mut" style="margin:0 2px 3px">Class · one or many</div><div class="chips mb">${ch('clsall','',!C.length,'All classes')}${cl.map(c=>ch('cls',c,C.includes(c),/^\d+$/.test(c)?'Class '+c:c)).join('')}</div>
+ <details ${P.length?'open':''}><summary style="font-weight:700;color:var(--navy);padding:4px 0">Coaches · ${P.length?P.length+' chosen':'all'}</summary><div class="chips" style="margin-top:6px">${ch('coachall','',!P.length,'All coaches')}${pool.map(n=>ch('coach',n,P.includes(n),n)).join('')}</div></details></div>`}
+const _vr17=viewReports2;
+viewReports2=function(){
+ const O=ui.r2;if(isCoachView()&&!isHead())return _vr17();
+ if(O.kind!=='dayperf'&&O.kind!=='health'){let o=_vr17();return o}
+ const m=r2Model();const dd=pbDates();const per=dd.length<=1?fds(dd[0]||TODAY):dd.length+' days · '+fds(dd[0])+' to '+fds(dd[dd.length-1]);
+ const kinds=`<div class="chips mb">${R2_KINDS.map(([k,l])=>`<button class="chip big ${O.kind===k?'on':''}" data-a="r2kind" data-v="${k}">${l}</button>`).join('')}</div>`;
+ return pbHtml()+kinds+r17Chips()+`<div class="row" style="align-items:flex-end;gap:8px;margin:4px 2px 10px"><div style="flex:1"><div style="font-size:17px;font-weight:800;color:var(--navy)">${h(m.title)}</div><div class="xs mut">Morning classes and Academy together · ${h(per)}</div></div></div><div class="row mb" style="gap:6px;flex-wrap:wrap"><button class="btn pri" data-a="r2img">Copy image · all</button><button class="btn" data-a="r8pdf">PDF · all</button><button class="btn" data-a="r2copy">Copy text</button></div>`+r2Table(m)};
+function r17Sub(m,i){
+ let n=-1,out=[],on=false;
+ m.sections.forEach(s=>{if(s.coach){n++;on=(n===i)}if(on)out.push(s)});
+ const name=out[0]?out[0].coach:'';
+ return Object.assign({},m,{title:m.title.split(' · ')[0]+' · '+name,sections:out,note:''})}
+function r17Image(m){
+ const cv=r2Canvas(m);
+ cv.toBlob(b=>{if(!b){toast('Could not make the image');return}
+  const show=()=>{const u=URL.createObjectURL(b);openModal(`<div class="mh"><h3>Report image</h3><button class="x" data-a="closemodal">×</button></div><div class="mb2"><p class="sm mut">Press and hold the image to save or share it.</p><img src="${u}" style="width:100%;border:1px solid #dde3ee;border-radius:8px"><p><a class="btn pri" href="${u}" download="report.png">Download image</a></p></div>`,true)};
+  try{if(navigator.clipboard&&window.ClipboardItem){navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>toast('Image copied. Paste it in WhatsApp'),show);return}}catch(e){}
+  show()},'image/png')}
+function r17Pdf(m){
+ let d=document.getElementById('r8print');if(!d){d=document.createElement('div');d.id='r8print';document.body.appendChild(d)}
+ d.innerHTML='<h2 style="margin:0;color:#1B3156">'+h(m.title)+'</h2><div style="color:#667391;margin:2px 0 8px;font-size:12px">'+h(m.sub)+'</div>'+r2Table(m);document.body.classList.add('r8p');
+ const done=()=>{document.body.classList.remove('r8p');d.innerHTML='';window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print()}
+document.addEventListener('click',e=>{
+ let t=e.target.closest&&e.target.closest('[data-r17one]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();const m=r17Sub(r2Model(),Number(t.dataset.r17one));if(t.dataset.r17k==='pdf')r17Pdf(m);else r17Image(m);return}
+ t=e.target.closest&&e.target.closest('[data-r17]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();const O=ui.r2,a=t.dataset.r17,v=t.dataset.v;
+  const tg=(k)=>{const A=O[k]||[];O[k]=A.includes(v)?A.filter(x=>x!==v):A.concat(v)};
+  if(a==='view')O.view=v;else if(a==='all')O.lanes=[];else if(a==='lane'){tg('lanes');O.cs=[]}else if(a==='clsall')O.cls=[];else if(a==='cls')tg('cls');else if(a==='coachall')O.cs=[];else if(a==='coach')tg('cs');
+  render()}
+},true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a="r8pdf"]');if(!t)return;e.stopImmediatePropagation();e.preventDefault();r17Pdf(r2Model())},true);
+const _vrp17=viewReports;viewReports=function(){if(!(isCoachView()&&!isHead())&&(ui.r2.kind==='dayperf'||ui.r2.kind==='health'))return viewReports2();return _vrp17()};
+
+/* ===== block 18: People (students and coaches) as mobile cards ===== */
+function dStudents(sess){
+ const cl=ui.dsc||'all',ln=ui.dsl||'all';
+ let rows=studentStats(sess.filter(s=>cl==='all'||s.targets.some(t=>String(secClass(t))===cl)),ln).filter(r=>r.held>0);
+ rows.forEach(r=>{r.rate=r.held-r.U?r.P*100/(r.held-r.U):null});
+ const sortK=ui.dss||'rate';
+ rows.sort((x,y)=>sortK==='rate'?((x.rate==null?200:x.rate)-(y.rate==null?200:y.rate)):((y[sortK]||0)-(x[sortK]||0)));
+ const total=rows.length;rows=rows.slice(0,60);
+ const col=p=>p==null?'#98a2b3':p>=85?'#1E9E6A':p>=60?'#EFA11D':'#D93A4B';
+ const chip=(l,v,c)=>v?`<span style="font-size:11.5px;padding:2px 8px;border-radius:99px;background:${c||'#EEF2FA'};color:#1B3156"><b>${v}</b> ${l}</span>`:'';
+ return`<div class="card mb" style="padding:12px"><h3 style="margin:0 0 8px">Student attendance <span class="hint">${total} children</span></h3>
+  <select id="dsc" style="width:100%;margin-bottom:6px"><option value="all">All classes</option>${Object.keys(CLASS_SECS).map(c=>`<option value="${c}" ${cl===c?'selected':''}>Class ${c}</option>`).join('')}</select>
+  <select id="dsl" style="width:100%;margin-bottom:6px"><option value="all">All activities</option>${LANES.map(l=>`<option value="${l.id}" ${ln===l.id?'selected':''}>${h(l.name)}</option>`).join('')}</select>
+  <select id="dss" style="width:100%"><option value="rate" ${sortK==='rate'?'selected':''}>Lowest attendance first</option><option value="N" ${sortK==='N'?'selected':''}>Most skipped</option><option value="S" ${sortK==='S'?'selected':''}>Most sick</option><option value="A" ${sortK==='A'?'selected':''}>Most absent</option></select></div>
+  ${rows.map(r=>{const st=stu(r.id);if(!st)return'';return`<div class="card" style="padding:10px 12px;margin-bottom:8px;border-left:4px solid ${col(r.rate)}"><div class="row" style="align-items:center"><a href="#" data-a="stuprof" data-s="${r.id}" style="color:var(--navy);font-weight:800;text-decoration:none;flex:1;min-width:0">${h(st.n)}</a><span style="font-weight:800;font-size:18px;color:${col(r.rate)}">${r.rate==null?'–':Math.round(r.rate)+'%'}</span></div><div class="xs mut">${h(st.sec)} · ${r.P} present of ${r.held} classes</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">${chip('absent',r.A,'#fdeceb')}${chip('sick',r.S,'#fff4e0')}${chip('in class',r.I)}${chip('leave',r.L)}${chip('skipped',r.N,'#fdeceb')}</div></div>`}).join('')||'<div class="card empty">No children in this selection.</div>'}
+  ${total>60?`<p class="xs mut">Showing the lowest 60 of ${total}. Choose a class or activity to narrow down.</p>`:''}`;
+}
+function dCoaches(sess){
+ const by={};
+ sess.forEach(s=>{const c=cn15(s);const r=by[c]=by[c]||{c,planned:0,held:0,notheld:0,lp:0,taught:0,late:[],obs:[],lanes:new Set()};r.planned++;r.lanes.add(s.lane);const ss=sstate(s);
+  if(ss==='held'){r.held++;if(lpHasPlan(s))r.lp++;if(lpHasTaught(s))r.taught++;if(s.lp.actual&&s.lp.actual.start)r.late.push(mins(s.lp.actual.start)-mins(s.start));visObs(s).forEach(o=>{const v=obsScore(o);if(v!=null)r.obs.push(v)})}else if(ss==='notheld')r.notheld++});
+ const rows=Object.values(by).sort((x,y)=>x.c.localeCompare(y.c));
+ const held=sess.filter(s=>sstate(s)==='held');
+ const logRows=held.filter(s=>s.lp.title||s.lp.taught).sort((x,y)=>y.date.localeCompare(x.date)||y.start.localeCompare(x.start)).slice(0,20);
+ const tile=(l,v,c)=>`<div style="flex:1;min-width:0;border-radius:9px;padding:6px 2px;text-align:center;background:${c||'#EEF2FA'}"><div style="font-weight:800;font-size:15px;color:#1B3156">${v}</div><div style="font-size:10px;color:#46506a">${l}</div></div>`;
+ const pc=(n,t)=>!t?'#f4f5f8':n>=t?'#e8f6ef':n===0?'#fdeceb':'#fff4e0';
+ return`<div class="v2h">Coaches <span>${rows.length}</span></div>${rows.map(r=>`<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="align-items:center"><b style="color:#1B3156;flex:1;min-width:0">${h(r.c)}</b><span>${[...r.lanes].map(l=>laneTag(l)).join(' ')}</span></div><div style="display:flex;gap:5px;margin-top:8px">${tile('Held',r.held+'/'+r.planned,pc(r.held,r.planned))}${tile('Plans filed',r.lp+'/'+r.held,pc(r.lp,r.held))}${tile('Taught noted',r.taught+'/'+r.held,pc(r.taught,r.held))}${tile('Obs. avg',r.obs.length?(r.obs.reduce((a,b)=>a+b,0)/r.obs.length).toFixed(1):'–')}</div>${r.notheld?`<div class="xs mut" style="margin-top:5px">${r.notheld} class${r.notheld>1?'es':''} not held</div>`:''}${r.late.length?`<div class="xs mut">Average start delay ${Math.round(r.late.reduce((a,b)=>a+b,0)/r.late.length)} min</div>`:''}</div>`).join('')||'<div class="card empty">No classes.</div>'}
+ ${logRows.length?`<div class="v2h" style="margin-top:14px">What was taught <span>latest ${logRows.length}</span></div>${logRows.map(s=>`<div class="card" style="padding:9px 12px;margin-bottom:6px"><div class="xs mut">${h(fds(s.date))} · ${laneTag(s.lane)} · Class ${h(targetLabel(s.targets))} · ${h(cn15(s))}</div>${s.lp.title?`<div style="font-weight:700;font-size:13px;margin-top:2px">${h(s.lp.title)}</div>`:''}${s.lp.taught?`<div class="sm" style="margin-top:2px">${h(s.lp.taught)}</div>`:''}</div>`).join('')}`:''}`;
+}
 
 hubStart();
 
