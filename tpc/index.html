@@ -1027,10 +1027,10 @@ let mKind='d', mWho='All', mDate=null, mPick=null, mEdit=null, mManage=false, mC
 const mentorOf=cs=>MENTOR[cs]||'Class mentor';
 const weekStart=s=>{const d=pd(s);d.setDate(d.getDate()-((d.getDay()+6)%7));return ks(d)};
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ks(d)};
-function mTasks(){ const m=new Map(); M_SEED.forEach(t=>m.set(t.id,Object.assign({s:null,d:null},t)));
+function mTasks(date){ const m=new Map(); M_SEED.forEach(t=>m.set(t.id,Object.assign({s:null,d:null},t)));
   Object.keys(DOCS).forEach(p=>{ if(p.indexOf('status/'+PFX+'m.')!==0) return; const n=noteOf(p); if(!n) return; const id=p.slice(('status/'+PFX+'m.').length);
-    if(n.rm){ m.delete(id); return; } m.set(id,{id,k:n.k,t:n.t,s:n.s&&n.s!=='*'?String(n.s).split(','):null,d:n.d||null}); });
-  return [...m.values()]; }
+    if(n.rm){ m.delete(id); return; } m.set(id,{id,k:n.k,t:n.t,s:n.s&&n.s!=='*'?String(n.s).split(','):null,d:n.d||null,f:n.f||null,u:n.u||null}); });
+  return [...m.values()].filter(t=>!date||!(t.f&&date<t.f||t.u&&date>t.u)); }
 const mPeriod=(t,date)=>t.k==='d'?date:t.k==='w'?weekStart(date):'x';
 const mDue=(t,date)=>t.k==='d'?date:t.k==='w'?addDays(weekStart(date),5):(t.d||date);
 function mRef(t,cs,date){ const i=Math.max(0,M_ALL.indexOf(cs)); return {p:'status/'+PFX+'ms.'+h36(t.id+'|'+mPeriod(t,date)+'|'+Math.floor(i/9)),k:M_SLOT[i%9]}; }
@@ -1041,7 +1041,7 @@ const mSecs=t=>(t.s||M_ALL).filter(cs=>SECTIONS[wing].indexOf(cs)>=0);
 function pushTask(id,o,msg){ push('status/'+PFX+'m.'+id,{note:JSON.stringify(o)},msg); }
 /* pending mentor work for the dashboard: today's daily tasks, this week's weekend tasks, class tasks due within 5 working days */
 function mentorPending(){ const out=[];
-  mTasks().forEach(t=>{ if(t.k==='d'&&!isWork(pd(TODAY))) return; const due=mDue(t,TODAY), n=daysTo(due); if(t.k==='o'&&n>5) return;
+  mTasks(TODAY).forEach(t=>{ if(t.k==='d'&&!isWork(pd(TODAY))) return; const due=mDue(t,TODAY), n=daysTo(due); if(t.k==='o'&&n>5) return;
     mSecs(t).forEach(cs=>{ if(!isOpen(mGet(t,cs,TODAY))) return; out.push({r:{kind:'mentor',cs,c:cs.replace(/[A-C]$/,''),s:t.t,l:'',g:'Mentor tasks',t:mentorOf(cs)},nd:due,n,what:[M_ONE[t.k]]}); }); });
   return out; }
 function secBoxes(id,sel){ const box=el('div',{class:'toolr',id}); SECTIONS[wing].forEach(cs=>{ const c=el('input',{type:'checkbox',id:id+'-'+cs,value:cs}); c.checked=!sel||sel.indexOf(cs)>=0; box.append(el('label',{class:'chip sm',for:id+'-'+cs},c,cs)); }); return box; }
@@ -1076,7 +1076,7 @@ function renderMentor(){
       el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const t=cut(fT.value,70); if(!t){fT.focus();return} if(!boxVals('mt-secs').length){toast('Tick at least one section.',1);return}
         pushTask(mKind+Date.now().toString(36),{k:mKind,t,s:boxVals('mt-secs').length===SECTIONS[wing].length&&SECTIONS[wing].length===M_ALL.length?'*':boxVals('mt-secs').join(','),d:mKind==='o'?fD.value:''},'Task added'); }},'Add task')))); box.append(mentorPanel(allR)); }
   const list=el('div',{class:'list'}); let shown=0;
-  mTasks().filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?1:-1):0).forEach(t=>{
+  mTasks(mManage?null:mDate).filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?1:-1):0).forEach(t=>{
     const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'?(head||MENTOR[cs]):mWho===UNSET?(!MENTOR[cs]&&myUn.indexOf(cs)>=0):MENTOR[cs]===mWho)); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
     const due=mDue(t,mDate), n=daysTo(due), sts=secs.map(cs=>mGet(t,cs,mDate)), open=sts.filter(isOpen).length;
     const tag=!secs.length?el('span',{class:'tag wait',text:'Not allocated in this grade group'}):!open?el('span',{class:'tag ok',text:'Completed'}):n<0?el('span',{class:'tag late',text:'Overdue · was due on '+nice(due)}):el('span',{class:'tag '+(n<=1?'soon':'wait'),text:'Pending · due '+(n===0?'today':'on '+nice(due))});
@@ -1089,7 +1089,7 @@ function renderMentor(){
     if(pk) card.append(el('div',{class:'pick'},el('b',{text:pk.cs+' · '+t.t+' — select the status'}),el('div',{class:'opts'},...['P','I','D','N'].map(v=>el('button',{type:'button',class:'st '+v+(pk.v===v?' sel':''),onclick:()=>{ const r=mRef(t,pk.cs,mDate); mPick=null; push(r.p,{[r.k]:v==='I'?'X':v},'Saved'); trail('m|'+t.id+'|'+mPeriod(t,mDate)+'|'+pk.cs,v,pk.cs); }},ICON[v]+' '+NAME[v])))));
     if(mManage&&mEdit===t.id){ const eT=el('input',{id:'me-title',type:'text',maxlength:'70',value:t.t}), eD=el('input',{id:'me-date',type:'date',value:t.d||TODAY});
       card.append(el('div',{class:'editbox'},el('b',{text:'Change this task'}),el('div',{class:'form'},el('label',{},'Task title',eT),t.k==='o'?el('label',{},'Due date',eD):null),el('p',{class:'note',text:'Allocated to these sections:'}),secBoxes('me-secs',t.s),
-        el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const tt=cut(eT.value,70); if(!tt){eT.focus();return} mEdit=null; pushTask(t.id,{k:t.k,t:tt,s:secVal('me-secs',t.s),d:t.k==='o'?eD.value:''},'Change saved'); }},'Save change'),
+        el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const tt=cut(eT.value,70); if(!tt){eT.focus();return} mEdit=null; pushTask(t.id,{k:t.k,t:tt,s:secVal('me-secs',t.s),d:t.k==='o'?eD.value:'',f:t.f||'',u:t.u||''},'Change saved'); }},'Save change'),
           el('button',{type:'button',class:'btn warn',onclick:()=>{ if(mConfirm===t.id){ mEdit=mConfirm=null; pushTask(t.id,{k:t.k,t:t.t,rm:1},'Task removed'); } else { mConfirm=t.id; render(); } }},mConfirm===t.id?'Confirm: remove task':'Remove task'),
           el('button',{type:'button',class:'btn ghost',onclick:()=>{mEdit=mConfirm=null;render()}},'Cancel')))); }
     if(pk){ const mk='m|'+t.id+'|'+mPeriod(t,mDate)+'|'+pk.cs; card.append(remarkBox(mk)); const hb=historyBox(mk); if(hb) card.append(hb); }
@@ -1205,7 +1205,7 @@ let dDept='All', dMk='d', dSel={}, dDue={o:1,t:1,n:1,l:0}, dCls={}, dItems={};
 const bucket=n=>n<0?'o':n===0?'t':n===1?'n':'l', anyKey=o=>Object.keys(o).length>0, clsOk=cs=>!anyKey(dCls)||!!dCls[cs];
 function pendingRaw(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&r.st.left&&!OV.subRm[wing+'|'+r.g]).map(r=>({r,nd:r.st.next,n:daysTo(r.st.next),what:r.els.filter(e=>isOpen(getSt(e,r))).map(e=>e.name)})).filter(o=>o.n<=5).sort((a,b)=>a.nd<b.nd?1:a.nd>b.nd?-1:0); }
 function pendingOf(all,kind){ const pickItems=kind===dashKind&&anyKey(dItems); return pendingRaw(all,kind).filter(o=>dDue[bucket(o.n)]&&clsOk(o.r.cs)).map(o=>pickItems?Object.assign({},o,{what:o.what.filter(w=>dItems[w])}):o).filter(o=>o.what.length); }
-function mentorOpen(k){ const out=[]; mTasks().forEach(t=>{ if(k&&t.k!==k) return; if(t.k==='d'&&!isWork(pd(TODAY))) return; const due=mDue(t,TODAY), n=daysTo(due); if(t.k==='o'&&n>5) return;
+function mentorOpen(k){ const out=[]; mTasks(TODAY).forEach(t=>{ if(k&&t.k!==k) return; if(t.k==='d'&&!isWork(pd(TODAY))) return; const due=mDue(t,TODAY), n=daysTo(due); if(t.k==='o'&&n>5) return;
   if(!dDue[bucket(n)]) return; mSecs(t).forEach(cs=>{ if(clsOk(cs)&&isOpen(mGet(t,cs,TODAY))) out.push({cs,title:t.t,k:t.k,due,n,t:mentorOf(cs)}); }); }); return out; }
 const dueWord=o=>o.n<0?'overdue since '+nice(o.nd||o.due):o.n===0?'due today':'due '+nice(o.nd||o.due);
 function waMsg(all,name){ const P=pendingOf(all,'prep').filter(o=>o.r.t===name), C=pendingOf(all,'check').filter(o=>o.r.t===name), M=mentorOpen(null).filter(o=>o.t===name);
@@ -1267,15 +1267,15 @@ function doneRows(all,kind){ const days=doneDays(), out=[];
     Object.keys(by).forEach(d=>out.push({name:r.t,row:{r,ok:1,late:false,text:r.cs+' · '+r.s+' '+r.l,sub:by[d].names.join(', '),tag:'Done '+days[d]+' · '+clock(by[d].at),at:by[d].at,go:()=>go({seg:r.kind,subj:r.g,teacher:r.t})}})); });
   return out.sort((a,b)=>b.row.at-a.row.at); }
 function mentorDone(k){ const days=doneDays(), out=[], seen={};
-  mTasks().forEach(t=>{ if(t.k!==k) return; mSecs(t).forEach(cs=>{ if(!clsOk(cs)) return; Object.keys(days).forEach(date=>{ const ref=mRef(t,cs,date), j=DOCS[ref.p], key=ref.p+'|'+ref.k; const na=j&&j[ref.k]==='N'; if(seen[key]||!j||(j[ref.k]!=='D'&&!na)||!j[ref.k+'_at']) return; const d=dayOfMs(j[ref.k+'_at']); if(!days[d]) return; seen[key]=1;
+  mTasks().forEach(t=>{ if(t.k!==k) return; mSecs(t).forEach(cs=>{ if(!clsOk(cs)) return; Object.keys(days).forEach(date=>{ if(t.f&&date<t.f||t.u&&date>t.u) return; const ref=mRef(t,cs,date), j=DOCS[ref.p], key=ref.p+'|'+ref.k; const na=j&&j[ref.k]==='N'; if(seen[key]||!j||(j[ref.k]!=='D'&&!na)||!j[ref.k+'_at']) return; const d=dayOfMs(j[ref.k+'_at']); if(!days[d]) return; seen[key]=1;
     out.push({name:mentorOf(cs),row:{mt:t,cs,ok:na?0:1,late:false,text:cs+' · '+t.t,tag:(na?'Not applicable · marked ':'Done ')+days[d]+' · '+clock(j[ref.k+'_at']),at:j[ref.k+'_at'],go:()=>go({seg:'mentor'})}}); }); }); });
   return out.sort((a,b)=>b.row.at-a.row.at); }
 function planRows(all,kind){ return all.filter(r=>r.wing===wing&&r.kind===kind&&!OV.subRm[wing+'|'+r.g]&&clsOk(r.cs)&&(dDept==='All'||r.g===dDept)).sort((a,b)=>a.due<b.due?1:a.due>b.due?-1:0)
   .map(r=>({name:r.t,row:{r,late:r.st.late>0,ok:!r.st.left&&!r.st.notIn,text:r.cs+' · '+r.s+' '+r.l,sub:r.els.map(e=>e.name).join(', '),tag:r.st.notIn?'Not received yet · '+nice(r.d):!r.st.left?'Done':(r.st.late?'Overdue · ':'Pending · ')+nice(r.st.next||r.due),go:()=>go({seg:r.kind,subj:r.g,teacher:r.t})}})); }
-function mentorPlan(k){ return mTasks().filter(t=>t.k===k).map(t=>({name:M_KIND[k],row:{mt:t,late:false,text:t.t,sub:'Sections: '+(mSecs(t).join(', ')||'none in this grade group'),tag:t.k==='o'?'Due '+nice(t.d||TODAY):t.k==='d'?'Every working day':'Every week',go:()=>go({seg:'mentor'})}})); }
+function mentorPlan(k){ return mTasks(TODAY).filter(t=>t.k===k).map(t=>({name:M_KIND[k],row:{mt:t,late:false,text:t.t,sub:'Sections: '+(mSecs(t).join(', ')||'none in this grade group'),tag:t.k==='o'?'Due '+nice(t.d||TODAY):t.k==='d'?'Every working day':'Every week',go:()=>go({seg:'mentor'})}})); }
 function mentorEdit(t){ const eT=el('input',{id:'me-title',type:'text',maxlength:'70',value:t.t}), eD=el('input',{id:'me-date',type:'date',value:t.d||TODAY});
   return el('div',{class:'editbox'},el('b',{text:'Change this '+M_ONE[t.k].toLowerCase()+' (for every section it is allocated to)'}),el('div',{class:'form'},el('label',{},'Task title',eT),t.k==='o'?el('label',{},'Due date',eD):null),el('p',{class:'note',text:'Allocated to these sections:'}),secBoxes('me-secs',t.s),
-    el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const tt=cut(eT.value,70); if(!tt){eT.focus();return} mEdit=null; pushTask(t.id,{k:t.k,t:tt,s:secVal('me-secs',t.s),d:t.k==='o'?eD.value:''},'Change saved'); }},'Save change'),
+    el('div',{class:'toolr'},el('button',{type:'button',class:'btn',onclick:()=>{ const tt=cut(eT.value,70); if(!tt){eT.focus();return} mEdit=null; pushTask(t.id,{k:t.k,t:tt,s:secVal('me-secs',t.s),d:t.k==='o'?eD.value:'',f:t.f||'',u:t.u||''},'Change saved'); }},'Save change'),
       el('button',{type:'button',class:'btn warn',onclick:()=>{ if(mConfirm===t.id){ mEdit=mConfirm=null; pushTask(t.id,{k:t.k,t:t.t,rm:1},'Task removed'); } else { mConfirm=t.id; render(); } }},mConfirm===t.id?'Confirm: remove task':'Remove task'),
       el('button',{type:'button',class:'btn ghost',onclick:()=>{mEdit=mConfirm=null;render()}},'Cancel'))); }
 /* ---- dashboard Show → Report: tiles, done today, class wise, department wise, staff wise; same picture for WhatsApp ---- */
@@ -1316,7 +1316,7 @@ function ctBuild(u,all,D){ const W=Object.keys(SECTIONS), names=u.names||[], cls
     else { let last=''; W.forEach(w=>SECTIONS[w].forEach(cs=>{ [...new Set(all.filter(r=>work(r)&&keep(r)&&r.cs===cs).map(r=>r.t))].forEach(t=>{ if(cls(cs)!==last){ last=cls(cs); rows.push({group:'Class '+last}); } rows.push(ctRow(cs+' · '+t,A[kind].filter(x=>x.cs===cs&&x.t===t))); }); })); }
     out[kind]=rows; });
   if(u.tables.indexOf('mentor')>=0){ const msecs=u.mode==='class'?u.secs:(u.msecs||[]), MT=[], W0=wing;
-    try{ W.forEach(w=>{ wing=w; mTasks().forEach(t=>{ if(t.k==='d'&&!isWork(pd(D))) return; if(mDue(t,D)!==D) return; mSecs(t).forEach(cs=>{ if(msecs.indexOf(cs)<0) return; const v=mGet(t,cs,D); MT.push({cs,lab:t.t,it:'',dd:D,due:v!=='D'&&v!=='N'?1:0,done:v==='D'?1:0,na:v==='N'?1:0}); }); }); }); } finally { wing=W0; }
+    try{ W.forEach(w=>{ wing=w; mTasks(D).forEach(t=>{ if(t.k==='d'&&!isWork(pd(D))) return; if(mDue(t,D)!==D) return; mSecs(t).forEach(cs=>{ if(msecs.indexOf(cs)<0) return; const v=mGet(t,cs,D); MT.push({cs,lab:t.t,it:'',dd:D,due:v!=='D'&&v!=='N'?1:0,done:v==='D'?1:0,na:v==='N'?1:0}); }); }); }); } finally { wing=W0; }
     const rows=[]; let last=''; msecs.forEach(cs=>{ if(u.mode!=='class'&&cls(cs)!==last){ last=cls(cs); rows.push({group:'Class '+last}); } const ts=ctOf(cs); rows.push(ctRow(cs+' · '+(ts.length>1?ts.join(' and ')+' (shared)':ts[0]),MT.filter(x=>x.cs===cs))); });
     out.mentor=rows; }
   return out; }
