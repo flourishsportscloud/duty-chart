@@ -869,7 +869,8 @@ const SEED_PEOPLE=[
  {name:'Saurabh',role:'director',title:'Activity Manager'},{name:'Jay',role:'director',title:'Manager'},{name:'Anoop',role:'director',title:'Manager'},{name:'Megha Shekhawat',role:'manager',title:'Manager'},{name:'Priyanka',role:'director',title:'Manager'},
  {name:'Chandan Soni',role:'director',title:'Store Incharge'},{name:'Rahul Yadav',role:'director',title:'Admin'},{name:'Nishant Harsh',role:'director',title:'Manager'},
  {name:'Sanjana',role:'director',title:'Primary Manager'},{name:'Diksha',role:'director',title:'Primary Manager'},{name:'Neetu',role:'director',title:'Primary Manager'},{name:'Divyanshi',role:'director',title:'Primary Manager'},
- {name:'Karishma',role:'director',title:'Floor Manager (PL)'},{name:'Poonam',role:'director',title:'Floor Manager (PL)'},{name:'Sharda',role:'director',title:'Floor Manager (PL)'},{name:'Asha',role:'director',title:'Floor Manager (PL)'},{name:'Sarita',role:'director',title:'Floor Manager (PL)'},{name:'Saba',role:'director',title:'Class Manager'}
+ {name:'Karishma',role:'director',title:'Floor Manager (PL)'},{name:'Poonam',role:'director',title:'Floor Manager (PL)'},{name:'Sharda',role:'director',title:'Floor Manager (PL)'},{name:'Asha',role:'director',title:'Floor Manager (PL)'},{name:'Sarita',role:'director',title:'Floor Manager (PL)'},{name:'Saba',role:'director',title:'Class Manager'},
+ {name:'Rashmi',role:'director',title:'Management'},{name:'Neha',role:'director',title:'Management'},{name:'Santosh',role:'director',title:'PL (Classes 6-11)'},{name:'Shubhangi',role:'director',title:'PL (Classes 6-11)'},{name:'Shally Taneja',role:'director',title:'PL (Classes 1-2)'}
 ];
 /* people who see and do everything in this app (matched on first name, as the sign-in name may carry a surname) */
 const FULL_NAMES=SEED_PEOPLE.map(p=>p.name.split(' ')[0].toLowerCase()).concat(['neetu','divyanshi','sarita','megha','priyanka']);
@@ -1498,7 +1499,7 @@ function attTab(s,locked){
  let o=typeof ENRB==='function'?ENRB():'';
  {const sec0=s.targets[0];const full=(typeof ROSTER!=='undefined'&&ROSTER.length)?ROSTER.filter(r=>r[2]===sec0).length:0;const have=S.students.filter(x=>x.sec===sec0).length;const lowL=!nh&&!s.sub&&LANE[s.lane].mode==='class'&&typeof secClass(sec0)!=='string'&&have<25&&can.config()&&(!full||have<full);
  if(lowL&&expected(s).length>0)o+=`<div class="note warn mb"><b>Only ${have} children are listed for ${h(sec0)}.</b> A full section has about 35. <div style="margin-top:8px"><button class="btn pri" data-a="fixroster">Restore the section list</button></div></div>`}
- if(!nh&&!s.sub&&expected(s).length===0){const sec=s.targets[0];o+=`<div class="note warn mb"><b>No children are listed for this class.</b> The app has ${S.students.length} children in all, ${S.students.filter(x=>x.sec===sec).length} in ${h(sec)}. <span class="xs mut">Version ${typeof BUILD==='string'?h(BUILD):''}</span><div style="margin-top:8px"><button class="btn pri" data-a="fixroster">Restore the children list</button></div></div>`}
+ if(!nh&&!s.sub&&expected(s).length===0){const sec=s.targets[0];o+=`<div class="note warn mb"><b>No children are listed for this class.</b> The app has ${S.students.length} children in all, ${S.students.filter(x=>x.sec===sec).length} in ${h(sec)}. <span class="xs mut">Version ${typeof BUILD==='string'?h(BUILD):''}</span><div style="margin-top:8px"><button class="btn pri" data-a="fixroster">Restore the children list</button>${typeof secClass(sec)==='string'?` <label class="btn">Load the pre-primary lists<input type="file" id="ppfile" accept=".txt,.csv" style="display:none"></label>`:''}</div></div>`}
  if(s.date>TODAY)o+=`<div class="note warn mb">This class is on <b>${fds(s.date)}</b>. Attendance can be marked only on the day itself. You can see the students now.</div>`;
  {const pn=subPending(s);if(!isCoachView()&&s.subx&&pn.length)o+=`<div class="note mb"><b>Shared class.</b> Submitted by: ${h(Object.keys(s.subx).join(', '))}. Waiting for: ${h(pn.join(', '))}.</div>`}
  if(locked)o+=`<div class="note warn mb">Attendance was submitted by <b>${h((subOf(s)||s.sub).by)}</b> on ${h((subOf(s)||s.sub).ts)}. Tap <b>Edit and resubmit</b> below to change it.</div>`;
@@ -9563,6 +9564,21 @@ document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closes
  else if(m==='from'||m==='to'){R[m==='from'?'ff':'tt']=v;const f=R.ff||(m==='to'?v:v),tt=R.tt||v;acSetDates(f,tt,'range')}
  render()},true);
 /* ===== end block 4 ===== */
+
+/* ===== block 5: load pre-primary section lists from a private file (names are never kept in this public page) ===== */
+function ppLoadText(txt){
+ const nz=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');let n=0,skip=0,bad=0;
+ String(txt||'').split(/\r?\n/).forEach(l=>{
+  const c=l.split(/\t|,/).map(x=>x.trim());if(c.length<2||!c[0])return;
+  const sec=SECTIONS.find(x=>nz(x)===nz(c[0]));if(!sec){bad++;return}
+  const nm=c.slice(1).join(' ').trim();if(!nm)return;
+  if(S.students.some(x=>x.sec===sec&&nz(x.n)===nz(nm))){skip++;return}
+  S.students.push({id:'PP-'+nz(sec)+'-'+nz(nm),n:nm,sec});n++});
+ if(n){ENRV++;STRUCT++;MUT++;try{log('Loaded the pre-primary lists: '+n+' children added')}catch(e){}save()}
+ return{n,skip,bad}}
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='ppfile'||!t.files||!t.files[0])return;e.stopImmediatePropagation();
+ const f=t.files[0],r=new FileReader();r.onload=()=>{const o=ppLoadText(String(r.result||''));toast(o.n+' children added'+(o.skip?', '+o.skip+' already there':'')+(o.bad?', '+o.bad+' lines not understood':''));render();if(ui.sess)renderDrawer(true)};r.readAsText(f)},true);
+/* ===== end block 5 ===== */
 
 hubStart();
 
