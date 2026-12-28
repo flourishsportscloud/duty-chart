@@ -3951,6 +3951,255 @@ admAddStep=function(){syncAdmSteps();const c0=cfgRec('admsteps')||{id:'admsteps'
 @media (max-width:899px){.eq-pipe{grid-template-columns:1fr 1fr;gap:6px}.eq-pipe button{padding:8px 10px}.eq-pipe b{font-size:19px}.eq-pipe span{font-size:11px}.sp2 .sn{font-size:16px}}
 `;document.head.appendChild(st)}
 
+/* ================= Staff Record (HR): register signature, leave (Studybase), late arrival, early leaving ================= */
+VCOL.srec='cfg';VLBL.srec='Staff Record';ICO.srec=ICO.srec||ICO.staff;
+{const h=NAV.find(n=>n[0]==='hr');if(h&&!h[3].includes('srec'))h[3].splice(h[3].indexOf('staff')+1,0,'srec')}
+const SR_DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const srCal=()=>cfgRec('srcal')||{id:'srcal',name:'Staff record — school days',off:{},half:{},tin:'07:30',tout:'14:30'};
+const srDoc=sid=>cfgRec('sr_'+sid);
+const srDay=(sid,d)=>((srDoc(sid)||{}).d||{})[d]||null;
+const srStaff=()=>D('staff').filter(r=>!r.left&&!NOT_WITH_SCHOOL.includes(low(r.name).trim())).sort(deptSort);
+const srKind=d=>{const c=srCal();if(c.off&&c.off[d])return {t:'off',l:c.off[d]};if(new Date(d+'T00:00:00').getDay()===0)return {t:'off',l:'Sunday'};if(c.half&&c.half[d])return {t:'half',l:'Half day'};return {t:'work'}};
+function srRange(f){const t=today();if(f.rg==='pick'&&f.pick&&f.pick.length)return f.pick.slice().sort();
+  let a,b=t;if(f.rg==='month'){a=monthStart()}else{a=addDays(t,-(+f.rg||30)+1)}const out=[];for(let d=a;d<=b;d=addDays(d,1))out.push(d);return out}
+const srMins=n=>{n=+n||0;return n>=60?Math.floor(n/60)+' h'+(n%60?' '+n%60+' min':''):n+' min'};
+/* summary of one person over chosen days */
+function srSum(sid,days){const W=days.filter(d=>srKind(d).t!=='off');const o={work:W.length,marked:0,late:[],early:[],nosig:[],leave:[],half:[],ok:0};
+  W.forEach(d=>{const x=srDay(sid,d);if(!x)return;o.marked++;
+    if(x.late)o.late.push({d,m:+x.late,a:x.lateA==='y'});if(x.early)o.early.push({d,m:+x.early,a:x.earlyA==='y'});
+    if(x.sig==='n')o.nosig.push({d});if(x.lv)o.leave.push({d,a:x.lv==='a',sb:x.sb==='y',half:x.lvh==='y'});if(x.half)o.half.push({d});
+    if(!x.late&&!x.early&&x.sig!=='n'&&!x.lv)o.ok++});
+  o.bad=o.late.filter(x=>!x.a).length+o.early.filter(x=>!x.a).length+o.nosig.length+o.leave.filter(x=>!x.a).length;return o}
+function srCell(sid,d){const k=srKind(d);if(k.t==='off')return `<i class="srx off" title="${esc(k.l)}">${new Date(d+'T00:00:00').getDay()===0?'S':'H'}</i>`;
+  const x=srDay(sid,d);if(!x)return `<i class="srx nm" data-srm="${sid}|${d}"></i>`;
+  let c='ok',t='✓';if(x.lv){c=x.lv==='a'?'lva':'lvu';t='L'}else if(x.late||x.early){const un=(x.late&&x.lateA!=='y')||(x.early&&x.earlyA!=='y');c=un?'lu':'la';t=x.late&&x.early?'±':x.late?'↓':'↑'}
+  if(x.sig==='n'&&!x.lv){c+=' ns';if(t==='✓'){c='nsig';t='✗'}}if(x.half||k.t==='half')c+=' hf';
+  return `<i class="srx ${c}" data-srm="${sid}|${d}">${t}</i>`}
+function srMsg(s,days,o){const nm=String(s.name).split(' ')[0],a=fd(days[0]),b=fd(days[days.length-1]);const L=[];
+  L.push(`Dear ${s.name},`,'',`Your attendance record from ${a} to ${b} (${o.work} working days):`,'');
+  const ds=A=>A.map(x=>fds(x.d)+(x.m?` (${srMins(x.m)})`:'')).join(', ');
+  if(o.late.length){const u=o.late.filter(x=>!x.a);L.push(`• Late arrival: ${o.late.length} time${o.late.length>1?'s':''}, ${srMins(o.late.reduce((s,x)=>s+x.m,0))} in all${u.length?` — ${u.length} not approved`:' — all approved'}`,`   ${ds(o.late)}`)}
+  if(o.early.length){const u=o.early.filter(x=>!x.a);L.push(`• Left early: ${o.early.length} time${o.early.length>1?'s':''}, ${srMins(o.early.reduce((s,x)=>s+x.m,0))} in all${u.length?` — ${u.length} not approved`:' — all approved'}`,`   ${ds(o.early)}`)}
+  if(o.nosig.length)L.push(`• Attendance register not signed: ${o.nosig.length} day${o.nosig.length>1?'s':''}`,`   ${ds(o.nosig)}`);
+  if(o.leave.length){const u=o.leave.filter(x=>!x.a),nsb=o.leave.filter(x=>!x.sb);L.push(`• Leave: ${o.leave.length} day${o.leave.length>1?'s':''} — ${u.length?`${o.leave.length-u.length} approved, ${u.length} not approved`:'all approved'}`,`   ${o.leave.map(x=>fds(x.d)+(x.half?' (half)':'')+(x.a?'':' – not approved')).join(', ')}`);if(nsb.length)L.push(`   Not applied on Studybase: ${nsb.map(x=>fds(x.d)).join(', ')}`)}
+  if(!o.late.length&&!o.early.length&&!o.nosig.length&&!o.leave.length)L.push('No late arrival, early leaving, unsigned register or leave in this period. Thank you, keep it up!');
+  else L.push('','Please be on time, sign the attendance register every day and apply for leave on Studybase in advance.');
+  L.push('','Regards,','Front Office, Flourish International School');return L.join('\n')}
+/* mark one day for one person */
+function srMark(sid,d){const s=D('staff').find(x=>x.id===sid);if(!s)return;const c=srCal();const x=Object.assign({sig:'y'},srDay(sid,d)||{});const k=srKind(d);
+  const yn=(id,v,a,b)=>`<div class="seg srseg" data-g="${id}"><button data-v="y" class="${v==='y'?'on':''}">${a}</button><button data-v="n" class="${v==='n'?'on':''}">${b}</button></div>`;
+  sheet(s.name,`${SR_DAYS[new Date(d+'T00:00:00').getDay()]}, ${fd(d)}${k.t==='half'?' · school half day':''} · school timing ${c.tin}–${c.tout}`,`<div class="card fs srf">
+   <div class="srq"><b>Attendance register</b>${yn('sig',x.sig,'Signed','Not signed')}</div>
+   <div class="srq"><b>Late arrival?</b>${yn('lt',x.late?'y':'n','Yes','No')}</div>
+   <div class="srsub" id="srlt"><label>Arrived at <input type="time" id="srat" value="${esc(x.lateAt||'')}"></label><label>or late by <input type="number" id="srlm" min="1" value="${esc(x.late||'')}" placeholder="min"> min</label>${yn('lateA',x.lateA||'n','Approved','Not approved')}</div>
+   <div class="srq"><b>Left early?</b>${yn('er',x.early?'y':'n','Yes','No')}</div>
+   <div class="srsub" id="srer"><label>Left at <input type="time" id="srlf" value="${esc(x.earlyAt||'')}"></label><label>or early by <input type="number" id="srem" min="1" value="${esc(x.early||'')}" placeholder="min"> min</label>${yn('earlyA',x.earlyA||'n','Approved','Not approved')}</div>
+   <div class="srq"><b>On leave?</b>${yn('lv',x.lv?'y':'n','Yes','No')}</div>
+   <div class="srsub" id="srlv">${yn('lva',x.lv==='a'?'y':'n','Approved','Not approved')}${yn('sb',x.sb||'n','Applied on Studybase','Not on Studybase')}${yn('lvh',x.lvh||'n','Half-day leave','Full day')}</div>
+   <div class="srq"><b>Half day (worked half)</b>${yn('half',x.half?'y':'n','Yes','No')}</div>
+   <div class="f"><label>Remark</label><input id="srnt" value="${esc(x.note||'')}" placeholder="optional"></div></div>`,
+   `<button class="btn" id="srclr">Clear day</button><button class="btn" id="cnl">Cancel</button><button class="btn pri" id="srok">Save</button>`);
+  const G={};$$('.srseg').forEach(g=>{G[g.dataset.g]=(g.querySelector('.on')||{}).dataset?.v||'n';g.querySelectorAll('button').forEach(b=>b.onclick=()=>{g.querySelectorAll('button').forEach(z=>z.classList.remove('on'));b.classList.add('on');G[g.dataset.g]=b.dataset.v;vis()})});
+  const vis=()=>{$('#srlt').style.display=G.lt==='y'?'':'none';$('#srer').style.display=G.er==='y'?'':'none';$('#srlv').style.display=G.lv==='y'?'':'none'};vis();
+  const tm=v=>{const m=String(v||'').match(/(\d+):(\d+)/);return m?+m[1]*60+ +m[2]:null};
+  $('#srat').oninput=()=>{const a=tm($('#srat').value),b=tm(c.tin);if(a!=null&&b!=null&&a>b)$('#srlm').value=a-b};
+  $('#srlf').oninput=()=>{const a=tm($('#srlf').value),b=tm(k.t==='half'&&c.thalf?c.thalf:c.tout);if(a!=null&&b!=null&&b>a)$('#srem').value=b-a};
+  $('#cnl').onclick=closeSheet;
+  const put=async v=>{const doc=JSON.parse(JSON.stringify(srDoc(sid)||{id:'sr_'+sid,name:'Staff record — '+s.name,staff:sid,d:{}}));doc.d=doc.d||{};if(v)doc.d[d]=v;else delete doc.d[d];await save('cfg',doc);closeSheet();draw()};
+  $('#srclr').onclick=()=>put(null);
+  $('#srok').onclick=()=>{const v={sig:G.sig,by:S.name,at:today()};
+    if(G.lt==='y'){const m=+$('#srlm').value;if(!m){toast('Enter how many minutes late (or the arrival time)',1);return}v.late=m;v.lateA=G.lateA;if($('#srat').value)v.lateAt=$('#srat').value}
+    if(G.er==='y'){const m=+$('#srem').value;if(!m){toast('Enter how many minutes early (or the leaving time)',1);return}v.early=m;v.earlyA=G.earlyA;if($('#srlf').value)v.earlyAt=$('#srlf').value}
+    if(G.lv==='y'){v.lv=G.lva==='y'?'a':'u';v.sb=G.sb;v.lvh=G.lvh}
+    if(G.half==='y')v.half=1;const nt=$('#srnt').value.trim();if(nt)v.note=nt;put(v)}}
+/* school days: Sundays automatic, mark holidays / half days / timing */
+function srDaysSheet(){const c=JSON.parse(JSON.stringify(srCal()));c.off=c.off||{};c.half=c.half||{};let m=monthStart(),mode='off';
+  const paint=()=>{const y=+m.slice(0,4),mo=+m.slice(5,7)-1,first=new Date(y,mo,1).getDay(),n=new Date(y,mo+1,0).getDate();
+    let g=SR_DAYS.map(x=>`<b>${x[0]}</b>`).join('')+'<span></span>'.repeat(first);
+    for(let i=1;i<=n;i++){const d=iso(new Date(y,mo,i)),sun=new Date(y,mo,i).getDay()===0;g+=`<button data-sd="${d}" class="${sun?'sun':c.off[d]?'off':c.half[d]?'half':''}">${i}</button>`}
+    $('#sdg').innerHTML=g;$('#sdm').textContent=new Date(y,mo,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+    $$('[data-sd]').forEach(b=>b.onclick=()=>{const d=b.dataset.sd;if(b.classList.contains('sun'))return;if(!c.off[d]&&!c.half[d]){if(mode==='half')c.half[d]=1;else c.off[d]=($('#sdlb').value.trim()||'Holiday')}else{delete c.off[d];delete c.half[d]}paint()})};
+  sheet('School days & timing','Sundays are non-working by themselves. Tap a date to mark a holiday or half day; tap again to clear.',`<div class="card fs"><div class="srq"><div class="seg" id="sdmode"><button data-md="off" class="on">Mark holiday</button><button data-md="half">Mark half day</button></div><input id="sdlb" placeholder="Holiday name, e.g. Diwali" style="flex:1;min-width:0;border:1px solid #dcdfe8;border-radius:9px;padding:7px;font:inherit"></div><div class="sdh"><button class="btn sm" id="sdp">‹</button><b id="sdm"></b><button class="btn sm" id="sdn">›</button></div><div class="sdg" id="sdg"></div>
+    <div class="sdl"><span><i class="off"></i>Holiday</span><span><i class="half"></i>Half day</span><span><i class="sun"></i>Sunday</span></div>
+    <div class="row3"><div class="f"><label>Arrival time</label><input type="time" id="sdi" value="${esc(c.tin||'07:30')}"></div><div class="f"><label>Leaving time</label><input type="time" id="sdo" value="${esc(c.tout||'14:30')}"></div><div class="f"><label>Half-day leaving</label><input type="time" id="sdh" value="${esc(c.thalf||'11:00')}"></div></div></div>`,`<button class="btn" id="cnl">Cancel</button><button class="btn pri" id="sdok">Save</button>`);
+  paint();$$('[data-md]').forEach(b=>b.onclick=()=>{mode=b.dataset.md;$$('[data-md]').forEach(z=>z.classList.toggle('on',z===b));$('#sdlb').style.display=mode==='off'?'':'none'});$('#cnl').onclick=closeSheet;$('#sdp').onclick=()=>{m=iso(new Date(+m.slice(0,4),+m.slice(5,7)-2,1));paint()};$('#sdn').onclick=()=>{m=iso(new Date(+m.slice(0,4),+m.slice(5,7),1));paint()};
+  $('#sdok').onclick=async()=>{c.tin=$('#sdi').value;c.tout=$('#sdo').value;c.thalf=$('#sdh').value;await save('cfg',c);toast('Saved');closeSheet();draw()}}
+/* pick several dates */
+function srPick(f){const P=new Set(f.pick||[]);let m=monthStart();
+  const paint=()=>{const y=+m.slice(0,4),mo=+m.slice(5,7)-1,first=new Date(y,mo,1).getDay(),n=new Date(y,mo+1,0).getDate();
+    let g=SR_DAYS.map(x=>`<b>${x[0]}</b>`).join('')+'<span></span>'.repeat(first);for(let i=1;i<=n;i++){const d=iso(new Date(y,mo,i));g+=`<button data-pd="${d}" class="${P.has(d)?'on':''}">${i}</button>`}
+    $('#sdg').innerHTML=g;$('#sdm').textContent=new Date(y,mo,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+    $$('[data-pd]').forEach(b=>b.onclick=()=>{const d=b.dataset.pd;P.has(d)?P.delete(d):P.add(d);paint()})};
+  sheet('Pick dates','Tap the dates to include — any number, any month.',`<div class="card fs"><div class="sdh"><button class="btn sm" id="sdp">‹</button><b id="sdm"></b><button class="btn sm" id="sdn">›</button></div><div class="sdg pk" id="sdg"></div><p class="note"><a href="#" id="pkm">Whole month</a> · <a href="#" id="pkc">Clear</a></p></div>`,`<button class="btn" id="cnl">Cancel</button><button class="btn pri" id="pkok">Show</button>`);
+  paint();$('#cnl').onclick=closeSheet;$('#sdp').onclick=()=>{m=iso(new Date(+m.slice(0,4),+m.slice(5,7)-2,1));paint()};$('#sdn').onclick=()=>{m=iso(new Date(+m.slice(0,4),+m.slice(5,7),1));paint()};
+  $('#pkm').onclick=e=>{e.preventDefault();const y=+m.slice(0,4),mo=+m.slice(5,7)-1,n=new Date(y,mo+1,0).getDate();for(let i=1;i<=n;i++)P.add(iso(new Date(y,mo,i)));paint()};
+  $('#pkc').onclick=e=>{e.preventDefault();P.clear();paint()};
+  $('#pkok').onclick=()=>{if(!P.size){toast('Pick at least one date',1);return}f.pick=[...P];f.rg='pick';closeSheet();draw()}}
+const SR_LENS=[['all','All staff',o=>1],['late','Late arrivals',o=>o.late.length],['early','Left early',o=>o.early.length],['nosig','Register not signed',o=>o.nosig.length],['ulv','Unapproved leave',o=>o.leave.some(x=>!x.a)],['nsb','Leave not on Studybase',o=>o.leave.some(x=>!x.sb)],['bad','Anything not approved',o=>o.bad],['clean','Clean record',o=>o.marked&&!o.late.length&&!o.early.length&&!o.nosig.length&&!o.leave.length],['unm','Days not marked',o=>o.marked<o.work]];
+function vSrec(){const f=S.f=S.f||{};f.rg=f.rg||'30';f.sl=f.sl||'all';f.tab=f.tab||'rec';const days=srRange(f);
+  let h=head('Staff Record','Attendance register, leave on Studybase, late arrival and early leaving — tap a day to mark it',`<button class="btn" id="srd">${ic('cal',16)} School days</button><button class="btn" id="srx">${ic('down',16)} Download</button>`);
+  h+=`<div class="seg sd-tabs"><button data-srt="rec" class="${f.tab==='rec'?'on':''}">Record by person</button><button data-srt="day" class="${f.tab==='day'?'on':''}">Mark a day</button></div>`;
+  if(f.tab==='day')return srDayView(h,f);
+  h+=`<div class="chips">${[['7','Last 7 days'],['15','Last 15 days'],['30','Last 30 days'],['month','This month']].map(([k,l])=>`<button class="chip ${f.rg===k?'on':''}" data-srg="${k}">${l}</button>`).join('')}<button class="chip ${f.rg==='pick'?'on':''}" id="srpk">${ic('cal',14)} ${f.rg==='pick'?f.pick.length+' dates picked':'Pick dates'}</button></div>`;
+  const ST=srStaff();const deps=[...new Set(ST.map(fdeptOf))];
+  const rows=ST.filter(s=>!f.dp||fdeptOf(s)===f.dp).map(s=>({s,o:srSum(s.id,days)}));
+  const LZ=SR_LENS.find(x=>x[0]===f.sl)||SR_LENS[0];
+  h+=`<div class="eq-pipe sr-pipe">${SR_LENS.map(([k,l,fn])=>`<button data-srl="${k}" class="${f.sl===k?'on':''}"><b>${rows.filter(r=>fn(r.o)).length}</b><span>${l}</span></button>`).join('')}</div>`;
+  h+=`<div class="clsbar wrap"><button data-srdp="" class="${!f.dp?'on':''}">All departments</button>${deps.map(d=>`<button data-srdp="${esc(d)}" class="${f.dp===d?'on':''}">${esc(d)}</button>`).join('')}</div>`;
+  const q=low(f.q).trim();const L=rows.filter(r=>LZ[2](r.o)&&(!q||low(r.s.name).includes(q)));
+  h+=`<div class="tools"><label class="search">${ic('search',16)}<input id="srq" placeholder="Search a name" value="${esc(f.q||'')}"></label></div>`;
+  h+=`<div class="srleg"><span><i class="srx ok">✓</i>On time</span><span><i class="srx la">↓</i>Late / early — approved</span><span><i class="srx lu">↓</i>Late / early — not approved</span><span><i class="srx nsig">✗</i>Register not signed</span><span><i class="srx lva">L</i>Leave approved</span><span><i class="srx lvu">L</i>Leave not approved</span><span><i class="srx nm"></i>Not marked</span><span><i class="srx off">S</i>Sunday / holiday</span></div>`;
+  h+=`<p class="count">${L.length} staff · ${fd(days[0])} – ${fd(days[days.length-1])} · ${days.filter(d=>srKind(d).t!=='off').length} working days</p>`;
+  const nums=`<div class="srnums">${days.map(d=>`<span class="${srKind(d).t==='off'?'off':''}">${+d.slice(8)}</span>`).join('')}</div>`;
+  h+=`<div class="sr-list">${L.map(({s,o},i)=>{const pills=[];
+    if(o.late.length){const u=o.late.filter(x=>!x.a).length;pills.push(`<span class="srp ${u?'r':'g'}">Late ${o.late.length}× · ${srMins(o.late.reduce((a,x)=>a+x.m,0))}${u?` · ${u} not approved`:''}</span>`)}
+    if(o.early.length){const u=o.early.filter(x=>!x.a).length;pills.push(`<span class="srp ${u?'r':'g'}">Left early ${o.early.length}× · ${srMins(o.early.reduce((a,x)=>a+x.m,0))}${u?` · ${u} not approved`:''}</span>`)}
+    if(o.nosig.length)pills.push(`<span class="srp r">Register not signed ${o.nosig.length}</span>`);
+    if(o.leave.length){const u=o.leave.filter(x=>!x.a).length,nsb=o.leave.filter(x=>!x.sb).length;pills.push(`<span class="srp ${u?'r':'g'}">Leave ${o.leave.length}${u?` · ${u} not approved`:' · approved'}</span>`);if(nsb)pills.push(`<span class="srp a">Not on Studybase ${nsb}</span>`)}
+    if(!pills.length&&o.marked)pills.push('<span class="srp g">Clean record</span>');
+    return `<div class="sr-c ${o.bad?'bad':''}"><div class="sr-t"><div><b>${i+1}. ${esc(s.name)}</b><small>${esc([s.desig,fdeptOf(s)].filter(Boolean).join(' · '))} · marked ${o.marked} of ${o.work} days</small></div><button class="btn sm" data-srw="${s.id}">WhatsApp text</button></div>
+     <div class="sr-p">${pills.join('')}</div><div class="sr-s">${days.map(d=>`<span class="srdc ${srKind(d).t==='off'?'o':''}"><small>${+d.slice(8)}</small>${srCell(s.id,d)}</span>`).join('')}</div></div>`}).join('')||'<div class="card panel empty">No one here for these dates.</div>'}</div>`;
+  $('#view').innerHTML=h;srBind(f);
+  $$('[data-srg]').forEach(b=>b.onclick=()=>{f.rg=b.dataset.srg;draw()});$('#srpk').onclick=()=>srPick(f);
+  $$('[data-srl]').forEach(b=>b.onclick=()=>{f.sl=b.dataset.srl;draw()});$$('[data-srdp]').forEach(b=>b.onclick=()=>{f.dp=b.dataset.srdp;draw()});
+  $('#srq').onchange=e=>{f.q=e.target.value;draw()};
+  $$('[data-srw]').forEach(b=>b.onclick=()=>{const s=D('staff').find(x=>x.id===b.dataset.srw);shareText('Message for '+s.name,srMsg(s,days,srSum(s.id,days)))});
+  $('#srx').onclick=()=>xlsx('FIS Staff Record',L.map(({s,o},i)=>({'S.No':i+1,Name:s.name,Department:fdeptOf(s),'Working days':o.work,'Days marked':o.marked,'Late (times)':o.late.length,'Late (min)':o.late.reduce((a,x)=>a+x.m,0),'Late not approved':o.late.filter(x=>!x.a).length,'Left early (times)':o.early.length,'Early (min)':o.early.reduce((a,x)=>a+x.m,0),'Register not signed':o.nosig.length,'Leave days':o.leave.length,'Leave not approved':o.leave.filter(x=>!x.a).length,'Leave not on Studybase':o.leave.filter(x=>!x.sb).length})),'Staff Record')}
+function srBind(f){$$('[data-srt]').forEach(b=>b.onclick=()=>{f.tab=b.dataset.srt;draw()});if($('#srd'))$('#srd').onclick=srDaysSheet;if($('#srx')&&f.tab==='day')$('#srx').style.display='none';
+  $$('[data-srm]').forEach(c=>c.onclick=()=>{if(!can('cfg'))return;const [sid,d]=c.dataset.srm.split('|');srMark(sid,d)})}
+/* mark one date for everyone, the way the register is read */
+function srDayView(h,f){f.dd=f.dd||today();const d=f.dd,k=srKind(d);
+  h+=`<div class="tools srdd"><button class="btn sm" id="ddp">‹</button><input type="date" id="ddi" value="${d}"><button class="btn sm" id="ddn">›</button><b>${SR_DAYS[new Date(d+'T00:00:00').getDay()]}${k.t!=='work'?' · '+esc(k.l):''}</b></div>`;
+  const ST=srStaff();const done=ST.filter(s=>srDay(s.id,d)).length;
+  if(k.t==='off')h+=`<div class="card panel empty">${esc(k.l)} — no marking needed.${k.l!=='Sunday'?' <a href="#" id="ddw">Mark it a working day</a>':''}</div>`;
+  else{h+=`<p class="count">${done} of ${ST.length} marked${can('cfg')&&done<ST.length?` · <a href="#" id="ddall">Mark everyone else on time & signed</a>`:''}</p>`;
+    h+=`<div class="sr-day">${ST.map(s=>{const x=srDay(s.id,d);const t=!x?'<span class="srp n">Not marked</span>':[x.lv?`<span class="srp ${x.lv==='a'?'g':'r'}">Leave ${x.lv==='a'?'approved':'not approved'}${x.sb==='y'?' · Studybase':' · not on Studybase'}</span>`:'',x.late?`<span class="srp ${x.lateA==='y'?'g':'r'}">Late ${srMins(x.late)}</span>`:'',x.early?`<span class="srp ${x.earlyA==='y'?'g':'r'}">Left early ${srMins(x.early)}</span>`:'',x.sig==='n'&&!x.lv?'<span class="srp r">Not signed</span>':'',x.half?'<span class="srp a">Half day</span>':'',!x.lv&&!x.late&&!x.early&&x.sig!=='n'?'<span class="srp g">On time · signed</span>':''].join('');
+      return `<div class="srd-r" data-srm="${s.id}|${d}"><div><b>${esc(s.name)}</b><small>${esc(fdeptOf(s))}</small></div><div class="sr-p">${t}</div></div>`}).join('')}</div>`}
+  $('#view').innerHTML=h;srBind(f);
+  $('#ddi').onchange=e=>{f.dd=e.target.value||today();draw()};$('#ddp').onclick=()=>{f.dd=addDays(d,-1);draw()};$('#ddn').onclick=()=>{f.dd=addDays(d,1);draw()};
+  if($('#ddw'))$('#ddw').onclick=async e=>{e.preventDefault();const c=JSON.parse(JSON.stringify(srCal()));delete (c.off||{})[d];await save('cfg',c);draw()};
+  if($('#ddall'))$('#ddall').onclick=async e=>{e.preventDefault();const docs=ST.filter(s=>!srDay(s.id,d)).map(s=>{const doc=JSON.parse(JSON.stringify(srDoc(s.id)||{id:'sr_'+s.id,name:'Staff record — '+s.name,staff:s.id,d:{}}));doc.d=doc.d||{};doc.d[d]={sig:'y',by:S.name,at:today()};return doc});await saveMany('cfg',docs);toast(docs.length+' marked');draw()}}
+{const dr=draw;draw=function(){if(S.view==='srec'&&canView('srec')){$('#view').innerHTML='';vSrec();return}dr()}}
+{const st=document.createElement('style');st.textContent=`
+.sr-pipe{grid-template-columns:repeat(auto-fill,minmax(135px,1fr))}
+.srleg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;font-weight:700;color:#5b6380;margin:4px 0 8px}.srleg span{display:inline-flex;align-items:center;gap:4px}.srleg .srx{width:18px;height:18px;font-size:10px}
+.sr-list{display:flex;flex-direction:column;gap:10px}
+.sr-c{background:#fff;border:1px solid #ece9f1;border-radius:14px;padding:12px 13px;box-shadow:0 2px 8px rgba(30,49,89,.04)}.sr-c.bad{background:#fffafb;border-color:#f6d5de}
+.sr-t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.sr-t b{font-size:16px;color:var(--navy);display:block}.sr-t small{font-size:12px;color:var(--mute);font-weight:600}
+.sr-p{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 6px}.srp{font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px}.srp.r{background:var(--red2);color:var(--red)}.srp.g{background:var(--green2);color:var(--green)}.srp.a{background:var(--gold3);color:var(--gold)}.srp.n{background:#eef0f4;color:#8a92a6}
+.sr-s{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:4px 3px}.srdc{display:flex;flex-direction:column;align-items:center;gap:1px}.srdc small{font-size:10px;font-weight:700;color:#8a92a6;line-height:1.1}.srdc.o small{opacity:.45}.srdc .srx{width:100%;flex:none}.srnums span{flex:0 0 26px;text-align:center;font-size:10.5px;font-weight:700;color:#8a92a6}.srnums span.off{opacity:.45}
+.srx{flex:0 0 26px;height:28px;border-radius:6px;display:inline-grid;place-items:center;font-style:normal;font-weight:900;font-size:13px;color:#fff;cursor:pointer}
+.srx.ok{background:#3f9b52}.srx.la{background:#3f9b52;box-shadow:inset 0 0 0 2px #2b6f3a}.srx.lu{background:#e8742f}.srx.nsig{background:#c42a55}.srx.lva{background:#3f9b52}.srx.lvu{background:#c42a55}
+.srx.ns{box-shadow:inset 0 -4px 0 #c42a55}.srx.hf{background-image:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.35) 50%)}
+.srx.nm{background:#f4f3f7;border:1.5px dashed #cfd3dd}.srx.off{background:#eceef3;color:#a3a9b8;font-size:10px;cursor:default;flex-basis:26px}
+.srq{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1eff5}.srq b{font-size:14px;color:var(--navy)}
+.srsub{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;margin:4px 0 6px;background:#faf8fc;border-radius:10px}.srsub label{font-size:12.5px;font-weight:700;color:#4b5577;display:flex;align-items:center;gap:5px}.srsub input{border:1px solid #dcdfe8;border-radius:8px;padding:6px;font:inherit;width:96px}.srsub input[type=number]{width:70px}
+.srseg button{padding:6px 11px;font-size:12.5px}
+.sdh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.sdg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.sdg b{font-size:11px;text-align:center;color:var(--mute)}
+.sdg button{border:1px solid #e6e3ec;background:#fff;border-radius:9px;height:38px;font-weight:800;color:var(--navy)}.sdg button.sun{background:#eceef3;color:#a3a9b8}.sdg button.off{background:var(--red2);color:var(--red);border-color:#f3c3d0}.sdg button.half{background:var(--gold3);color:var(--gold)}.sdg button.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+.sdl{display:flex;gap:14px;font-size:11.5px;font-weight:700;color:var(--mute);margin:8px 0}.sdl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}.sdl .off{background:var(--red2)}.sdl .half{background:var(--gold3)}.sdl .sun{background:#eceef3}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.srdd{align-items:center;gap:8px}.srdd input{border:1px solid #dcdfe8;border-radius:10px;padding:7px;font:inherit}
+.sr-day{display:flex;flex-direction:column;gap:6px}.srd-r{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid #ece9f1;border-radius:12px;padding:9px 12px;cursor:pointer}.srd-r b{color:var(--navy);font-size:14px;display:block}.srd-r small{color:var(--mute);font-size:11.5px;font-weight:600}.srd-r .sr-p{margin:0;justify-content:flex-end}
+@media (max-width:899px){.sr-pipe{grid-template-columns:1fr 1fr}.sr-s{grid-template-columns:repeat(auto-fill,minmax(26px,1fr))}.srx{height:24px;font-size:11px}.sr-t{flex-wrap:wrap}.srd-r{flex-direction:column;align-items:flex-start}.srd-r .sr-p{justify-content:flex-start}.row3{grid-template-columns:1fr 1fr}}
+`;document.head.appendChild(st)}
+
+/* ---- Staff Record v2: mark only the defaulters; every unmarked working day counts as all correct; 4-row picture per date ---- */
+srSum=function(sid,days){const W=days.filter(d=>srKind(d).t!=='off');const o={work:W.length,marked:0,late:[],early:[],nosig:[],leave:[],half:[],ok:0};
+  W.forEach(d=>{const x=srDay(sid,d);if(!x||(!x.late&&!x.early&&x.sig!=='n'&&!x.lv&&!x.half)){o.ok++;return}o.marked++;
+    if(x.late)o.late.push({d,m:+x.late,a:x.lateA==='y'});if(x.early)o.early.push({d,m:+x.early,a:x.earlyA==='y'});
+    if(x.sig==='n')o.nosig.push({d});if(x.lv)o.leave.push({d,a:x.lv==='a',sb:x.sb!=='n',half:x.lvh==='y'});if(x.half)o.half.push({d})});
+  o.bad=o.late.filter(x=>!x.a).length+o.early.filter(x=>!x.a).length+o.nosig.length+o.leave.filter(x=>!x.a||!x.sb).length;return o};
+const SR_ROWS=[['R','Register'],['L','Leave'],['LA','Late arrival'],['E','Early leaving']];
+function srGrid(sid,days){const col=d=>{const k=srKind(d);if(k.t==='off')return SR_ROWS.map(()=>'<i class="g off"></i>');const x=srDay(sid,d)||{};
+  const r=x.sig==='n'?'<i class="g bad" title="Register not signed">R</i>':'<i class="g ok"></i>';
+  const l=!x.lv?'<i class="g ok"></i>':x.lv==='u'?`<i class="g bad" title="Leave not approved${x.sb==='n'?' · not on Studybase':''}">L</i>`:x.sb==='n'?'<i class="g bad" title="Approved leave, not applied on Studybase">S</i>':'<i class="g ap" title="Leave approved">L</i>';
+  const la=!x.late?'<i class="g ok"></i>':`<i class="g ${x.lateA==='y'?'ap':'bad'}" title="Late ${srMins(x.late)}${x.lateA==='y'?' (approved)':''}">${x.late}</i>`;
+  const e=!x.early?'<i class="g ok"></i>':`<i class="g ${x.earlyA==='y'?'ap':'bad'}" title="Left early ${srMins(x.early)}${x.earlyA==='y'?' (approved)':''}">${x.early}</i>`;
+  return [r,l,la,e]};
+  const n=innerWidth<900?11:16,out=[];for(let i=0;i<days.length;i+=n){const D2=days.slice(i,i+n),C=D2.map(col);
+   out.push(`<div class="srg" style="grid-template-columns:30px repeat(${n},1fr)"><b class="h"></b>${D2.map(d=>`<b class="h ${srKind(d).t==='off'?'o':''}" data-srm="${sid}|${d}">${+d.slice(8)}</b>`).join('')}${'<b></b>'.repeat(n-D2.length)}
+   ${SR_ROWS.map(([k,l],ri)=>`<b class="rl" title="${l}">${k}</b>${C.map((c,ci)=>`<span data-srm="${sid}|${D2[ci]}">${c[ri]}</span>`).join('')}${'<b></b>'.repeat(n-D2.length)}`).join('')}</div>`)}
+  return `<div class="srg-w">${out.join('')}</div>`}
+srMark=function(sid,d){const s=D('staff').find(x=>x.id===sid);if(!s)return;const c=srCal();const x=srDay(sid,d)||{};const k=srKind(d);if(k.t==='off')return;
+  const on={nosig:x.sig==='n',late:!!x.late,early:!!x.early,lva:x.lv==='a',lvu:x.lv==='u',nsb:x.lv&&x.sb==='n',half:!!x.half};
+  const CH=[['nosig','Register not signed'],['late','Late arrival'],['early','Left early'],['lvu','Leave — not approved'],['lva','Leave — approved'],['nsb','Leave not applied on Studybase'],['half','Half day']];
+  sheet(s.name,`${SR_DAYS[new Date(d+'T00:00:00').getDay()]}, ${fd(d)} · timing ${c.tin}–${c.tout}. Tap only what went wrong — nothing ticked means the day was fine.`,`<div class="card fs srf">
+   <div class="srch">${CH.map(([kk,l])=>`<button type="button" data-ch="${kk}" class="${on[kk]?'on':''}">${l}</button>`).join('')}</div>
+   <div class="srsub" id="srlt"><b>Late arrival</b><label>Arrived at <input type="time" id="srat" value="${esc(x.lateAt||'')}"></label><label>or late by <input type="number" id="srlm" min="1" value="${esc(x.late||'')}" placeholder="min"> min</label><div class="seg srseg" data-g="lateA"><button data-v="n" class="${x.lateA!=='y'?'on':''}">Not approved</button><button data-v="y" class="${x.lateA==='y'?'on':''}">Approved</button></div></div>
+   <div class="srsub" id="srer"><b>Left early</b><label>Left at <input type="time" id="srlf" value="${esc(x.earlyAt||'')}"></label><label>or early by <input type="number" id="srem" min="1" value="${esc(x.early||'')}" placeholder="min"> min</label><div class="seg srseg" data-g="earlyA"><button data-v="n" class="${x.earlyA!=='y'?'on':''}">Not approved</button><button data-v="y" class="${x.earlyA==='y'?'on':''}">Approved</button></div></div>
+   <div class="srsub" id="srlh"><b>Leave</b><div class="seg srseg" data-g="lvh"><button data-v="n" class="${x.lvh!=='y'?'on':''}">Full day</button><button data-v="y" class="${x.lvh==='y'?'on':''}">Half day</button></div></div>
+   <div class="f"><label>Remark</label><input id="srnt" value="${esc(x.note||'')}" placeholder="optional"></div></div>`,
+   `<button class="btn" id="srclr">All fine</button><button class="btn" id="cnl">Cancel</button><button class="btn pri" id="srok">Save</button>`);
+  const G={lateA:x.lateA==='y'?'y':'n',earlyA:x.earlyA==='y'?'y':'n',lvh:x.lvh==='y'?'y':'n'};
+  $$('.srseg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{g.querySelectorAll('button').forEach(z=>z.classList.remove('on'));b.classList.add('on');G[g.dataset.g]=b.dataset.v}));
+  const vis=()=>{$('#srlt').style.display=on.late?'':'none';$('#srer').style.display=on.early?'':'none';$('#srlh').style.display=(on.lva||on.lvu)?'':'none'};
+  $$('[data-ch]').forEach(b=>b.onclick=()=>{const kk=b.dataset.ch;on[kk]=!on[kk];if(kk==='lva'&&on.lva)on.lvu=false;if(kk==='lvu'&&on.lvu)on.lva=false;if(kk==='nsb'&&on.nsb&&!on.lva&&!on.lvu)on.lvu=true;
+    $$('[data-ch]').forEach(z=>z.classList.toggle('on',!!on[z.dataset.ch]));vis()});vis();
+  const tm=v=>{const m=String(v||'').match(/(\d+):(\d+)/);return m?+m[1]*60+ +m[2]:null};
+  $('#srat').oninput=()=>{const a=tm($('#srat').value),b=tm(c.tin);if(a!=null&&b!=null&&a>b)$('#srlm').value=a-b};
+  $('#srlf').oninput=()=>{const a=tm($('#srlf').value),b=tm(k.t==='half'&&c.thalf?c.thalf:c.tout);if(a!=null&&b!=null&&b>a)$('#srem').value=b-a};
+  $('#cnl').onclick=closeSheet;
+  const put=async v=>{const doc=JSON.parse(JSON.stringify(srDoc(sid)||{id:'sr_'+sid,name:'Staff record — '+s.name,staff:sid,d:{}}));doc.d=doc.d||{};if(v)doc.d[d]=v;else delete doc.d[d];await save('cfg',doc);closeSheet();draw()};
+  $('#srclr').onclick=()=>put(null);
+  $('#srok').onclick=()=>{const v={by:S.name,at:today()};let any=0;
+    if(on.nosig){v.sig='n';any=1}
+    if(on.late){const m=+$('#srlm').value;if(!m){toast('Enter how many minutes late (or the arrival time)',1);return}v.late=m;v.lateA=G.lateA;if($('#srat').value)v.lateAt=$('#srat').value;any=1}
+    if(on.early){const m=+$('#srem').value;if(!m){toast('Enter how many minutes early (or the leaving time)',1);return}v.early=m;v.earlyA=G.earlyA;if($('#srlf').value)v.earlyAt=$('#srlf').value;any=1}
+    if(on.lva||on.lvu){v.lv=on.lva?'a':'u';v.sb=on.nsb?'n':'y';v.lvh=G.lvh;any=1}
+    if(on.half){v.half=1;any=1}const nt=$('#srnt').value.trim();if(nt){v.note=nt;any=1}
+    put(any?v:null)}};
+SR_LENS.splice(0,SR_LENS.length,['all','All staff',o=>1],['bad','Anything wrong',o=>o.bad],['nosig','Register not signed',o=>o.nosig.length],['late','Late arrival',o=>o.late.length],['early','Left early',o=>o.early.length],['ulv','Leave not approved',o=>o.leave.some(x=>!x.a)],['nsb','Leave not on Studybase',o=>o.leave.some(x=>!x.sb)],['clean','All fine',o=>!o.late.length&&!o.early.length&&!o.nosig.length&&!o.leave.length]);
+{const v0=vSrec;vSrec=function(){v0();const f=S.f||{};if(f.tab==='day')return;
+  const p=$('#view .vh p');if(p)p.textContent='Mark only what went wrong — every day not marked counts as all correct. Tap a date to mark.';
+  const lg=$('#view .srleg');if(lg)lg.outerHTML=`<div class="srleg"><span><i class="srx ok">✓</i>Fine (not marked)</span><span><i class="srx lu">R</i>Register not signed</span><span><i class="srx lu">L</i>Leave not approved</span><span><i class="srx lu">S</i>Leave not on Studybase</span><span><i class="srx lu">22</i>Late by 22 min</span><span><i class="srx lu">E</i>Left early</span><span><i class="srx la">L</i>Approved</span><span><i class="srx lu dot">R</i>More than one issue</span><span><i class="srx off">S</i>Sunday / holiday</span></div><p class="note srtip">Tap a date to mark only what went wrong. Tap a name for the full 4-line view (R · L · LA · E).</p>`;
+  const days=srRange(f);
+  $$('#view .sr-c').forEach(c=>{const b=c.querySelector('[data-srw]');if(!b)return;const sid=b.dataset.srw;const sm=c.querySelector('small');if(sm)sm.textContent=sm.textContent.replace(/ · marked \d+ of \d+ days/,'');
+    const nm=c.querySelector('.sr-t b');if(nm){nm.classList.add('srnm');nm.onclick=()=>srPerson(sid,days)}const pp=c.querySelector('.sr-p');if(pp&&!pp.children.length)pp.innerHTML='<span class="srp g">All fine</span>';
+    const cl=pp&&[...pp.children].find(x=>x.textContent==='Clean record');if(cl)cl.textContent='All fine'});
+  $$('#view [data-srm]').forEach(c=>c.onclick=()=>{if(!can('cfg'))return;const [sid,d]=c.dataset.srm.split('|');srMark(sid,d)})}}
+/* Mark a day: list shows only who has an issue; tap any name to mark */
+{const d0=srDayView;srDayView=function(h,f){d0(h,f);const d=f.dd;if(srKind(d).t==='off')return;const ST=srStaff();
+  const bad=ST.filter(s=>{const x=srDay(s.id,d);return x&&(x.late||x.early||x.sig==='n'||x.lv||x.half)});
+  const cnt=$('#view .count');if(cnt)cnt.innerHTML=`${bad.length} with an issue · everyone else counts as all fine. Tap a name to mark what went wrong.`;
+  $$('#view .srd-r').forEach(r=>{const sid=r.dataset.srm.split('|')[0];if(!bad.some(s=>s.id===sid)){r.classList.add('fine');const p=r.querySelector('.sr-p');if(p)p.innerHTML='<span class="srp n">Fine</span>'}});
+  const box=$('#view .sr-day');if(box){[...box.children].filter(r=>!r.classList.contains('fine')).forEach(r=>box.prepend(r))}
+  $$('#view [data-srm]').forEach(c=>c.onclick=()=>{if(!can('cfg'))return;const [sid,dd]=c.dataset.srm.split('|');srMark(sid,dd)})}}
+{const st=document.createElement('style');st.textContent=`
+.srg-w{overflow-x:auto;margin-top:6px}.srg{display:grid;gap:3px 3px;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed #eeecf2}.srg:last-child{border-bottom:0;margin-bottom:0}
+.srg .h{font-size:10.5px;font-weight:800;color:#5b6380;text-align:center;cursor:pointer}.srg .h.o{opacity:.4}
+.srg .rl{font-size:10.5px;font-weight:900;color:var(--navy);letter-spacing:.3px}
+.srg span{display:flex;justify-content:center;cursor:pointer}
+.g{width:100%;max-width:26px;height:18px;border-radius:4px;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:900;color:#fff}
+.g.ok{background:#d7efdc}.g.bad{background:#c42a55}.g.ap{background:#3f9b52}.g.off{background:#eceef3}
+.srleg2{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11.5px;font-weight:700;color:#5b6380;margin:4px 0 8px}.srleg2 span{display:inline-flex;align-items:center;gap:5px}.srleg2 b{color:var(--navy);font-weight:900}.srleg2 .g{width:20px;height:16px}
+.srp{white-space:nowrap}.srch{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.srch button{border:1.5px solid #e3e0ea;background:#fff;border-radius:999px;padding:8px 13px;font-weight:800;font-size:13px;color:#4b5577}.srch button.on{background:var(--red);border-color:var(--red);color:#fff}
+.srch button[data-ch=lva].on{background:#3f9b52;border-color:#3f9b52}
+.srsub b{width:100%;font-size:12px;color:var(--navy)}
+.srd-r.fine{opacity:.75}.srd-r.fine b{font-weight:700}
+@media (max-width:899px){.g{height:18px;font-size:9.5px}}
+`;document.head.appendChild(st)}
+
+
+/* ---- mixed view: compact one-line strip in the list; full 4-line picture on tapping a name ---- */
+srCell=function(sid,d){const k=srKind(d);if(k.t==='off')return `<i class="srx off" title="${esc(k.l)}">${new Date(d+'T00:00:00').getDay()===0?'S':'H'}</i>`;
+  const x=srDay(sid,d);const I=[];if(x){if(x.lv)I.push({t:x.lv==='u'?'L':x.sb==='n'?'S':'L',bad:x.lv==='u'||x.sb==='n'});if(x.late)I.push({t:String(x.late),bad:x.lateA!=='y'});if(x.early)I.push({t:'E',bad:x.earlyA!=='y'});if(x.sig==='n')I.push({t:'R',bad:true});if(x.half&&!I.length)I.push({t:'½',bad:false})}
+  if(!I.length)return `<i class="srx ok" data-srm="${sid}|${d}">✓</i>`;
+  const bad=I.some(i=>i.bad),f=I.find(i=>i.bad)||I[0];
+  return `<i class="srx ${bad?'lu':'la'} ${I.length>1?'dot':''}" data-srm="${sid}|${d}" title="${I.map(i=>i.t).join(' + ')}">${f.t}</i>`};
+function srPerson(sid,days){const s=D('staff').find(x=>x.id===sid);if(!s)return;const o=srSum(sid,days);
+  const pill=[];if(o.nosig.length)pill.push(`<span class="srp r">Register not signed ${o.nosig.length}</span>`);
+  if(o.late.length){const u=o.late.filter(x=>!x.a).length;pill.push(`<span class="srp ${u?'r':'g'}">Late ${o.late.length}× · ${srMins(o.late.reduce((a,x)=>a+x.m,0))}</span>`)}
+  if(o.early.length){const u=o.early.filter(x=>!x.a).length;pill.push(`<span class="srp ${u?'r':'g'}">Left early ${o.early.length}× · ${srMins(o.early.reduce((a,x)=>a+x.m,0))}</span>`)}
+  if(o.leave.length){const u=o.leave.filter(x=>!x.a).length,n=o.leave.filter(x=>!x.sb).length;pill.push(`<span class="srp ${u?'r':'g'}">Leave ${o.leave.length}${u?' · '+u+' not approved':''}</span>`);if(n)pill.push(`<span class="srp a">Not on Studybase ${n}</span>`)}
+  if(!pill.length)pill.push('<span class="srp g">All fine</span>');
+  sheet(s.name,`${esc([s.desig,fdeptOf(s)].filter(Boolean).join(' · '))} · ${fd(days[0])} – ${fd(days[days.length-1])} · ${o.work} working days`,`<div class="card fs"><div class="sr-p">${pill.join('')}</div>${srGrid(sid,days)}
+    <div class="srleg2"><span><b>R</b> Register</span><span><b>L</b> Leave (S = not on Studybase)</span><span><b>LA</b> Late (min)</span><span><b>E</b> Early (min)</span><span><i class="g ok"></i>Fine</span><span><i class="g bad">R</i>Missed / not approved</span><span><i class="g ap">L</i>Approved</span></div><p class="note">Tap any date to mark or change it.</p></div>`,`<button class="btn" id="cnl">Close</button><button class="btn pri" id="srpw">WhatsApp text</button>`);
+  $('#cnl').onclick=closeSheet;$('#srpw').onclick=()=>shareText('Message for '+s.name,srMsg(s,days,o));
+  $$('#ov [data-srm]').forEach(c=>c.onclick=()=>{if(!can('cfg'))return;const [a,d]=c.dataset.srm.split('|');closeSheet();setTimeout(()=>srMark(a,d),50)})}
+{const st=document.createElement('style');st.textContent=`.srx.dot{position:relative}.srx.dot::after{content:'';position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;background:#fff}
+.srx{font-size:12px}.srx.lu{background:#c42a55}.srnm{cursor:pointer;text-decoration:underline;text-decoration-color:#d8d4e2;text-underline-offset:3px}.srtip{margin:-2px 0 8px}`;document.head.appendChild(st)}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
