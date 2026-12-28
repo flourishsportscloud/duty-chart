@@ -1380,9 +1380,9 @@ function callCard(c){
   let h='<div class="fc'+(c.urg==='Urgent'&&!done?' High':'')+'"><div class="hd"><b class="lk" data-a="stu" data-v="'+esc(c.n+'|'+c.c)+'">'+esc(c.n)+'</b><span class="st nu">'+esc(c.c)+'</span><span class="st cat">'+esc(c.dp)+'</span>'+(c.urg==='Urgent'?'<span class="st bad">Urgent</span>':'')+'<span class="dt">'+(c.at?fmtT(c.at)+(done?'':' · waiting '+waitTxt(c.at)):fmtD(c.d)+' · '+ago(c.d))+'</span></div>'
   +'<div class="tx" style="cursor:default;-webkit-line-clamp:5">'+esc(c.t)+'</div>';
   if(c.imgs&&c.imgs.length)h+='<div class="ths">'+c.imgs.map(i=>'<img class="th" data-a="img" alt="attachment" src="'+esc(i.id?'/_blob/'+i.id:i.u)+'">').join('')+'</div>';
-  h+='<div class="mut" style="font-size:12.5px;margin-top:6px">'+(c.rq?'Requested by '+esc(c.rq):'')+(c.due?' · Call by '+fmtS(c.due)+(late?' (late)':''):'')+(c.mk?' · Call made '+esc(c.mk):'')+(c.by?' · By '+esc(c.by):'')+(c.rm?' · '+esc(c.rm):'')+(att.length?' · Tried '+att.length+'× (last: '+esc(OUT[att[att.length-1].out]||'')+')':'')+'</div>'
+  h+='<div class="mut" style="font-size:12.5px;margin-top:6px">'+(c.rq?'Requested by '+esc(c.rq):'')+(c.app&&CQ[String(c.id).slice(1)]&&CQ[String(c.id).slice(1)].edBy?' · Edited by '+esc(CQ[String(c.id).slice(1)].edBy):'')+(c.due?' · Call by '+fmtS(c.due)+(late?' (late)':''):'')+(c.mk?' · Call made '+esc(c.mk):'')+(c.by?' · By '+esc(c.by):'')+(c.rm?' · '+esc(c.rm):'')+(att.length?' · Tried '+att.length+'× (last: '+esc(OUT[att[att.length-1].out]||'')+')':'')+'</div>'
   +attH+'<div class="ft" style="margin-top:8px">'+(done?'<span class="st ok">'+(s&&s.done?'Call done':'Call made · remark added')+'</span>'+(s&&s.done?'<span class="mut" style="font-size:12px">'+fmtT(s.at)+' by '+esc(s.by)+'</span>':''):'<span class="st '+(late?'bad':'warn')+'">Call pending</span>')+'<span class="sp"></span>'
-  +'<button class="btn '+(done?'':'pri ')+'sm" data-a="calldone" data-id="'+c.id+'">'+(done?'Add another call result':'Add call result')+'</button>'+(done?'<button class="btn sm" data-a="callre" data-id="'+c.id+'">Move back to To call</button>':'')+'</div>'+thread('call-'+c.id)+'</div>';
+  +(canEditCall(c)?'<button class="btn sm" data-a="calledit" data-id="'+c.id+'">Edit</button>':'')+'<button class="btn '+(done?'':'pri ')+'sm" data-a="calldone" data-id="'+c.id+'">'+(done?'Add another call result':'Add call result')+'</button>'+(done?'<button class="btn sm" data-a="callre" data-id="'+c.id+'">Move back to To call</button>':'')+'</div>'+thread('call-'+c.id)+'</div>';
   return h;
 }
 
@@ -1760,6 +1760,17 @@ function wirePick(){
   const o=[...document.querySelectorAll('.mod')].pop();if(!o)return;
   const c=o.querySelector('select[name="c"]'),n=o.querySelector('select[name="n"]');
   if(c&&n)c.onchange=()=>{n.innerHTML=pickNameOpts(c.value,'')}}
+/* Edit a call request: the person who asked for it, Administration or Director. */
+const canEditCall=c=>!!(c&&c.app&&ME)&&(c.rqBy===ME.name||ME.role==='director'||ME.role==='admin');
+function editCallModal(cid){const c=D.cById[cid],k=String(cid).replace(/^Q/,''),q=CQ[k];if(!c||!q||!canEditCall(c))return;
+  formModal('Edit call request',pickFields(q.c,q.n)
+  +'<div class="row"><div style="flex:1">'+lab('Reason',sel('reason',CALLWHY,q.reason))+'</div><div style="flex:1">'+lab('How soon',sel('urg',[['Normal','Normal'],['Urgent','Urgent. Call today']],q.urg||'Normal'))+'</div></div>'
+  +lab('Call by (date)','<input type="date" name="due" value="'+esc(q.due||todayISO())+'">')+lab('What should be said or asked?','<textarea name="t" rows="3">'+esc(q.t||'')+'</textarea>'),'Save changes',v=>{
+    if(!v.n.trim()){toast('Enter the student name');return false}
+    if(!v.t.trim()){toast('Write what the call is about');return false}
+    CQ[k]=Object.assign({},q,{n:v.n.trim(),c:v.c,reason:v.reason,urg:v.urg,due:v.due||q.due,t:v.t.trim(),edBy:ME.name,edAt:Date.now()});
+    mergeCalls();saveCQ(k);toast('Call request updated');render(true)});
+  wirePick()}
 function reqCallModal(fid){
   const r=fid?D.byId[fid]:null;
   formModal('Request a call to parent',pickFields(r?r.c:'',r?r.n:'')
@@ -1959,6 +1970,7 @@ document.addEventListener('click',e=>{
     case'mvreq':mvReqModal(id);break;
     case'ocset':ocSet(id,v);break;
     case'fbdel':delFb(id);break;
+    case'calledit':editCallModal(id);break;
     case'agstart':agStart(v);break;
     case'rvstart':rvStart(v);break;
     case'rvx':RVX=RVX===v?'':v;render(true);break;
