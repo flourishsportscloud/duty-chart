@@ -23,6 +23,10 @@ function applyLeft(left){let ch=false;VEH.concat(WALK).forEach(v=>{const keep=v.
   Object.keys(left).forEach(id=>{if(KID[id]){delete KID[id];ch=true}});return ch}
 const VBY={}; VEH.concat(WALK).forEach(v=>VBY[v.k]=v);
 const KID={}; // id -> {id,n,name,cls,v}
+/* Section moves not yet in the Roster sheet (28 Dec 2026, Master Feeder list): matched by a hash of first name + old class, so no student name sits in this public file. Ids stay the same, so all records follow the child. */
+const CLS_MOVES={'1p82d91':'Sixth - A','qqztiw':'Sixth - B'};
+const fnvH=s=>{let h=0x811c9dc5;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,0x01000193)>>>0}return h.toString(36)};
+VEH.concat(WALK).forEach(v=>v.kids.forEach(k=>{const t=CLS_MOVES[fnvH(String(k[1]).trim().split(/\s+/)[0].toLowerCase()+'|'+String(k[2]).trim())];if(t)k[2]=t}));
 VEH.forEach(v=>v.kids.forEach(k=>{const id=v.k+'-'+k[0];KID[id]={id,n:k[0],name:k[1],cls:k[2],v:v.k}}));
 WALK.forEach(v=>v.kids.forEach(k=>{const id=v.k+'-'+k[0];KID[id]={id,n:k[0],name:k[1],cls:k[2],v:v.k,walk:true}}));
 let LEFT=Object.assign({},LEFT_DEFAULT);applyLeft(LEFT);
@@ -245,9 +249,10 @@ const LATE_NAMES=["Chandan Soni Sir (Gate)","Narendra Dara Sir (Gate)"];
 const FO_NAMES=["Harshvardhan Soni Sir (Front Office)","Vaishali Ma'am (Front Office)","Preeti Jain Ma'am (Front Office)"];
 function modeOf(k){if(k.walk)return S.privVan[k.id]?'Private Van':'By Walk';const t=VBY[k.v].t;return t==='Auto'?'Auto':t==='Bus'?'Bus':t==='Van'?'School Van':(k.v==='VI'?'School Van':'Bus')}
 function modeLabel(k){return k.walk?modeOf(k):VBY[k.v].l}
-const PL_NAMES=["Poonam Ma'am (PL)","Garima Ma'am (PL)","Renu Harsh Ma'am (PL)"];
+const PL_NAMES=["Sarita Ma'am (PL)","Santosh Sir (PL)","Shubhangi Ma'am (PL)"];  /* 28 Dec: Poonam, Garima, Renu Harsh have left */
+const LEFT_BY=/^(poonam|garima|renu harsh|neetu|tanushree|megha|pooja ma'am|pooja chauhan|khushi|shaan|bhagyashree|shivika)\b/i;  /* staff who left: never offered or kept as "Earlier choice" */
 const PM_NAMES=["Sanjana Ma'am (PM)","Karishma Ma'am (PM)","Divyanshi Ma'am (PM)","Diksha Ma'am (PM)"];
-const CM_NAMES=["Mansi Ma'am (CM)","Rashami Ma'am (CM)","Pooja Ma'am (CM)","Upendra Sir (CM)","Saba Ma'am (CM)"];
+const CM_NAMES=["Mansi Ma'am (CM)","Rashami Ma'am (CM)","Upendra Sir (CM)","Saba Ma'am (CM)"];
 function meTeacher(){const n=(window.FIS_ME||'').trim();return n?n+' (Staff)':''}
 function fillSbBy(){$('sbBy').innerHTML=byOpts(LS.get('sbBy','__ME'),[['PL – Classes 6 to 11',PL_NAMES],['PM – Classes 1 to 5',PM_NAMES],['Front Office',FO_NAMES],['Managers',mgrNames()]])}
 function fillStaffSelects(){
@@ -270,6 +275,7 @@ function mgrNames(){return S.managers.map(m=>m+' (Manager)')}
 function byOpts(cur,groups){const me=(window.FIS_ME||'').trim();const base=x=>String(x).split(' (')[0].trim().toLowerCase();
   const all=groups.flatMap(g=>g[1]);let mine=me?all.find(x=>base(x)===me.toLowerCase()):null;
   if(me&&!mine){mine=me+' (Staff)';groups=[['You – signed in',[mine]]].concat(groups)}
+  if(cur&&cur!=='__ME'&&LEFT_BY.test(String(cur)))cur='__ME';
   if(cur==='__ME')cur=mine||ALLBY;
   if(cur&&cur!==ALLBY&&!groups.some(g=>g[1].includes(cur)))groups=groups.concat([['Earlier choice',[cur]]]);
   return '<option value="'+ALLBY+'"'+(cur===ALLBY?' selected':'')+'>All (view only)</option>'+groups.map(g=>g[1].length?'<optgroup label="'+g[0]+'">'+g[1].map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'').join('')}
