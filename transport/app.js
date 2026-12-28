@@ -1831,7 +1831,7 @@ function haKids(){const picked=cpGet('ha').filter(c=>CLASSES.includes(c));const 
 function haSecOrder(a,b){return CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls)||a.k.name.localeCompare(b.k.name)}
 function renderHA(){
   const tab=LS.get('haTab','H');
-  $('haTabs').innerHTML=[['H','🏠 Houses'],['A','🎯 Activities']].map(x=>'<button class="'+(tab===x[0]?'on':'')+'" data-hatab="'+x[0]+'">'+x[1]+'</button>').join('');
+  $('haTabs').innerHTML=[['H','🏠 Houses'],['A','🎯 Activities'],['C','🎭 Clubs']].map(x=>'<button class="'+(tab===x[0]?'on':'')+'" data-hatab="'+x[0]+'">'+x[1]+'</button>').join('');
   {const ae=document.activeElement;if(!(ae&&$('haCp').contains(ae)))$('haCp').innerHTML=cpHtml('ha');if(!(ae&&$('haSec').contains(ae)))$('haSec').innerHTML=secRowHtml('ha');}
   const {picked,ks}=haKids();const rows=ks.map(k=>({k,d:haOf(k)}));const school=!picked.length;
   const missing=rows.filter(r=>!r.d&&/^\d/.test(shortCls(r.k.cls)));
@@ -1852,16 +1852,22 @@ function renderHA(){
       if(noH.length&&!f)h+='<div class="card">'+catHead('No house given',noH.length)+noH.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
     }
   } else {
-    const cat=LS.get('haCatSel','Sports');const ci=HA_ACTS.findIndex(c=>c[0]===cat);const C=HA_ACTS[ci<0?6:ci];const idx=ci<0?6:ci;
-    $('haCat').innerHTML='<div class="hacats">'+HA_ACTS.map(c=>'<button class="'+(c[0]===C[0]?'on':'')+'" data-hacat="'+esc(c[0])+'">'+HA_ICON[c[0]]+' '+esc(c[0])+'</button>').join('')+'</div>';
-    const open=LS.get('haOpen','');
-    C[1].forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;const isOpen=!school||open===act;
-      h+='<div class="card"><div class="hahd haact" data-haact="'+esc(act)+'"><span>'+esc(act)+'</span><b>'+L.length+'</b></div>';
-      if(school){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);h+='<div class="hasecs">'+CLASSES.filter(c=>by[c]).map(c=>'<span>'+esc(shortCls(c))+' <b>'+by[c]+'</b></span>').join('')+'</div>'+(isOpen?'':'<p class="muted" style="font-size:12px;margin:6px 0 0">Tap the name of the activity to see all the children.</p>')}
-      if(isOpen){const secs=[...new Set(L.map(r=>r.k.cls))];h+=secs.map(c=>{const S=L.filter(r=>r.k.cls===c);return (secs.length>1?'<div class="hasec">'+esc(clsName(c))+' · '+S.length+'</div>':'')+S.map((r,i)=>'<div class="hanm"><span class="no">'+(i+1)+'</span>'+esc(r.k.name)+(r.d.h?' <span class="hadot" style="background:'+HA_HL[r.d.h][2]+'" title="'+HA_HL[r.d.h][1]+'"></span>':'')+'</div>').join('')}).join('')}
-      h+='</div>'});
-    const none=rows.filter(r=>r.d&&!r.d.a[idx]);
-    if(none.length&&!school)h+='<div class="card">'+catHead('Not enrolled in '+C[0],none.length)+none.sort(haSecOrder).map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
+    const isClub=tab==='C';const cats=HA_ACTS.map((c,i)=>[c,i]).filter(x=>isClub?x[0][0]==='Clubs':x[0][0]!=='Clubs');
+    let cat=isClub?'Clubs':LS.get('haCatSel','ALL');if(!isClub&&cat!=='ALL'&&!cats.some(x=>x[0][0]===cat))cat='ALL';
+    $('haCat').innerHTML=isClub?'':'<div class="hacats"><button class="'+(cat==='ALL'?'on':'')+'" data-hacat="ALL">⭐ All activities</button>'+cats.map(x=>'<button class="'+(x[0][0]===cat?'on':'')+'" data-hacat="'+esc(x[0][0])+'">'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</button>').join('')+'</div>';
+    const show=cat==='ALL'?cats:cats.filter(x=>x[0][0]===cat);const open=LS.get('haOpen','');
+    const chip=r=>'<span class="hachip">'+(r.d.h?'<i style="background:'+HA_HL[r.d.h][2]+'"></i>':'')+esc(r.k.name)+(picked.length>1?' <small>'+esc(shortCls(r.k.cls))+'</small>':'')+'</span>';
+    if(school&&cat==='ALL'){h+='<div class="card"><p class="muted" style="margin:0 0 8px">Choose a class and its section above to see every activity of that section on one screen. Whole-school totals:</p>'+
+      cats.map(x=>'<div class="haline"><b>'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</b><div class="hasecs">'+x[0][1].map(a=>{const n=rows.filter(r=>r.d&&r.d.a[x[1]]===a).length;return n?'<span>'+esc(a)+' <b>'+n+'</b></span>':''}).join('')+'</div></div>').join('')+'</div>'}
+    else show.forEach(x=>{const C=x[0],idx=x[1];let body='';
+      C[1].forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;
+        if(school){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);const isOpen=open===act;
+          body+='<div class="haline"><div class="haact hal" data-haact="'+esc(act)+'"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span><span class="hamore">'+(isOpen?'▾':'▸')+'</span></div><div class="hasecs">'+CLASSES.filter(c=>by[c]).map(c=>'<span>'+esc(shortCls(c))+' <b>'+by[c]+'</b></span>').join('')+'</div>'+
+            (isOpen?[...new Set(L.map(r=>r.k.cls))].map(c=>'<div class="hasec">'+esc(clsName(c))+'</div><div class="hachips">'+L.filter(r=>r.k.cls===c).map(chip).join('')+'</div>').join(''):'')+'</div>'}
+        else body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div><div class="hachips">'+L.map(chip).join('')+'</div></div>'});
+      const none=school?[]:rows.filter(r=>r.d&&!r.d.a[idx]).sort(haSecOrder);
+      if(none.length)body+='<div class="haline hanone"><div class="hal"><b>Not enrolled</b><span class="hacnt">'+none.length+'</span></div><div class="hachips">'+none.map(chip).join('')+'</div></div>';
+      h+='<div class="card"><div class="hahd"><span>'+HA_ICON[C[0]]+' '+esc(C[0])+'</span><b>'+(picked.length?esc(picked.map(shortCls).join(', ')):'Whole school')+'</b></div>'+(body||'<p class="muted empty">No child in this list.</p>')+'</div>'});
   }
   if(missing.length&&!school)h+='<div class="card">'+catHead('Not found in the house / activity lists',missing.length)+'<p class="muted" style="font-size:12px;margin:0 0 6px">Name or section differs from the 2026-27 lists, or a new admission – please get it checked.</p>'+missing.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
   $('haBody').innerHTML=h||'<div class="card"><p class="muted empty">No data for this choice. The lists cover Classes 1–11.</p></div>';
