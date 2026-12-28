@@ -993,7 +993,7 @@ function render(){
   else if(S.tab==='desks'||S.tab==='dash')h+=renderDesks();
   else if(S.tab==='setup')h+=renderSetup();
   else h+=renderBoard();
-  h+='<div class="ver">CM Checking Desk · version 17 · 27 Dec 2026</div>';
+  h+='<div class="ver">CM Checking Desk · version 18 · 28 Dec 2026</div>';
   h+=repOverlay();
   if(S.lightbox)h+='<div class="modal light" data-act="img-close"><img src="/_blob/'+esc(S.lightbox)+'" alt="Error photo"></div>';
   m.innerHTML=backBar()+h;
@@ -1165,7 +1165,7 @@ function metaLine(s,date){
   else if(ex&&s.endAt)p.push('<b class="m-ok">Took '+mins(ex.m)+(ex.plan?' of '+mins(ex.plan):'')+'</b>');
   if(isCM(s)&&(s.rv==='yes'||s.rv==='no'))p.push(s.rv==='no'?'<b class="m-warn">'+num(s.notDone)+' not checked</b>':(num(s.errors)?'<b class="m-bad">'+num(s.errors)+' error'+(num(s.errors)===1?'':'s')+'</b>':'<b class="m-ok">Reviewed · no errors</b>'));
   else if(isCM(s)&&s.cm&&s.cm!=='pending')p.push('<span class="m-mute">Review pending</span>');
-  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)p.push('<b class="m-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' posted</b>');
+  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)p.push('<b'+(finSum(s)?' class="m-bad"':' style="color:var(--good)"')+'>'+findTxt(s)+(finSum(s)?' posted':'')+'</b>');
   const li=liveInfo(s,date);
   if(li){const bad=li.cls.indexOf('p-bad')>=0,gold=li.cls.indexOf('p-gold')>=0;p.push('<b class="'+(bad?'m-bad':gold?'m-gold':'m-mute')+'">'+(bad?'Not updated · ':'')+li.txt+'</b>')}
   return p.join(' · ');
@@ -1273,7 +1273,7 @@ function prow(s){
   const det=open==='more'||open==='due'||open==='chk'||open==='dup';
   let st=statusPill(s,date);
   if(isCM(s)&&(s.rv==='yes'||s.rv==='no'))st+=s.rv==='no'?'<span class="pill p-warn">'+num(s.notDone)+' not checked</span>':(num(s.errors)?'<span class="pill p-bad">'+num(s.errors)+' error'+(num(s.errors)===1?'':'s')+'</span>':'<span class="pill p-good">Reviewed · no errors</span>');
-  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)st+='<span class="pill p-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' posted</span>';
+  if(isCM(s)&&s.rv!=='yes'&&s.rv!=='no'&&(s.finds||[]).length)st+='<span class="pill '+(finSum(s)?'p-bad':'p-good')+'">'+findTxt(s)+(finSum(s)?' posted':'')+'</span>';
   let act='';
   if(!isCheck(s)){act+='<button class="qb'+(s.cm==='checked'?' ok':'')+'" data-act="'+(s.cm==='checked'?'cm-reset':'cm-checked')+'" data-id="'+id+'"'+(canMark?'':' disabled')+'>'+(s.cm==='checked'?'Done ✓':'Mark done')+'</button>'}
   else if(isCM(s)){const dis=(canMark&&!locked)?'':' disabled';act+='<button class="qb'+(s.cm==='checked'?' ok':'')+'" data-act="cm-checked" data-id="'+id+'"'+dis+'>Checked</button><button class="qb'+(s.cm==='due'?' wn':'')+'" data-act="cm-due-open" data-id="'+id+'"'+dis+'>Due</button>'}
@@ -1299,20 +1299,22 @@ function poolRow(s,n){
   return h+'</div>';
 }
 function finSum(s){return (s.finds||[]).reduce((a,f)=>a+num(f.n),0)}
+const prSum=s=>(s.finds||[]).reduce((a,f)=>a+num(f.c),0);
+function findTxt(s){const n=finSum(s),c=prSum(s);return (c?c+' proofread · ':'')+(n?n+' error'+(n===1?'':'s'):'no errors')}
 function findsBlock(s){
   const id=s.id,mgr=isMgr()||canMarkU(S.unit),fl=s.finds||[];
   if(s.by==='Mentor'||(!mgr&&!fl.length))return '';
-  const live=(!s.cm||s.cm==='pending')&&s.startAt&&!s.endAt;
-  let h='<div class="panel"><h4>Errors, corrections and photos '+(fl.length?'<span class="pill p-bad">'+finSum(s)+' error'+(finSum(s)===1?'':'s')+' · '+fl.length+' note'+(fl.length===1?'':'s')+'</span>':'<span class="pill p-pending">None yet</span>')+(live?'<span class="pill p-pending">Checking is on</span>':'')+'</h4>';
-  if(mgr&&live)h+='<div class="note">You can proofread while the Class Manager is still checking. Post errors and corrections now.</div>';
-  h+=fl.map(f=>'<div class="note" style="border-left:3px solid var(--bad);padding-left:8px;margin:8px 0"><b>'+esc(f.kind||'Copy')+'</b>'+(f.who?' · '+esc(f.who):'')+' · checked by <b>'+esc(f.cm||s.cmBy||'CM')+'</b> · <b>'+num(f.n)+'</b> error'+(num(f.n)===1?'':'s')+(f.fix?'<br>Correction: '+esc(f.fix):'')+'<br><small>Posted by '+esc(f.by||'')+(f.at?' · '+clockTxt(f.at):'')+'</small>'+thumbs(f.imgs,id,false)+(mgr?' <button class="qb" data-act="fd-del" data-id="'+id+'" data-v="'+esc(f.id)+'">Remove</button>':'')+'</div>').join('');
+  const pend=!s.cm||s.cm==='pending',live=pend&&s.startAt&&!s.endAt;
+  let h='<div class="panel"><h4>Proofreading: errors, remarks and photos '+(fl.length?'<span class="pill '+(finSum(s)?'p-bad':'p-good')+'">'+findTxt(s)+' · '+fl.length+' note'+(fl.length===1?'':'s')+'</span>':'<span class="pill p-pending">None yet</span>')+(live?'<span class="pill p-pending">Checking is on</span>':'')+'</h4>';
+  if(mgr&&pend)h+='<div class="note">You can post this before the Class Manager marks Checked. If there are no errors, write 0.</div>';
+  h+=fl.map(f=>'<div class="note" style="border-left:3px solid var(--'+(num(f.n)?'bad':'good')+');padding-left:8px;margin:8px 0"><b>'+esc(f.kind||'Copy')+'</b>'+(f.who?' · '+esc(f.who):'')+' · checked by <b>'+esc(f.cm||s.cmBy||'CM')+'</b>'+(num(f.c)?' · <b>'+num(f.c)+'</b> proofread':'')+' · '+(num(f.n)?'<b>'+num(f.n)+'</b> error'+(num(f.n)===1?'':'s'):'<b>No errors</b>')+(f.fix?'<br>'+(num(f.n)?'Correction: ':'Remark: ')+esc(f.fix):'')+'<br><small>Posted by '+esc(f.by||'')+(f.at?' · '+clockTxt(f.at):'')+'</small>'+thumbs(f.imgs,id,false)+(mgr?' <button class="qb" data-act="fd-del" data-id="'+id+'" data-v="'+esc(f.id)+'">Remove</button>':'')+'</div>').join('');
   if(mgr){
     const k='f:'+id,names=cmList(roster(S.unit).cm).slice();if(s.cmBy&&s.cmBy!=='CM'&&!names.some(n=>firstName(n)===firstName(s.cmBy)))names.push(s.cmBy);names.push('Other');
-    const d=S.draft[k]||(S.draft[k]={kind:'Notebook',cm:(s.cmBy&&s.cmBy!=='CM'?s.cmBy:(cmList(roster(S.unit).cm)[0]||'')),n:1,who:'',fix:'',imgs:[]});
+    const d=S.draft[k]||(S.draft[k]={kind:({diary:'Diary',nb:'Notebook'})[errKind(s)]||'Book / assignment',cm:(s.cmBy&&s.cmBy!=='CM'?s.cmBy:(cmList(roster(S.unit).cm)[0]||'')),n:'',c:'',who:'',fix:'',imgs:[]});
     const kinds=['Notebook','Diary','Book / assignment','Other'];
-    h+='<div class="row"><div class="field"><label for="fk-'+id+'">What was checked</label><select id="fk-'+id+'" data-d="'+k+'" data-k="kind">'+kinds.map(x=>'<option'+(d.kind===x?' selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label for="fc-'+id+'">Checked by</label><select id="fc-'+id+'" data-d="'+k+'" data-k="cm">'+names.map(x=>'<option'+(d.cm===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div class="field"><label for="fn-'+id+'">Errors</label><input id="fn-'+id+'" type="number" min="1" inputmode="numeric" data-d="'+k+'" data-k="n" value="'+esc(d.n)+'"></div></div>';
-    h+='<div class="row"><div class="field grow"><label for="fw-'+id+'">Student name or roll no.</label><input id="fw-'+id+'" type="text" data-d="'+k+'" data-k="who" value="'+esc(d.who)+'" placeholder="Whose copy"></div></div>';
-    h+='<div class="row"><div class="field grow"><label for="ff-'+id+'">Correction</label><input id="ff-'+id+'" type="text" data-d="'+k+'" data-k="fix" value="'+esc(d.fix)+'" placeholder="What was missed or marked wrongly, and the right answer"></div></div>';
+    h+='<div class="row"><div class="field"><label for="fk-'+id+'">What was checked</label><select id="fk-'+id+'" data-d="'+k+'" data-k="kind">'+kinds.map(x=>'<option'+(d.kind===x?' selected':'')+'>'+x+'</option>').join('')+'</select></div><div class="field"><label for="fc-'+id+'">Checked by</label><select id="fc-'+id+'" data-d="'+k+'" data-k="cm">'+names.map(x=>'<option'+(d.cm===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div class="field"><label for="fp-'+id+'">How many proofread</label><input id="fp-'+id+'" type="number" min="0" inputmode="numeric" data-d="'+k+'" data-k="c" value="'+esc(d.c==null?'':d.c)+'" placeholder="e.g. 9"></div><div class="field"><label for="fn-'+id+'">Errors</label><input id="fn-'+id+'" type="number" min="0" inputmode="numeric" data-d="'+k+'" data-k="n" value="'+esc(d.n)+'" placeholder="0 if none"></div></div>';
+    h+='<div class="row"><div class="field grow"><label for="fw-'+id+'">Student name or roll no. (if there is an error)</label><input id="fw-'+id+'" type="text" data-d="'+k+'" data-k="who" value="'+esc(d.who)+'" placeholder="Whose copy"></div></div>';
+    h+='<div class="row"><div class="field grow"><label for="ff-'+id+'">Correction or remark</label><input id="ff-'+id+'" type="text" data-d="'+k+'" data-k="fix" value="'+esc(d.fix)+'" placeholder="What was wrong and the right answer, or any remark"></div></div>';
     h+='<div class="row">'+(S.assets?'<label class="btn gold small filebtn">'+(S.uploading==='f:'+id?'Saving photo…':'📷 Take photo')+'<input type="file" accept="image/*" capture="environment" data-photo="f:'+id+'"></label><label class="btn ghost small filebtn">From gallery<input type="file" accept="image/*" multiple data-photo="f:'+id+'"></label>':'<span class="note">Photo upload is not available for this account.</span>')+'<button class="btn small" data-act="fd-add" data-id="'+id+'">Post note</button></div>';
     if((d.imgs||[]).length)h+=thumbs(d.imgs,id,true,'fimg-del');
   }
@@ -1475,8 +1477,8 @@ function perfOf(rows){
   rows.forEach(r=>{const s=r.s,b=num(s.bundle);t.alloc+=b;
     if(s.cm==='checked')t.checked++;else if(s.cm==='due'){t.due++;t.dueNb+=num(s.due)}else t.pending++;
     const c=copiesDone(s);t.copies+=c;if(s.cm==='checked'||s.cm==='due')t.days[r.d]=1;
-    if(s.rv==='yes'||s.rv==='no'){t.revTasks++;t.revCopies+=b;t.nd+=num(s.notDone);if(s.rv==='yes'){const e=num(s.errors),k=errKind(s);if(k==='diary')t.eDiary+=e;else if(k==='nb')t.eNb+=e;else t.eBook+=e}}
-    else if((s.finds||[]).length){s.finds.forEach(f=>{const e=num(f.n);if(f.kind==='Diary')t.eDiary+=e;else if(f.kind==='Notebook')t.eNb+=e;else t.eBook+=e})}
+    if(s.rv==='yes'||s.rv==='no'){t.revTasks++;t.revCopies+=b||prSum(s);t.nd+=num(s.notDone);if(s.rv==='yes'){const e=num(s.errors),k=errKind(s);if(k==='diary')t.eDiary+=e;else if(k==='nb')t.eNb+=e;else t.eBook+=e}}
+    else if((s.finds||[]).length){t.revCopies+=prSum(s);s.finds.forEach(f=>{const e=num(f.n);if(f.kind==='Diary')t.eDiary+=e;else if(f.kind==='Notebook')t.eNb+=e;else t.eBook+=e})}
     if(s.startAt&&s.endAt){const m=Math.max(0,Math.round((s.endAt-s.startAt)/60000)),p=s.from&&s.to?toMin(s.to)-toMin(s.from):0;t.timed++;t.timedMin+=m;t.timedCopies+=c;t.planMin+=p;if(p&&m>p)t.over++}
   });
   t.err=t.eNb+t.eDiary+t.eBook;
@@ -1720,7 +1722,7 @@ function reportCanvas(u,date){
     ['Diaries',di.copies,'checked',PIC.blu],
     ['Copies due',t.dueNb,t.due+' set'+(t.due===1?'':'s'),t.dueNb?PIC.amb:PIC.grn],
     ['Errors found',errs,'Copies '+(nb.err)+' · Diary '+di.err,errs?PIC.red:PIC.grn],
-    ['Reviewed by head',t.revTasks+' / '+marked,'sets',marked&&t.revTasks===marked?PIC.grn:PIC.amb],
+    ['Reviewed by head',t.revTasks+' / '+marked,t.revCopies?'sets · '+t.revCopies+' copies':'sets',marked&&t.revTasks===marked?PIC.grn:PIC.amb],
     ['Time taken',t.timedMin?durShort(t.timedMin).replace(' hr','h').replace(' min','m'):'—','on checking',PIC.blu],
     ['Per copy',per?per+' min':'—','average',PIC.blu]],4);
   P.sec('Work done',cm.length+' set'+(cm.length===1?'':'s'));
@@ -1970,7 +1972,7 @@ async function act(a,id,v,el){
   case 'cm-due-open':{const s=getSlot(id);S.draft['d:'+id]={due:s.cm==='due'?num(s.due):'',done:s.cm==='due'&&s.done!=null&&s.done!==''?String(s.done):'',remark:s.cmRemark||''};S.open[id]='due';render();break}
   case 'cm-due-save':{const d=S.draft['d:'+id]||{};const n=num(d.due);if(!n){toast('Enter how many notebooks are due.');break}if(d.done===''||d.done==null||!isFinite(parseInt(d.done,10))){toast('Enter how many copies or books you checked, even if it is 0.');break}{const s0=getSlot(id),tf=timeFix(s0,d);if(tf.startAt&&tf.endAt&&tf.endAt<tf.startAt){toast('End time must be after the start time.');break}S.open[id]=null;await patch(S.unit,S.date,id,Object.assign({cm:'due',due:n,done:num(d.done),cmBy:me,cmAt:NOW(),cmRemark:(d.remark||'').trim()},tf));break}}
   case 'cm-reset':{const s0=getSlot(id);if(s0.cm==='pending'||!s0.cm){S.open[id]=null;render();break}if((s0.rv==='yes'||s0.rv==='no')&&S.resetAsk!==id){S.resetAsk=id;toast('The head already reviewed this. Tap again to clear the status and the review.');break}S.resetAsk=null;S.open[id]=null;delete S.draft['r:'+id];await patch(S.unit,S.date,id,{cm:'pending',due:0,done:0,endAt:0,rv:'pending',errors:0,notDone:0,rvRemark:'',rvImgs:[]});break}
-  case 'fd-add':{const k='f:'+id,d=S.draft[k]||{};const n=num(d.n);if(!n){toast('Enter how many errors.');break}if(!(d.fix||'').trim()&&!(d.imgs||[]).length&&!(d.who||'').trim()){toast('Add a correction, a photo or the student name.');break}const s0=getSlot(id);const it={id:'f'+NOW().toString(36),kind:d.kind||'Notebook',cm:d.cm||s0.cmBy||'',who:(d.who||'').trim(),n:n,fix:(d.fix||'').trim(),imgs:d.imgs||[],by:me,at:NOW()};delete S.draft[k];await patch(S.unit,S.date,id,{finds:(s0.finds||[]).concat([it])});toast('Note posted');break}
+  case 'fd-add':{const k='f:'+id,d=S.draft[k]||{};const n=num(d.n),pc=num(d.c),any=(d.fix||'').trim()||(d.imgs||[]).length||(d.who||'').trim();if(String(d.n==null?'':d.n).trim()===''){toast('Enter how many errors. Write 0 if there are none.');break}if(n&&!any){toast('Add a correction, a photo or the student name.');break}if(!n&&!pc&&!any){toast('Enter how many you proofread, or write a remark.');break}const s0=getSlot(id);const it={id:'f'+NOW().toString(36),kind:d.kind||'Notebook',cm:d.cm||s0.cmBy||'',who:(d.who||'').trim(),n:n,c:pc,fix:(d.fix||'').trim(),imgs:d.imgs||[],by:me,at:NOW()};delete S.draft[k];await patch(S.unit,S.date,id,{finds:(s0.finds||[]).concat([it])});toast('Note posted');break}
   case 'fd-del':{const s0=getSlot(id);await patch(S.unit,S.date,id,{finds:(s0.finds||[]).filter(f=>f.id!==v)});break}
   case 'fimg-del':{const d=S.draft['f:'+id];if(d&&d.imgs){d.imgs.splice(parseInt(v,10)||0,1);render()}break}
   case 'rv-pick':{const k='r:'+id,d=S.draft[k]||(S.draft[k]={});d.mode=v;if(v==='ok'){d.errors=0;d.notDone=0}render();break}
