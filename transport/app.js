@@ -1846,39 +1846,42 @@ function renderHA(){
   const {picked,ks}=haKids();const rows=ks.map(k=>({k,d:haOf(k)}));const school=!picked.length;
   const missing=rows.filter(r=>!r.d&&/^\d/.test(shortCls(r.k.cls)));
   let h='';
+  const multi=school||picked.length>1;
+  const chip=r=>'<span class="hachip">'+(r.d.h?'<i style="background:'+HA_HL[r.d.h][2]+'"></i>':'')+esc(r.k.name)+'</span>';
+  const bySec=(L,showCnt)=>multi?CLASSES.filter(c=>L.some(r=>r.k.cls===c)).map(c=>{const S2=L.filter(r=>r.k.cls===c);return '<div class="hasec">'+esc(clsName(c))+' · '+S2.length+'</div><div class="hachips">'+S2.map(chip).join('')+'</div>'}).join(''):'<div class="hachips">'+L.map(chip).join('')+'</div>';
+  const selOf=(k)=>String(LS.get(k,'')||'').split('~').filter(Boolean);
   if(tab==='H'){
-    const f=LS.get('haHouse','');const cnt={};HA_HOUSES.forEach(x=>cnt[x[0]]=rows.filter(r=>r.d&&r.d.h===x[0]).length);
-    $('haCat').innerHTML='<div class="hahc">'+HA_HOUSES.map(x=>'<button class="hah'+(f===x[0]?' on':'')+'" data-hahouse="'+x[0]+'" style="--hc:'+x[2]+';--ht:'+x[3]+'"><b>'+cnt[x[0]]+'</b>'+x[1]+'</button>').join('')+'</div>';
+    const fs=selOf('haHouse').filter(h=>HA_HL[h]);const cnt={};HA_HOUSES.forEach(x=>cnt[x[0]]=rows.filter(r=>r.d&&r.d.h===x[0]).length);
+    $('haCat').innerHTML='<div class="hahc">'+HA_HOUSES.map(x=>'<button class="hah'+(fs.includes(x[0])?' on':'')+(fs.length&&!fs.includes(x[0])?' off':'')+'" data-hahouse="'+x[0]+'" style="--hc:'+x[2]+';--ht:'+x[3]+'"><b>'+cnt[x[0]]+'</b>'+x[1]+'</button>').join('')+'</div><p class="muted hahint">'+(fs.length?'Showing '+fs.map(h=>HA_HL[h][1]).join(', ')+' · tap a house again to remove it':'Showing all 4 houses · tap one or more houses to see only those')+'</p>';
     if(school){
       const secs=CLASSES.filter(c=>rows.some(r=>r.k.cls===c&&r.d));
-      h+='<div class="card">'+catHead('Whole school – children per house, section-wise','')+'<div class="crwrap"><table class="crt hat"><tr><th class="crnm">Section</th>'+HA_HOUSES.map(x=>'<th><i style="background:'+x[2]+'"></i>'+x[1]+'</th>').join('')+'<th>Total</th></tr>'+
-        secs.map(c=>{const L=rows.filter(r=>r.k.cls===c&&r.d);return '<tr><td class="crnm"><b>'+esc(shortCls(c))+'</b></td>'+HA_HOUSES.map(x=>{const n=L.filter(r=>r.d.h===x[0]).length;return '<td style="background:color-mix(in srgb,'+x[2]+' '+(f&&f!==x[0]?12:35)+'%,#fff)">'+n+'</td>'}).join('')+'<td class="crz" style="color:#344054!important">'+L.length+'</td></tr>'}).join('')+
-        '<tr class="crtot"><td class="crnm"><b>School</b></td>'+HA_HOUSES.map(x=>'<td style="background:'+x[2]+';color:'+x[3]+'">'+cnt[x[0]]+'</td>').join('')+'<td>'+rows.filter(r=>r.d&&r.d.h).length+'</td></tr></table></div><p class="muted" style="font-size:12px;margin:8px 0 0">Choose a class and section above to see the children of each house.</p></div>';
-    } else {
-      HA_HOUSES.filter(x=>!f||f===x[0]).forEach(x=>{const L=rows.filter(r=>r.d&&r.d.h===x[0]).sort(haSecOrder);
-        h+='<div class="card"><div class="hahd" style="background:'+x[2]+';color:'+x[3]+'"><span>'+x[1]+' House</span><b>'+L.length+'</b></div>'+
-          (L.length?picked.map(c=>{const S=L.filter(r=>r.k.cls===c);return S.length?(picked.length>1?'<div class="hasec">'+esc(clsName(c))+' · '+S.length+'</div>':'')+S.map((r,i)=>'<div class="hanm"><span class="no">'+(i+1)+'</span>'+esc(r.k.name)+'</div>').join(''):''}).join(''):'<p class="muted empty">No child of this section in '+x[1]+'.</p>')+'</div>'});
-      const noH=rows.filter(r=>r.d&&!r.d.h);
-      if(noH.length&&!f)h+='<div class="card hawide">'+catHead('No house given',noH.length)+noH.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
+      h+='<div class="card hawide"><details class="hatbl"><summary>'+catHead('Whole school – children per house, section-wise','')+'</summary><div class="crwrap"><table class="crt hat"><tr><th class="crnm">Section</th>'+HA_HOUSES.map(x=>'<th><i style="background:'+x[2]+'"></i>'+x[1]+'</th>').join('')+'<th>Total</th></tr>'+
+        secs.map(c=>{const L=rows.filter(r=>r.k.cls===c&&r.d);return '<tr><td class="crnm"><b>'+esc(shortCls(c))+'</b></td>'+HA_HOUSES.map(x=>{const n=L.filter(r=>r.d.h===x[0]).length;return '<td style="background:color-mix(in srgb,'+x[2]+' 35%,#fff)">'+n+'</td>'}).join('')+'<td class="crz" style="color:#344054!important">'+L.length+'</td></tr>'}).join('')+
+        '<tr class="crtot"><td class="crnm"><b>School</b></td>'+HA_HOUSES.map(x=>'<td style="background:'+x[2]+';color:'+x[3]+'">'+cnt[x[0]]+'</td>').join('')+'<td>'+rows.filter(r=>r.d&&r.d.h).length+'</td></tr></table></div></details></div>';
     }
+    HA_HOUSES.filter(x=>!fs.length||fs.includes(x[0])).forEach(x=>{const L=rows.filter(r=>r.d&&r.d.h===x[0]).sort(haSecOrder);
+      h+='<div class="card"><div class="hahd" style="background:'+x[2]+';color:'+x[3]+'"><span>'+x[1]+' House</span><b>'+L.length+'</b></div>'+
+        (!L.length?'<p class="muted empty">No child in '+x[1]+' for this choice.</p>':multi?bySec(L):L.map((r,i)=>'<div class="hanm"><span class="no">'+(i+1)+'</span>'+esc(r.k.name)+'</div>').join(''))+'</div>'});
+    const noH=rows.filter(r=>r.d&&!r.d.h);
+    if(noH.length&&!fs.length)h+='<div class="card hawide">'+catHead('No house given',noH.length)+noH.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
   } else {
     const isClub=tab==='C';const cats=HA_ACTS.map((c,i)=>[c,i]).filter(x=>isClub?x[0][0]==='Clubs':x[0][0]!=='Clubs');
-    let cat=isClub?'Clubs':LS.get('haCatSel','ALL');const club=isClub?LS.get('haClub',''):'';if(!isClub&&cat!=='ALL'&&!cats.some(x=>x[0][0]===cat))cat='ALL';
-    $('haCat').innerHTML=isClub?'<div class="hacats hawrap"><button class="'+(!club?'on':'')+'" data-haclub="">⭐ All clubs</button>'+HA_ACTS.find(c=>c[0]==='Clubs')[1].map(a=>'<button class="'+(club===a?'on':'')+'" data-haclub="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>':'<div class="hacats"><button class="'+(cat==='ALL'?'on':'')+'" data-hacat="ALL">⭐ All activities</button>'+cats.map(x=>'<button class="'+(x[0][0]===cat?'on':'')+'" data-hacat="'+esc(x[0][0])+'">'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</button>').join('')+'</div>';
-    const show=cat==='ALL'?cats:cats.filter(x=>x[0][0]===cat);const open=LS.get('haOpen','');
-    const chip=r=>'<span class="hachip">'+(r.d.h?'<i style="background:'+HA_HL[r.d.h][2]+'"></i>':'')+esc(r.k.name)+(picked.length>1?' <small>'+esc(shortCls(r.k.cls))+'</small>':'')+'</span>';
-    if(school&&cat==='ALL'){h+='<div class="card"><p class="muted" style="margin:0 0 8px">Choose a class and its section above to see every activity of that section on one screen. Whole-school totals:</p>'+
-      cats.map(x=>'<div class="haline"><b>'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</b><div class="hasecs">'+x[0][1].map(a=>{const n=rows.filter(r=>r.d&&r.d.a[x[1]]===a).length;return n?'<span>'+esc(a)+' <b>'+n+'</b></span>':''}).join('')+'</div></div>').join('')+'</div>'}
-    else show.forEach(x=>{const C=x[0],idx=x[1];let body='';
-      C[1].filter(act=>!club||act===club).forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;
-        if(school&&!club){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);const isOpen=open===act;
-          body+='<div class="haline"><div class="haact hal" data-haact="'+esc(act)+'"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span><span class="hamore">'+(isOpen?'▾':'▸')+'</span></div><div class="hasecs">'+CLASSES.filter(c=>by[c]).map(c=>'<span>'+esc(shortCls(c))+' <b>'+by[c]+'</b></span>').join('')+'</div>'+
-            (isOpen?[...new Set(L.map(r=>r.k.cls))].map(c=>'<div class="hasec">'+esc(clsName(c))+'</div><div class="hachips">'+L.filter(r=>r.k.cls===c).map(chip).join('')+'</div>').join(''):'')+'</div>'}
-        else if(club||picked.length>1){const secs=[...new Set(L.map(r=>r.k.cls))];body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div>'+secs.map(c=>{const S2=L.filter(r=>r.k.cls===c);return '<div class="hasec">'+esc(clsName(c))+' · '+S2.length+'</div><div class="hachips">'+S2.map(chip).join('')+'</div>'}).join('')+'</div>'}
-        else body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div><div class="hachips">'+L.map(chip).join('')+'</div></div>'});
-      const none=(school||club)?[]:rows.filter(r=>r.d&&!r.d.a[idx]).sort(haSecOrder);
-      if(none.length)body+='<div class="haline hanone"><div class="hal"><b>Not enrolled</b><span class="hacnt">'+none.length+'</span></div><div class="hachips">'+none.map(chip).join('')+'</div></div>';
-      h+='<div class="card"><div class="hahd"><span>'+HA_ICON[C[0]]+' '+esc(C[0])+'</span><b>'+(picked.length?esc(picked.map(shortCls).join(', ')):'Whole school')+'</b></div>'+(body||'<p class="muted empty">No child in this list.</p>')+'</div>'});
+    const clubIdx=HA_ACTS.findIndex(c=>c[0]==='Clubs');
+    let csel=isClub?[]:selOf('haCatSel').filter(c=>cats.some(x=>x[0][0]===c));
+    const clubs=isClub?selOf('haClub').filter(c=>HA_ACTS[clubIdx][1].includes(c)):[];
+    $('haCat').innerHTML=isClub?'<div class="hacats hawrap"><button class="'+(!clubs.length?'on':'')+'" data-haclub="">⭐ All clubs</button>'+HA_ACTS[clubIdx][1].map(a=>'<button class="'+(clubs.includes(a)?'on':'')+'" data-haclub="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>':
+      '<div class="hacats hawrap"><button class="'+(!csel.length?'on':'')+'" data-hacat="ALL">⭐ All activities</button>'+cats.map(x=>'<button class="'+(csel.includes(x[0][0])?'on':'')+'" data-hacat="'+esc(x[0][0])+'">'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</button>').join('')+'</div>';
+    $('haCat').innerHTML+='<p class="muted hahint">Tap one or more to choose · tap again to remove</p>';
+    const show=isClub?cats:(csel.length?cats.filter(x=>csel.includes(x[0][0])):cats);const open=LS.get('haOpen','');
+    const compact=school&&!isClub&&!csel.length;  /* whole school + all activities: counts first, tap a line for names */
+    show.forEach(x=>{const C=x[0],idx=x[1];let body='';
+      C[1].filter(act=>!clubs.length||clubs.includes(act)).forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;
+        if(compact){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);const isOpen=open===act;
+          body+='<div class="haline"><div class="haact hal" data-haact="'+esc(act)+'"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span><span class="hamore">'+(isOpen?'▾ hide':'▸ names')+'</span></div><div class="hasecs">'+CLASSES.filter(c=>by[c]).map(c=>'<span>'+esc(shortCls(c))+' <b>'+by[c]+'</b></span>').join('')+'</div>'+(isOpen?bySec(L):'')+'</div>'}
+        else body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div>'+bySec(L)+'</div>'});
+      const none=(school||clubs.length)?[]:rows.filter(r=>r.d&&!r.d.a[idx]).sort(haSecOrder);
+      if(none.length)body+='<div class="haline hanone"><div class="hal"><b>Not enrolled</b><span class="hacnt">'+none.length+'</span></div>'+bySec(none)+'</div>';
+      h+='<div class="card'+(school?' hawide':'')+'"><div class="hahd"><span>'+HA_ICON[C[0]]+' '+esc(C[0])+'</span><b>'+(picked.length?esc(picked.map(shortCls).join(', ')):'Whole school')+'</b></div>'+(compact?'<p class="muted" style="font-size:12px;margin:0 0 4px">Tap an activity for names, or choose a category above to see all names class-wise.</p>':'')+(body||'<p class="muted empty">No child in this list.</p>')+'</div>'});
   }
   if(missing.length&&!school)h+='<div class="card hawide">'+catHead('Not found in the house / activity lists',missing.length)+'<p class="muted" style="font-size:12px;margin:0 0 6px">Name or section differs from the 2026-27 lists, or a new admission – please get it checked.</p>'+missing.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
   {const lv=S.ssList.ccenr;h='<p class="muted hasrc">'+(lv&&lv.at?'Live from Co-Curricular Desk · updated '+esc(new Date(lv.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):'From the 2026-27 house and activity lists (Co-Curricular Desk changes appear here once it is opened on a phone logged in to this app)')+'</p>'+h}
@@ -2382,9 +2385,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.lddel){LD_DELAT[t.dataset.lddel]=Date.now();if(!canDel()){toast('Only Floor / Primary Managers and Admin mark Delivered');return}const id=t.dataset.lddel;if((S.ss[id]||{}).del){toast('Already delivered – locked');return}await ldSet(id,x=>Object.assign(x,{del:{time:nowT(),by:meBy()}}));toast(ldName(S.ss[id].key)+' – delivered '+nowT());render();return}
   if(t.dataset.secp){const q=t.dataset.secp;const x=q.indexOf('|');secPick(q.slice(0,x),q.slice(x+1));return}
   if(t.dataset.hatab){LS.set('haTab',t.dataset.hatab);render();return}
-  if(t.dataset.hahouse){LS.set('haHouse',LS.get('haHouse','')===t.dataset.hahouse?'':t.dataset.hahouse);render();return}
-  if(t.dataset.hacat){LS.set('haCatSel',t.dataset.hacat);LS.set('haOpen','');render();return}
-  if(t.dataset.haclub!==undefined){LS.set('haClub',t.dataset.haclub);render();return}
+  if(t.dataset.hahouse||t.dataset.hacat||t.dataset.haclub!==undefined){const k=t.dataset.hahouse?'haHouse':t.dataset.hacat?'haCatSel':'haClub';const v=t.dataset.hahouse||t.dataset.hacat||t.dataset.haclub;
+    let a=String(LS.get(k,'')||'').split('~').filter(Boolean);if(!v||v==='ALL')a=[];else a=a.includes(v)?a.filter(x=>x!==v):a.concat(v);LS.set(k,a.join('~'));if(k==='haCatSel')LS.set('haOpen','');render();return}
   if(t.dataset.haact){LS.set('haOpen',LS.get('haOpen','')===t.dataset.haact?'':t.dataset.haact);render();return}
   if(t.dataset.daytab){LS.set('dayTab',t.dataset.daytab);render();return}
   if(t.dataset.crr){LS.set('crRange',t.dataset.crr);CRS.open='';CRS.cell='';render();return}
