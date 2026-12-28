@@ -353,6 +353,19 @@ input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:tex
 .pillrow.dpr{flex-wrap:wrap;overflow:visible;row-gap:6px}
 .wrap2{display:flex;flex-wrap:wrap;gap:6px}.wrap2 .chip{flex:0 0 auto}
 #sq::placeholder{color:#1f2a44;opacity:1;font-weight:600}#sq{border:1.5px solid #1f2a44}
+.mw{background:#fff;border:1px solid #c7d2fe;border-radius:16px;margin-bottom:16px;overflow:hidden;box-shadow:0 2px 8px rgba(27,49,86,.08)}
+.mw-h{background:linear-gradient(90deg,#1B3156,#2B5A9E);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:8px}
+.mw-h b{font-size:16px}.mw-h small{opacity:.85;font-size:12px}.mw-h .n{margin-left:auto;background:#dc2626;color:#fff;border-radius:999px;padding:2px 10px;font-weight:700;font-size:14px}
+.mw-h .n.ok{background:#16a34a}
+.mw-r{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #eef2f7;cursor:pointer}
+.mw-r .l{flex:1}.mw-r .l b{display:block;color:#1B3156;font-size:14.5px}.mw-r .l span{font-size:12px;color:#64748b}
+.mw-r .c{min-width:30px;text-align:center;border-radius:999px;padding:3px 9px;font-weight:700;font-size:13.5px;background:#fee2e2;color:#b91c1c}
+.mw-r .c.z{background:#dcfce7;color:#15803d}.mw-r .ar{color:#94a3b8;font-size:13px}
+.mw-l{background:#f8fafc;padding:4px 14px 10px;border-top:1px solid #eef2f7}
+.mw-i{padding:8px 0;border-bottom:1px dashed #e2e8f0;cursor:pointer}.mw-i:last-child{border-bottom:0}
+.mw-i b{color:#1B3156}.mw-i .t{font-size:12.5px;color:#475569;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mw-i .w{font-size:11.5px;color:#b91c1c;font-weight:600}
+.mw-ok{padding:14px;color:#15803d;font-size:14px}
 .oc-card .att{display:flex;align-items:flex-start;gap:10px}.oc-card .att .b{flex:1}.oc-card .att .x{margin-left:auto;flex:none}
 .ag{margin-bottom:12px}.rvw{background:#f6f9ff;border:1px solid #dbe5f7;border-radius:12px;padding:10px 12px;margin-top:8px}.rvh{font-size:12px;font-weight:700;color:#1f2a44;text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px}.rvl li{margin-bottom:4px}.agk span.rc{background:#e9f7ef;color:#15803d}.agk span.ac{background:#e6eefc;color:#1d4ed8}.agc{border:1px solid #e3e7ef;border-radius:12px;padding:10px 12px;margin-top:10px}.agc.whole{border-color:#9db7e6;background:#f6f9ff}
 .agt{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}.agt .ti{font-size:17px;color:#1f2a44}.agp{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:8px;white-space:nowrap;font-weight:600}
@@ -1443,13 +1456,52 @@ function caseCard(key,L){
   h+=x.length?x.slice(0,4).map(r=>'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="case" data-v="'+esc(key)+'">'+(x.length>4?'See all '+x.length+' cases':'Open this category')+'</button></div>':'<div class="empty" style="padding:18px 0">No cases in this period.</div>';
   return h+'</div>';
 }
+/* ---------- My pending work (Home only, for the signed-in person) ----------
+   Teacher / PL: what they themselves have not acknowledged, remarked, checked, closed or ticked.
+   Administration: the same for the Administration team's own work (admin-owned cases, Studybase replies, calls). */
+let MWO='';
+const MW_DAYS=7,MW_SER=['Injury','Health','Behaviour','Complaint'];
+function mwData(){
+  if(!ME)return[];const T=todayISO(),f=addDays(T,-(MW_DAYS-1)),adm=ME.role==='admin'||ME.role==='director',me=String(ME.name||'').trim().toLowerCase(),f1=me.split(' ')[0];
+  const isMe=b=>{b=String(b||'').trim().toLowerCase();return b===me||(f1.length>2&&b.split(' ')[0]===f1)};
+  const admOwn=r=>ownerOf(r)==='Administration'||r.ct==='Complain'||hcatOf(r)==='Complaint'||r.m==='Studybase';
+  const inS=r=>r&&r.c&&r.c!=='—'&&inScope(r),admBy=x=>/admin|director|office|front/i.test(String(x.role||''))||/^(harsh|vaishali|preeti|sumedha)/i.test(String(x.by||'').trim());
+  const R=D.f.filter(r=>r.d>=f&&r.d<=T&&inS(r)&&(!adm||admOwn(r)));
+  const akDone=r=>akItems(r.id).some(x=>adm?x.role==='admin'||x.role==='director':isMe(x.by));
+  const rmDone=r=>remItems(r.id).some(x=>adm?admBy(x):isMe(x.by));
+  const G=[];
+  const add=(k,l,why,items)=>G.push({k,l,why,items});
+  add('ak','Not acknowledged',adm?'Administration updates of the last '+MW_DAYS+' days no one in Administration has acknowledged':'Updates of the last '+MW_DAYS+' days you have not acknowledged',R.filter(r=>!akDone(r)).map(r=>({r,w:'Waiting '+ago(r.d)})));
+  add('rm','No remark written',adm?'Complaints with no remark from Administration':'Injury, health, behaviour and complaint cases with no remark from you',R.filter(r=>(adm?(hcatOf(r)==='Complaint'||r.ct==='Complain'):MW_SER.includes(hcatOf(r)))&&!rmDone(r)).map(r=>({r,w:hcatOf(r)+' · no remark'})));
+  const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)&&D.byId[id]&&(!adm||FU[id].by===ME.name||admOwn(D.byId[id])));
+  add('fu','Follow-up not checked','Running follow-ups not checked today, or ended and waiting to be extended or closed',mine.filter(id=>FU[id].due<T||(!isSun(T)&&!doneOn(id,T))).map(id=>({r:D.byId[id],w:FU[id].due<T?'Follow-up ended · extend or close':'Not checked today'})));
+  add('oc','Open case not closed','Cases from before today that are still open',D.f.filter(r=>r.d<T&&ocState(r)==='open'&&inS(r)&&(!adm||admOwn(r))).sort((a,b)=>a.d<b.d?1:-1).map(r=>({r,w:'Open '+ago(r.d)})));
+  if(canCalls())add('ca','Call not made','Call requests still waiting for a call result',D.c.filter(c=>c&&c.app&&!callDone(c)&&(adm?true:callScope(c))).map(c=>({c,w:(c.urg==='Urgent'?'Urgent · ':'')+'requested '+(c.at?waitTxt(c.at)+' ago':ago(c.d))})));
+  if(adm)add('sb','Studybase not answered','Studybase messages of the last '+MW_DAYS+' days with no Studybase response saved',R.filter(r=>r.m==='Studybase'&&!sbOf(r.id)).map(r=>({r,w:'No reply saved'})));
+  if(!adm&&!isSun(T)){const P=[];(typeof myClasses==='function'?myClasses():[]).forEach(c=>{try{agPlans(c).filter(p=>!p.done&&(!p.start||p.start<=T)).forEach(p=>{const ck=(p.checks||{})[T]||{};if(!Object.keys(ck).length)P.push({p,c,w:'Not ticked today'})})}catch(e){}});
+    add('pl','Class plan not ticked','Running plans in Class Record with no tick today',P)}
+  return G;
+}
+function myWorkCard(){
+  let G;try{G=mwData()}catch(e){return''}
+  const tot=G.reduce((a,g)=>a+g.items.length,0);
+  let h='<div class="mw" id="mw"><div class="mw-h"><div><b>Your pending work</b><br><small>'+esc(ME.name)+' · '+esc(roleLbl())+' · last '+MW_DAYS+' days</small></div><span class="n'+(tot?'':' ok')+'">'+(tot||'All done')+'</span></div>';
+  if(!tot)return h+'<div class="mw-ok">Nothing pending. Every update is acknowledged, remarked and checked.</div></div>';
+  G.forEach(g=>{const n=g.items.length;
+    h+='<div class="mw-r" data-a="mwo" data-v="'+g.k+'"><div class="l"><b>'+esc(g.l)+'</b><span>'+esc(g.why)+'</span></div><span class="c'+(n?'':' z')+'">'+n+'</span><span class="ar">'+(MWO===g.k?'▲':'▼')+'</span></div>';
+    if(MWO===g.k&&n)h+='<div class="mw-l">'+g.items.slice(0,30).map(x=>x.r?'<div class="mw-i" data-a="open" data-id="'+x.r.id+'"><b>'+esc(x.r.n||'Unnamed')+'</b> <span class="st nu">'+esc(x.r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(x.r.d)+'</span><div class="t">'+esc(x.r.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
+      :x.c?'<div class="mw-i" data-a="go" data-v="ca"><b>'+esc(x.c.n)+'</b> <span class="st nu">'+esc(x.c.c)+'</span><div class="t">'+esc(x.c.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
+      :'<div class="mw-i" data-a="mwpl" data-v="'+esc(x.c)+'"><b>'+esc(x.p.title||'Plan')+'</b> <span class="st nu">'+esc(x.c)+'</span><div class="w">'+esc(x.w)+'</div></div>').join('')+(n>30?'<div class="mut" style="font-size:12px;padding-top:6px">'+(n-30)+' more. Showing the latest 30.</div>':'')+'</div>';
+  });
+  return h+'</div>';
+}
 function vHome(){
   const L=fb(),t=todayISO();
   const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)),pend=mine.filter(id=>!isSun(t)&&FU[id].due>=t&&!doneOn(id,t)),ended=mine.filter(id=>FU[id].due<t);
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
-  let h=dateBar()+noDataHint(L.length);
+  let h=myWorkCard()+dateBar()+noDataHint(L.length);
   try{if(window.dashOK&&dashOK()&&window.dashTiles)h+=dashTiles()}catch(e){}
   const need='<div class="sect">What needs you</div><div class="tiles">'+tile('fu','sug',sug,'Needs follow-up','Start a follow-up','w')+tile('fu','chk',pend.length,'Check today','Due for a check','w')+tile('fu','over',ended.length,'Follow-ups ended','Extend or close','b')+(canCalls()?tile('go','ca',nCalls,'Calls to make','Parents to call','w'):'')+'</div>';
   h+=stuFinder();
@@ -1988,6 +2040,8 @@ document.addEventListener('click',e=>{
         +(qi.err?'<div class="mut" style="margin:-4px 0 10px">Last server answer: '+esc(qi.err)+'</div>':'')
         +'<b>Set aside, not sent ('+qi.dead.length+')</b>'+li(qi.dead.map(d=>'<li>'+esc(nm(d.k))+' <span class="mut">· '+esc(d.why)+' · '+fmtT(d.at)+'</span></li>'))
         +'<div class="mut">Changes waiting are sent automatically. Tap Retry now to send them at once.</div></div>','Retry now',()=>{GH.retryNow();toast('Sending…')});break}
+    case'mwo':MWO=MWO===v?'':v;render(true);break;
+    case'mwpl':CLS=v;view='cl';render();window.scrollTo(0,0);break;
     case'hcmore':{const c=t.closest('.card');if(c){c.querySelectorAll('.hc-more').forEach(x=>x.classList.remove('hc-more'));t.remove()}break}
     case'hcgo':{const e=document.getElementById('hc-'+v.replace(/[^a-z]/gi,''));if(e)e.scrollIntoView({behavior:'smooth',block:'start'});break}
     case'switch':document.querySelectorAll('.ov').forEach(x=>x.remove());REAL=null;if(ME&&ME.va)ME=null;window._lg=null;view='login';render();break;
