@@ -522,7 +522,7 @@ function renderSB(){
   cpRender('sbChips','sb');
   {const sv=LS.get('sbView','day');$('sbView').innerHTML=[['day','✓ Mark today'],['reg','📅 Class register (week / month)']].map(x=>'<button class="'+(sv===x[0]?'on':'')+'" data-sbview="'+x[0]+'">'+x[1]+'</button>').join('');
     ['sbList','sbSumCard','sbModeWrap','sbHint'].forEach(i=>{const e=$(i);if(e)e.classList.toggle('hide',sv==='reg')});$('sbRegCard').classList.toggle('hide',sv!=='reg');}
-  {const el=$('sbSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('sb');}
+  {const el=$('sbSec');if(el)el.innerHTML=secRowHtml('sb');}
   try{renderSbReg()}catch(e){console.error(e)}
   const mode=$('sbMode').value;const view=$('sbBy').value===ALLBY;
   if(mode==='reg'){const cls=cpGet('sb');$('sbHint').textContent='Regular stay back list – applies to every date. Choose the classes, then tap a student to add or remove.';
@@ -1691,7 +1691,7 @@ function smtLastTest(id){const t=smtTests(id)[0];if(!t)return '';const pc=t.max?
   return '<span class="smk'+(pc!==null&&pc<60?' low':'')+'"><b>'+esc(String(t.mk))+'/'+esc(String(t.max))+'</b>'+(pc!==null?' ('+pc+'%)':'')+' '+esc(t.subj)+(t.les?' · L-'+esc(t.les):'')+(t.test?' · '+esc(t.test):'')+' · '+esc(fmtD(t.d).replace(/^\w+, /,''))+'</span>'}
 function renderSmt(){const view=!canSmt();const tab=LS.get('smtTab','DAY');
   const ae=document.activeElement;if(!(ae&&$('smtCp').contains(ae)&&ae.classList.contains('cpq')))$('smtCp').innerHTML=cpHtml('smt',SMT_GRADES());
-  {const el=$('smtSec');const ae=document.activeElement;if(el&&!(ae&&el.contains(ae)))el.innerHTML=secRowHtml('smt',SMT_GRADES());}
+  {const el=$('smtSec');if(el)el.innerHTML=secRowHtml('smt',SMT_GRADES());}
   $('smtTabs').innerHTML=[['DAY','✓','Today'],['MK','📝','Marks'],['RP','📅','Register (week / month)']].map(x=>'<button class="wbt'+(tab===x[0]?' on':'')+'" data-smttab="'+x[0]+'"><span>'+x[1]+'</span>'+x[2]+'</button>').join('');
   $('smtWho').innerHTML=view?'View only – adding and marking: Admin / management, PLs, Floor / Primary Managers, Class Managers / incharges, Divyanshi, Sanjana, Sarita, Anita.':'Marking as <b>'+esc(meBy())+'</b>';
   const cls=SMT_CLS().filter(c=>cpHas('smt',c));const all=[];cls.forEach(c=>smtMembers(c).forEach(m=>all.push(m)));
@@ -1755,8 +1755,10 @@ function smtText(){const cls=SMT_CLS().filter(c=>cpHas('smt',c));let t='*FIS Sma
 /* ---------- shared: section chips under a class picker ---------- */
 function secRowHtml(key,gl){const a=new Set(cpGet(key));const okC=c=>key==='smt'?SMT_CLS().includes(c):true;
   const gs=(gl||GRADES).filter(g=>CLASSES.some(c=>c.split(' - ')[0]===g&&a.has(c)));
-  return gs.length?'<label class="f">Section</label>'+gs.map(g=>'<div class="rpsrow">'+CLASSES.filter(c=>c.split(' - ')[0]===g&&okC(c)).map(c=>'<button class="rpsec'+(a.has(c)?' on':'')+'" data-secp="'+esc(key+'|'+c)+'">'+esc(shortCls(c))+'</button>').join('')+'</div>').join(''):'<p class="muted" style="margin:8px 0 0;font-size:12.5px">Tap a class above, then choose its section here.</p>'}
+  return gs.length?'<label class="f">Section</label>'+gs.map(g=>{const sc=CLASSES.filter(c=>c.split(' - ')[0]===g&&okC(c));const all=sc.length>1&&sc.every(c=>a.has(c));
+    return '<div class="rpsrow">'+(sc.length>1?'<button class="rpsec rpall'+(all?' on':'')+'" data-secp="'+esc(key+'|'+g+' - *')+'">All '+esc(ORD[g]||g)+'</button>':'')+sc.map(c=>'<button class="rpsec'+(a.has(c)&&!all?' on':'')+'" data-secp="'+esc(key+'|'+c)+'">'+esc(shortCls(c))+'</button>').join('')+'</div>'}).join(''):'<p class="muted" style="margin:8px 0 0;font-size:12.5px">Tap a class above, then choose its section here.</p>'}
 function secPick(key,c){const g=c.split(' - ')[0];const secs=CLASSES.filter(x=>x.split(' - ')[0]===g);const a=new Set(cpGet(key));
+  if(c.endsWith(' - *')){secs.forEach(x=>a.add(x));cpSet(key,[...a]);return}
   if(secs.length>1&&secs.every(x=>a.has(x))){secs.forEach(x=>a.delete(x));a.add(c)}else if(a.has(c))a.delete(c);else a.add(c);cpSet(key,[...a])}
 /* ---------- shared: past days of one collection, read once per session ---------- */
 const HIST={};const HISTL={};
@@ -1824,7 +1826,15 @@ const HA_HL=Object.fromEntries(HA_HOUSES.map(h=>[h[0],h]));
 let HA_MAP=null;
 function haMaps(){if(HA_MAP)return HA_MAP;const p={},n={};HA_P.split(',').forEach(x=>{const i=x.indexOf(':');p[x.slice(0,i)]=x.slice(i+1)});HA_N.split(',').forEach(x=>{const i=x.indexOf(':');n[x.slice(0,i)]=x.slice(i+1)});return HA_MAP={p,n}}
 const haNm=s=>String(s||'').toLowerCase().replace(/[^a-z]/g,'');
-function haOf(k){const m=haMaps();const nm=haNm(k.name);const sec=String(shortCls(k.cls)).toLowerCase().replace(/[^a-z0-9]/g,'');let v=m.p[fnvH(nm+'|'+sec)];if(!v){const g=m.n[fnvH(nm)];const gr=(sec.match(/^\d+/)||[''])[0];if(g&&gr&&g.split('~')[0]===gr)v=g.split('~')[1]}if(!v)return null;  /* name-only match only inside the same class (e.g. a section change) */
+const HA_LANE={sports:'Sports',fitness:'Fitness',music:'Music',dance:'Dance',lang:'Foreign Language',skill:'Skill Courses',clubs:'Clubs'};
+const HA_ALIAS={'Classical Dance':'Dance (Classical)','Western Dance':'Dance (Western)','Culinary Skills':'Culinary Skill'};
+const HA_HN={Amber:'A',Coral:'C',Jade:'J',Zircon:'Z'};
+let HALV={ts:-1,m:null};
+function haLive(){const d=S.ssList.ccenr;if(!d||!Array.isArray(d.kids))return null;if(HALV.ts===d.ts)return HALV.m;const m={};const acts=d.acts||{};
+  d.kids.forEach(r=>{if(!Array.isArray(r))return;const a=HA_ACTS.map(()=>'');String(r[3]||'').split('.').filter(Boolean).forEach(code=>{const x=acts[code];if(!x)return;const cat=HA_LANE[x[1]];const ci=HA_ACTS.findIndex(c=>c[0]===cat);if(ci<0)return;const nm=HA_ALIAS[x[0]]||x[0];a[ci]=nm;if(!HA_ACTS[ci][1].includes(nm))HA_ACTS[ci][1].push(nm)});
+    m[rpNorm(r[0])+'|'+rpSecN(r[1])]={h:HA_HN[r[2]]||'',a}});
+  HALV={ts:d.ts,m};return m}
+function haOf(k){const lv=haLive();if(lv){const x=lv[rpNorm(k.name)+'|'+rpSecN(shortCls(k.cls))];if(x)return x}const m=haMaps();const nm=haNm(k.name);const sec=String(shortCls(k.cls)).toLowerCase().replace(/[^a-z0-9]/g,'');let v=m.p[fnvH(nm+'|'+sec)];if(!v){const g=m.n[fnvH(nm)];const gr=(sec.match(/^\d+/)||[''])[0];if(g&&gr&&g.split('~')[0]===gr)v=g.split('~')[1]}if(!v)return null;  /* name-only match only inside the same class (e.g. a section change) */
   return {h:v[0]==='-'?'':v[0],a:HA_ACTS.map((c,i)=>{const ch=v[i+1];return ch==='-'||ch===undefined?'':c[1][parseInt(ch,36)]})}}
 const HA_ICON={'Clubs':'🎭','Dance':'💃','Fitness':'🥋','Foreign Language':'🌍','Music':'🎵','Skill Courses':'🛠','Sports':'🏅'};
 function haKids(){const picked=cpGet('ha').filter(c=>CLASSES.includes(c));const ks=Object.values(KID).filter(k=>!picked.length||picked.includes(k.cls));return {picked,ks}}
@@ -1832,7 +1842,7 @@ function haSecOrder(a,b){return CLASSES.indexOf(a.k.cls)-CLASSES.indexOf(b.k.cls
 function renderHA(){
   const tab=LS.get('haTab','H');
   $('haTabs').innerHTML=[['H','🏠 Houses'],['A','🎯 Activities'],['C','🎭 Clubs']].map(x=>'<button class="'+(tab===x[0]?'on':'')+'" data-hatab="'+x[0]+'">'+x[1]+'</button>').join('');
-  {const ae=document.activeElement;if(!(ae&&$('haCp').contains(ae)))$('haCp').innerHTML=cpHtml('ha');if(!(ae&&$('haSec').contains(ae)))$('haSec').innerHTML=secRowHtml('ha');}
+  {const ae=document.activeElement;if(!(ae&&$('haCp').contains(ae)&&ae.classList.contains('cpq')))$('haCp').innerHTML=cpHtml('ha');$('haSec').innerHTML=secRowHtml('ha');}
   const {picked,ks}=haKids();const rows=ks.map(k=>({k,d:haOf(k)}));const school=!picked.length;
   const missing=rows.filter(r=>!r.d&&/^\d/.test(shortCls(r.k.cls)));
   let h='';
@@ -1853,23 +1863,25 @@ function renderHA(){
     }
   } else {
     const isClub=tab==='C';const cats=HA_ACTS.map((c,i)=>[c,i]).filter(x=>isClub?x[0][0]==='Clubs':x[0][0]!=='Clubs');
-    let cat=isClub?'Clubs':LS.get('haCatSel','ALL');if(!isClub&&cat!=='ALL'&&!cats.some(x=>x[0][0]===cat))cat='ALL';
-    $('haCat').innerHTML=isClub?'':'<div class="hacats"><button class="'+(cat==='ALL'?'on':'')+'" data-hacat="ALL">⭐ All activities</button>'+cats.map(x=>'<button class="'+(x[0][0]===cat?'on':'')+'" data-hacat="'+esc(x[0][0])+'">'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</button>').join('')+'</div>';
+    let cat=isClub?'Clubs':LS.get('haCatSel','ALL');const club=isClub?LS.get('haClub',''):'';if(!isClub&&cat!=='ALL'&&!cats.some(x=>x[0][0]===cat))cat='ALL';
+    $('haCat').innerHTML=isClub?'<div class="hacats hawrap"><button class="'+(!club?'on':'')+'" data-haclub="">⭐ All clubs</button>'+HA_ACTS.find(c=>c[0]==='Clubs')[1].map(a=>'<button class="'+(club===a?'on':'')+'" data-haclub="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div>':'<div class="hacats"><button class="'+(cat==='ALL'?'on':'')+'" data-hacat="ALL">⭐ All activities</button>'+cats.map(x=>'<button class="'+(x[0][0]===cat?'on':'')+'" data-hacat="'+esc(x[0][0])+'">'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</button>').join('')+'</div>';
     const show=cat==='ALL'?cats:cats.filter(x=>x[0][0]===cat);const open=LS.get('haOpen','');
     const chip=r=>'<span class="hachip">'+(r.d.h?'<i style="background:'+HA_HL[r.d.h][2]+'"></i>':'')+esc(r.k.name)+(picked.length>1?' <small>'+esc(shortCls(r.k.cls))+'</small>':'')+'</span>';
     if(school&&cat==='ALL'){h+='<div class="card"><p class="muted" style="margin:0 0 8px">Choose a class and its section above to see every activity of that section on one screen. Whole-school totals:</p>'+
       cats.map(x=>'<div class="haline"><b>'+HA_ICON[x[0][0]]+' '+esc(x[0][0])+'</b><div class="hasecs">'+x[0][1].map(a=>{const n=rows.filter(r=>r.d&&r.d.a[x[1]]===a).length;return n?'<span>'+esc(a)+' <b>'+n+'</b></span>':''}).join('')+'</div></div>').join('')+'</div>'}
     else show.forEach(x=>{const C=x[0],idx=x[1];let body='';
-      C[1].forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;
-        if(school){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);const isOpen=open===act;
+      C[1].filter(act=>!club||act===club).forEach(act=>{const L=rows.filter(r=>r.d&&r.d.a[idx]===act).sort(haSecOrder);if(!L.length)return;
+        if(school&&!club){const by={};L.forEach(r=>by[r.k.cls]=(by[r.k.cls]||0)+1);const isOpen=open===act;
           body+='<div class="haline"><div class="haact hal" data-haact="'+esc(act)+'"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span><span class="hamore">'+(isOpen?'▾':'▸')+'</span></div><div class="hasecs">'+CLASSES.filter(c=>by[c]).map(c=>'<span>'+esc(shortCls(c))+' <b>'+by[c]+'</b></span>').join('')+'</div>'+
             (isOpen?[...new Set(L.map(r=>r.k.cls))].map(c=>'<div class="hasec">'+esc(clsName(c))+'</div><div class="hachips">'+L.filter(r=>r.k.cls===c).map(chip).join('')+'</div>').join(''):'')+'</div>'}
+        else if(club||picked.length>1){const secs=[...new Set(L.map(r=>r.k.cls))];body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div>'+secs.map(c=>{const S2=L.filter(r=>r.k.cls===c);return '<div class="hasec">'+esc(clsName(c))+' · '+S2.length+'</div><div class="hachips">'+S2.map(chip).join('')+'</div>'}).join('')+'</div>'}
         else body+='<div class="haline"><div class="hal"><b>'+esc(act)+'</b><span class="hacnt">'+L.length+'</span></div><div class="hachips">'+L.map(chip).join('')+'</div></div>'});
-      const none=school?[]:rows.filter(r=>r.d&&!r.d.a[idx]).sort(haSecOrder);
+      const none=(school||club)?[]:rows.filter(r=>r.d&&!r.d.a[idx]).sort(haSecOrder);
       if(none.length)body+='<div class="haline hanone"><div class="hal"><b>Not enrolled</b><span class="hacnt">'+none.length+'</span></div><div class="hachips">'+none.map(chip).join('')+'</div></div>';
       h+='<div class="card"><div class="hahd"><span>'+HA_ICON[C[0]]+' '+esc(C[0])+'</span><b>'+(picked.length?esc(picked.map(shortCls).join(', ')):'Whole school')+'</b></div>'+(body||'<p class="muted empty">No child in this list.</p>')+'</div>'});
   }
   if(missing.length&&!school)h+='<div class="card">'+catHead('Not found in the house / activity lists',missing.length)+'<p class="muted" style="font-size:12px;margin:0 0 6px">Name or section differs from the 2026-27 lists, or a new admission – please get it checked.</p>'+missing.map(r=>'<div class="hanm">'+esc(r.k.name)+' <i class="rpcl">'+esc(shortCls(r.k.cls))+'</i></div>').join('')+'</div>';
+  {const lv=S.ssList.ccenr;h='<p class="muted hasrc">'+(lv&&lv.at?'Live from Co-Curricular Desk · updated '+esc(new Date(lv.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):'From the 2026-27 house and activity lists (Co-Curricular Desk changes appear here once it is opened on a phone logged in to this app)')+'</p>'+h}
   $('haBody').innerHTML=h||'<div class="card"><p class="muted empty">No data for this choice. The lists cover Classes 1–11.</p></div>';
 }
 /* ---------- Route Plan: how every child goes home, per section (read only) ---------- */
@@ -2163,7 +2175,7 @@ function crCal(k,ds,per){const set=new Set(ds);const months=[...new Set(ds.map(d
       h+='<div class="crd" title="'+esc(ev.map(e=>CRL[e[0]][1]+(e[1]?' '+e[1]:'')).join(' · '))+'">'+d+(ev.length?'<span>'+ev.map(e=>'<i style="background:'+CRL[e[0]][2]+';color:'+CRL[e[0]][3]+'">'+e[0]+'</i>').join('')+'</span>':'<span class="crok">✓</span>')+'</div>'}
     return h+'</div>'}).join('')}
 function renderCR(){const el=$('crBody');if(!el)return;
-  {const ae=document.activeElement;if(!(ae&&$('crCp').contains(ae)))$('crCp').innerHTML=cpHtml('crp');if(!(ae&&$('crSec').contains(ae)))$('crSec').innerHTML=secRowHtml('crp');}
+  {const ae=document.activeElement;if(!(ae&&$('crCp').contains(ae)&&ae.classList.contains('cpq')))$('crCp').innerHTML=cpHtml('crp');$('crSec').innerHTML=secRowHtml('crp');}
   const rg=crRange();
   $('crRange').innerHTML='<div class="cprow" style="display:flex;flex-wrap:wrap;gap:6px">'+[['7','7 days'],['15','15 days'],['M','This month'],['LM','Last month'],['2M','2 months'],['3M','3 months'],['C','Custom']].map(x=>'<button class="cpc sm'+(rg.r===x[0]?' on':'')+'" data-crr="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
     (rg.r==='C'?'<div class="crcust"><label>From<input type="date" id="crFrom" value="'+rg.from+'" max="'+S.date+'"></label><label>To<input type="date" id="crTo" value="'+rg.to+'" max="'+S.date+'"></label></div>':'<p class="muted" style="margin:6px 0 0;font-size:12.5px">'+esc(fmtD(rg.from))+' – '+esc(fmtD(rg.to))+'</p>');
@@ -2372,6 +2384,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.hatab){LS.set('haTab',t.dataset.hatab);render();return}
   if(t.dataset.hahouse){LS.set('haHouse',LS.get('haHouse','')===t.dataset.hahouse?'':t.dataset.hahouse);render();return}
   if(t.dataset.hacat){LS.set('haCatSel',t.dataset.hacat);LS.set('haOpen','');render();return}
+  if(t.dataset.haclub!==undefined){LS.set('haClub',t.dataset.haclub);render();return}
   if(t.dataset.haact){LS.set('haOpen',LS.get('haOpen','')===t.dataset.haact?'':t.dataset.haact);render();return}
   if(t.dataset.daytab){LS.set('dayTab',t.dataset.daytab);render();return}
   if(t.dataset.crr){LS.set('crRange',t.dataset.crr);CRS.open='';CRS.cell='';render();return}

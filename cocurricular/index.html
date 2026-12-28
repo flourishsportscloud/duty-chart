@@ -8911,6 +8911,32 @@ async function acadPub(){
  }catch(e){}finally{_rpBusy=false}
 }
 setTimeout(acadPub,20000);setInterval(acadPub,120000);
+/* Houses & Activities in Student Entry Exit: send each child's house and current activities (name, section, house, activity codes). Reads S only. */
+let _enrBusy=false;
+async function enrPub(){
+ if(_enrBusy)return;
+ try{
+  if(!S||!Array.isArray(S.enr)||!Array.isArray(S.students)||!S.students.length||!SYNC.tok||!SYNC.base)return;
+  let tk=null;try{tk=JSON.parse(localStorage.getItem('fisTA:token')||'null')}catch(e){}
+  if(!tk)return;
+  const t=new Date();const today=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+  const hn={};(S.houses||[]).forEach(x=>{hn[x.id]=x.n});
+  const by={};S.enr.forEach(e=>{if(!ACT[e.act])return;if(e.from&&e.from>today)return;if(e.to&&e.to<=today)return;(by[e.sid]=by[e.sid]||[]).push(e.act)});
+  const tg=S.tg||{};const hsOf=id=>(tg[id]&&hn[tg[id].hs])||'';
+  const kids=S.students.filter(st=>st&&st.n).map(st=>[st.n,st.sec||'',hsOf(st.id),(by[st.id]||[]).sort().join('.')]);
+  kids.sort((a,b)=>(a[1]+a[0]).localeCompare(b[1]+b[0]));
+  const acts={};ACT_DEF.forEach(a=>{acts[a[0]]=[a[1],ACT[a[0]].lane]});
+  const sig=JSON.stringify([kids,acts]);let h=0;for(let i=0;i<sig.length;i++)h=(h*31+sig.charCodeAt(i))|0;
+  let last='';try{last=localStorage.getItem('fis-cc-enrpub')||''}catch(e){}
+  if(last===String(h))return;
+  _enrBusy=true;
+  const doc={src:'Co-Curricular Desk',by:SYNC.name||'',at:new Date().toISOString(),ts:Date.now(),acts,kids};
+  const r=await fetch(RP_API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'set',args:['config/ss-ccenr',doc,'ccenr'],token:tk})});
+  const j=await r.json();if(j&&j.ok){try{localStorage.setItem('fis-cc-enrpub',String(h))}catch(e){}}
+ }catch(e){}finally{_enrBusy=false}
+}
+setTimeout(enrPub,25000);setInterval(enrPub,120000);
+
 function gdone(){const g=document.getElementById('gate');if(g)g.remove()}
 async function rpc(fn,args){
  let r,ab=null,tm=null;try{if(typeof AbortController!=='undefined'){ab=new AbortController();tm=setTimeout(()=>ab.abort(),30000)}r=await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:args||[],code:SYNC.tok}),signal:ab?ab.signal:undefined})}catch(e){throw new Error('No connection. Check the internet and try again.')}finally{if(tm)clearTimeout(tm)}
