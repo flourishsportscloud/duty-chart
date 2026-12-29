@@ -778,6 +778,8 @@ body{background:linear-gradient(180deg,#F5F3EE,#F1EEE6 60%)}
 @media(max-width:560px){.hx>button:nth-child(2){border-right:0}.hx>button:nth-child(-n+2){border-bottom:1px solid rgba(255,255,255,.12)}}
 .mbar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:var(--soft);margin:2px 0 6px}.mbar i{display:block;height:100%}.mbar .g{background:var(--ok)}.mbar .a{background:#E0A526}.mbar .r{background:var(--bad)}
 .gtks{display:grid;gap:3px;margin:4px 0 6px}.gtk{display:flex;gap:7px;align-items:baseline;font-size:12.5px}.gtk i{font-style:normal;font-weight:800;width:14px;color:var(--mute)}.gtk.ok i{color:var(--ok)}.gtk.bad i,.gtk.bad span{color:var(--bad)}.gtk span{font-weight:600;min-width:0;flex:1}.gtk small{color:var(--mute);white-space:nowrap}
+.gtk{all:unset;display:flex;gap:7px;align-items:baseline;font-size:12.5px;width:100%;box-sizing:border-box}button.gtk{cursor:pointer;padding:5px 4px;border-radius:8px}button.gtk:hover{background:var(--soft)}
+.whm th,.whm td{padding:5px 6px;text-align:center}.whm td:first-child,.whm th:first-child{text-align:left}.whc{font-weight:700;font-size:12.5px}.whc.g{background:#dff3e6;color:#1b6b43}.whc.a{background:#fdf0cf;color:#8a5b00}.whc.r{background:#f9dcdc;color:#a42a2a}.whc.n{color:var(--mute)}.wrh td{background:var(--soft);font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;text-align:left!important}
 </style>
 </head>
 <body>
@@ -2270,6 +2272,9 @@ function visitLine(p){
     (bad.length?`<div class="neg">${bad.map(b=>`<span>⚠ ${esc(b[0])} <small>${t12(b[1]).replace(' ','')}</small></span>`).join('')}</div>`:'');
 }
 /* ---------- Guards ---------- */
+function gtDone(pid,iid){const q=staff.find(x=>x.id===pid);if(!q||!sup())return;const d=today(),doc=JSON.parse(JSON.stringify(dayDoc(q,d))),it=doc.items.find(x=>x.id===iid);if(!it)return;
+  if(it.st==='done'){it.st='';it.t=''}else{it.st='done';it.t=hhmm();if(!it.s)it.s=''}
+  save('routine',doc.id,doc);render()}
 function rTeamCards(g,ps){
   const d=S.date,isT=d===today(),vv=[];ps.forEach(p=>vOf(p).forEach(x=>vv.push(x)));
   const onD=ps.filter(p=>{const l=getLog(p,activeDate(p));return l.in&&!l.out}).length,nb=vv.reduce((n,x)=>n+badList(x).length,0);
@@ -2562,12 +2567,69 @@ function mountDayRep(){
       {label:'Cleaning complaints open',count:F.cPend.length,status:F.cPend.length?'Action':'None',tone:F.cPend.length?'red':'grn',zero:!F.cPend.length}],
     sections:[sec('Team wise','blu',rows)]});
 }
+
+/* ===== Dashboard: trend (all teams, last N days) ===== */
+const TR={n:7};
+function lastDays(n){const o=[];const t=pd(today());for(let i=n-1;i>=0;i--){const x=new Date(t);x.setDate(x.getDate()-i);o.push(dkey(x))}return o}
+function trendRows(n){
+  const days=lastDays(n),vis={};Object.values(D.visits).forEach(v=>{if(isVis(v)&&v.date)(vis[v.date]=vis[v.date]||[]).push(v)});
+  const wsh={};Object.values(D.wash).forEach(w=>{if(w.f&&w.date)(wsh[w.date]=wsh[w.date]||[]).push(w)});
+  return days.map(d=>{let tot=0,pr=0,late=0,uni=0,early=0;
+    staff.forEach(q=>{if(q.group==='inout')return;const l=D.log[lid(q.id,q.group,d)];if(!l||!(l.in||l.att))return;tot++;if(l.att==='A'||l.st==='A')return;if(l.in){pr++;if(lateBy(q,l))late++;if(earlyBy(q,l))early++;if(l.uni==='N')uni++}});
+    const vs=vis[d]||[],ws=wsh[d]||[];
+    return {d,tot,pr,late,early,uni,vis:vs.length,vp:vs.filter(vProb).length,wi:ws.length,wp:ws.filter(w=>washBad(w).length).length,any:tot>0}});
+}
+function rTrend(){
+  const R=trendRows(TR.n),W=R.filter(x=>x.any),sum=k=>W.reduce((a,x)=>a+x[k],0),avg=k=>W.length?Math.round(sum(k)/W.length*10)/10:0;
+  const cell=(v,bad)=>`<td class="tn ${bad?(v?'m-bad':''):''}">${v}</td>`;
+  let h=`<div class="chips">${[7,14,30].map(n=>`<button class="${TR.n===n?'on':''}" data-xa="tr-n" data-v="${n}">Last ${n} days</button>`).join('')}</div>`;
+  const pct=W.length&&sum('tot')?Math.round(sum('pr')*100/sum('tot')):0;
+  h+=`<div class="kpis k4"><div class="kpi ${pct<90?'w':'g'}"><span>Present</span><b>${pct}%</b></div><div class="kpi"><span>Late / day</span><b>${avg('late')}</b></div><div class="kpi"><span>Visits / day</span><b>${avg('vis')}</b></div><div class="kpi"><span>Washroom problems / day</span><b>${avg('wp')}</b></div></div>`;
+  h+=`<div class="hint" style="margin:0 2px 8px">${W.length} working day${W.length===1?'':'s'} with entries. Read the pattern across days, not one day.</div>`;
+  h+=`<div class="card chartc"><div class="tw"><table class="tbl wide"><thead><tr><th>Day</th><th>Present</th><th>Late</th><th>Left early</th><th>No uniform</th><th>Visits</th><th>Visit problems</th><th>Washroom checks</th><th>Washroom problems</th></tr></thead><tbody>`+R.slice().reverse().map(x=>x.any?`<tr><td><b>${fmtD(x.d)}</b></td><td class="tn ${x.tot&&x.pr<x.tot?'m-warn':''}">${x.pr}/${x.tot}</td>${cell(x.late,1)}${cell(x.early,1)}${cell(x.uni,1)}<td class="tn">${x.vis}</td>${cell(x.vp,1)}<td class="tn">${x.wi}</td>${cell(x.wp,1)}</tr>`:`<tr><td><b>${fmtD(x.d)}</b></td><td colspan="8" class="hint">no entries</td></tr>`).join('')+`</tbody></table></div></div>`;
+  /* per team over the period */
+  const days=lastDays(TR.n);
+  h+=`<div class="fh">Team by team<span class="fhn">last ${TR.n} days</span></div><div class="card chartc"><div class="tw"><table class="tbl wide"><thead><tr><th>Team</th><th>Present</th><th>Late</th><th>No uniform</th><th>Visits</th><th>Visits / day</th><th>Problems seen</th></tr></thead><tbody>`+GK.filter(g=>g!=='inout'&&people(g).length).map(g=>{let tot=0,pr=0,lt=0,un=0,v=0,pb=0,wd=0;
+    days.forEach(d=>{let any=false;people(g).forEach(q=>{const l=D.log[lid(q.id,g,d)];if(l&&(l.in||l.att)){any=true;tot++;if(l.in&&l.att!=='A'&&l.st!=='A'){pr++;if(lateBy(q,l))lt++;if(l.uni==='N')un++}}});if(any)wd++});
+    Object.values(D.visits).forEach(x=>{if(isVis(x)&&x.group===g&&days.includes(x.date)){v++;if(vProb(x))pb++}});
+    return `<tr><td><button class="lnk" data-act="grp" data-v="${g}">${G[g].ico} ${esc(G[g].label)}</button></td><td class="tn ${tot&&pr<tot?'m-warn':''}">${tot?Math.round(pr*100/tot)+'%':'–'}</td>${cell(lt,1)}${cell(un,1)}<td class="tn">${v}</td><td class="tn">${wd?Math.round(v/wd*10)/10:'–'}</td>${cell(pb,1)}</tr>`}).join('')+`</tbody></table></div></div>`;
+  return h;
+}
+/* ===== Dashboard: washrooms (day × washroom heat table, repeat problems, fixing time) ===== */
+const WR={n:7};
+function rWashReport(){
+  const ws=WL(),days=lastDays(WR.n),ins=Object.values(D.wash).filter(x=>x.f&&days.includes(x.date));
+  const byW={};ins.forEach(x=>{(byW[x.wid]=byW[x.wid]||[]).push(x)});
+  const probs=ins.filter(x=>washBad(x).length),open=Object.values(D.wash).filter(x=>x.f&&washBad(x).length&&!(x.res&&x.res.t));
+  const fixed=probs.filter(x=>x.res&&x.res.t),mins_=fixed.map(x=>resMin(x)).filter(m=>m!=null),avgFix=mins_.length?Math.round(mins_.reduce((a,b)=>a+b,0)/mins_.length):null;
+  const old=open.filter(x=>x.date<today());
+  let h=`<div class="chips">${[7,14,30].map(n=>`<button class="${WR.n===n?'on':''}" data-xa="wr-n" data-v="${n}">Last ${n} days</button>`).join('')}</div>`;
+  h+=`<div class="kpis k4"><div class="kpi"><span>Checks</span><b>${ins.length}</b></div><div class="kpi ${probs.length?'w':'g'}"><span>Problems found</span><b>${probs.length}</b></div><div class="kpi ${avgFix!=null&&avgFix>RES_TARGET?'w':'g'}"><span>Avg time to fix</span><b class="sm">${avgFix!=null?dur(avgFix):'–'}</b></div><div class="kpi ${old.length?'r':'g'}"><span>Open from earlier days</span><b>${old.length}</b></div></div>`;
+  if(old.length)h+=`<div class="hint" style="margin:0 2px 8px">${old.length} problem${old.length>1?'s are':' is'} still “not fixed” from earlier days. If they were fixed, tap “mark fixed” on the Washroom page; otherwise they stay counted.</div>`;
+  /* heat table */
+  const fl={};ws.forEach(w=>{(fl[w.floor||'Other']=fl[w.floor||'Other']||[]).push(w)});
+  let rows='';Object.keys(fl).sort(wfOrd).forEach(f=>{rows+=`<tr class="wrh"><td colspan="${days.length+2}">${esc(wFloorL(f))}</td></tr>`;
+    fl[f].forEach(w=>{const L=byW[w.id]||[],np=L.filter(x=>washBad(x).length).length;
+      rows+=`<tr><td><button class="lnk" data-act="wopen" data-v="${w.id}">${esc(wShort(w))}</button></td>`+days.map(d=>{const a=L.filter(x=>x.date===d),b=a.filter(x=>washBad(x).length).length,need=w.freq||2;
+        return `<td class="whc ${!a.length?'n':b?'r':a.length>=need?'g':'a'}" title="${fmtD(d)}">${a.length?a.length+(b?'⚠':''):'·'}</td>`}).join('')+`<td class="tn ${np>1?'m-bad':''}">${np||''}</td></tr>`})});
+  h+=`<div class="fh">Checks per washroom, per day<span class="fhn">green = enough checks · amber = fewer · red = problem found · dot = none</span></div><div class="card chartc"><div class="tw"><table class="tbl whm"><thead><tr><th>Washroom</th>${days.map(d=>`<th>${fmtD(d).split(' ').slice(1,3).join(' ')}</th>`).join('')}<th>Prob.</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  /* repeat problems */
+  const rep=ws.map(w=>{const L=(byW[w.id]||[]).filter(x=>washBad(x).length),c={};L.forEach(x=>washBad(x).forEach(b=>c[b]=(c[b]||0)+1));return {w,n:L.length,top:Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,2).map(e=>e[0]+' ×'+e[1]).join(', ')}}).filter(x=>x.n>1).sort((a,b)=>b.n-a.n).slice(0,8);
+  h+=`<div class="fh">Problems that keep coming back<span class="fhn">needs a permanent fix, not another cleaning</span></div>`+(rep.length?`<div class="card chartc"><div class="tw"><table class="tbl wide"><thead><tr><th>Washroom</th><th>Times</th><th>What</th></tr></thead><tbody>${rep.map(x=>`<tr><td><button class="lnk" data-act="wopen" data-v="${x.w.id}">${esc(wShort(x.w))}</button><small>${esc(wFloorL(x.w.floor||'Other'))}</small></td><td class="tn m-bad">${x.n}</td><td>${esc(x.top)}</td></tr>`).join('')}</tbody></table></div></div>`:'<div class="card hint">✓ No washroom had a problem more than once.</div>');
+  /* inspector coverage */
+  const by={};ins.forEach(x=>{const n=(x.by||'?').split(' ')[0];(by[n]=by[n]||{n:0,p:0});by[n].n++;if(washBad(x).length)by[n].p++});
+  h+=`<div class="fh">Who inspected<span class="fhn">checks and problems found</span></div><div class="card chartc"><div class="tw"><table class="tbl"><thead><tr><th>Person</th><th>Checks</th><th>Problems found</th></tr></thead><tbody>${Object.entries(by).sort((a,b)=>b[1].n-a[1].n).map(e=>`<tr><td><b>${esc(e[0])}</b></td><td class="tn">${e[1].n}</td><td class="tn">${e[1].p}</td></tr>`).join('')||'<tr><td colspan="3" class="hint">No checks.</td></tr>'}</tbody></table></div></div>`;
+  h+=washTimes(ws);
+  return h;
+}
 function rDash(){
-  const d=S.date,F=dayFacts(d),v=DS.v==='perf'?'perf':(DS.v==='week'||DS.v==='sups'||DS.v==='sun')?'week':'today';
-  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today'],['perf','Performance register'],['week','Last 7 days · supervisors · Sundays']];
+  const d=S.date,F=dayFacts(d),v=DS.v==='perf'?'perf':DS.v==='trend'?'trend':DS.v==='wrep'?'wrep':(DS.v==='week'||DS.v==='sups'||DS.v==='sun')?'week':'today';
+  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Overview'],['trend','Trends'],['wrep','Washrooms'],['perf','People register'],['week','Visits · supervisors · Sundays']];
   let h=dateBar()+`<div class="chips">${TABS.map(x=>`<button class="${v===x[0]?'on':''}" data-act="ds-v" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
   const T=GK.filter(g=>people(g).length).map(g=>teamFacts(F,g,d));
   if(v==='perf')return h+rPerf();
+  if(v==='trend')return h+rTrend();
+  if(v==='wrep')return h+rWashReport();
   if(v==='today'){
     if(S.rf)return h+repWeek(S.rt,rDays());
     h+=`<button class="btn big" data-xa="dayrep" style="width:100%;margin-bottom:10px">${DS.rep?'Hide':'📤 Day report – PDF / WhatsApp'}</button>`+(DS.rep?'<div id="dayRep"></div>':'')+repToday(F,T,d)+`<details class="wgd"><summary>Supervisor rounds – visits, gaps, problems fixed</summary>${repRounds(F,T,d)}</details><details class="wgd"><summary>Visit log – every visit, person by person</summary>${repLog(T,d)}</details>`;
@@ -2941,11 +3003,11 @@ function rWash(){
   const allP=Object.values(D.wash).filter(z=>z.f&&washBad(z).length&&(inRange(z.date)||!(z.res&&z.res.t)));
   const floors=[...new Set(ws.map(w=>w.floor||'Other').concat(allP.map(flOf)))].sort(wfOrd);
   if(WV.fl!=='all'&&!floors.includes(WV.fl))WV.fl='all';
+  if(WV.t==='times')WV.t='prob';
   const nOpen=allP.filter(z=>!(z.res&&z.res.t)).length;
-  h+=`<div class="chips big">${[['prob','⚠ Problems'+(nOpen?' ('+nOpen+' open)':'')],['times','🕘 Inspection times'],['open','🚻 Open a washroom']].map(x=>`<button class="${WV.t===x[0]?'on':''}" data-xa="wv-t" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+  h+=`<div class="chips big">${[['prob','⚠ Problems'+(nOpen?' ('+nOpen+' open)':'')],['open','🚻 Open a washroom']].map(x=>`<button class="${WV.t===x[0]?'on':''}" data-xa="wv-t" data-v="${x[0]}">${x[1]}</button>`).join('')}${sup()?`<button data-xa="ds-go" data-v="wrep">📊 Washroom report →</button>`:''}</div>`;
   if(WV.t!=='open')h+=`<div class="chips"><button class="${WV.fl==='all'?'on':''}" data-xa="wv-fl" data-v="all">All floors</button>${floors.map(f=>`<button class="${WV.fl===f?'on':''}" data-xa="wv-fl" data-v="${esc(f)}">${esc(wFloorL(f))}${(()=>{const o=allP.filter(z=>flOf(z)===f&&!(z.res&&z.res.t)).length;return o?` <em class="m-bad">${o}</em>`:''})()}</button>`).join('')}</div>`;
   if(WV.t==='prob')return h+washProbByFloor(allP.filter(z=>WV.fl==='all'||flOf(z)===WV.fl));
-  if(WV.t==='times')return h+washTimes(ws.filter(w=>WV.fl==='all'||(w.floor||'Other')===WV.fl));
   const fl={};ws.forEach(w=>{(fl[w.floor||'Other']=fl[w.floor||'Other']||[]).push(w)});
   h+=`<div class="wgd">`;
   Object.keys(fl).sort(wfOrd).forEach(f=>{
@@ -3500,9 +3562,9 @@ function staffCard(p){
   let work='';
   if(p.group!=='guard'){const it=itemsFor(p,d).filter(x=>x.st!=='na'),dn=it.filter(x=>x.st==='done'),nT=isT?now:'99:99',late=it.filter(x=>x.st!=='done'&&x.to&&x.to<nT);
     it.forEach(x=>(x.ph||[]).forEach(z=>ph.push([z,{t:x.t||x.from||'00:00'}])));
-    const line=x=>{const a=slotInfo(x,isT,now);return `<div class="gtk ${x.st==='done'?'ok':late.includes(x)?'bad':''}"><i>${x.st==='done'?'✓':late.includes(x)?'!':'○'}</i><span>${esc(x.name)}</span><small>${x.from?t12(x.from).replace(' ','')+(x.to?'–'+t12(x.to).replace(' ',''):''):''}${x.st==='done'?' → '+(x.s?t12(x.s).replace(' ','')+'–':'')+(x.t?t12(x.t).replace(' ',''):''):''}</small></div>`};
-    const show=dn.concat(late).slice(0,8);
-    work=it.length?`<div class="gvh"><b>${dn.length}/${it.length}</b> tasks done${late.length?` · <span class="m-bad">${late.length} late / not done</span>`:''}</div><div class="gtks">${show.map(line).join('')}${dn.length+late.length>8?`<span class="hint">+${dn.length+late.length-8} more</span>`:''}</div>`:'';
+    const line=x=>{const a=slotInfo(x,isT,now);const tap=sup()&&!x.board&&isT;return `<${tap?'button':'div'} ${tap?`data-xa="gt-done" data-p="${p.id}" data-v="${x.id}"`:''} class="gtk ${x.st==='done'?'ok':late.includes(x)?'bad':''}"><i>${x.st==='done'?'✓':late.includes(x)?'!':'○'}</i><span>${esc(x.name)}</span><small>${x.from?t12(x.from).replace(' ','')+(x.to?'–'+t12(x.to).replace(' ',''):''):''}${x.st==='done'?' → '+(x.s?t12(x.s).replace(' ','')+'–':'')+(x.t?t12(x.t).replace(' ',''):''):''}</small></${tap?'button':'div'}>`};
+    const noBoard=!BKEY[p.group];const show=noBoard?it.slice(0,14):dn.concat(late).slice(0,8);
+    work=it.length?`<div class="gvh"><b>${dn.length}/${it.length}</b> tasks done${late.length?` · <span class="m-bad">${late.length} late / not done</span>`:''}</div><div class="gtks">${show.map(line).join('')}${!noBoard&&dn.length+late.length>8?`<span class="hint">+${dn.length+late.length-8} more</span>`:''}</div>${noBoard&&sup()&&isT?'<div class="hint">Tap an area when it is done (tap again to undo).</div>':''}`:'';
   }
   return `<div class="gcx"><button class="gch" data-act="pick" data-g="${p.group}" data-v="${p.id}"><div><b>${esc(p.name)}</b><small>${esc(p.role||G[p.group].label.split(' / ')[0])}${p.group==='guard'?' · '+esc(p.shift||'Day'):''}</small></div><span class="tag ${st[1]}">${esc(st[0])}</span></button>
    <div class="gio"><span><small>In</small><b class="${lb?'m-bad':''}">${l.in?t12(l.in):'–'}</b>${lb?`<em>${dur(lb)} late</em>`:''}</span><span><small>Out</small><b class="${eb?'m-warn':''}">${l.out?t12(l.out):'–'}</b>${eb?`<em>${dur(eb)} early</em>`:''}</span><span><small>Uniform</small><b class="${l.uni==='N'?'m-bad':''}">${l.uni==='N'?'No':l.in?'OK':'–'}</b></span></div>
@@ -3594,7 +3656,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-xa]');if(!b)return;const a=b.dataset.xa,v=b.dataset.v;
   try{
     if(a==='gr-mark'&&sup())grMark(v);else if(a==='gr-edit')await grEdit();else if(a==='gr-note')await grNote();
-    else if(a==='wv-t'){WV.t=v;render()}else if(a==='wv-fl'){WV.fl=v;render()}else if(a==='dayrep'){DS.rep=!DS.rep;render()}else if(a==='ft-mode'){FT.mode=v;render()}else if(a==='ft-add')await ftAdd(v);else if(a==='ft-act')await ftAct(v,b.dataset.a);
+    else if(a==='ds-go'){S.tab='dash';S.group=null;S.pid=null;DS.v=v;render()}else if(a==='gt-done'){gtDone(b.dataset.p,v)}else if(a==='tr-n'){TR.n=+v;render()}else if(a==='wr-n'){WR.n=+v;render()}else if(a==='wv-t'){WV.t=v;render()}else if(a==='wv-fl'){WV.fl=v;render()}else if(a==='dayrep'){DS.rep=!DS.rep;render()}else if(a==='ft-mode'){FT.mode=v;render()}else if(a==='ft-add')await ftAdd(v);else if(a==='ft-act')await ftAct(v,b.dataset.a);
     else if(a==='pf-m'){PF.m=v;PF.open='';render()}else if(a==='pf-g'){PF.g=v;PF.open='';render()}else if(a==='pf-open'){PF.open=PF.open===v?'':v;render()}
   }catch(err){reportErr('xa '+a+': '+err.message);toast('Something went wrong – try again')}
 });
