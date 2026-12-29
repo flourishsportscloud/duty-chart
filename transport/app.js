@@ -1193,16 +1193,17 @@ function renderSmartDash(){
   hm+='</div>';
   // ---------- calls & actions ----------
   const fsegs=['LATE','BLATE','ABS','MISS','EARLY','PARENT','DROP','UNIF','MISSSB','DOUBT'].filter(s=>ev.some(e=>e.seg===s));
-  const ca=fsegs.map(s=>{const L=ev.filter(e=>e.seg===s);const c={F:0,T:0,RN:0,RC:0};L.forEach(e=>c[dsCat(e,rk)]++);return {s,n:L.length,c}});
-  const CAK=['F','T','RN','RC'].map(k=>[k,TCCAT[k][0],TCCAT[k][1]]);
+  const NOCALL=['ABS'];  /* absentees are never called: 3+ shown in a neutral colour, not as due */
+  const ca=fsegs.map(s=>{const L=ev.filter(e=>e.seg===s);const c={F:0,T:0,RN:0,RC:0,NC:0};L.forEach(e=>{let k=dsCat(e,rk);if(NOCALL.includes(s)&&(k==='RN'||k==='RC'))k='NC';c[k]++});return {s,n:L.length,c}});
+  const CAK=['F','T','RN','RC'].map(k=>[k,TCCAT[k][0],TCCAT[k][1]]).concat([['NC','3+ – no call needed (absent)','#98A2B3']]);
   const tA=ca.reduce((a,x)=>a+x.c.RN+x.c.RC,0),tD=ca.reduce((a,x)=>a+x.c.RC,0);
   let ch='<div class="dscard" id="dsCA"><div class="dshead"><h3>Calls and actions</h3><span class="tag t-'+(!tA||tD/tA>=0.7?'P':'A')+'">'+(tA?Math.round(tD*100/tA)+'% of 3+ called':'no 3+ cases')+'</span></div>'+(ca.length?ca.map(x=>'<div class="dsbar"><span class="l">'+esc(DSN[x.s])+' <i>'+x.n+'</i></span><div class="b">'+CAK.map(k=>x.c[k[0]]?'<i data-dsca="'+x.s+'|'+k[0]+'" style="cursor:pointer;width:'+(x.c[k[0]]*100/x.n)+'%;background:'+k[2]+(S.dsCa===x.s+'|'+k[0]?';outline:3px solid #1B2340;outline-offset:-3px':'')+'" title="'+k[1]+': '+x.c[k[0]]+'">'+(x.c[k[0]]*100/x.n>=10?x.c[k[0]]:'')+'</i>':'').join('')+'</div></div>').join('')+
-    '<div class="dslegend">'+CAK.map(k=>'<span><i style="background:'+k[2]+'"></i>'+k[1]+'</span>').join('')+'</div><p class="muted" style="margin:6px 0 0">Tap a colour to see the children. Times are counted within the calendar month; calls are made only for 3 or more.</p>':'<p class="muted empty">No cases that need a call in this period.</p>');
-  if(S.dsCa){const [cs,ck]=S.dsCa.split('|');const L=ev.filter(e=>e.seg===cs&&(ck==='R'?rk(e)>=3:dsCat(e,rk)===ck));const lab=ck==='R'?'3 or more times':CAK.find(k=>k[0]===ck)[1];
+    '<div class="dslegend">'+CAK.filter(k=>k[0]!=='NC'||ca.some(x=>x.c.NC)).map(k=>'<span><i style="background:'+k[2]+'"></i>'+k[1]+'</span>').join('')+'</div><p class="muted" style="margin:6px 0 0">Tap a colour to see the children. Times are counted within the calendar month; calls are made only for 3 or more.</p>':'<p class="muted empty">No cases that need a call in this period.</p>');
+  if(S.dsCa){const [cs,ck]=S.dsCa.split('|');const L=ev.filter(e=>e.seg===cs&&(ck==='R'?rk(e)>=3:ck==='NC'?rk(e)>=3:dsCat(e,rk)===ck));const lab=ck==='R'?'3 or more times':CAK.find(k=>k[0]===ck)[1];
     const by={};L.forEach(e=>(by[e.id]=by[e.id]||[]).push(e));const sg=cs==='BLATE'?'LATE':cs;
     ch+='<div class="dsdrill" id="dsCaDrill"><div class="dshead"><b>'+esc(DSN[cs]+' – '+lab)+' ('+L.length+')</b><button class="lnk" data-dsca="">close</button></div>'+(L.length?strips(Object.keys(by).map(id=>({k:KID[id],es:by[id].sort((a,b)=>b.date.localeCompare(a.date))})),r=>{const n=rk(r.es[0]);
-        return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',r.es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'','<b>'+rk(e)+(rk(e)===1?'st':rk(e)===2?'nd':rk(e)===3?'rd':'th')+' time this month</b>'])+'</div>'+(FUSEG[sg]?actLine(dsFuR(e)):'')).join(''),'<span class="cnt '+cntCls(n)+'">'+n+'×</span>'+(FUSEG[sg]?fuBtn(sg,r.k.id,r.es[0].date):''))},
-      {sort:(a,b)=>rk(b.es[0])-rk(a.es[0])||a.k.name.localeCompare(b.k.name),attr:r=>' class="nrow rk '+cntCls(rk(r.es[0]))+'"'}):'<p class="muted">Nobody.</p>')+'</div>'}
+        return nrow(esc(r.k.name)+' <span class="muted" style="font-weight:400">· '+esc(modeLabel(r.k))+'</span>',r.es.map(e=>'<div class="rev">'+dots(['<b>'+esc(fmtD(e.date))+'</b>',e.time?esc(e.time):'',e.extra?esc(e.extra):'',e.rem?'💬 '+esc(e.rem):'','<b>'+rk(e)+(rk(e)===1?'st':rk(e)===2?'nd':rk(e)===3?'rd':'th')+' time this month</b>'])+'</div>'+(FUSEG[sg]&&!(NOCALL.includes(cs)&&!dsFuR(e))?actLine(dsFuR(e)):'')).join(''),'<span class="cnt '+(NOCALL.includes(cs)?'':cntCls(n))+'">'+n+'×</span>'+(FUSEG[sg]?fuBtn(sg,r.k.id,r.es[0].date):''))},
+      {sort:(a,b)=>rk(b.es[0])-rk(a.es[0])||a.k.name.localeCompare(b.k.name),attr:r=>' class="nrow rk '+(NOCALL.includes(cs)?'':cntCls(rk(r.es[0])))+'"'}):'<p class="muted">Nobody.</p>')+'</div>'}
   ch+='</div>';
   // ---------- who did what ----------
   const W={};const w=(n,f,t)=>{n=nmOnly(n);if(!n||n==='—')return;const o=W[n]=W[n]||{n,mark:0,fu:0,wb:0,lr:0,ld:0,last:''};o[f]++;if(t&&t>o.last)o.last=t};
