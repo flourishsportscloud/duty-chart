@@ -1082,6 +1082,18 @@ function dayDoc(p,d){
   if(x&&Array.isArray(x.items))return x;
   return{id,date:d,pid:p.id,group:p.group,items:defTasks(p).map(t=>({id:'t_'+t.id,tid:t.id,name:t.brk?'Break':(t.rooms&&t.rooms.length?t.rooms.join(', '):t.name),from:t.from||'',to:t.to||'',floor:t.floor||'',rooms:t.rooms||[],brk:!!t.brk,st:'',t:''}))};
 }
+/* Morning (cleaners) and Evening housekeeping are marked on the Boards, so reports read the Boards, not the old task list */
+const BKEY={clean:'mb',eve:'eb'};
+const firstName=n=>String(n||'').trim().split(' ')[0].toLowerCase();
+function boardItems(g,d){
+  const k=BKEY[g];if(!k)return null;const doc=ebDay(d,k),out=[];
+  doc.rows.forEach(r=>{const p=people(g).find(q=>firstName(q.name)===firstName(r.name))||{id:'b_'+r.id,name:r.name,group:g,fake:1};
+    doc.slots.forEach(sl=>(r.cells[sl.id]||[]).forEach(it=>{if(it.brk)return;const z=ebSt(doc,it.id);if(z.st==='na'||z.st==='cx')return;
+      out.push({p,x:{id:it.id,name:it.r,from:k==='mb'?it.from:sl.from,to:k==='mb'?it.to:sl.to,floor:'',st:z.st==='done'?'done':z.st==='not'?'not':'',t:z.t||'',s:z.w0||'',board:1}})}))});
+  return out;
+}
+const boardOn=(g,d)=>BKEY[g]&&(d>=today()||!!D.routine[ebDayId(d,BKEY[g])]);
+function itemsFor(p,d=S.date){const b=boardItems(p.group,d);return b?b.filter(r=>r.p.id===p.id).map(r=>r.x):itemsOf(p,d)}
 const itemsOf=(p,d=S.date)=>dayDoc(p,d).items.slice().sort((a,b)=>(a.from||'99').localeCompare(b.from||'99'));
 function mutItems(p,d,fn){const doc=clone(dayDoc(p,d));fn(doc.items);save('routine',doc.id,doc)}
 /* a visit with a problem: a negative tick, or the supervisor marked "Needs fixing". res = {t,by,remark,phs} when fixed */
@@ -2228,6 +2240,7 @@ function slotTaken(x,nowT){ /* minutes actually taken: start → done (or → no
   const s=x.s||'';if(!s)return null;const e=x.st==='done'?x.t:(x.st==='working'?nowT:'');if(!e)return null;return Math.max(0,mins(e)-mins(s));
 }
 function slotState(x,isT,nowT){
+  if(x.st==='not')return['Not done','r'];
   if(x.st==='done')return x.to&&x.t&&x.t>x.to?['Done late','w']:['Done','g'];
   if(x.st==='working')return x.to&&isT&&nowT>x.to?['Over time','r']:['Working','n'];
   if(isT&&x.to&&nowT>x.to)return['Not done','r'];
@@ -2236,7 +2249,8 @@ function slotState(x,isT,nowT){
 }
 function rHKChart(g){
   const isT=S.date===today(),nowT=isT?hhmm():'23:59',rows=[];
-  peopleOn(g).forEach(p=>itemsOf(p).forEach(x=>{if(x.brk)return;const vs=vOf(p).filter(v=>v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to));rows.push({p,x,vs})}));
+  const mk=(p,x)=>{if(x.brk)return;const vs=vOf(p).filter(v=>v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to));rows.push({p,x,vs})};
+  const bi=boardItems(g,S.date);if(bi)bi.forEach(r=>mk(r.p,r.x));else peopleOn(g).forEach(p=>itemsOf(p).forEach(x=>mk(p,x)));
   if(!rows.length)return `<div class="card empty">No tasks given yet.<br>Open a person and tap "Add task".</div>`;
   rows.sort((a,b)=>(a.x.from||'99').localeCompare(b.x.from||'99')||a.p.name.localeCompare(b.p.name));
   const PT2=S.date<=today(),st=rows.map(r=>slotState(r.x,PT2,nowT)[0]),IN=rows.map(r=>slotInfo(r.x,PT2,nowT)),nSL=IN.filter(i=>i.sl).length,nEL=IN.filter(i=>i.el).length,nNS=IN.filter(i=>i.noStart).length,nBad=rows.filter(r=>timeBad(r.x)).length;
@@ -2368,7 +2382,7 @@ function dayFacts(d){
   const vs=Object.values(D.visits).filter(v=>isVis(v)&&v.date===d);o.visits=vs;o.neg=[];vs.forEach(v=>{const b=badList(v);if(b.length){const p=staff.find(x=>x.id===v.pid);o.neg.push([p||{name:v.name||'?',group:v.group},b.join(', ')+' · '+t12(v.t)])}});
   /* tasks */
   const nowT=d===today()?hhmm():'23:59';o.tLate=[];o.tOver=[];o.tSL=[];o.tEL=[];o.tNS=[];o.tBad=[];let tn=0,td=0;
-  staff.forEach(p=>{if(d<today()&&!D.routine['ar_'+d+'_'+p.id])return;itemsOf(p,d).forEach(x=>{if(x.brk)return;tn++;if(x.st==='done')td++;const s=slotState(x,d<=today(),nowT)[0];if(s==='Not done'||s==='Over time')o.tLate.push([p,esc(x.name)+' · '+t12(x.from)+'–'+t12(x.to)]);
+  staff.forEach(p=>{if(BKEY[p.group]?!boardOn(p.group,d):(d<today()&&!D.routine['ar_'+d+'_'+p.id]))return;itemsFor(p,d).forEach(x=>{if(x.brk)return;tn++;if(x.st==='done')td++;const s=slotState(x,d<=today(),nowT)[0];if(s==='Not done'||s==='Over time')o.tLate.push([p,esc(x.name)+' · '+t12(x.from)+'–'+t12(x.to)]);
     const tk=slotTaken(x,nowT),pl=x.from&&x.to?mins(x.to)-mins(x.from):null;if(tk!=null&&pl&&tk>pl+TOL)o.tOver.push([p,esc(x.name)+' · took '+dur(tk)+' of '+dur(pl)]);
     const I=slotInfo(x,d<=today(),nowT),pa=planAct(x,d<=today(),nowT).txt;if(I.sl)o.tSL.push([p,esc(x.name)+' · started '+dur(I.sd)+' late · '+pa]);if(I.el)o.tEL.push([p,esc(x.name)+' · finished '+dur(I.ed)+' late · '+pa]);if(I.noStart)o.tNS.push([p,esc(x.name)+' · '+pa]);if(timeBad(x))o.tBad.push([p,esc(x.name)+' · '+t12(x.from)+'–'+t12(x.to)])})});o.tn=tn;o.td=td;
   /* complaints and washrooms */
@@ -2444,7 +2458,7 @@ function deskCards(D4,T,MET,F){
     const ps=people(g);if(!ps.length)return '';
     const inN=ps.filter(p=>{const l=getLog(p,activeDate(p));return l.in&&!l.out}).length,vs=ps.reduce((n,p)=>n+vOf(p,t).length,0),dn=g==='inout'?0:ps.filter(overdue).length;
     let last='';ps.forEach(p=>vOf(p,t).forEach(v=>{if(!last||v.t>last)last=v.t}));
-    const nT=t>=S.date?hhmm():'99:99';let tk=0,td=0,tl=0;ps.forEach(p=>itemsOf(p,t).forEach(x=>{tk++;if(x.st==='done')td++;else if(x.to&&x.to<nT)tl++}));
+    const nT=t>=S.date?hhmm():'99:99';let tk=0,td=0,tl=0;ps.forEach(p=>itemsFor(p,t).forEach(x=>{tk++;if(x.st==='done')td++;else if(x.to&&x.to<nT)tl++}));
     const ab=ps.filter(p=>getLog(p,t).att==='A').length,ng=ps.reduce((n,p)=>n+vOf(p,t).filter(vProb).length,0);
     return `<button class="ccard" data-act="grp" data-v="${g}" style="border-top-color:${G[g].c}"><div class="row sp" style="flex-wrap:nowrap"><b>${G[g].ico} ${G[g].label}</b><span class="cn">${inN}/${ps.length} on duty</span></div>
      <small>${ps.slice(0,5).map(p=>esc(p.name.split(' ')[0])).join(' · ')}${ps.length>5?' +'+(ps.length-5):''}</small>
@@ -2453,16 +2467,16 @@ function deskCards(D4,T,MET,F){
   return h;
 }
 function rDash(){
-  const d=S.date,F=dayFacts(d),v=DS.v||'today';
-  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today by team'],['rounds','Supervisor rounds'],['log','Visit log'],['week','Last 7 days'],['sups','Supervisors'],['sun','Sundays']];
+  const d=S.date,F=dayFacts(d),v=(DS.v==='week'||DS.v==='sups'||DS.v==='sun')?'week':'today';
+  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today'],['week','Last 7 days · supervisors · Sundays']];
   let h=dateBar()+`<div class="chips">${TABS.map(x=>`<button class="${v===x[0]?'on':''}" data-act="ds-v" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
   const T=GK.filter(g=>people(g).length).map(g=>teamFacts(F,g,d));
-  if(v==='today')h+=S.rf?repWeek(S.rt,rDays()):repToday(F,T,d);
-  else if(v==='rounds')h+=repRounds(F,T,d);
-  else if(v==='log')h+=repLog(T,d);
-  else if(v==='week')h+=repWeek(d);
-  else if(v==='sun')h+=(sunDates().length?sunHistory(today()>=sunDates().slice(-1)[0]?today():sunDates().slice(-1)[0]):'<div class="card hint">No Sunday roster yet.</div>')+`<button class="btn sec" data-act="tab" data-v="sunday" style="width:100%;margin-top:6px">Open Sunday duty roster</button>`;
-  else h+=repSups(F,T,d);
+  if(v==='today'){
+    if(S.rf)return h+repWeek(S.rt,rDays());
+    h+=repToday(F,T,d)+`<div class="fh">Supervisor rounds<span class="fhn">visits, gaps, problems fixed</span></div>`+repRounds(F,T,d)+`<div class="fh">Visit log<span class="fhn">every visit, person by person</span></div>`+repLog(T,d);
+  }else{
+    h+=repWeek(d)+`<div class="fh">Supervisors</div>`+repSups(F,T,d)+`<div class="fh">Sundays</div>`+(sunDates().length?sunHistory(today()>=sunDates().slice(-1)[0]?today():sunDates().slice(-1)[0]):'<div class="card hint">No Sunday roster yet.</div>')+`<button class="btn sec" data-act="tab" data-v="sunday" style="width:100%;margin-top:6px">Open Sunday duty roster</button>`;
+  }
   return h;
 }
 /* names inside a table cell */
@@ -2654,7 +2668,7 @@ function rHome(){
     const ps=people(g);if(!ps.length)return '';
     const inN=ps.filter(p=>{const l=getLog(p,activeDate(p));return l.in&&!l.out}).length,vs=ps.reduce((n,p)=>n+vOf(p,t).length,0),dn=ps.filter(overdue).length;
     let last='';ps.forEach(p=>vOf(p,t).forEach(v=>{if(!last||v.t>last)last=v.t}));
-    const nT=t>=S.date?hhmm():'99:99';let tk=0,td=0,tl=0;ps.forEach(p=>itemsOf(p,t).forEach(x=>{tk++;if(x.st==='done')td++;else if(x.to&&x.to<nT)tl++}));
+    const nT=t>=S.date?hhmm():'99:99';let tk=0,td=0,tl=0;ps.forEach(p=>itemsFor(p,t).forEach(x=>{tk++;if(x.st==='done')td++;else if(x.to&&x.to<nT)tl++}));
     const ab=ps.filter(p=>getLog(p,t).att==='A').length,ng=ps.reduce((n,p)=>n+vOf(p,t).filter(v=>badList(v).length).length,0);
     return `<button class="ccard" data-act="grp" data-v="${g}"><div class="row sp" style="flex-wrap:nowrap"><b>${G[g].ico} ${G[g].label}</b><span class="cn">${inN}/${ps.length} on duty</span></div>
      <small>${ps.slice(0,4).map(p=>esc(p.name.split(' ')[0])).join(' · ')}${ps.length>4?' +'+(ps.length-4):''}</small>
@@ -2871,7 +2885,7 @@ function floorSummary(ps){
 }
 function rSpeed(){
   const nT=S.date===today()?hhmm():'99:99';let h='';
-  GK.forEach(g=>{const ps=people(g).map(p=>{const it=itemsOf(p).filter(x=>x.from&&x.to);let on=0,late=0,nm=0,pl=0,sl=0,ns=0,lg=0;
+  GK.forEach(g=>{const ps=people(g).map(p=>{const it=itemsFor(p).filter(x=>x.from&&x.to);let on=0,late=0,nm=0,pl=0,sl=0,ns=0,lg=0;
       it.forEach(x=>{pl+=Math.max(0,mins(x.to)-mins(x.from));const I=slotInfo(x,S.date===today(),nT);if(I.sl)sl++;if(I.noStart)ns++;if(I.over>TOL)lg++;if(x.st==='done'){if(x.t&&x.t<=x.to)on++;else late++}else nm++});return {p,n:it.length,on,late,nm,pl,sl,ns,lg,ov:it.filter(x=>x.st!=='done'&&x.to<nT).length}}).filter(x=>x.n);
     if(!ps.length)return;
     h+=`<div class="fh">${G[g].ico} ${G[g].label}<span class="fhn">${ps.length} with timed tasks</span></div><div class="cgrid">`+ps.map(x=>{const rate=x.on+x.late?Math.round(x.on*100/(x.on+x.late)):0,hr=Math.floor(x.pl/60),mn=x.pl%60;
@@ -3023,7 +3037,7 @@ async function ebTile(iid){
   const ph=(x.ph||[]),wph=(x.wph||[]),when=free?`${t12(f.it.from)}–${t12(f.it.to)}`:`${t12(f.s.from)}–${t12(f.s.to)}`;
   let body=`<div class="hint">${esc(f.r.name)} · ${when}${x.st?` · <b>${EBC[x.st][1]}</b> at ${t12(x.t)}${x.by?' by '+esc(x.by):''}`:''}</div>`;
   if(!plan&&ed&&!f.it.brk)body+=`<div class="ebbig"><button class="btn ok" data-a="done">✓ Cleaned</button><button class="btn bad" data-a="not">✗ Not done</button><button class="btn sec" data-a="na">– Not needed</button><button class="btn sec" data-a="cx">⊘ Cancelled (event / other work)</button>${x.st?'<button class="btn sec" data-a="reset">↺ Clear</button>':''}</div>
-    <div class="ebbig"><button class="btn sec" data-a="wph">📷 Photo while working${wph.length?' ('+wph.length+')':''}</button><button class="btn sec" data-a="ph">📷 Photos after (up to 3)${ph.length?' ('+ph.length+')':''}</button></div>`;
+    ${x.w0?`<div class="hint">▶ Started at <b>${t12(x.w0)}</b></div>`:(x.st?'':'<div class="ebbig"><button class="btn sec" data-a="start">▶ Started now</button></div>')}<div class="ebbig"><button class="btn sec" data-a="wph">📷 Photo while working${wph.length?' ('+wph.length+')':''}</button><button class="btn sec" data-a="ph">📷 Photos after (up to 3)${ph.length?' ('+ph.length+')':''}</button></div>`;
   if(!plan&&(ph.length||wph.length))body+=`${wph.length?'<div class="fl">While working</div><div class="row">'+wph.map(i=>img(i,'s')).join('')+'</div>':''}${ph.length?'<div class="fl">After</div><div class="row">'+ph.map(i=>img(i,'s')).join('')+'</div>':''}`;
   if(!plan&&x.note)body+=`<div class="fl">Note</div><div>${esc(x.note)}</div>`;
   if(ed)body+=`<div class="ebbig" style="margin-top:10px">${plan||f.it.brk?'':'<button class="btn sec" data-a="note">✎ Note / problem</button>'}<button class="btn sec" data-a="move">⇄ Give to someone</button><button class="btn sec" data-a="time">🕘 Change time</button><button class="btn sec" data-a="ren">✎ Rename / merge</button><button class="btn bad" data-a="del">🗑 Remove</button></div>${plan?'':'<p class="hint">Move, rename, time and remove change today only. Use “Every-day plan” to change it for every day.</p>'}`;
@@ -3034,6 +3048,7 @@ async function ebTile(iid){
   if(a==='cx'){const r=await sheet({title:'Cancelled – '+f.it.r,sub:'Why is it not happening today?',fields:[{k:'n',l:'Reason',type:'chips',o:['Event duty','Sent to other work','Area closed / in use','Other']},{k:'m',l:'Details (optional)',ph:'e.g. Annual day stage setup'}],photo:'none',ok:'Save'});if(!r)return;
     const why=[r.st.n,r.st.m.trim()].filter(Boolean).join(' – ');ebMut(d=>{d.st[iid]=Object.assign({},d.st[iid]||{},{st:'cx',t:hhmm(),by:S.me,note:why})},ev('⊘ Cancelled'+(why?': '+why:'')));return}
   if(a==='reset'){ebMut(d=>{const y=Object.assign({},d.st[iid]||{});delete y.st;delete y.t;d.st[iid]=y},ev('cleared'));return}
+  if(a==='start'){ebMut(d=>{const y=Object.assign({},d.st[iid]||{});if(!y.w0)y.w0=hhmm();d.st[iid]=y},ev('▶ started'));toast('Start time saved');return}
   if(a==='wph'||a==='ph'){const left=a==='ph'?3-ph.length:6-wph.length;if(left<=0){toast('Photo limit reached');return}
     const ds=a==='ph'?await pickPhotos(left):[await pickPhoto()].filter(Boolean);if(!ds.length)return;toast('Saving photo…');
     const ids=[];for(const d of ds.slice(0,left))ids.push(await savePhoto(d));
