@@ -4381,6 +4381,9 @@ function xClick2(a,t,s){
  if(tkClick(a,t)||profClick(a,t)||invClick(a,t))return true;
  if(a==='pcfetch'){pcModal();return true}
  if(a==='pcgo'){pcFetch();return true}
+ if(a==='pclsign'){pcSignModal();return true}
+ if(a==='pclgo'){pcSignGo();return true}
+ if(a==='pclnow'){pcLive(false);render();return true}
  return _xClickPC(a,t,s);
 }
 
@@ -6639,7 +6642,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
    when it is denied, nothing changes. Every change is kept in S.chg and shown in the child's profile. Read only: nothing is written back to the Feedback sheet.
    Rows approved before PC_FROM are history only (the lists already hold them), they are never applied again. */
 const PC_FROM='2026-12-11';
-const PC_OK=/approv|done|complet|clos|accept|process|applied|✓|yes/i, PC_NO=/not\s*approv|den(y|ied)|reject|declin|cancel|refus|no$/i;
+const PC_OK=/approv|allow|done|complet|clos|accept|process|applied|✓|yes/i, PC_NO=/not\s*approv|not\s*allow|disallow|den(y|ied)|reject|declin|cancel|refus|no$/i;
 function pcStatus(x){x=String(x||'').trim();if(!x)return'pending';if(PC_NO.test(x))return'no';if(PC_OK.test(x))return'ok';return'pending'}
 function pcActId(name){
  name=String(name||'').trim();if(!name||/^[-–—]+$/.test(name))return'';
@@ -6712,6 +6715,110 @@ function pcSync(){
  setInterval(go,120000);setTimeout(go,9000);
 })();
 
+/* ===== 29 Dec 2026: co-curricular changes come straight from Parent Connect =====
+   The Desk no longer takes change requests from the Feedback / Changes sheets (Cloud 1). It reads the Parent Connect server itself:
+   Administration marks each request in Parent Connect (Requests → Co-curricular change) as
+   "Allowed · Activity · Switch · Yoga to Taekwondo" (or Academy / Join / Leave). Each decision becomes a request here:
+   Allowed = the child is moved in enrolment, class list and attendance from the decision day; Not allowed = nothing changes.
+   Sign-in: the Parent Connect sign-in on this phone is used; if there is none, the Desk asks once (kept as cc_pctok).
+   PC_SEED holds the changes the Director listed on 29 Dec 2026 (already allowed), applied once like the others. */
+const PC_DEC=/^(Allowed|Not allowed)\s*·\s*(Activity|Academy)\s*·\s*(Switch|Join|Leave)\s*·\s*(.+)$/;
+const PC_SEED=[
+ ['2A','Sparsh Thakral','Skating','Archery'],['3B','Nitesh Malik','Yoga','Taekwondo'],['4C','Shivani Vyas','Yoga','Taekwondo'],
+ ['6C','Ram Bishnoi','Guitar','Harmonium'],['1C','Ridhuma Dudi','Abacus','Culinary Skills'],['6B','Vaanya Pachisia','Western Dance','Classical Dance']
+].map((x,i)=>['CD29_'+i,'2026-12-29',x[1],x[0],'Activity','Change request','Switch: '+x[2]+' to '+x[3],'Approved',[]]);
+const PCL={st:'idle',at:0,err:'',n:0,ver:0,docs:{},rows:[]};
+function pcTok(){try{const t=JSON.parse(localStorage.getItem('pc_tok')||'""');if(t)return t}catch(e){}try{return localStorage.getItem('cc_pctok')||''}catch(e){return''}}
+function pcLoadCache(){try{const c=JSON.parse(localStorage.getItem('cc_pcl')||'null');if(c&&c.docs){PCL.ver=c.ver||0;PCL.docs=c.docs}}catch(e){}}
+function pcSaveCache(){try{localStorage.setItem('cc_pcl',JSON.stringify({ver:PCL.ver,docs:PCL.docs}))}catch(e){}}
+const dayOfMs=ms=>{const d=new Date(ms);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+/* keep only what the Desk needs: the decision remarks, and name / class / date of the app entries */
+function pcKeep(key,v){
+ if(key.indexOf('remarks/')===0){const it=(v&&v.items||[]).filter(x=>PC_DEC.test(String(x&&(x.text||x.t)||'').trim()));if(it.length)PCL.docs[key]={items:it};else delete PCL.docs[key];return}
+ if(key.indexOf('added/')===0){if(v&&v.n)PCL.docs[key]={n:v.n,c:v.c,d:v.d};else delete PCL.docs[key]}
+}
+function pcBuildRows(){
+ const out=[];
+ Object.keys(PCL.docs).forEach(key=>{
+  if(key.indexOf('remarks/')!==0)return;const id=key.slice(8),items=PCL.docs[key].items||[];const it=items[items.length-1];if(!it)return;
+  const m=PC_DEC.exec(String(it.text||it.t||'').trim());if(!m)return;
+  const src=it.cc||PCL.docs['added/'+id.replace(/^X/,'')]||{};const n=src.n,c=src.c;if(!n)return;
+  const kind=m[3],sp=m[4].split(/\s+to\s+/);let from=kind==='Join'?'':sp[0].trim(),to=kind==='Leave'?'':(sp.length>1?sp[1]:sp[0]).trim();
+  if(kind==='Switch'&&m[2]==='Activity'&&(!from||/^([-–—?]*|current.*)$/i.test(from)||!pcActId(from))){         /* "from" left blank: take the child's current activity in that area */
+   try{const st=pcStudent(n,c),ta=pcActId(to),ln=ta&&ACT[ta].lane,act=st?enrOf(st.id).filter(x=>!x.to&&ACT[x.act]&&x.act!==ta):[];
+    const w=String(from||'').toLowerCase().replace(/[^a-z ]/g,'').trim(),byWord=w&&!/^current/.test(w)?act.filter(x=>ACT[x.act].n.toLowerCase().includes(w)):[];   /* "Dance" = the dance the child is in now */
+    const cur=byWord.length?byWord:act.filter(x=>ACT[x.act].lane===ln);if(cur.length===1)from=ACT[cur[0].act].n}catch(e){}
+  }
+  const text=kind+': '+(kind==='Switch'?from+' to '+to:kind==='Join'?to:from);
+  out.push(['CP'+id,dayOfMs(it.at)||src.d||TODAY,n,c,m[2],'Change request',text,m[1]==='Allowed'?'Approved':'Denied',[]]);
+ });
+ PCL.rows=out;PCL.n=out.length;
+}
+async function pcLive(force){
+ if(!S||ui.as||!isMgr())return;
+ const tok=pcTok();if(!tok){PCL.st='signin';return}
+ if(PCL.st==='busy')return;PCL.st='busy';
+ try{
+  if(!PCL.ver&&!Object.keys(PCL.docs).length)pcLoadCache();
+  const r=await pcCall('sync',[force?0:PCL.ver],tok);
+  if(r&&!r.same){if(force)PCL.docs={};Object.keys(r.rows||{}).forEach(k=>pcKeep(k,r.rows[k]));PCL.ver=r.ver||PCL.ver;pcSaveCache()}
+  pcBuildRows();PCL.st='ok';PCL.err='';PCL.at=Date.now();pcSync();
+ }catch(e){PCL.st=/log in|login|auth/i.test(String(e.message||e))?'signin':'err';PCL.err=String(e.message||e);if(PCL.st==='signin'){try{localStorage.removeItem('cc_pctok')}catch(x){}}}
+ if(document.querySelector('[data-pcl]'))render();
+}
+/* names are spelt differently in places (Vanya / Vaanya, Ridhuma / Ridhuma Dudi): fall back to section + first name, then to letters without doubles */
+const _pcStudent0=pcStudent;
+pcStudent=function(name,sec){
+ const st=_pcStudent0(name,sec);if(st)return st;
+ const sc=cmpNk(sec),dd=x=>cmpNk(x).replace(/(.)\1+/g,'$1'),f=String(name||'').trim().split(/\s+/);
+ const inSec=S.students.filter(s=>cmpNk(s.sec)===sc);if(!inSec.length)return null;
+ let h=inSec.filter(s=>dd(s.n)===dd(name));if(h.length===1)return h[0];
+ h=inSec.filter(s=>dd(s.n.split(/\s+/)[0])===dd(f[0])&&(f.length<2||dd(s.n).includes(dd(f[f.length-1]))||s.n.trim().split(/\s+/).length===1||f.length===1));
+ return h.length===1?h[0]:null;
+};
+/* a switch whose "from" is not on the child's list closes whatever the child has in that area (one activity only) */
+const _applyReq1=applyReq;
+applyReq=function(r){
+ try{if(r.seg!=='academy'&&r.type!=='leave'&&r.to&&enrOf(r.sid).some(x=>!x.to&&x.act===r.to)&&!(r.from&&enrOf(r.sid).some(x=>!x.to&&x.act===r.from))){r.status='approved';r.decidedBy=r.decidedBy||'Parent Connect';r.decidedTs=nowIso();r.note='Already in '+(ACT[r.to]?ACT[r.to].n:r.to);return}}catch(e){}   /* already done: nothing to change */
+ try{if(r.seg!=='academy'&&r.type==='switch'&&r.from&&!enrOf(r.sid).some(x=>!x.to&&x.act===r.from)){const ln=ACT[r.to]&&ACT[r.to].lane,cur=enrOf(r.sid).filter(x=>!x.to&&ACT[x.act]&&ACT[x.act].lane===ln&&x.act!==r.to);if(cur.length===1)r.from=cur[0].act}}catch(e){}
+ return _applyReq1(r);
+};
+const _pcSync0=pcSync;
+pcSync=function(){
+ if(!S||!S.requests)return;
+ const orig=CMP.rows;
+ try{
+  CMP.rows=PCL.rows.concat(PC_SEED);                  /* Parent Connect decisions only; the Cloud 1 change sheet is not used */
+  _pcSync0();
+  /* Academy · Leave · All ("She is leaving Evening Academy"): the child leaves every evening academy option, once */
+  S.pcAll=S.pcAll||{};let tAll=0;
+  PCL.rows.forEach(row=>{if(row[7]!=='Approved'||String(row[4])!=='Academy'||!/^Leave:\s*(All)?\s*$/i.test(row[6])||S.pcAll[row[0]])return;
+   const st=pcStudent(row[2],row[3]);if(!st)return;acInit();const had=S.ac.enr.filter(e=>e.sid===st.id);S.ac.enr=S.ac.enr.filter(e=>e.sid!==st.id);
+   S.pcAll[row[0]]=row[1];had.forEach(e=>chgPush({id:'c'+row[0]+e.opt,sid:st.id,seg:'academy',kind:'leave',from:((S.ac.slots.flatMap(x=>x.opts).find(o=>o.id===e.opt)||{}).n||e.opt),to:'',eff:row[1],by:'Parent Connect',ts:nowIso()}));
+   try{log('Academy: '+st.n+' left the evening academy (Parent Connect)')}catch(e){}STRUCT++;ENRV++;tAll++});
+  if(tAll){save();render()}
+  /* decisions that could not be placed (child or activity not found) are listed too, not only pending ones */
+  CMP.rows.forEach(row=>{const p=pcParse(row);if(!p||p.st==='pending')return;if(S.requests.some(x=>x.id===pcId(p.key))||(S.pcAll&&S.pcAll[row[0]]))return;
+   if(!PCX.skipped.some(x=>x.p.key===p.key))PCX.skipped.push({p,why:!pcStudent(p.name,p.sec)?'child not found':'activity not recognised'})});
+ }finally{CMP.rows=orig}
+};
+(function(){
+ const go=f=>{try{if(!document.hidden)pcLive(f)}catch(e){}};
+ setTimeout(()=>go(false),4000);setInterval(()=>go(false),180000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-PCL.at>60000)go(false)});
+})();
+function pcSignModal(){
+ openModal(`<div class="mh"><h3>Connect to Parent Connect</h3><button class="x" data-a="closemodal">×</button></div><div class="mb2"><p class="sm mut">Co-curricular changes allowed in Parent Connect come here automatically. Sign in once with your Parent Connect name and password.</p><label>Name<input id="pcl_n" autocomplete="username"></label><label>Password<input id="pcl_p" type="password" autocomplete="current-password"></label><div id="pcl_msg" class="sm mut"></div><div class="row" style="margin-top:10px;gap:8px"><button class="btn" data-a="closemodal">Cancel</button><button class="btn pri" data-a="pclgo">Sign in</button></div></div>`);
+}
+async function pcSignGo(){const m=$('#pcl_msg');try{m.textContent='Signing in…';const l=await pcCall('login',[$('#pcl_n').value.trim(),$('#pcl_p').value]);localStorage.setItem('cc_pctok',l.token);closeModal();PCL.st='idle';await pcLive(true);toast('Connected to Parent Connect')}catch(e){m.textContent='Could not sign in: '+(e.message||e)}}
+function pcLiveBar(){
+ if(!isMgr()||ui.as)return'';
+ const t=PCL.at?new Date(PCL.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+ const msg=PCL.st==='signin'?'<b>Parent Connect not connected.</b> Changes allowed there cannot come in yet.':PCL.st==='busy'?'Checking Parent Connect…':PCL.st==='err'?'<b>Parent Connect did not answer.</b> '+esc(PCL.err).slice(0,80):PCL.st==='ok'?'Parent Connect decisions: <b>'+PCL.n+'</b> · checked '+t:'Parent Connect: waiting…';
+ const btn=PCL.st==='signin'?'<button class="btn sm pri" data-a="pclsign">Connect</button>':'<button class="btn sm" data-a="pclnow">Check now</button>';
+ return`<div class="note mb" data-pcl="1" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>${msg}</span>${btn}</div>`;
+}
+
 /* child profile: every join / leave / switch, with the date */
 const _profileV4_2=profileV4;
 profileV4=function(sid){
@@ -6731,7 +6838,7 @@ profileV4=function(sid){
 /* requests that could not be matched to a child or an activity */
 const _viewEnrolment_pc=viewEnrolment;
 viewEnrolment=function(){
- const v=_viewEnrolment_pc();
+ const v=pcLiveBar()+_viewEnrolment_pc();
  if(!PCX.skipped.length||!isMgr())return v;
  return`<div class="note mb"><b>${PCX.skipped.length} Parent Connect change${PCX.skipped.length>1?'s':''} could not be matched.</b> Add them with “+ New request”.<br>${PCX.skipped.slice(0,6).map(x=>h(x.p.name+' '+(x.p.sec||'')+' · '+x.p.typ+': '+x.p.from+(x.p.to?' → '+x.p.to:'')+' ('+x.why+')')).join('<br>')}</div>`+v;
 };
