@@ -1110,7 +1110,20 @@ const EXAMS=[
   {id:'pbb',name:'Pre Board B',full:'Pre Board B',date:'2026-12-14',cls:[10],clsTxt:'Class 10',q:false,subj:['S.St.','English','Hindi','Maths','Science','IT'],max:(c,n)=>n==='IT'?50:80},
   /* Results already declared in Studybase (Drive folder "Result Data 1-11", file results.js). Read-only here; PA-2 and Pre Boards are untouched. */
   {id:'pa1',name:'PA-1',full:'Periodic Assessment 1',date:'2026-07-01',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,subj:c=>impSubj('pa1',c),max:(c,n)=>impMax('pa1',c,n)},
-  {id:'hye',name:'Half Yearly',full:'Half Yearly Examination',date:'2026-10-01',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,subj:c=>impSubj('hye',c),max:(c,n)=>impMax('hye',c,n)}];
+  {id:'hye',name:'Half Yearly',full:'Half Yearly Examination',date:'2026-10-01',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,subj:c=>impSubj('hye',c),max:(c,n)=>impMax('hye',c,n)},
+  {id:'ctt',name:'Class Tests',full:'Class tests (10 marks)',date:'2026-12-31',cls:[1,2,3,4,5,6,7,8,9,10,11],clsTxt:'Classes 1–11',q:false,imp:true,ct:true,subj:c=>ctSubj(c),max:()=>10}];
+/* Class Tests (29 Dec 2026): Reports only. Each student's 10-mark class tests are averaged per subject for the chosen period (After PA-2 / Before PA-2 / All). Built on this phone from the class-test records; never saved or sent. */
+const CT_CUT='2026-12-10';let _ctK='',_ctS={};
+const ctIn=t=>{const p=U.ctp||'after';return p==='all'||(p==='after'?t.date>CT_CUT:t.date<=CT_CUT)};
+function ctSubj(c){return _ctS[c]||[]}
+function ctLoad(){const T=docs('t').filter(t=>+t.max===10&&t.subj&&t.sec&&ctIn(t)),key=(U.ctp||'after')+'|'+T.length+'|'+T.reduce((m,t)=>Math.max(m,+t.ts||0,(t.lg||[]).length),0)+'|'+Object.keys(ROSTER).length;if(key===_ctK)return;_ctK=key;
+  Object.keys(DB).forEach(k=>{if(DB[k]&&DB[k].ct)delete DB[k]});const X=EXAMS.find(x=>x.id==='ctt'),G={};_ctS={};
+  T.forEach(t=>{(G[t.sec+'|'+t.subj]=G[t.sec+'|'+t.subj]||[]).push(t)});
+  Object.keys(G).forEach(k=>{const [sec,subj]=k.split('|'),L=G[k],c=+sec.slice(0,-1),pth='t/'+X.date+'/'+sec+'/'+X.id+String(subj).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,9),m={};
+    (ROSTER[sec]||[]).forEach((_,i)=>{const r=i+1,v=L.map(t=>t.m&&t.m[r]),n=v.filter(x=>typeof x==='number');if(n.length)m[r]=Math.round(n.reduce((a,b)=>a+b,0)/n.length*100)/100;else if(v.some(x=>x==='A'))m[r]='A'});
+    DB[pth]={p:pth,k:'pa',pa:X.name,sec,date:X.date,subj,item:X.name,ls:X.name,lt:L.length+' test'+(L.length===1?'':'s')+' averaged',max:10,by:'Class tests',ts:0,m,lg:[],imp:1,ct:1,nt:L.length};
+    const S=_ctS[c]=_ctS[c]||[];if(!S.includes(subj))S.push(subj)});
+  Object.keys(_ctS).forEach(c=>{const o=subjectsFor(+c).map(x=>x.n);_ctS[c].sort((a,b)=>(o.indexOf(a)+1||99)-(o.indexOf(b)+1||99))});_dv++}
 /* ---------- PA-1 / Half Yearly: results loaded from results.js into this phone only (never saved or sent to the server) ---------- */
 const IMPR={};let _impK='';
 const nkk=x=>String(x||'').toLowerCase().replace(/[^a-z]/g,''),tkk=x=>String(x||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean);
@@ -1120,7 +1133,7 @@ function impMatch(sh,n){const c=+sh.slice(0,-1),order=[sh].concat(secsOf(c).map(
 function impSubj(id,c){const R=(window.FIS_RESULTS||{})[id]||{},o=[];Object.keys(R).filter(x=>+x.slice(0,-1)===c).sort(secSort).forEach(x=>R[x].cols.forEach(k=>{if(!o.includes(k[0]))o.push(k[0])}));return o}
 function impMax(id,c,n){const R=(window.FIS_RESULTS||{})[id]||{};for(const x of Object.keys(R))if(+x.slice(0,-1)===c){const k=R[x].cols.find(k=>k[0]===n);if(k)return k[1]}return 0}
 function impLoad(){const R=window.FIS_RESULTS;if(!R)return;const key=Object.keys(ROSTER).sort().map(x=>x+':'+(ROSTER[x]||[]).length+':'+((CFG.left||{})[x]||[]).length).join(',');if(key===_impK)return;_impK=key;
-  Object.keys(DB).forEach(k=>{if(DB[k]&&DB[k].imp)delete DB[k]});
+  Object.keys(DB).forEach(k=>{if(DB[k]&&DB[k].imp&&!DB[k].ct)delete DB[k]});
   ['pa1','hye'].forEach(id=>{const X=EXAMS.find(x=>x.id===id),Q=IMPR[id]={un:[],moved:[]};
     Object.keys(R[id]||{}).forEach(sh=>{const S=R[id][sh];S.rows.forEach(r=>{const mt=impMatch(sh,r[0]);if(!mt){Q.un.push({sec:sh,name:r[0]});return}
       if(mt.sec!==sh)Q.moved.push({from:sh,sec:mt.sec,name:r[0]});(Q[mt.sec]=Q[mt.sec]||{})[mt.roll]={tot:r[3],pct:r[4],adm:r[1],nm:r[0],from:sh};
@@ -1167,7 +1180,7 @@ const paV=v=>v==null||v===''?'—':v==='A'?'Absent':fmtN2(v);
 function paWho(d,s){let l=null;if(s==='max')return '';(d&&d.lg||[]).forEach(x=>{if(String(x[0])===String(s))l=x});return l?esc(l[3]||'')+' · '+fDT(l[2]):''}
 function paBar(d,sec){const r=paStat(d,sec),mx=paMx(d,sec);return 'Entered <b>'+(r.k+r.a)+'/'+r.n+'</b> · Absent <b>'+r.a+'</b> · Average <b>'+(r.avg==null?'—':fmtN(r.avg)+'/'+mx+' ('+(r.avg/mx*100).toFixed(0)+'%)')+'</b>'+(r.low?' · <span class="red">60% or below '+r.low+'</span>':'')}
 function paRowWho(d,s){const w=paWho(d,s);return w?'<span class="small muted">'+w+'</span>':''}
-function exChips(){const L=EXAMS.filter(exOn);if(L.length<2)return '';return '<div class="frow"><span class="lab">Exam</span><div class="chips">'+L.map(x=>'<button class="chip sm" data-act="setk" data-k="pax" data-v="'+x.id+'" aria-pressed="'+(x.id===PA.id)+'">'+esc(x.name)+'</button>').join('')+'</div></div>'}
+function exChips(){const L=EXAMS.filter(x=>exOn(x)&&!x.ct);if(L.length<2)return '';return '<div class="frow"><span class="lab">Exam</span><div class="chips">'+L.map(x=>'<button class="chip sm" data-act="setk" data-k="pax" data-v="'+x.id+'" aria-pressed="'+(x.id===PA.id)+'">'+esc(x.name)+'</button>').join('')+'</div></div>'}
 function impNote(){if(!PA.imp)return '';const Q=IMPR[PA.id]||{},un=(Q.un||[]).filter(x=>paOk(x.sec)),mv=(Q.moved||[]).filter(x=>paOk(x.sec));if(!un.length&&!mv.length)return '';
   return '<div class="card small" style="padding:10px 14px">'+(mv.length?'<b>Shown in their present section</b> · '+mv.map(x=>esc(x.name)+' ('+x.from+' → '+x.sec+')').join(', ')+'<br>':'')+(un.length?'<b>Not on the app\'s class list</b> (marks kept in the result sheet only) · '+un.map(x=>esc(x.name)+' ('+x.sec+')').join(', '):'')+'</div>'}
 function viewPA(){
@@ -1415,7 +1428,7 @@ function xPick(k){
   else if(k==='xsc'){const subs=xSubs(cs);if(!XS(U.xsb).some(s=>subs.includes(s))&&subs[0])U.xsb=[subs[0]];h+=clsCh+xChips('Subjects','xsb',subs.map(s=>[s,s]),XS(U.xsb),0)+kRow('Period','xper',[['7','7 days'],['15','15 days'],['30','30 days']],String([7,15,30].includes(+U.xper)?+U.xper:7))+modeRow()+one('Student names','xnm',[['0','Hide'],['1','Show']],U.xnm==='1'?'1':'0')}
   else if(k==='xrd'){h+=clsCh+letCh()+one('Show','xrm',[['sub','Submissions'],['both','Submissions + tests']],U.xrm||'sub')+((U.xrm||'sub')==='both'?one('Tests below minimum','xmin',[['1','1+ test'],['2','2+ tests'],['3','3+ tests']],String(U.xmin||1)):'')}
   else if(k==='xsm'){const selC=XS(U.xcl).map(Number).filter(x=>cAll.includes(x)),CL=selC.length?selC:(cAll.length?[cAll.includes(+U.xc1)?+U.xc1:cAll[0]]:[]),subs=[...new Set(CL.flatMap(cc=>subjectsFor(cc).map(x=>x.n).filter(n=>secsOf(cc).some(l=>xOk(cc+l,n)))))];h+=xChips('Classes','xcl',cAll.map(x=>[x,'Class '+x]),selC.map(String),0)+xChips('Sections','xss',CL.reduce((a,cc)=>a.concat(secsOf(cc).filter(l=>xSecOk(cc+l)).map(l=>cc+l)),[]).map(x=>[x,x]),XS(U.xss).filter(x=>CL.includes(parseInt(x))),1)+(CL.length>1?'<div class="small muted" style="margin:-4px 0 8px">Pick any sections from any class, e.g. 6A, 7B and 8C. With none picked, every section shows.</div>':'')+xChips('Subjects','xsbm',subs.map(s=>[s,s]),XS(U.xsbm).filter(x=>subs.includes(x)),1)+one('Period','xhp',[['7','Last week'],['10','10 days'],['15','15 days'],['30','30 days'],['all','Till date']],U.xhp||'30')+one('Show','xm2',[['sub','Notebook · Assignment · Book'],['test','Tests']],U.xm2||'sub')+one('Students','xdo',[['0','All students'],['1','Only work still due']],U.xdo==='1'?'1':'0')+(U.xm2==='test'?'':one('Resolve','xres',[['0','Off'],['1','On']],U.xres==='1'?'1':'0')+one('Issue date','xiss',[['0','Off'],['1','On']],U.xiss==='1'?'1':'0')+'<div class="small muted" style="margin:-4px 0 8px">Resolve and Issue date change only this screen. The shared picture, PDF and WhatsApp stay the same.</div>')}
-  else if(k==='xer'||k==='xes'||k==='xep'){const EX=EXAMS.filter(x=>x.imp||exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).sort((a,b)=>a.date.localeCompare(b.date));h+=one('Exam','pax',EX.map(x=>[x.id,x.name]),PA.id);
+  else if(k==='xer'||k==='xes'||k==='xep'){const EX=EXAMS.filter(x=>x.imp||exOn(x)||Object.values(DB).some(d=>d&&d.k==='pa'&&d.pa===x.name)).sort((a,b)=>a.date.localeCompare(b.date));h+=one('Exam','pax',EX.map(x=>[x.id,x.ct?'Class Tests (10 marks)':x.name]),PA.id);if(PA.ct)h+=one('Class tests','ctp',[['after','After PA-2 (from 11 Dec)'],['before','Before PA-2'],['all','All']],U.ctp||'after');
     const c2=segClasses(U.seg).filter(x=>PA.cls.includes(x)&&secsOf(x).some(l=>paOk(x+l)));
     if(k==='xes'){const CL=XS(U.xcl).map(Number).filter(x=>c2.includes(x)),CC=CL.length?CL:c2.slice(0,1);h+=xChips('Classes','xcl',c2.map(x=>[String(x),'Class '+x]),XS(U.xcl).filter(x=>c2.includes(+x)),0)+xChips('Sections','xss',CC.flatMap(cc=>secsOf(cc).map(l=>cc+l)).filter(x=>paOk(x)).map(x=>[x,x]),XS(U.xss).filter(x=>CC.includes(parseInt(x))),1);
       const SB=[...new Set(CC.flatMap(cc=>paSubj(cc)))];h+=xChips('Subjects','xesb',SB.map(n=>[n,n]),XS(U.xesb).filter(n=>SB.includes(n)),1)+one('Students','xstd',[['0','Summary only'],['1','With student marks']],U.xstd==='1'?'1':'0')}
@@ -1895,7 +1908,7 @@ function rosCard(){
 function adminTools(){
   const secs=Object.keys(ROSTER).sort(secSort),so=c=>secs.map(x=>'<option'+(x===c?' selected':'')+'>'+x+'</option>').join(''),L=CFG.left||{};
   const lf=U.lfs&&ROSTER[U.lfs]?U.lfs:secs[0];
-  let h='<div class="card"><h3>Exam marks entry</h3><div class="small muted" style="margin-bottom:8px">Temporary. Closing an exam hides its entry for everyone; its marks stay in Reports.</div>'+EXAMS.map(x=>'<div style="margin:6px 0"><b>'+esc(x.name)+'</b> <span class="small muted">('+x.clsTxt+')</span> · <span class="small">'+(exOn(x)?'open':'closed')+'</span> <button class="btn sm" data-act="patog" data-x="'+x.id+'">'+(exOn(x)?'Close':'Reopen')+'</button></div>').join('')+'</div>'+dataCard()+rosCard()+'<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
+  let h='<div class="card"><h3>Exam marks entry</h3><div class="small muted" style="margin-bottom:8px">Temporary. Closing an exam hides its entry for everyone; its marks stay in Reports.</div>'+EXAMS.filter(x=>!x.ct).map(x=>'<div style="margin:6px 0"><b>'+esc(x.name)+'</b> <span class="small muted">('+x.clsTxt+')</span> · <span class="small">'+(exOn(x)?'open':'closed')+'</span> <button class="btn sm" data-act="patog" data-x="'+x.id+'">'+(exOn(x)?'Close':'Reopen')+'</button></div>').join('')+'</div>'+dataCard()+rosCard()+'<div class="card"><h3>Block out a student (left school)</h3><div class="small muted" style="margin-bottom:8px">Hidden everywhere: names, old and new records, totals and %. Roll numbers do not change. Records stay in the backend.</div><div class="row"><select data-act="xsel" data-k="lfs" style="padding:8px;border:1px solid var(--line);border-radius:10px">'+so(lf)+'</select><select id="lfr" style="padding:8px;border:1px solid var(--line);border-radius:10px;max-width:60%">'+rolls(lf).map(r=>'<option value="'+r+'">'+r+'. '+esc(nameOf(lf,r))+'</option>').join('')+'</select><button class="btn sm" data-act="lfadd">Block out</button></div>';
   const bl=[];Object.keys(L).sort(secSort).forEach(sec=>(L[sec]||[]).forEach(r=>bl.push([sec,r])));
   h+=bl.length?'<div style="margin-top:10px">'+bl.map(x=>'<div class="eh" style="padding:6px 0;border-top:1px solid var(--line)"><span>'+x[0]+' · '+x[1]+'. '+esc(nameOf(x[0],x[1]))+'</span><button class="btn ghost sm" data-act="lfdel" data-sec="'+x[0]+'" data-s="'+x[1]+'">Restore</button></div>').join('')+'</div>':'<div class="small muted" style="margin-top:8px">Nobody is blocked out.</div>';
   h+='</div>';
@@ -1957,7 +1970,7 @@ function loadSeedDocs(){if(!SEED_DOCS||lsGet('real2',0))return;try{Object.keys(D
 if(!API_URL){loadSeedDocs()}
 /* sample data is no longer loaded automatically; real records come from the server */
 /* ---------- render / events ---------- */
-const NAVK=['xesb','xstd','xpcr','xpmn','xiss','xss','tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','xtch','xit','xall','xres','pax','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
+const NAVK=['ctp','xesb','xstd','xpcr','xpmn','xiss','xss','tab','dsub','dmode','pview','rep','cls','sec','seg','subj','scope','per','dept','ditem','dsubj','fcode','fitem','fsub','mentor','rs','ri','dsubs','rsa','ria','fview','fkind','ckc','cks','cksub','ckit','ckper','lview','rlast','lrule','rord','csitem','dits','dpst','rview','xv','xcl','xsl','xsb','xsb1','xc1','xtch','xmode','xper','xnm','xsbm','xhp','xdo','xtch','xit','xall','xres','pax','pac','pas','pasub','xrm','xmin','xmin2','xm2','xn','xn2','xdate'];
 function snapNav(){const o={y:window.scrollY};NAVK.forEach(k=>o[k]=U[k]);return o}
 function backOne(){
   if(U.stu){U.stu=null;return}
@@ -1984,7 +1997,7 @@ addEventListener('popstate',e=>{
   hDepth=t;backOne();render();
 });
 function render(){
-  try{impLoad()}catch(e){console.warn(e)}setEx(U.pax);
+  try{impLoad()}catch(e){console.warn(e)}setEx(U.pax);if(PA.ct&&!(U.tab==='rep'&&['xer','xes','xep'].includes(U.xv)))setEx('pa2');if(PA.ct)try{ctLoad()}catch(e){console.warn(e)}
   chrome();const v=$('view');document.body.classList.toggle('marking',!!U.open);
   v.innerHTML=U.tab==='check'?viewCheck():U.tab==='dash'?viewDash():U.tab==='rep'?viewRep():U.tab==='rec'?viewRec():U.tab==='stu'?viewStu():U.tab==='men'?viewMen():U.tab==='pa'?viewPA():viewSet();renderSheet();
   saveUI();syncHistory();
