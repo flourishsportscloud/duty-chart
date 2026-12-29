@@ -1,6 +1,7 @@
 try{const _q=new URLSearchParams(location.search+'&'+location.hash.replace(/^#\/?/,''));if(_q.get('box')==='1')location.hash='view=dlv'}catch(e){}
 const DL=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#\/?/,''));const g=k=>h.get(k)||q.get(k);return {v:g('view'),emb:g('embed')==='1',cl:String(g('class')||'').trim()}})();   // deep link from Class Desk, read before the app rewrites the address
 /* ---------- safety net: friendly message + server log for any unexpected error ---------- */
+function clog(m){try{if(window.FIS_CALL)window.FIS_CALL('clientlog',[String(m).slice(0,500),'info',''],{}).catch(()=>{})}catch(e){}}
 let ERRN=0;function onAppError(m){if(ERRN++>20)return;try{console.error(m)}catch(e){}
   try{if(ERRN<4&&!window.FIS&&typeof toast==='function')toast('Something went wrong on this screen. Your entries are safe – try again.')}catch(e){}
   try{if(window.FIS_CALL)window.FIS_CALL('clientlog',[String(m).slice(0,500),(typeof S!=='undefined'&&S.view)||'',String(navigator.userAgent).slice(0,120)]).catch(()=>{})}catch(e){}}
@@ -168,7 +169,10 @@ const GAS=(()=>{
   async function flush(){
     while(outbox.length){const o=outbox[0];inflight=o;status();
       let op=o.op,args;
-      if(op==='set'&&'base' in o&&!noPatch){const d=diff(o.base||{},o.v);if(!d){drop(o);inflight=null;continue}op='patch';args=[o.p,d,o.id]}
+      if(op==='set'&&'base' in o&&!noPatch){const d=diff(o.base||{},o.v);if(!d){drop(o);inflight=null;continue}
+        /* 29 Dec: a regular list (stay back / walk) is changed one child at a time. A write that would remove many children at once comes from a phone whose copy was out of date – keep the children, apply only the additions. */
+        if(/^config\/(sbRegular|walkRegular)$/.test(o.p)&&d.o&&d.o.kids&&d.o.kids.d&&d.o.kids.d.length>3){try{clog('Blocked mass removal from '+o.p+': '+d.o.kids.d.length+' children')}catch(e){}delete d.o.kids.d;if(!d.o.kids.s&&!d.o.kids.o)delete d.o.kids;if(!Object.keys(d.o).length)delete d.o}
+        op='patch';args=[o.p,d,o.id]}
       else args=op==='set'?[o.p,o.v,o.id]:[o.p];
       try{const r=await call(op,args);offline=false;failN=0;clock(r);savedAt=Date.now();
         const newer=outbox.some(x=>x!==o&&x.p===o.p);
@@ -205,6 +209,8 @@ const GAS=(()=>{
     saveBox();persistLater();fireNow();status();pull();return Promise.resolve()}
   return {
     pendingCount:()=>outbox.length,
+    configRead:()=>loaded.has('config'),
+    configLoaded:()=>loaded.has('config')&&!outbox.some(o=>o.p.startsWith('config/')),
     collection(path){return {
       onSnapshot(cb){const sub={fire(){cb(colSnap(path))}};subs.add(sub);sub.fire();ensure([dayOf(path+'/')]);return()=>subs.delete(sub)},
       async get(){await ensure([dayOf(path+'/')]);return colSnap(path)}}},
@@ -230,7 +236,7 @@ function subscribeDate(){
 }
 function subscribeConfig(){
   store.subDoc('config/alloc',o=>{S.alloc=(o&&o.map)||{};render()});
-  store.subDoc('config/sbRegular',o=>{S.sbReg=(o&&o.kids)||{};render()});
+  store.subDoc('config/sbRegular',o=>{S.sbReg=(o&&o.kids)||{};render();sbRegRestore(o)});
   store.subDoc('config/walkRegular',o=>{S.walkReg=(o&&o.kids)||{};render()});
   store.subDoc('config/settings',o=>{S.settings=o||{};if(o)S.settingsLoaded=true;S.lateAfter=(o&&o.lateAfter)||'08:00';S.lateAfterPP=(o&&o.lateAfterPP)||'09:00';
     const nl=(o&&o.left)?o.left:LEFT_DEFAULT;const back=Object.keys(LEFT).some(id=>!nl[id]);LEFT=Object.assign({},nl);applyLeft(LEFT);
@@ -385,6 +391,14 @@ function renderToday(list){
   $('dashNote').textContent='Tap a vehicle for the child-wise IN / OUT sheet. Going = Present in school − Leaving early − Going by walk − Stay back.';
   $('dashExtra').classList.remove('hide');
   $('dashExtra').innerHTML=(errs.length?'<div class="row"><h2 style="margin:0">⚠ Departure errors</h2><button class="btn ghost sm" id="berrDayCp">Copy day-wise message</button><button class="btn sm" id="berrDayWa">Send to WhatsApp</button></div><div class="tw" style="max-height:none"><table><tr><th>Vehicle</th><th>Error</th><th>Child</th><th>Remark</th><th>By / time</th></tr>'+errs.map(([v,it])=>'<tr><td><b>'+esc(v.l)+'</b></td><td><span class="tag t-A">'+esc(it.type)+'</span></td><td class="l">'+(it.kid&&KID[it.kid]?esc(KID[it.kid].name)+' <span class="muted">'+esc(KID[it.kid].cls)+'</span>':'')+'</td><td class="l">'+esc(it.rem||'')+'</td><td>'+esc(it.by||'')+' '+esc(it.time||'')+'</td></tr>').join('')+'</table></div>':'')+morningNames(list)}
+
+/* 29 Dec 2026, 12:54 pm: one save removed 197 children from the regular stay back list (a phone with an out-of-date copy).
+   Put them back once, after this phone has read the latest list from the server. Children added since stay; ids only, no names. */
+const SBREG_LOST=["A1-2","A1-4","A1-5","A1-7","A13-1","A13-2","A13-3","A13-4","A14-4","A16-12","A16-3","A16-4","A2-1","A2-10","A2-11","A2-2","A2-3","A2-4","A2-5","A2-6","A2-7","A2-8","A2-9","A3-1","A4-1","A4-3","A5-5","A5-7","A6-1","A6-2","A6-3","A6-4","A6-5","A7-1","A7-2","A8-11","A8-4","A8-6","A8-8","A8-9","B1-11","B1-12","B1-17","B1-20","B1-5","B1-7","B10-1","B10-13","B10-17","B10-23","B10-26","B10-27","B11-2","B11-7","B12-3","B12-9","B14-11","B14-6","B14-9","B2-14","B2-15","B2-8","B2-9","B3-19","B3-24","B3-7","B34-15","B4-11","B4-14","B4-2","B4-25","B4-6","B5-16","B5-25","B5-5","B5-6","B8-1","B8-14","B8-16","B8-19","B8-4","B8-6","B8-9","V17-12","V17-6","V18-1","V18-3","V19-1","V19-7","V19-8","V19-9","V20-12","V20-6","V24-2","V28-4","V31-5","V33-5","V33-6","V33-7","V35-10","V35-8","V36-12","W-10","W-101","W-103","W-106","W-109","W-111","W-114","W-121","W-124","W-126","W-140","W-144","W-153","W-156","W-16","W-163","W-166","W-168","W-17","W-173","W-180","W-20","W-212","W-215","W-219","W-222","W-223","W-224","W-226","W-227","W-23","W-232","W-233","W-242","W-243","W-244","W-40","W-44","W-49","W-52","W-56","W-62","W-64","W-67","W-68","W-8","W-82","W-83","W-84","W-86","W-87","W-92","W-99","V18-6","V18-7","V18-8","B2-4","A1-6","W-209","W-13","W-185","W-184","W-162","B34-3","V25-10","B14-16","B4-21","V33-4","B5-3","A1-14","V38-4","B1-2","W-50","B12-11","V37-5","B5-21","W-136","B5-8","B6-13","B13-2","W-248","B5-20","B3-6","V38-12","B34-11","W-43","A8-5","B14-5","B8-15","B14-15","W-143","B3-26","V33-3","W-115","B16-12"];
+let sbRestoreT=null;
+function sbRegRestore(o){if(!o||o.fix1229||sbRestoreT||!DB||!DB.configLoaded)return;sbRestoreT=setTimeout(()=>{sbRestoreT=null;
+  if(!DB.configLoaded()||!navigator.onLine){return}const cur=(S._sbRegDoc=o);const kids=Object.assign({},cur.kids||{});const miss=SBREG_LOST.filter(id=>!kids[id]&&KID[id]);
+  if(cur.fix1229)return;miss.forEach(id=>kids[id]=true);store.set('config/sbRegular',Object.assign({},cur,{kids,fix1229:miss.length||1,ts:Date.now()}));if(miss.length)clog('Restored '+miss.length+' children to the regular stay back list')},8000)}
 
 let RB=0,RP=false,lastTouch=0;
 function uiBusy(){const m=$('modalRoot');const a=document.activeElement;const typing=!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='button'&&a.type!=='checkbox'&&a.type!=='radio');
@@ -2541,7 +2555,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.sbsave){if(needBy('sbBy'))return;await saveSBClass(t.dataset.sbsave);render();return}
   if(t.dataset.sbcancel){delete (S.sbDraft||{})[t.dataset.sbcancel];render();return}
   if(t.dataset.dclr){if(needBy('gateBy'))return;const [id,v]=t.dataset.dclr.split('|');await setDaySB(id,v==='1',$('gateBy').value);toast(KID[id].name+(v==='1'?' – staying (confirmed)':' – not staying (confirmed)'));return}
-  if(t.dataset.sbreg){if(needBy('sbBy'))return;const id=t.dataset.sbreg;const kids=Object.assign({},S.sbReg);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/sbRegular',{kids,by:$('sbBy').value,ts:Date.now()});return}
+  if(t.dataset.sbreg){if(needBy('sbBy'))return;if(DB&&DB.configRead&&!DB.configRead()){toast('The regular list is still loading – try again in a few seconds');return}const id=t.dataset.sbreg;const kids=Object.assign({},S.sbReg);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/sbRegular',{kids,by:$('sbBy').value,ts:Date.now()});return}
   if(t.dataset.wreg){const id=t.dataset.wreg;const kids=Object.assign({},S.walkReg);if(kids[id])delete kids[id];else kids[id]=true;await store.set('config/walkRegular',{kids,ts:Date.now()});toast(KID[id].name+(kids[id]?' added to':' removed from')+' special list');renderFO();return}
   if(t.dataset.veh){modalVeh=t.dataset.veh;renderModal();return}
   if(t.id==='mx'||t.id==='mbg'&&e.target.id==='mbg'){modalVeh=null;$('modalRoot').innerHTML='';return}
@@ -2570,6 +2584,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='sbMode'){render()}
   if(t.id==='exPick'&&t.value){const k=KID[t.value];const x='x'+Date.now().toString(36);mDraft.extra[x]={name:k.name,cls:k.cls,from:VBY[k.v].l,id:k.id};draft[x]='P';renderDutyVeh();return}
   if(t.id==='sbAdd'&&t.value){if(needBy('sbBy')){t.value='';return}const id=t.value,sg=seg(KID[id].cls);S.sbDraft=S.sbDraft||{};(S.sbDraft[sg]=S.sbDraft[sg]||{})[id]=true;toast(KID[id].name+' added – press Save for the class');render()}
+  if(t.id==='sbAddReg'&&t.value&&DB&&DB.configRead&&!DB.configRead()){toast('The regular list is still loading – try again in a few seconds');t.value='';return}
   if(t.id==='sbAddReg'&&t.value){const id=t.value;const kids=Object.assign({},S.sbReg);kids[id]=true;await store.set('config/sbRegular',{kids,by:$('sbBy').value,ts:Date.now()});toast(KID[id].name+' added to the regular stayback list')}
   if(t.id==='sbBy'){LS.set('sbBy',t.value);render()}
   if(t.id==='lateBy'){LS.set('lateBy',t.value)}
