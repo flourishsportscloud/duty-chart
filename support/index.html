@@ -721,6 +721,14 @@ tr.sel td{background:var(--soft)}
 .tdbig{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:10px}.tdbig img.tdb{width:100%;height:150px;object-fit:cover;border-radius:10px;margin:0}
 .tdweek{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.tdweek div{background:var(--soft);border-radius:8px;padding:6px 2px;text-align:center;font-size:13px}.tdweek div b{display:block;font-size:11px;color:var(--mute)}.tdweek .on{background:var(--okbg);color:var(--ok)}.tdweek .no{background:var(--badbg);color:var(--bad)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tdt.d{background:#14382a;color:#9ff0c4}:root:not([data-theme="light"]) .tdt.n{background:#431b18;color:#ffb3ab}:root:not([data-theme="light"]) .tdt.p{background:#3d2c10;color:#f6d59a}}
+.grks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.grks.s{grid-template-columns:repeat(3,1fr);margin:8px 0}
+.grk{background:#f4f6fa;border-radius:10px;padding:7px 8px;text-align:center}.grk b{display:block;font:800 17px Inter,sans-serif;color:var(--navy)}.grk small{font-size:11px;color:var(--mute)}
+.grk.bad{background:var(--badbg)}.grk.bad b{color:var(--bad)}
+.grc{border-left:5px solid var(--ok)}.grc.bad{border-left-color:var(--bad)}.grc.off{border-left-color:#c8ced8;opacity:.85}
+.grl{margin:6px 0 0;padding-left:18px}.grl li{margin:3px 0;font-size:13.5px}.grl li.b{color:var(--bad);font-weight:600}
+.grs{border-top:1px solid #eef1f5;padding:8px 0}.grs:first-of-type{border-top:0}
+.grv{display:flex;gap:8px;overflow-x:auto;margin-top:8px;padding-bottom:4px}.grvi{flex:0 0 150px;background:#f7f9fc;border-radius:10px;padding:6px}.grvi.bad{background:var(--badbg)}.grvi .th{width:44px;height:44px;margin:4px 4px 0 0}
+.grt{border-collapse:collapse;width:100%;font-size:12px}.grt th,.grt td{border:1px solid #e5e9f0;padding:4px;text-align:center;white-space:nowrap}.grt td:first-child{text-align:left}.grt td.g{background:var(--okbg)}.grt td.w{background:var(--warnbg)}.grt td.b{background:var(--badbg)}
 </style>
 </head>
 <body>
@@ -2428,12 +2436,94 @@ function rTeams(){
   h+=extraTable(t,false);
   return h;
 }
+/* ---------- Guard review: what a manager checks for every guard and every supervisor, from In / Out and visit photos ---------- */
+const GR_EVERY=60,GR_CUTS=['15:00','17:00'];
+const grT=m=>{m=Math.max(0,Math.round(m));return pad(Math.floor(m/60))+':'+pad(m%60)};
+const grPh=v=>(v.phs&&v.phs.length?v.phs.length:(v.ph?1:0));
+function grGuard(p,d){
+  const ap=aStaff().find(x=>x.sp&&x.sp.id===p.id),s=ap?astat(d,ap):null,r=s?s.r:{},tm=tmOf(p),night=p.shift==='Night',isT=d===today();
+  const vs=Object.values(D.visits).filter(v=>isVis(v)&&v.date===d&&v.pid===p.id&&v.t).sort((a,b)=>a.t.localeCompare(b.t));
+  const o={p,s,r,tm,night,vs,photos:vs.reduce((a,v)=>a+grPh(v),0),miss:[],gap:0,gapAt:'',last:vs.length?vs[vs.length-1].t:'',first:vs.length?vs[0].t:'',notes:[],flags:{},sups:{}};
+  vs.forEach(v=>{const n=v.by||'?';o.sups[n]=(o.sups[n]||0)+1});
+  const F=(k,v)=>{(o.flags[k]=o.flags[k]||[]).push(v)};
+  vs.forEach(v=>{const f=v.f||{};if(f.phone==='Yes')F('mobile',v);if(f.doing==='Sitting idle')F('idle',v);if(f.doing==='Sleeping')F('sleep',v);if(f.doing==='Talking')F('talk',v);
+    if(f.where==='Not at post')F('post',v);if(f.posture&&/Leaning/.test(f.posture))F('posture',v);if(f.posture==='Sitting')F('sit',v);if(f.uniform==='No')F('uni',v)});
+  o.grm=vs.filter(v=>(v.f&&v.f.where==='Guard room')||/guard\s*room/i.test((v.remark||'')+' '+(v.area||'')));
+  o.present=!!r.in||(!s||s.k==='notin'||s.k==='nomark')&&vs.length>0;
+  if(s&&(s.k==='absent'||s.k==='leave')){o.off=s.l;return o}
+  if(!r.in&&!vs.length){o.off=s?s.l:'Not marked';return o}
+  if(night){o.win=null;return o}
+  let st=mins(r.in||tm.in),en=mins(r.out||tm.out);if(isT)en=Math.min(en,mins(hhmm()));o.win=[st,en];
+  for(let h=Math.floor(st/60);h*60<en;h++){const a=Math.max(st,h*60),b=Math.min(en,h*60+60);if(b-a<40)continue;if(!vs.some(v=>mins(v.t)>=h*60&&mins(v.t)<h*60+60))o.miss.push([h*60,h*60+60])}
+  const pts=[st].concat(vs.map(v=>mins(v.t)).filter(x=>x>=st&&x<=en)).concat([en]);
+  for(let i=1;i<pts.length;i++)if(pts[i]-pts[i-1]>o.gap){o.gap=pts[i]-pts[i-1];o.gapAt=t12(grT(pts[i-1]))+' to '+t12(grT(pts[i]))}
+  o.after=GR_CUTS.filter(c=>en>mins(c)+30&&(!o.last||mins(o.last)<mins(c)));
+  return o}
+function grNotes(o){
+  const L=[],bad=(t)=>L.push([1,t]),ok=(t)=>L.push([0,t]),n=k=>(o.flags[k]||[]).length,ts=k=>(o.flags[k]||[]).map(v=>t12(v.t)).join(', ');
+  if(o.off)return [[0,o.off]];
+  if(o.s&&o.s.late)bad('Came in late: '+t12(o.r.in)+' (due '+t12(o.tm.in)+').');
+  if(o.s&&o.s.early)bad('Left early: '+t12(o.r.out)+' (due '+t12(o.tm.out)+').');
+  if(!o.r.in)bad('No check-in marked.');else if(!o.r.out&&o.p&&o.win&&o.win[1]>=mins(o.tm.out)&&o.vs.length)bad('No check-out marked.');
+  if(o.s&&o.s.noUni)bad('Not in uniform at check-in.');
+  if(n('mobile'))bad('Found using mobile '+n('mobile')+' time'+(n('mobile')>1?'s':'')+' ('+ts('mobile')+').');
+  if(n('sleep'))bad('Found sleeping '+n('sleep')+'× ('+ts('sleep')+').');
+  if(n('idle'))bad('Found sitting idle '+n('idle')+'× ('+ts('idle')+').');
+  if(n('post'))bad('Not at post '+n('post')+'× ('+ts('post')+').');
+  if(n('posture'))bad('Leaning or slouching '+n('posture')+'×.');
+  if(n('talk'))bad('Found talking '+n('talk')+'×.');
+  if(n('uni'))bad('Out of uniform on a round '+n('uni')+'×.');
+  if(o.night)L.push([0,'Night guard: hourly round rule not applied. '+o.vs.length+' visit'+(o.vs.length===1?'':'s')+'.']);
+  else{
+    if(!o.vs.length)bad('No supervisor visit at all.');
+    if(o.miss.length)bad('Hourly round missed in '+o.miss.length+' hour'+(o.miss.length>1?'s':'')+': '+o.miss.slice(0,6).map(x=>h12(x[0]/60)+'–'+h12(x[1]/60)).join(', ')+(o.miss.length>6?' …':'')+'.');
+    if(o.gap>GR_EVERY)bad('Longest gap without a visit: '+adur(o.gap)+' ('+o.gapAt+').');
+    o.after.forEach(c=>bad('Not seen after '+t12(c).replace(':00','')+(o.last?' (last visit '+t12(o.last)+').':'.')));
+  }
+  const wp=o.vs.filter(v=>grPh(v)).length;if(o.vs.length&&wp<o.vs.length)bad('Photo on only '+wp+' of '+o.vs.length+' visits ('+o.photos+' photo'+(o.photos===1?'':'s')+' in all).');
+  if(!o.grm.length&&o.vs.length)bad('Guard room not observed (mobile kept away, register, CCTV, keys).');
+  if(!L.some(x=>x[0]))ok('No problem found today.');
+  return L}
+function grSup(list,d){
+  const S2={};list.forEach(o=>o.vs.forEach(v=>{const n=v.by||'Unknown';const x=S2[n]=S2[n]||{n,vs:[],g:{},ph:0,fl:{}};x.vs.push(v);x.g[o.p.id]=1;x.ph+=grPh(v);badList(v).forEach(b=>x.fl[b]=(x.fl[b]||0)+1)}));
+  return Object.values(S2).map(x=>{x.vs.sort((a,b)=>a.t.localeCompare(b.t));x.first=x.vs[0].t;x.last=x.vs[x.vs.length-1].t;
+    x.hrs={};x.vs.forEach(v=>x.hrs[v.t.slice(0,2)]=1);return x}).sort((a,b)=>b.vs.length-a.vs.length)}
+function repGuard(d){
+  const ps=people('guard');if(!ps.length)return '<div class="card hint">No guards in the staff list.</div>';
+  const L=ps.map(p=>grGuard(p,d)),on=L.filter(o=>!o.off),isT=d===today();
+  const tot={v:0,ph:0,miss:0,mob:0,late:0};on.forEach(o=>{tot.v+=o.vs.length;tot.ph+=o.photos;tot.miss+=o.miss.length;tot.mob+=(o.flags.mobile||[]).length;if(o.s&&o.s.late)tot.late++});
+  const kc=(n,l,b)=>`<div class="grk ${b&&n?'bad':''}"><b>${n}</b><small>${l}</small></div>`;
+  let h=`<div class="card grhd"><b>Guard review · ${fmtD(d)}</b><p class="hint" style="margin:4px 0 8px">Rule: a supervisor sees every day guard at least once an hour, with a photo, and checks the guard room. ${isT?'Counted up to now.':''}</p>
+   <div class="grks">${kc(on.length,'on duty')}${kc(tot.v,'visits')}${kc(tot.ph,'photos')}${kc(tot.miss,'hours missed',1)}${kc(tot.mob,'mobile found',1)}${kc(tot.late,'late in',1)}</div></div>`;
+  /* supervisors */
+  const SU=grSup(on,d),hrsAll=[];on.forEach(o=>o.miss.forEach(m=>hrsAll.push(m[0])));
+  h+=`<div class="card"><b>Supervisors</b>`+(SU.length?SU.map(x=>{const fl=Object.keys(x.fl);const g=[];
+      if(x.vs.length<on.length*2)g.push('Too few rounds: '+x.vs.length+' visits for '+on.length+' guard'+(on.length>1?'s':'')+'.');
+      if(x.ph<x.vs.length)g.push('Photos on '+x.ph+' of '+x.vs.length+' visits. Take a photo on every round.');
+      if(mins(x.last)<mins('15:00')&&(!isT||mins(hhmm())>mins('15:30')))g.push('No guard round after '+t12(x.last)+'.');
+      if(fl.length)g.push('Train the guards on: '+fl.map(k=>k+' ('+x.fl[k]+')').join(', ')+'.');
+      else g.push('No problems recorded. Check the remarks are real observations.');
+      return `<div class="grs"><div class="row" style="justify-content:space-between"><b>${esc(x.n)}</b><small class="hint">${x.vs.length} visits · ${Object.keys(x.g).length} guards · ${x.ph} photos · ${t12(x.first)}–${t12(x.last)}</small></div><ul class="grl">${g.map(t=>'<li>'+esc(t)+'</li>').join('')}</ul></div>`}).join(''):'<p class="hint">No supervisor visited a guard on this day.</p>')+`</div>`;
+  /* each guard */
+  L.forEach(o=>{const N=grNotes(o),nb=N.filter(x=>x[0]).length,p=o.p;
+    h+=`<div class="card grc ${o.off?'off':nb?'bad':'ok'}"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b>🛡️ ${esc(p.name)}</b><div class="hint">${p.shift==='Night'?'Night · ':''}${o.r.in?'In '+t12(o.r.in):'In –'} · ${o.r.out?'Out '+t12(o.r.out):'Out –'} · due ${t12(o.tm.in)}–${t12(o.tm.out)}</div></div><span class="tag ${o.off?'':nb?'bad':'ok'}">${o.off?esc(o.off):nb?nb+' to discuss':'OK'}</span></div>`;
+    if(!o.off)h+=`<div class="grks s">${kc(o.vs.length,'visits')}${kc(o.photos,'photos')}${o.night?'':kc(o.miss.length,'hours missed',1)}${kc(o.gap?adur(o.gap):'–','longest gap')}${kc(o.last?t12(o.last):'–','last seen')}${kc((o.flags.mobile||[]).length,'mobile',1)}</div>`;
+    h+=`<ul class="grl">${N.map(x=>`<li class="${x[0]?'b':''}">${esc(x[1])}</li>`).join('')}</ul>`;
+    if(o.vs.length)h+=`<div class="grv">${o.vs.map(v=>{const bl=badList(v);const ids=v.phs&&v.phs.length?v.phs.map(x=>x&&x.id||x):(v.ph?[v.ph]:[]);return `<div class="grvi ${bl.length?'bad':''}"><small><b>${t12(v.t)}</b> · ${esc(fnm({name:v.by||''}))}${v.f&&v.f.where?' · '+esc(v.f.where):''}${bl.length?' · <b>'+esc(bl.join(', '))+'</b>':''}</small>${ids.slice(0,3).map(id=>img(id,'s')).join('')}${v.remark?`<div class="hint">${esc(v.remark)}</div>`:''}</div>`}).join('')}</div>`;
+    h+=`</div>`});
+  /* last 7 days */
+  const days=[];for(let i=6;i>=0;i--)days.push(shiftD(d,-i));
+  h+=`<div class="card"><b>Last 7 days · each guard</b><div class="tw"><table class="grt"><thead><tr><th>Guard</th>${days.map(x=>`<th>${x.slice(8)}</th>`).join('')}</tr></thead><tbody>`+ps.map(p=>`<tr><td>${fnm(p)}</td>`+days.map(x=>{const o=grGuard(p,x);if(o.off)return `<td class="hint">${/leave/i.test(o.off)?'L':/absent/i.test(o.off)?'A':'–'}</td>`;const nb=grNotes(o).filter(z=>z[0]).length,m=(o.flags.mobile||[]).length;
+      return `<td class="${nb>2?'b':nb?'w':'g'}" title="${o.vs.length} visits, ${o.miss.length} hours missed, ${m} mobile">${o.vs.length}v${o.miss.length?' · '+o.miss.length+'m':''}${m?' · 📱'+m:''}${o.s&&o.s.late?' · L':''}</td>`}).join('')+`</tr>`).join('')+`</tbody></table></div><p class="hint" style="margin:6px 0 0">v = visits · m = hours with no visit · 📱 = mobile found · L = late in · A = absent</p></div>`;
+  return h}
+
 function rDash(){
   const d=S.date,F=dayFacts(d),v=DS.v||'today';
-  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today by team'],['rounds','Supervisor rounds'],['log','Visit log'],['week','Last 7 days'],['sups','Supervisors'],['sun','Sundays']];
+  const TABS=[['today',S.rf?'By team · '+rDays().length+' days':'Today by team'],['guard','Guard review'],['rounds','Supervisor rounds'],['log','Visit log'],['week','Last 7 days'],['sups','Supervisors'],['sun','Sundays']];
   let h=dateBar()+`<div class="chips">${TABS.map(x=>`<button class="${v===x[0]?'on':''}" data-act="ds-v" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
   const T=GK.filter(g=>people(g).length).map(g=>teamFacts(F,g,d));
   if(v==='today')h+=S.rf?repWeek(S.rt,rDays()):repToday(F,T,d);
+  else if(v==='guard')h+=repGuard(d);
   else if(v==='rounds')h+=repRounds(F,T,d);
   else if(v==='log')h+=repLog(T,d);
   else if(v==='week')h+=repWeek(d);
