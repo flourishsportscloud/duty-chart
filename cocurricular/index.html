@@ -6639,7 +6639,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
    when it is denied, nothing changes. Every change is kept in S.chg and shown in the child's profile. Read only: nothing is written back to the Feedback sheet.
    Rows approved before PC_FROM are history only (the lists already hold them), they are never applied again. */
 const PC_FROM='2026-12-11';
-const PC_OK=/approv|done|complet|clos|accept|process|applied|✓|yes/i, PC_NO=/not\s*approv|den(y|ied)|reject|declin|cancel|refus|no$/i;
+const PC_OK=/approv|allow|done|complet|clos|accept|process|applied|✓|yes/i, PC_NO=/not\s*approv|not\s*allow|disallow|den(y|ied)|reject|declin|cancel|refus|no$/i;
 function pcStatus(x){x=String(x||'').trim();if(!x)return'pending';if(PC_NO.test(x))return'no';if(PC_OK.test(x))return'ok';return'pending'}
 function pcActId(name){
  name=String(name||'').trim();if(!name||/^[-–—]+$/.test(name))return'';
@@ -6711,6 +6711,50 @@ function pcSync(){
  const go=()=>{try{if(typeof SYNC!=='undefined'&&SYNC.tok&&!document.hidden)cmpFetch(false)}catch(e){}};
  setInterval(go,120000);setTimeout(go,9000);
 })();
+
+/* ===== 29 Dec 2026: decisions made in Parent Connect =====
+   Since late November parents' change requests are typed straight into Parent Connect (the Changes sheet stopped on 3 Dec).
+   Administration now marks each one there as a remark: "Allowed · Activity · Switch · Yoga to Taekwondo" (or Academy / Join / Leave).
+   Those remarks come with the Feedback rows (row[8]); each decision is turned into a Changes-style row so the code above applies it
+   exactly as before: Allowed = the child is moved in enrolment, class list and attendance from that day; Not allowed = nothing changes.
+   PC_SEED holds the changes the Director listed on 29 Dec 2026 (already allowed), applied once like the others. */
+const PC_DEC=/^(Allowed|Not allowed)\s*·\s*(Activity|Academy)\s*·\s*(Switch|Join|Leave)\s*·\s*(.+)$/;
+function pcDecRow(row){
+ const id=String(row&&row[0]||'');if(!id||id.charAt(0)==='C')return row;
+ const rem=Array.isArray(row[8])?row[8]:[];let hit=null;
+ for(let k=rem.length-1;k>=0;k--){const m=PC_DEC.exec(String(rem[k]&&rem[k].t||'').trim());if(m){hit={m,at:rem[k].at||0};break}}
+ if(!hit)return row;
+ const m=hit.m,kind=m[3],sp=m[4].split(/\s+to\s+/),d=hit.at?new Date(hit.at):null;
+ const day=d&&!isNaN(d)?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):String(row[1]).slice(0,10);
+ const text=kind+': '+(kind==='Join'?sp[0]:kind==='Leave'?sp[0]:sp[0]+' to '+(sp[1]||''));
+ return['CP'+id,day,row[2],row[3],m[2],'Change request',text,m[1]==='Allowed'?'Approved':'Denied',[]];
+}
+const PC_SEED=[
+ ['2A','Sparsh Thakral','Skating','Archery'],['3B','Nitesh Malik','Yoga','Taekwondo'],['4C','Shivani Vyas','Yoga','Taekwondo'],
+ ['6C','Ram Bishnoi','Guitar','Harmonium'],['1C','Ridhuma Dudi','Abacus','Culinary Skills'],['6B','Vaanya Pachisia','Western Dance','Classical Dance']
+].map((x,i)=>['CD29_'+i,'2026-12-29',x[1],x[0],'Activity','Change request','Switch: '+x[2]+' to '+x[3],'Approved',[]]);
+/* names are spelt differently in places (Vanya / Vaanya, Ridhuma / Ridhuma Dudi): fall back to section + first name, then to letters without doubles */
+const _pcStudent0=pcStudent;
+pcStudent=function(name,sec){
+ const st=_pcStudent0(name,sec);if(st)return st;
+ const sc=cmpNk(sec),dd=x=>cmpNk(x).replace(/(.)\1+/g,'$1'),f=String(name||'').trim().split(/\s+/);
+ const inSec=S.students.filter(s=>cmpNk(s.sec)===sc);if(!inSec.length)return null;
+ let h=inSec.filter(s=>dd(s.n)===dd(name));if(h.length===1)return h[0];
+ h=inSec.filter(s=>dd(s.n.split(/\s+/)[0])===dd(f[0])&&(f.length<2||dd(s.n).includes(dd(f[f.length-1]))||s.n.trim().split(/\s+/).length===1||f.length===1));
+ return h.length===1?h[0]:null;
+};
+/* a switch whose "from" is not on the child's list closes whatever the child has in that area (one activity only) */
+const _applyReq1=applyReq;
+applyReq=function(r){
+ try{if(r.seg!=='academy'&&r.type==='switch'&&r.from&&!enrOf(r.sid).some(x=>!x.to&&x.act===r.from)){const ln=ACT[r.to]&&ACT[r.to].lane,cur=enrOf(r.sid).filter(x=>!x.to&&ACT[x.act]&&ACT[x.act].lane===ln&&x.act!==r.to);if(cur.length===1)r.from=cur[0].act}}catch(e){}
+ return _applyReq1(r);
+};
+const _pcSync0=pcSync;
+pcSync=function(){
+ if(!S||!S.requests||!CMP.rows)return;
+ const orig=CMP.rows;
+ try{CMP.rows=orig.map(pcDecRow).concat(PC_SEED);_pcSync0()}finally{CMP.rows=orig}
+};
 
 /* child profile: every join / leave / switch, with the date */
 const _profileV4_2=profileV4;
