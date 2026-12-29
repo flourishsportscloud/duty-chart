@@ -1739,8 +1739,18 @@ function ccWhat(g){const k=String(g.kind||'switch').toLowerCase(),f=g.from&&!/^(
 const CC_RE=/^(Allowed|Not allowed)\s*·\s*(Activity|Academy)\s*·\s*(Switch|Join|Leave)\s*·\s*(.+)$/;
 function ccDec(id){const it=remItems(id).slice().reverse().find(x=>CC_RE.test(x.text||''));if(!it)return null;const m=CC_RE.exec(it.text);
   const sp=m[4].split(/\s+to\s+/);return{st:m[1],seg:m[2],kind:m[3],from:m[3]==='Join'?'':sp[0],to:m[3]==='Leave'?'':(sp[1]||sp[0]),by:it.by,at:it.at}}
+/* Only December onwards, and only changes not yet carried to the Co-Curricular Desk:
+   - the six changes the Director listed on 29 Dec were applied on the Desk that day;
+   - changes already written in the old Changes sheet (Activity / Academy rows) were carried earlier. */
+const CC_START='2026-12-01',CC_SEED=[['sparshthakral','2A'],['niteshmalik','3B'],['shivanivyas','4C'],['rambishnoi','6C'],['ridhumadudi','1C'],['vaanyapachisia','6B'],['vanyapachisia','6B']];
+function ccDone(r){const n=nk(r.n),c=String(r.c||'').replace(/\s/g,'').toUpperCase();
+  if(CC_SEED.some(x=>x[1]===c&&(n===x[0]||n.indexOf(x[0])===0||x[0].indexOf(n)===0)))return'Applied on the Desk (29 Dec)';
+  if((D.h||[]).some(h=>/activit|academ|co.?curr/i.test(h.dp||'')&&nk(h.n)===n&&String(h.c||'').replace(/\s/g,'').toUpperCase()===c&&h.d>=addDays(r.d,-3)))return'Done earlier (Changes sheet)';
+  return''}
+const ccShow=r=>r.d>=CC_START&&(!!ccDec(r.id)||!ccDone(r));
 const ccCan=()=>!!ME&&(ME.role==='director'||ME.role==='admin');
-function ccStrip(r){if(reqCat(r)!=='Co-curricular change')return'';const d=ccDec(r.id),g=d||ccGuess(r);
+function ccStrip(r){if(reqCat(r)!=='Co-curricular change')return'';const d=ccDec(r.id),g=d||ccGuess(r),dn=!d&&ccDone(r);
+  if(dn)return'<div class="cc-st ok"><b>'+esc(dn)+'</b> · '+esc(g.seg||'')+' · '+ccWhat(g)+'</div>';
   const what=esc(g.seg||'')+' · '+ccWhat(g);
   if(d)return'<div class="cc-st '+(d.st==='Allowed'?'ok':'no')+'"><b>'+esc(d.st)+'</b> · '+what+'<div class="mut" style="font-size:11.5px">'+esc(d.by)+' · '+fmtT(d.at)+' · sent to Co-Curricular Desk</div>'+(ccCan()?'<button class="btn sm" data-a="ccd" data-id="'+r.id+'">Change</button>':'')+'</div>';
   return'<div class="cc-st pend"><b>Co-curricular change</b> · '+what+(ccCan()?'<div class="row" style="margin-top:6px"><button class="btn sm cc-ok" data-a="ccd" data-id="'+r.id+'" data-v="Allowed">Allowed</button><button class="btn sm cc-no" data-a="ccd" data-id="'+r.id+'" data-v="Not allowed">Not allowed</button></div>':'<div class="mut" style="font-size:11.5px">Waiting for Administration to allow or not allow</div>')+'</div>'}
@@ -1762,12 +1772,12 @@ function ccAll(from,to){const L=D.f.filter(r=>r.d>=from&&r.d<=to&&r.c&&r.c!=='�
   /* the same request is often entered twice (teacher and office): show it once, preferring the copy that has a decision */
   L.forEach(r=>{const g=ccDec(r.id)||ccGuess(r),k=nk(r.n)+'|'+r.c+'|'+(g.from||'')+'|'+(g.to||'');const i=seen[k];
     if(i===undefined){seen[k]=out.length;out.push(r)}else if(!ccDec(out[i].id)&&ccDec(r.id))out[i]=r});return out}
-function ccCard(){if(!ccCan())return'';const T=todayISO(),L=ccAll(addDays(T,-45),T),P=L.filter(r=>!ccDec(r.id)),D2=L.filter(r=>{const d=ccDec(r.id);return d&&dayOf(d.at)===T});
+function ccCard(){if(!ccCan())return'';const T=todayISO(),L=ccAll(CC_START,T).filter(ccShow),P=L.filter(r=>!ccDec(r.id)),D2=L.filter(r=>{const d=ccDec(r.id);return d&&dayOf(d.at)===T});
   if(!P.length&&!D2.length)return'';
   const row=r=>{const d=ccDec(r.id),g=d||ccGuess(r);return'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(r.d)+'</span><div class="mut" style="font-size:12.5px">'+esc(g.seg)+' · '+ccWhat(g)+'</div></div><div class="x">'+(d?'<span class="st '+(d.st==='Allowed'?'ok':'bad')+'">'+esc(d.st)+'</span>':'<button class="btn sm cc-ok" data-a="ccd" data-id="'+r.id+'" data-v="Allowed">Allowed</button><button class="btn sm cc-no" data-a="ccd" data-id="'+r.id+'" data-v="Not allowed">Not allowed</button>')+'</div></div>'};
   return'<div class="card" style="margin-bottom:16px;border-left:5px solid #7A4EAB"><h3>Co-curricular changes<small>'+P.length+' to decide</small></h3><div class="fu-dt" style="margin:-4px 0 8px">Activity and academy changes asked by parents. Allowed ones go to the Co-Curricular Desk (enrolment and attendance).</div>'
    +P.map(row).join('')+(D2.length?'<div class="hc-sub" style="margin-top:10px">Decided today <small>'+D2.length+'</small></div>'+D2.map(row).join(''):'')+'<button class="btn sm" style="margin-top:8px" data-a="ccday">Day-end list</button></div>'}
-function ccDayModal(){const T=todayISO(),L=ccAll(addDays(T,-45),T).filter(r=>{const d=ccDec(r.id);return !d||dayOf(d.at)===T||r.d===T});
+function ccDayModal(){const T=todayISO(),L=ccAll(CC_START,T).filter(ccShow).filter(r=>{const d=ccDec(r.id);return !d||dayOf(d.at)===T||r.d===T});
   overlay('<div class="mod"><h2>Co-curricular changes · day end</h2><div class="mut" style="margin-bottom:8px">'+fmtD(T)+' · '+L.filter(r=>!ccDec(r.id)).length+' still to decide</div><div class="tw"><table><thead><tr><th>Asked</th><th>Student</th><th>Change</th><th>Status</th></tr></thead><tbody>'
    +L.map(r=>{const d=ccDec(r.id),g=d||ccGuess(r);return'<tr><td>'+fmtS(r.d)+'</td><td><b>'+esc(r.n)+'</b> '+esc(r.c)+'</td><td>'+esc(g.seg)+': '+ccWhat(g)+'</td><td>'+(d?'<span class="st '+(d.st==='Allowed'?'ok':'bad')+'">'+esc(d.st)+'</span>':'<button class="btn sm cc-ok" data-a="ccd" data-id="'+r.id+'" data-v="Allowed">Allowed</button> <button class="btn sm cc-no" data-a="ccd" data-id="'+r.id+'" data-v="Not allowed">Not allowed</button>')+'</td></tr>'}).join('')
    +'</tbody></table></div><div class="row" style="margin-top:12px"><button class="btn" data-a="xo">Close</button></div></div>',true)}
@@ -1784,7 +1794,7 @@ function reqCat(r){const t=r.t||'',isReq=r.ct==='Request';
   if(/\b(permission|permit|allow|exempt|excuse)\b/i.test(t))return'Permission';
   if(r.dp==='Documents')return'Documents';
   return'Other'}
-function reqList(){const rg=range(),q=F.q.toLowerCase();return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged'||ccIs(r))&&inScope(r)&&r.d>=rg[0]&&r.d<=rg[1]&&clSel(r)&&(!q||(r.n+' '+r.t).toLowerCase().includes(q))).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0)}
+function reqList(){const rg=range(),q=F.q.toLowerCase();return D.f.filter(r=>(r.ct==='Request'||r.ct==='Call Arrange'||r.ct==='Assistance Required'||r.dp==='Call arranged'||ccIs(r))&&(reqCat(r)!=='Co-curricular change'||ccShow(r))&&inScope(r)&&r.d>=rg[0]&&r.d<=rg[1]&&clSel(r)&&(!q||(r.n+' '+r.t).toLowerCase().includes(q))).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0)}
 function vRequests(){
   const tabs=[['req','Requests']].concat(canCalls()?[['chg','Changes (transport, co-curricular)']]:[]);
   if(rqMode==='chg'&&!canCalls())rqMode='req';
@@ -1797,6 +1807,7 @@ function vRequests(){
     return h+(L.length?'<div class="card"><div class="tw"><table><thead><tr><th>Date</th><th>Student</th><th>Class</th><th>Type</th><th>From</th><th>To</th><th>Status</th></tr></thead><tbody>'+L.slice(0,shown).map(r=>'<tr><td>'+fmtS(r.d)+'</td><td><b class="lk" data-a="stu" data-v="'+esc(r.n+'|'+r.c)+'">'+esc(r.n)+'</b></td><td><span class="st nu">'+esc(r.c)+'</span></td><td>'+esc(r.dp+' · '+r.ty)+'</td><td>'+esc(r.fr)+'</td><td>'+esc(r.to)+'</td><td><span class="st '+(r.st==='Approved'?'ok':r.st==='Denied'?'bad':'warn')+'">'+esc(r.st)+'</span></td></tr>').join('')+'</tbody></table></div>'+(L.length>shown?'<div style="text-align:center;margin-top:14px"><button class="btn" data-a="more">Show more</button></div>':'')+'</div>':'<div class="empty card">No changes in this period.</div>');
   }
   let L=reqList();const cats=RQCATS.map(k=>[k,L.filter(r=>reqCat(r)===k).length]).filter(x=>x[1]||rqSeg===x[0]);if(rqSeg)L=L.filter(r=>reqCat(r)===rqSeg);
+  if(rqSeg==='Co-curricular change'){const keep=new Set(ccAll(CC_START,todayISO()).map(r=>r.id));L=L.filter(r=>keep.has(r.id))}   /* one card per change, December onwards */
   h+='<div class="lblrow">Request for</div><div class="scroll"><button class="chip '+(!rqSeg?'on':'')+'" data-a="rqs" data-v="">All requests<small>'+cats.reduce((a,b)=>a+b[1],0)+'</small></button>'+cats.map(x=>'<button class="chip '+(rqSeg===x[0]?'on':'')+'" data-a="rqs" data-v="'+esc(x[0])+'">'+esc(x[0])+'<small>'+x[1]+'</small></button>').join('')+'</div>';
   if(rqSeg==='Co-curricular change'&&ccCan())h+='<div class="row" style="margin-bottom:10px"><button class="btn navy sm" data-a="ccday">Day-end list: allow or not allow</button></div>';
   h+='<div class="hint">Every request can be acknowledged, followed up, remarked on, or turned into a call to the parent.</div><div style="margin-bottom:12px"><button class="btn pri sm" data-a="newreq">+ New request</button></div>';
