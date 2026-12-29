@@ -1750,11 +1750,11 @@ function dStudents(sess){
 function dCoaches(sess){
  const held=sess.filter(s=>sstate(s)==='held');const by={};
  sess.forEach(s=>{const c=s.coach||'Not set';const r=by[c]=by[c]||{c,planned:0,held:0,notheld:0,lp:0,taught:0,late:[],obs:[],lanes:new Set()};r.planned++;r.lanes.add(s.lane);const ss=sstate(s);
-  if(ss==='held'){r.held++;if(lpHasPlan(s))r.lp++;if(lpHasTaught(s))r.taught++;if(s.lp.actual&&s.lp.actual.start)r.late.push(mins(s.lp.actual.start)-mins(s.start));visObs(s).forEach(o=>{const v=obsScore(o);if(v!=null)r.obs.push(v)})}else if(ss==='notheld')r.notheld++});
+  if(ss==='held'){r.held++;if(lpHasPlan(s))r.lp++;if(lpHasTaught(s))r.taught++;if(lpM(s).actual&&lpM(s).actual.start)r.late.push(mins(lpM(s).actual.start)-mins(s.start));visObs(s).forEach(o=>{const v=obsScore(o);if(v!=null)r.obs.push(v)})}else if(ss==='notheld')r.notheld++});
  const rows=Object.values(by).sort((x,y)=>x.c.localeCompare(y.c));
- const logRows=held.filter(s=>s.lp.title||s.lp.taught).sort((x,y)=>y.date.localeCompare(x.date)||y.start.localeCompare(x.start)).slice(0,40);
+ const logRows=held.filter(s=>lpM(s).title||lpM(s).taught).sort((x,y)=>y.date.localeCompare(x.date)||y.start.localeCompare(x.start)).slice(0,40);
  return`<div class="card mb"><h3>Coach activity <span class="hint">for review conversations, listed alphabetically</span></h3><div class="scroll"><table class="tbl"><thead><tr><th>Coach</th><th>Area</th><th class="r">Planned</th><th class="r">Held</th><th class="r">Not held</th><th class="r">Plan filed</th><th class="r">Taught noted</th><th class="r">Avg start delay</th><th class="r">Observation avg</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${h(r.c)}</b></td><td>${[...r.lanes].map(l=>laneTag(l)).join(' ')}</td><td class="r num">${r.planned}</td><td class="r num">${r.held}</td><td class="r num">${r.notheld||'–'}</td><td class="r num">${pf(pct(r.lp,r.held))}</td><td class="r num">${pf(pct(r.taught,r.held))}</td><td class="r num">${r.late.length?Math.round(avg(r.late))+' min':'–'}</td><td class="r num">${r.obs.length?avg(r.obs).toFixed(1)+' / 5':'–'}</td></tr>`).join('')}</tbody></table></div></div>
- <div class="card"><h3>What was taught <span class="hint">latest 40 held classes with a lesson record</span></h3><div class="scroll tall"><table class="tbl"><thead><tr><th>Date</th><th>Area</th><th>Class</th><th>Coach</th><th>Focus</th><th>Taught</th><th>Plan followed</th></tr></thead><tbody>${logRows.map(s=>`<tr><td class="num">${fds(s.date)}</td><td>${laneTag(s.lane)}</td><td><b>${h(targetLabel(s.targets))}</b></td><td>${h(s.coach)}</td><td>${h(s.lp.title||'–')}</td><td style="max-width:260px">${h(s.lp.taught||'–')}</td><td>${s.lp.followed?`<span class="pill ${s.lp.followed==='yes'?'ok':s.lp.followed==='partly'?'amb':'bad'}">${s.lp.followed==='yes'?'Yes':s.lp.followed==='partly'?'Partly':'No'}</span>`:'–'}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No lesson records in this period.</td></tr>'}</tbody></table></div></div>`;
+ <div class="card"><h3>What was taught <span class="hint">latest 40 held classes with a lesson record</span></h3><div class="scroll tall"><table class="tbl"><thead><tr><th>Date</th><th>Area</th><th>Class</th><th>Coach</th><th>Focus</th><th>Taught</th><th>Plan followed</th></tr></thead><tbody>${logRows.map(s=>`<tr><td class="num">${fds(s.date)}</td><td>${laneTag(s.lane)}</td><td><b>${h(targetLabel(s.targets))}</b></td><td>${h(s.coach)}</td><td>${h(lpM(s).title||'–')}</td><td style="max-width:260px">${h(lpM(s).taught||'–')}</td><td>${lpM(s).followed?`<span class="pill ${lpM(s).followed==='yes'?'ok':lpM(s).followed==='partly'?'amb':'bad'}">${lpM(s).followed==='yes'?'Yes':lpM(s).followed==='partly'?'Partly':'No'}</span>`:'–'}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No lesson records in this period.</td></tr>'}</tbody></table></div></div>`;
 }
 function dObs(sess,a,b,ag,obs){
  if(!obs.length)return`<div class="card empty">No observations recorded in this period.<br>Managers and the Director can add one from the Attendance page by opening a class and choosing the Observations tab.</div>`;
@@ -1980,7 +1980,7 @@ function saveTT(){
  if(ui.pdBack&&ui.pd){ui.pdBack=0;ui.pd.openList=true;pdRender();return}
  closeModal();render();
 }
-const hasData=s=>s.status!=='planned'||Object.keys(s.marks).length||s.obs.length||s.lp.title||s.man||s.lp.taught||Object.keys(s.lpx||{}).length||s.sub;
+const hasData=s=>s.status!=='planned'||Object.keys(s.marks).length||s.obs.length||lpM(s).title||s.man||lpM(s).taught||Object.keys(s.lpx||{}).length||s.sub;
 function regenFuture(){
  Object.keys(S.days).filter(d=>d>=TODAY).forEach(d=>{
   const day=S.days[d];(day.ids||[]).slice().forEach(i=>{const s=S.sessions[i];if(s&&!hasData(s))removeSession(i)});day.init=false;
@@ -2529,7 +2529,7 @@ function rpRecs(a,b){
  if(ui.rp.scope!=='academy'){
   sessionsInRange(a,b).filter(s=>sstate(s)==='held').forEach(s=>{
    expected(s).forEach(id=>{const m=effMark(s,id);if(!m)return;const st=stu(id);const lr=s.learn&&s.learn[id];
-    out.push({k:'m',sess:s.id,date:s.date,sid:id,n:st.n,sec:st.sec,cls:String(secClass(st.sec)),act:actName(s),coach:s.coach||'Not set',st:m.st,note:m.note,lr:lr&&lr.r?Object.values(lr.r):[],plan:!!(s.lp&&(s.lp.title||Object.values(s.lp.plan||{}).some(Boolean)))})})});
+    out.push({k:'m',sess:s.id,date:s.date,sid:id,n:st.n,sec:st.sec,cls:String(secClass(st.sec)),act:actName(s),coach:s.coach||'Not set',st:m.st,note:m.note,lr:lr&&lr.r?Object.values(lr.r):[],plan:!!(lpM(s)&&(lpM(s).title||Object.values(lpM(s).plan||{}).some(Boolean)))})})});
  }
  if(ui.rp.scope!=='morning'){
   acInit();acClasses(a,b).forEach(c=>Object.entries(c.rec.marks).forEach(([id,m])=>{const st=stu(id);if(!st)return;
@@ -3306,7 +3306,7 @@ function profileExtra(sid){
  const fbs=S.fb.filter(f=>f.sid===sid&&fbVisible(f)&&(!isCoachView()||!f.lane||(myCoachObj()||{lanes:[]}).lanes.includes(f.lane))).sort((x,y)=>y.ts.localeCompare(x.ts));
  const recs=[];Object.values(S.sessions).forEach(s=>{if(s.learn&&s.learn[sid]&&lrHas(s,sid)&&(!isCoachView()||isMine(s)))recs.push({s,x:s.learn[sid]})});recs.sort((x,y)=>y.s.date.localeCompare(x.s.date));
  const up=studentSessions(sid,TODAY,addDays(TODAY,21)).filter(s=>['today','upcoming'].includes(sstate(s))).slice(0,6);
- const nxt=recs.length?studentSessions(sid,'2026-01-01',TODAY).filter(s=>s.lp&&s.lp.next).slice(-1)[0]:null;
+ const nxt=recs.length?studentSessions(sid,'2026-01-01',TODAY).filter(s=>lpM(s)&&lpM(s).next).slice(-1)[0]:null;
  const all=studentSessions(sid,'2026-01-01',TODAY).filter(s=>sstate(s)==='held'&&(!isCoachView()||isMine(s)));
  const miss=all.map(s=>({s,m:effMark(s,sid)})).filter(x=>x.m&&x.m.st!=='P'&&x.m.st!=='D').reverse();
  const notes=all.map(s=>({s,m:effMark(s,sid)})).filter(x=>x.m&&x.m.note&&x.m.src!=='import').reverse().slice(0,6);
@@ -3316,7 +3316,7 @@ function profileExtra(sid){
  <div class="card"><h3>Learning journey <span class="hint">past · present · future</span></h3>
   <div class="xs" style="font-weight:800;color:var(--navy);text-transform:uppercase">Present</div>${recs[0]?`<div class="tagwrap" style="margin:4px 0 8px">${lrSummary(recs[0].x)}<span class="xs mut"> ${fds(recs[0].s.date)} · ${h(actName(recs[0].s))}</span></div>`:'<div class="sm mut">No learning remark yet.</div>'}
   <div class="xs" style="font-weight:800;color:var(--navy);text-transform:uppercase;margin-top:8px">Past</div>${recs.slice(1,5).map(r=>`<div class="sm" style="margin:3px 0"><span class="xs mut">${fds(r.s.date)} · ${h(actName(r.s))}</span> ${lrSummary(r.x)}</div>`).join('')||'<div class="sm mut">Nothing earlier.</div>'}
-  <div class="xs" style="font-weight:800;color:var(--navy);text-transform:uppercase;margin-top:8px">Future</div>${nxt?`<div class="sm">Planned next: ${h(nxt.lp.next)}</div>`:''}${up.map(s=>`<div class="sm mut">${fds(s.date)} · ${h(actName(s))} · ${tr(s.start,s.end)}${s.lp&&s.lp.title?' · '+h(s.lp.title):''}</div>`).join('')||'<div class="sm mut">No upcoming classes on the chart.</div>'}</div>
+  <div class="xs" style="font-weight:800;color:var(--navy);text-transform:uppercase;margin-top:8px">Future</div>${nxt?`<div class="sm">Planned next: ${h(lpM(nxt).next)}</div>`:''}${up.map(s=>`<div class="sm mut">${fds(s.date)} · ${h(actName(s))} · ${tr(s.start,s.end)}${lpM(s)&&lpM(s).title?' · '+h(lpM(s).title):''}</div>`).join('')||'<div class="sm mut">No upcoming classes on the chart.</div>'}</div>
  <div class="card"><h3>Classes missed <span class="hint">${miss.length} so far this year</span></h3>${miss.slice(0,10).map(x=>`<div class="row sm" style="margin:3px 0"><span class="num">${fds(x.s.date)}</span>${laneTag(x.s.lane)}${stPill(x.m.st)}<span class="xs mut">${h(x.m.note||'')}</span></div>`).join('')||'<div class="sm mut">No missed classes recorded.</div>'}${miss.length>10?`<div class="xs mut">…and ${miss.length-10} earlier.</div>`:''}</div>
  <div class="card"><h3>Remarks and checking</h3>${notes.map(x=>`<div class="sm" style="margin:3px 0"><span class="xs mut">${fds(x.s.date)} · ${h(actName(x.s))}</span> “${h(x.m.note)}” <span class="xs mut">— ${h(x.m.by||'')}</span></div>`).join('')}${Object.entries(ws).map(([k,x])=>`<div class="sm" style="margin:6px 0"><b>${h(k)}</b>: ${x.c?x.c+' checked':''}${x.i?' · '+x.i+' incomplete':''}${x.ns?' · '+x.ns+' not submitted':''}${x.re?' · '+x.re+' resubmitted':''}${x.marks.length?x.marks.slice(-3).map(m=>` · ${m[1]}%${m[1]<60?' ⚠':''}`).join(''):''}</div>`).join('')||(notes.length?'':'<div class="sm mut">No remarks or checking yet.</div>')}</div></div>`;
 }
@@ -5301,7 +5301,7 @@ const pdDur=l=>PD_DUR[(LANE[l]||{}).cat]||40;
 function pdOpen(date){const d=date||ui.date;ui.pd={mode:'grid',date:d,lane:'music',targets:[],start:'08:30',end:addMin('08:30',pdDur('music')),coach:defaultCoach('music'),loc:''};pdRender()}
 function pdSync(){const p=ui.pd;if(!p)return;const g=id=>{const e=document.getElementById(id);return e?e.value:null};
  const s=g('pd_s'),e=g('pd_e'),c=g('pd_c'),l=g('pd_loc');if(s!==null)p.start=s;if(e!==null)p.end=e;if(c!==null)p.coach=c;if(l!==null)p.loc=l}
-const pdLocked=s=>s.status!=='planned'||Object.keys(s.marks||{}).length||(s.lp&&(s.lp.title||s.lp.taught))||s.sub;
+const pdLocked=s=>s.status!=='planned'||Object.keys(s.marks||{}).length||(lpM(s)&&(lpM(s).title||lpM(s).taught))||s.sub;
 function pdRender(){
  const p=ui.pd;if(!p)return;if(p.cell){pdCellRender();return}const ss=sessionsOn(p.date);
  const chipsFor=cl=>{const secs=CLASS_SECS[cl].map(x=>cl+x);const all=secs.every(x=>p.targets.includes(x));
@@ -10411,14 +10411,14 @@ function dStudents(sess){
 function dCoaches(sess){
  const by={};
  sess.forEach(s=>{const c=cn15(s);const r=by[c]=by[c]||{c,planned:0,held:0,notheld:0,lp:0,taught:0,late:[],obs:[],lanes:new Set()};r.planned++;r.lanes.add(s.lane);const ss=sstate(s);
-  if(ss==='held'){r.held++;if(lpHasPlan(s))r.lp++;if(lpHasTaught(s))r.taught++;if(s.lp.actual&&s.lp.actual.start)r.late.push(mins(s.lp.actual.start)-mins(s.start));visObs(s).forEach(o=>{const v=obsScore(o);if(v!=null)r.obs.push(v)})}else if(ss==='notheld')r.notheld++});
+  if(ss==='held'){r.held++;if(lpHasPlan(s))r.lp++;if(lpHasTaught(s))r.taught++;if(lpM(s).actual&&lpM(s).actual.start)r.late.push(mins(lpM(s).actual.start)-mins(s.start));visObs(s).forEach(o=>{const v=obsScore(o);if(v!=null)r.obs.push(v)})}else if(ss==='notheld')r.notheld++});
  const rows=Object.values(by).sort((x,y)=>x.c.localeCompare(y.c));
  const held=sess.filter(s=>sstate(s)==='held');
- const logRows=held.filter(s=>s.lp.title||s.lp.taught).sort((x,y)=>y.date.localeCompare(x.date)||y.start.localeCompare(x.start)).slice(0,20);
+ const logRows=held.filter(s=>lpM(s).title||lpM(s).taught).sort((x,y)=>y.date.localeCompare(x.date)||y.start.localeCompare(x.start)).slice(0,20);
  const tile=(l,v,c)=>`<div style="flex:1;min-width:0;border-radius:9px;padding:6px 2px;text-align:center;background:${c||'#EEF2FA'}"><div style="font-weight:800;font-size:15px;color:#1B3156">${v}</div><div style="font-size:10px;color:#46506a">${l}</div></div>`;
  const pc=(n,t)=>!t?'#f4f5f8':n>=t?'#e8f6ef':n===0?'#fdeceb':'#fff4e0';
  return`<div class="v2h">Coaches <span>${rows.length}</span></div>${rows.map(r=>`<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="align-items:center"><b style="color:#1B3156;flex:1;min-width:0">${h(r.c)}</b><span>${[...r.lanes].map(l=>laneTag(l)).join(' ')}</span></div><div style="display:flex;gap:5px;margin-top:8px">${tile('Held',r.held+'/'+r.planned,pc(r.held,r.planned))}${tile('Plans filed',r.lp+'/'+r.held,pc(r.lp,r.held))}${tile('Taught noted',r.taught+'/'+r.held,pc(r.taught,r.held))}${tile('Obs. avg',r.obs.length?(r.obs.reduce((a,b)=>a+b,0)/r.obs.length).toFixed(1):'–')}</div>${r.notheld?`<div class="xs mut" style="margin-top:5px">${r.notheld} class${r.notheld>1?'es':''} not held</div>`:''}${r.late.length?`<div class="xs mut">Average start delay ${Math.round(r.late.reduce((a,b)=>a+b,0)/r.late.length)} min</div>`:''}</div>`).join('')||'<div class="card empty">No classes.</div>'}
- ${logRows.length?`<div class="v2h" style="margin-top:14px">What was taught <span>latest ${logRows.length}</span></div>${logRows.map(s=>`<div class="card" style="padding:9px 12px;margin-bottom:6px"><div class="xs mut">${h(fds(s.date))} · ${laneTag(s.lane)} · Class ${h(targetLabel(s.targets))} · ${h(cn15(s))}</div>${s.lp.title?`<div style="font-weight:700;font-size:13px;margin-top:2px">${h(s.lp.title)}</div>`:''}${s.lp.taught?`<div class="sm" style="margin-top:2px">${h(s.lp.taught)}</div>`:''}</div>`).join('')}`:''}`;
+ ${logRows.length?`<div class="v2h" style="margin-top:14px">What was taught <span>latest ${logRows.length}</span></div>${logRows.map(s=>`<div class="card" style="padding:9px 12px;margin-bottom:6px"><div class="xs mut">${h(fds(s.date))} · ${laneTag(s.lane)} · Class ${h(targetLabel(s.targets))} · ${h(cn15(s))}</div>${lpM(s).title?`<div style="font-weight:700;font-size:13px;margin-top:2px">${h(lpM(s).title)}</div>`:''}${lpM(s).taught?`<div class="sm" style="margin-top:2px">${h(lpM(s).taught)}</div>`:''}</div>`).join('')}`:''}`;
 }
 
 /* ===== Reporting time is recorded by the app, not typed: stamped when attendance is first marked; only the Director and managers can correct it ===== */
@@ -10447,6 +10447,16 @@ function ownsSess(s,name){
  const c=S.coaches.find(x=>x.name===name);if(!c)return false;
  if(s.acts&&s.acts.length){const a=coachActsOf(name)||[];return s.acts.some(x=>a.includes(x))&&s.acts.every(x=>clSole(x)===name||(coachActsOf(name)||[]).includes(x)&&clCoaches().filter(k=>clActs(k).includes(x)).length<=1)}
  return !!(c.lanes&&c.lanes.includes(s.lane)&&clCoaches().filter(k=>(k.lanes||[]).includes(s.lane)).length===1);
+}
+
+/* ===== A class can hold several coaches' plans (s.lp and s.lpx[coach]). Reports, dashboard and history read ONE merged view so a saved plan is never invisible. ===== */
+function lpM(s){
+ const L=[s.lp,...Object.values(s.lpx||{})].filter(Boolean);
+ const uniq=f=>[...new Set(L.map(l=>String(l[f]||'').trim()).filter(Boolean))];
+ const first=f=>{const x=L.find(l=>l[f]);return x?x[f]:''};
+ const act=f=>{const x=L.find(l=>l.actual&&l.actual[f]);return x?x.actual[f]:''};
+ const plan={};L.forEach(l=>Object.entries(l.plan||{}).forEach(([k,v])=>{if(v&&String(v).trim()&&!plan[k])plan[k]=v}));
+ return{title:uniq('title').join(' / '),taught:uniq('taught').join(' / '),next:uniq('next').join(' / '),followed:first('followed'),actual:{start:act('start'),end:act('end')},plan};
 }
 
 hubStart();
