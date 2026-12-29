@@ -1505,7 +1505,7 @@ function vHome(){
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
-  let h=ccCard()+myWorkCard()+dateBar()+noDataHint(L.length);
+  let h=myWorkCard()+dateBar()+noDataHint(L.length);
   try{if(window.dashOK&&dashOK()&&window.dashTiles)h+=dashTiles()}catch(e){}
   const need='<div class="sect">What needs you</div><div class="tiles">'+tile('fu','sug',sug,'Needs follow-up','Start a follow-up','w')+tile('fu','chk',pend.length,'Check today','Due for a check','w')+tile('fu','over',ended.length,'Follow-ups ended','Extend or close','b')+(canCalls()?tile('go','ca',nCalls,'Calls to make','Parents to call','w'):'')+'</div>';
   h+=stuFinder();
@@ -1526,11 +1526,11 @@ function vHome(){
     L.filter(r=>r.p==='High'&&!FU[r.id]).sort((x,y)=>y.d<x.d?-1:y.d>x.d?1:0).slice(0,6).forEach(r=>attn.push({r,tag:'<span class="st warn">High priority</span>',i:'<div class="fu-dt">Posted <b>'+fmtD(r.d)+'</b> ('+ago(r.d)+')</div>'}));
     const rems=[];Object.keys(REM).forEach(id=>{const r=D.byId[id];if(r&&inScope(r))remItems(id).forEach(x=>rems.push({r,x}))});rems.sort((a,b)=>b.x.at-a.x.at);
     if(hv==='sum'){
-      h+='<div class="grid g21"><div>'+openCard()+'<div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+(attn.length?attn.map((x,i)=>'<div class="att" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join(''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
+      h+='<div class="grid g21"><div>'+openCard()+ccCard()+'<div class="card"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+(attn.length?attn.map((x,i)=>'<div class="att" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,100))+(x.r.t.length>100?'…':'')+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join(''):'<div class="empty">Nothing needs attention right now.</div>')+'</div>'
       +'<div class="card" style="margin-top:16px"><h3>Latest remarks<small>'+rems.length+'</small></h3>'+(rems.length?rems.slice(0,6).map(z=>'<div class="att" data-a="open" data-id="'+z.r.id+'"><div class="m"><b>'+esc(z.r.n)+'</b> <span class="st nu">'+esc(z.r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(z.x.by)+': '+esc(z.x.text.slice(0,110))+'</div></div><div class="x mut" style="font-size:12px">'+fmtT(z.x.at)+'</div></div>').join(''):'<div class="empty">No remarks written yet.</div>')+'</div></div>'
       +'<div class="card"><h3>By type</h3>'+bars(tally(L,r=>r.ct).slice(0,8),'flt','ct','#572686')+'<h3 style="margin-top:16px">By source</h3>'+bars(src,'flt','m','#2B9BD6')+'<h3 style="margin-top:16px">By department</h3>'+bars(tally(L,r=>r.dp).slice(0,8),'flt','dp','#EFA11D')+'<h3 style="margin-top:16px">By class</h3>'+bars(Object.entries(Object.fromEntries(Object.entries(groupBy(L,r=>r.cb)).sort((a,b)=>brank(a[0])-brank(b[0])).map(e=>[e[0]==='—'?'Enquiries':e[0],e[1].length]))),'flt','cl','#1B3156')+'</div></div>';
     }else{
-      h+=openCard();
+      h+=openCard()+ccCard();
       if(attn.length)h+='<div class="card" style="margin-bottom:16px"><h3>Needs attention<small>'+attn.length+'</small></h3>'+attnSum+attn.map((x,i)=>'<div class="att" data-a="open" data-id="'+x.r.id+'"><div class="m"><b>'+esc(x.r.n)+'</b> <span class="st nu">'+esc(x.r.c)+'</span> '+srcP(x.r.m)+'<div class="mut" style="font-size:12.5px">'+esc(x.r.t.slice(0,110))+'</div>'+(x.i||'')+'</div><div class="x">'+x.tag+'</div></div>').join('')+'</div>';
       h+='<div class="cgrid">'+CASES.map(k=>caseCard(k,L)).join('');
       if(canCalls()){const rg=range(),H=D.h.filter(r=>r.d>=rg[0]&&r.d<=rg[1]&&cScope(r)).sort((x,y)=>y.d<x.d?-1:1);
@@ -1772,11 +1772,12 @@ function ccAll(from,to){const L=D.f.filter(r=>r.d>=from&&r.d<=to&&r.c&&r.c!=='�
   /* the same request is often entered twice (teacher and office): show it once, preferring the copy that has a decision */
   L.forEach(r=>{const g=ccDec(r.id)||ccGuess(r),k=nk(r.n)+'|'+r.c+'|'+(g.from||'')+'|'+(g.to||'');const i=seen[k];
     if(i===undefined){seen[k]=out.length;out.push(r)}else if(!ccDec(out[i].id)&&ccDec(r.id))out[i]=r});return out}
-function ccCard(){if(!ccCan())return'';const T=todayISO(),L=ccAll(CC_START,T).filter(ccShow),P=L.filter(r=>!ccDec(r.id)),D2=L.filter(r=>{const d=ccDec(r.id);return d&&dayOf(d.at)===T});
-  if(!P.length&&!D2.length)return'';
-  const row=r=>{const d=ccDec(r.id),g=d||ccGuess(r);return'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(r.d)+'</span><div class="mut" style="font-size:12.5px">'+esc(g.seg)+' · '+ccWhat(g)+'</div></div><div class="x">'+(d?'<span class="st '+(d.st==='Allowed'?'ok':'bad')+'">'+esc(d.st)+'</span>':'<button class="btn sm cc-ok" data-a="ccd" data-id="'+r.id+'" data-v="Allowed">Allowed</button><button class="btn sm cc-no" data-a="ccd" data-id="'+r.id+'" data-v="Not allowed">Not allowed</button>')+'</div></div>'};
-  return'<div class="card" style="margin-bottom:16px;border-left:5px solid #7A4EAB"><h3>Co-curricular changes<small>'+P.length+' to decide</small></h3><div class="fu-dt" style="margin:-4px 0 8px">Activity and academy changes asked by parents. Allowed ones go to the Co-Curricular Desk (enrolment and attendance).</div>'
-   +P.map(row).join('')+(D2.length?'<div class="hc-sub" style="margin-top:10px">Decided today <small>'+D2.length+'</small></div>'+D2.map(row).join(''):'')+'<button class="btn sm" style="margin-top:8px" data-a="ccday">Day-end list</button></div>'}
+function ccCard(){if(!ccCan())return'';const T=todayISO(),P=ccAll(T,T).filter(r=>ccShow(r)&&!ccDec(r.id));
+  /* Home shows only today's open co-curricular changes; Allowed / Not allowed is done in Requests → Co-curricular change */
+  if(!P.length)return'';
+  return'<div class="card" style="margin-bottom:16px"><h3>Co-curricular changes today<small>'+P.length+' open</small></h3>'
+   +P.map(r=>{const g=ccGuess(r);return'<div class="att" data-a="ccgo"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span><div class="mut" style="font-size:12.5px">'+esc(g.seg)+' · '+ccWhat(g)+'</div></div><div class="x mut" style="font-size:12px">Open ›</div></div>'}).join('')
+   +'<button class="btn sm" style="margin-top:8px" data-a="ccgo">Allow or not allow in Requests</button></div>'}
 function ccDayModal(){const T=todayISO(),L=ccAll(CC_START,T).filter(ccShow).filter(r=>{const d=ccDec(r.id);return !d||dayOf(d.at)===T||r.d===T});
   overlay('<div class="mod"><h2>Co-curricular changes · day end</h2><div class="mut" style="margin-bottom:8px">'+fmtD(T)+' · '+L.filter(r=>!ccDec(r.id)).length+' still to decide</div><div class="tw"><table><thead><tr><th>Asked</th><th>Student</th><th>Change</th><th>Status</th></tr></thead><tbody>'
    +L.map(r=>{const d=ccDec(r.id),g=d||ccGuess(r);return'<tr><td>'+fmtS(r.d)+'</td><td><b>'+esc(r.n)+'</b> '+esc(r.c)+'</td><td>'+esc(g.seg)+': '+ccWhat(g)+'</td><td>'+(d?'<span class="st '+(d.st==='Allowed'?'ok':'bad')+'">'+esc(d.st)+'</span>':'<button class="btn sm cc-ok" data-a="ccd" data-id="'+r.id+'" data-v="Allowed">Allowed</button> <button class="btn sm cc-no" data-a="ccd" data-id="'+r.id+'" data-v="Not allowed">Not allowed</button>')+'</td></tr>'}).join('')
@@ -2082,6 +2083,7 @@ document.addEventListener('click',e=>{
     case'chg':view='rq';rqMode='chg';rqSeg='';reset();render();window.scrollTo(0,0);break;
     case'rqm':rqMode=v;rqSeg='';reset();render();break;
     case'rqs':rqSeg=v;reset();render();break;
+    case'ccgo':view='rq';rqMode='req';rqSeg='Co-curricular change';reset();render();window.scrollTo(0,0);break;
     case'lvref':liveSync(true);break;
     case'img':{const o=overlay('<div class="lightbox"><img src="'+esc(t.src)+'" alt="attachment"><button class="btn sm" data-a="xo">Close</button></div>',true);break}
     case'stu':document.querySelectorAll('.ov').forEach(x=>x.remove());if(view!=='st')prevView=view;STK=v;view='st';loadIns(v.split('|')[1]);render();window.scrollTo(0,0);break;
