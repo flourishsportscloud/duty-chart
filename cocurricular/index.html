@@ -1586,7 +1586,7 @@ function lpTab(s){
   <div class="fld"><label class="f" for="lp_taught">What was taught today</label><textarea id="lp_taught" data-f="${P}.taught" rows="3" placeholder="Song, concept, technique or topic actually covered">${h(lp.taught||'')}</textarea></div>
   <div class="fld"><label class="f" for="lp_next">Plan for next session</label><textarea id="lp_next" data-f="${P}.next" rows="2">${h(lp.next||'')}</textarea></div></div>
   <div><div class="card mb"><h3>Timing</h3><dl class="kv"><dt>Scheduled</dt><dd class="num">${tr(s.start,s.end)}</dd></dl>
-   <div class="grid g2 mt" style="margin-top:10px"><div><label class="f" for="a_s">Actual start</label><input type="time" id="a_s" data-f="${P}.actual.start" value="${h(lp.actual.start||'')}"></div><div><label class="f" for="a_e">Actual end</label><input type="time" id="a_e" data-f="${P}.actual.end" value="${h(lp.actual.end||'')}"></div></div>
+   <div class="grid g2 mt" style="margin-top:10px"><div><label class="f" for="a_s">Actual start</label><input type="time" id="a_s" data-f="${P}.actual.start" value="${h(lp.actual.start||'')}" ${isMgr()?'':'readonly disabled'}></div><div><label class="f" for="a_e">Actual end</label><input type="time" id="a_e" data-f="${P}.actual.end" value="${h(lp.actual.end||'')}" ${isMgr()?'':'readonly disabled'}></div></div>
    ${late!=null?`<p class="sm" style="margin:10px 0 0">${late<=2?'<span class="pill ok">Started on time</span>':`<span class="pill amb">Started ${late} min late</span>`}</p>`:''}</div>
    <div class="card"><h3>Earlier classes for this group</h3>${prev.length?prev.map(x=>`<div class="orow" style="display:block"><b class="sm">${fds(x.date)}</b> <span class="xs mut">${h(x.lp.title||'')}</span><div class="sm mut">${h(x.lp.taught||'No write-up')}</div></div>`).join(''):'<div class="sm mut">No earlier lesson plans recorded.</div>'}</div></div></div>`;
 }
@@ -1677,7 +1677,7 @@ function viewDashboard(){
  if(ui.dtab==='gaps'&&can.pending())return dashTabs()+viewReportCard();
  if(ui.dtab==='pending')return dashTabs()+viewPending();
  if(ui.dscope==='academy'){const[a,b]=rangeFor(ui.period,ui.date);const dc=dashCoach();return dashWho(a,b,dc)+dscopeSeg()+periodRow()+dashAcademy(a,b,dc)}
- const[a,b]=rangeFor(ui.period,ui.date);const dc=dashCoach();const sess=sessionsInRange(a,b).filter(s=>!dc||s.coach===dc);const ag=aggregate(sess);
+ const[a,b]=rangeFor(ui.period,ui.date);const dc=dashCoach();const sess=sessionsInRange(a,b).filter(s=>!dc||ownsSess(s,dc));const ag=aggregate(sess);
  const obs=sess.flatMap(s=>visObs(s).map(o=>({s,o})));const os=avg(obs.map(x=>obsScore(x.o)).filter(v=>v!=null));
  const pend=obs.filter(x=>x.o.action&&!x.o.done).length;
  const pastPlanned=ag.held+ag.notheld+ag.pending;
@@ -1958,6 +1958,8 @@ function saveTT(){
  const d=ui.ttm;const lane=$('#tt_l').value;const start=$('#tt_s').value,end=$('#tt_e').value,coach=$('#tt_c').value,loc=($('#tt_loc')?$('#tt_loc').value:'').trim();
  if(!d.targets.length){toast('Choose at least one class');return}
  if(!start||!end||end<=start){toast('End time must be after start time');return}
+ if(!coach){toast('Choose the coach or teacher for this session');return}
+ if(start<'06:00'&&!d._amok){if(confirm('The start time is '+start+' in the night (AM). Did you mean '+String(+start.slice(0,2)+12).padStart(2,'0')+start.slice(2)+' (PM)?\n\nOK = change it to PM, Cancel = keep as it is.')){const k=h=>String(+h.slice(0,2)+12).padStart(2,'0')+h.slice(2);$('#tt_s').value=k(start);if(end<'12:00')$('#tt_e').value=k(end);return saveTT()}d._amok=1}
  const def={lane,targets:[...d.targets],start,end,coach};if(loc)def.loc=loc;
  if(d.mode==='tpl'){
   const arr=S.template[ui.ttd]=S.template[ui.ttd]||[];
@@ -2458,7 +2460,7 @@ function viewAcademy(){
  return o;
 }
 function acStu(){
- const rows=S.ac.enr;let o=`<div class="row mb"><button class="btn pri" data-a="acup">Upload student list</button><button class="btn" data-a="acadd">Add a child</button>${can.config()?'<button class="btn" data-a="acrestore">Restore the academy list</button>':''}<span class="sp"></span><span class="mut sm">${rows.length} enrolments · ${new Set(rows.map(e=>e.sid)).size} children</span></div>`;
+ const rows=S.ac.enr.filter(e=>stu(e.sid));let o=`<div class="row mb"><button class="btn pri" data-a="acup">Upload student list</button><button class="btn" data-a="acadd">Add a child</button>${can.config()?'<button class="btn" data-a="acrestore">Restore the academy list</button>':''}<span class="sp"></span><span class="mut sm">${rows.length} enrolments · ${new Set(rows.map(e=>e.sid)).size} children</span></div>`;
  o+=`<div class="note mb">The list needs three columns: <b>Student name, Class and section (for example 7B), Option</b> (for example Guitar or Cricket). Copy from Excel and paste, or choose a CSV file. A child can be in more than one option.</div>`;
  if(!rows.length)return o+'<div class="card empty">No academy list yet. Upload it to start marking.<div class="mt">'+ACRB+'</div></div>';
  o+=S.ac.slots.map(sl=>`<div class="card mb"><h3>${h(sl.name)} <span class="hint">${fmt12(sl.start)} to ${fmt12(sl.end)}</span></h3>${sl.opts.map(op=>{const ids=acEnrolled(sl.id,op.id);return ids.length?`<details><summary><b>${h(op.n)}</b> · ${ids.length}</summary><div class="tagwrap" style="margin:8px 0 12px">${ids.map(i=>`<span class="pill grey">${h(stu(i).n)} · ${h(stu(i).sec)} <a href="#" data-a="acrem" data-s="${i}" data-sl="${sl.id}" data-o="${op.id}" title="Remove">×</a></span>`).join('')}</div></details>`:''}).join('')||'<div class="sm mut">Nobody listed.</div>'}</div>`).join('');
@@ -2591,7 +2593,7 @@ function periodRow(){return`<div class="row mb"><div class="chips">${PERIODS.map
 ui.cl={coach:'',act:'',q:'',sec:''};
 const clCoaches=()=>S.coaches.filter(c=>c.lanes.some(l=>LANE[l].mode==='enrol'));
 const clActs=c=>c.acts&&c.acts.length?c.acts:[...new Set(c.lanes.filter(l=>LANE[l].mode==='enrol').flatMap(l=>LANE[l].acts))];
-const clMine=(name,act)=>S.enr.filter(e=>e.coach===name&&e.act===act&&!e.to);
+let clMine=(name,act)=>S.enr.filter(e=>e.coach===name&&e.act===act&&!e.to);
 function clCur(){
  const cs=clCoaches();let c=isCoachView()?cs.find(x=>x.name===coachName()):null;
  if(!c)c=cs.find(x=>x.name===ui.cl.coach)||cs[0];
@@ -3560,7 +3562,7 @@ const catStr=m=>(m.c||[]).filter(Boolean).join(' · ');
 const teamLabel=m=>`${m.age} ${m.g}${m.seg?' '+m.seg:''}${catStr(m)?' · '+catStr(m):''} · ${ACT[m.a]?ACT[m.a].n:''}`;
 const bestName=k=>k==='ORCH'?'Orchestra':(ACT[k]?ACT[k].n:k);
 let _acSet=null,_acN=-1;
-const acSetP=()=>{const n=S.ac&&S.ac.enr?S.ac.enr.length:0;if(_acN!==n||!_acSet){_acSet=new Set((S.ac&&S.ac.enr||[]).map(e=>e.sid));_acN=n}return _acSet};
+const acSetP=()=>{const n=S.ac&&S.ac.enr?S.ac.enr.length:0;if(_acN!==n||!_acSet){_acSet=new Set((S.ac&&S.ac.enr||[]).filter(e=>stu(e.sid)).map(e=>e.sid));_acN=n}return _acSet};
 const isAcademy=sid=>acSetP().has(sid);
 function stuBadges(sid){
  const t=TG()[sid];let o='';
@@ -3579,7 +3581,7 @@ function myActs(){
 function enrolledIn(act,withAc){
  const out=new Set();
  S.enr.forEach(e=>{if(e.act===act&&(!e.to||e.to>TODAY))out.add(e.sid)});
- if(withAc)(S.ac&&S.ac.enr||[]).forEach(e=>{if(e.opt===act)out.add(e.sid)});
+ if(withAc)(S.ac&&S.ac.enr||[]).forEach(e=>{if(e.opt===act&&stu(e.sid))out.add(e.sid)});
  return[...out].filter(id=>stu(id)).sort((a,b)=>stu(a).n.localeCompare(stu(b).n));
 }
 const pchip=(id,x)=>`<span class="pchip"><a href="#" data-a="stuprof" data-s="${id}">${h(stu(id).n)}<small>${h(stu(id).sec)}</small></a>${x||''}</span>`;
@@ -5257,7 +5259,7 @@ function scIds(ctx){
  if(c.m==='class'){if(!c.cls)return null;ids=S.students.filter(s=>String(secClass(s.sec))===c.cls||s.sec.startsWith(c.cls+' ')).map(s=>s.id)}
  else if(c.m==='section'){if(!c.sec)return null;ids=S.students.filter(s=>s.sec===c.sec).map(s=>s.id)}
  else if(c.m==='activity'){if(!c.act)return null;ids=enrolledIn(c.act)}
- else if(c.m==='academy'){const rows=S.ac&&S.ac.enr||[];const set=new Set();rows.forEach(e=>{if(!c.ac||c.ac===e.slot+'|'+e.opt)set.add(e.sid)});ids=[...set].filter(i=>stu(i))}
+ else if(c.m==='academy'){const rows=(S.ac&&S.ac.enr||[]).filter(e=>stu(e.sid));const set=new Set();rows.forEach(e=>{if(!c.ac||c.ac===e.slot+'|'+e.opt)set.add(e.sid)});ids=[...set].filter(i=>stu(i))}
  if(c.sub&&(c.m==='activity'||c.m==='academy'))ids=ids.filter(i=>stu(i).sec===c.sub||String(secClass(stu(i).sec))===c.sub);
  return ids.sort((a,b)=>scOrd(a)-scOrd(b)||stu(a).n.localeCompare(stu(b).n));
 }
@@ -5711,7 +5713,7 @@ function sfIndex(){
  const laneSecs={};Object.values(S.sessions).forEach(x=>{(laneSecs[x.lane]=laneSecs[x.lane]||new Set());(x.targets||[]).forEach(t=>laneSecs[x.lane].add(t))});
  S.students.forEach(s=>{const seen=new Set();sfCur(s).forEach(e=>{const ln=ACT[e.act].lane;(act[e.act]=act[e.act]||new Set()).add(s.id);if(!seen.has(ln)){seen.add(ln);(lane[ln]=lane[ln]||new Set()).add(s.id)}});
   LANES.forEach(l=>{if(l.mode!=='enrol'&&laneSecs[l.id]&&laneSecs[l.id].has(s.sec))(lane[l.id]=lane[l.id]||new Set()).add(s.id)})});
- ((S.ac&&S.ac.enr)||[]).forEach(e=>{(acd[e.opt]=acd[e.opt]||new Set()).add(e.sid)});
+ ((S.ac&&S.ac.enr)||[]).forEach(e=>{if(!stu(e.sid))return;(acd[e.opt]=acd[e.opt]||new Set()).add(e.sid)});
  return{lane,act,acd};
 }
 function viewStudents(){
@@ -5982,7 +5984,7 @@ function bestSheetView(){
  return chips+shTable('best-dancers',['#','Student','Class','House'],shown.map(k=>({title:'Best '+ACT[k].n,rows:[...(grp[k]||[])].sort(shSort).map((id,i)=>[i+1,shName(id),stu(id).sec,shHouse(id)])})),{title:'Best dancers',empty:'No best dancers yet. Tap Add best dancers.'});
 }
 function acadSheetView(){
- const rows=(S.ac&&S.ac.enr)||[];
+ const rows=((S.ac&&S.ac.enr)||[]).filter(e=>stu(e.sid));
  if(!rows.length)return`<div class="card empty">No academy list yet. Upload it in <a href="#academy">Academy</a>.</div>`;
  const mine=new Set(myActs()),by={};
  rows.forEach(e=>{if(isCoachView()&&!mine.has(e.opt))return;(by[e.opt]=by[e.opt]||new Set()).add(e.sid)});
@@ -8940,6 +8942,7 @@ document.addEventListener('change',e=>{
  else if(t.id==='dcoach'&&s){s.coach=t.value;if(s.imp)Object.values(S.sessions).forEach(x=>{if(x.imp&&!x.coach&&x.lane===s.lane&&(x.acts||[]).join()===(s.acts||[]).join())x.coach=t.value});save();renderDrawer(true)}
  else if(t.id==='nhreason'&&s){s.reason=t.value;save()}
  else if(t.id==='nhnote'&&s){s.note=t.value;save()}
+ else if(t.dataset.f&&s&&/\.actual\./.test(t.dataset.f)&&!isMgr()){toast('The start and end time are recorded by the app. Only the Director or a manager can change them.');renderDrawer(true)}
  else if(t.dataset.f&&s){setPath(s,t.dataset.f,t.value);save();if(t.dataset.f.includes('.actual'))renderDrawer(true)}
  else if(t.classList.contains('notein')&&s){const m=s.marks[t.dataset.s];if(!m){toast('Mark a status first, then add the remark');t.value='';return}m[4]=t.value;save();renderStudents()}
  else if(t.dataset.rq){ui.rq[t.dataset.rq]=t.value;renderReq()}
@@ -10416,6 +10419,34 @@ function dCoaches(sess){
  const pc=(n,t)=>!t?'#f4f5f8':n>=t?'#e8f6ef':n===0?'#fdeceb':'#fff4e0';
  return`<div class="v2h">Coaches <span>${rows.length}</span></div>${rows.map(r=>`<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="align-items:center"><b style="color:#1B3156;flex:1;min-width:0">${h(r.c)}</b><span>${[...r.lanes].map(l=>laneTag(l)).join(' ')}</span></div><div style="display:flex;gap:5px;margin-top:8px">${tile('Held',r.held+'/'+r.planned,pc(r.held,r.planned))}${tile('Plans filed',r.lp+'/'+r.held,pc(r.lp,r.held))}${tile('Taught noted',r.taught+'/'+r.held,pc(r.taught,r.held))}${tile('Obs. avg',r.obs.length?(r.obs.reduce((a,b)=>a+b,0)/r.obs.length).toFixed(1):'–')}</div>${r.notheld?`<div class="xs mut" style="margin-top:5px">${r.notheld} class${r.notheld>1?'es':''} not held</div>`:''}${r.late.length?`<div class="xs mut">Average start delay ${Math.round(r.late.reduce((a,b)=>a+b,0)/r.late.length)} min</div>`:''}</div>`).join('')||'<div class="card empty">No classes.</div>'}
  ${logRows.length?`<div class="v2h" style="margin-top:14px">What was taught <span>latest ${logRows.length}</span></div>${logRows.map(s=>`<div class="card" style="padding:9px 12px;margin-bottom:6px"><div class="xs mut">${h(fds(s.date))} · ${laneTag(s.lane)} · Class ${h(targetLabel(s.targets))} · ${h(cn15(s))}</div>${s.lp.title?`<div style="font-weight:700;font-size:13px;margin-top:2px">${h(s.lp.title)}</div>`:''}${s.lp.taught?`<div class="sm" style="margin-top:2px">${h(s.lp.taught)}</div>`:''}</div>`).join('')}`:''}`;
+}
+
+/* ===== Reporting time is recorded by the app, not typed: stamped when attendance is first marked; only the Director and managers can correct it ===== */
+const _doMark0=doMark;
+doMark=function(id,v){
+ const s=curS();_doMark0(id,v);
+ try{if(s&&s.date===TODAY&&s.marks&&Object.keys(s.marks).length){const lp=lpOf(s);lp.actual=lp.actual||{};if(!lp.actual.start){lp.actual.start=nowIso().slice(11,16);save()}}}catch(e){}
+};
+
+/* ===== By coach: a child listed in an activity that has only one coach belongs to that coach, even when no coach was ticked on the child. Display only, nothing is written. ===== */
+const clSole=act=>{const c=clCoaches().filter(x=>clActs(x).includes(act));return c.length===1?c[0].name:''};
+clMine=function(name,act){return S.enr.filter(e=>e.act===act&&!e.to&&stu(e.sid)&&(e.coach?e.coach===name:clSole(act)===name))};
+const clTotal=x=>clActs(x).reduce((n,a)=>n+clMine(x.name,a).length,0);
+const _viewCoachList0=viewCoachList;
+viewCoachList=function(){
+ let o=_viewCoachList0();
+ try{const d=document.createElement('div');d.innerHTML=o;
+  d.querySelectorAll('[data-a="clco"]').forEach(b=>{const x=clCoaches().find(c=>c.name===b.dataset.v);const n=b.querySelector('.n');if(x&&n)n.textContent=clTotal(x)});
+  o=d.innerHTML}catch(e){}
+ return o;
+};
+
+/* ===== One rule for who owns a class: the coach written on it, else the only coach of that activity / lane. Dashboard, attendance and plans all use it. ===== */
+function ownsSess(s,name){
+ if(s.coach)return s.coach===name;
+ const c=S.coaches.find(x=>x.name===name);if(!c)return false;
+ if(s.acts&&s.acts.length){const a=coachActsOf(name)||[];return s.acts.some(x=>a.includes(x))&&s.acts.every(x=>clSole(x)===name||(coachActsOf(name)||[]).includes(x)&&clCoaches().filter(k=>clActs(k).includes(x)).length<=1)}
+ return !!(c.lanes&&c.lanes.includes(s.lane)&&clCoaches().filter(k=>(k.lanes||[]).includes(s.lane)).length===1);
 }
 
 hubStart();
