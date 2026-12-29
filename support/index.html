@@ -1210,7 +1210,7 @@ async function outFlow(p){
 }
 async function timeFlow(p,which){
   const d=activeDate(p),l=getLog(p,d);
-  const r=await sheet({title:'Edit '+({in:'IN',out:'OUT',lo:'lunch out',li:'lunch back'}[which]||which)+' time',fields:[{k:'t',l:'Time',type:'time',val:l[which]||hhmm()}],photo:'none',del:!!l[which],ok:'Save'});
+  const r=await sheet({title:'Edit '+({in:'IN',out:'OUT',lo:'lunch start',li:'lunch end'}[which]||which)+' time',fields:[{k:'t',l:'Time',type:'time',val:l[which]||hhmm()}],photo:'none',del:!!l[which],ok:'Save'});
   if(!r)return;
   mutLog(p,d,x=>{x[which]=r.del?'':r.st.t;if(which==='in'&&!r.del)x.att='P'});
 }
@@ -1761,7 +1761,7 @@ async function washByFlow(f){
   const d2=chartDoc();d2.washBy=d2.washBy||{};if(r.del||!r.st.w)delete d2.washBy[f];else d2.washBy[f]=r.st.w;saveChart(d2);
 }
 
-/* ---------- Staff Attendance (all school staff: check in · lunch out · lunch in · check out, marked by supervisors) ----------
+/* ---------- Staff Attendance (all school staff: check in · lunch start · lunch end · check out, marked by supervisors) ----------
    Staff list = the Leaves & Duty Cover team list (team changes, "left the school" and the day's leaves are read from it).
    Records: routine/sa_<date>_<team> {type:'staffatt',date,team,rows:{<id>:{in,lo,li,out,st,note,b:{field:[by,iso]},h:[[field,old,new,by,iso]]}}}
    Settings: cfg/attcfg {sups,inBy,outAfter,lunch,lunchMax,extra,hide} */
@@ -1778,7 +1778,7 @@ const TMK=['guard','clean','helper','eve','water','garden','inout'];
 function tmTeam(g,c){c=c||acfg();const t=(c.tm||{})[g]||{},eve=g==='eve';
   return {in:t.in||(eve?c.eveIn:c.inBy),out:t.out||(eve?c.eveOut:c.outAfter),lunch:t.lunch!=null?!!t.lunch:(g==='helper'?false:!!c.lunch),lm:t.lm!=null?+t.lm:c.lunchMax,uni:t.uni!=null?!!t.uni:true}}
 function tmOf(q,c){if(!q)return tmTeam('inout',c);const t=tmTeam(q.group,c);return {in:q.tin||t.in,out:q.tout||t.out,lunch:q.lun==='on'?true:q.lun==='off'?false:t.lunch,lm:t.lm,uni:t.uni,own:!!(q.tin||q.tout||q.lun)}}
-const ALBL={in:'Check in',lo:'Lunch out',li:'Lunch in',out:'Check out'};
+const ALBL={in:'Check in',lo:'Lunch start',li:'Lunch end',out:'Check out'};
 let attCfg=null,duty=null;const AS={hide:(()=>{try{return JSON.parse(localStorage.getItem('fis_ahide')||'{}')}catch(e){return {}}})(),v:'mark',q:'',team:'',show:'all',kind:ls('fis_akind')||'all',month:today().slice(0,7)};
 const anorm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const aslug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,40);
@@ -1898,7 +1898,7 @@ function aRow(p){
     <button class="btn sec sm" style="min-height:36px;padding:0 10px" data-act="a-person" data-id="${p.id}" aria-label="More for ${esc(p.name)}">⋯</button></div>`;
   if(s.k==='absent'||(s.k==='leave'&&!s.r.in))h+=`<div class="strip" style="gap:6px"><button class="hc" style="border:1.5px solid var(--acc);background:var(--card);color:var(--acc);min-height:44px" data-act="a-tap" data-id="${p.id}" data-k="in"><b style="font-size:13.5px">Came in</b><small>tap = now</small></button><button class="hc" style="border:0;min-height:44px" data-act="a-person" data-id="${p.id}"><b style="font-size:13.5px">Change</b><small>status · note</small></button></div>`;
   else{const lun=s.tm.lunch||s.r.lo||s.r.li;h+=`<div class="strip" style="gap:6px">${abtn(p,'in',s)}${lun?abtn(p,'lo',s)+abtn(p,'li',s):''}${abtn(p,'out',s)}</div>`;
-    if(!lun&&sup()&&s.r.in)h+=`<button class="addl" data-act="a-edit" data-id="${p.id}" data-k="lo">＋ Add lunch out / in</button>`}
+    if(!lun&&sup()&&s.r.in)h+=`<button class="addl" data-act="a-edit" data-id="${p.id}" data-k="lo">＋ Add lunch start / end</button>`}
   if(s.r.in&&!(s.k==='absent')&&s.tm.uni)h+=`<button class="uni ${s.r.uni==='N'?'no':''}" data-act="a-uni" data-id="${p.id}">👕 ${s.r.uni==='N'?'No uniform – tap if corrected':'In uniform · tap if not'}</button>`;
   const n=[];if(s.tm.own)n.push(`⏱ ${t12(s.tm.in)}–${t12(s.tm.out)}`);if(s.late)n.push(`<span style="color:var(--warn);font-weight:700">Late (after ${t12(s.tm.in)})</span>`);if(s.early)n.push(`<span style="color:var(--warn);font-weight:700">Left before ${t12(s.tm.out)}</span>`);
   if(s.longL)n.push(`<span style="color:var(--warn);font-weight:700">Lunch ${adur(mins(s.r.li)-mins(s.r.lo))}</span>`);if(s.r.note)n.push('📝 '+esc(s.r.note));if(s.r.h&&s.r.h.length)n.push(`Edited ${s.r.h.length}×`);
@@ -1911,7 +1911,7 @@ function aDay(){
     <div class="row" style="margin-top:10px"><button class="btn sec sm" data-act="a-copy">Copy for WhatsApp</button><button class="btn sec sm" data-act="a-csv">Download Excel (CSV)</button></div></div>`;
   const gr={};all.forEach(p=>(gr[p.team]=gr[p.team]||[]).push(p));
   const th='padding:7px 8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);background:var(--soft);white-space:nowrap',td='padding:7px 8px;border-top:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums';
-  h+=`<div class="card" style="padding:0;overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="${th}">Name</th><th style="${th}">In</th>${cf.lunch?`<th style="${th}">Lunch out</th><th style="${th}">Lunch in</th>`:''}<th style="${th}">Out</th><th style="${th}">Hours</th><th style="${th}">Status</th><th style="${th}">Marked by</th></tr>`;
+  h+=`<div class="card" style="padding:0;overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="${th}">Name</th><th style="${th}">In</th>${cf.lunch?`<th style="${th}">Lunch start</th><th style="${th}">Lunch end</th>`:''}<th style="${th}">Out</th><th style="${th}">Hours</th><th style="${th}">Status</th><th style="${th}">Marked by</th></tr>`;
   Object.keys(gr).sort((a,b)=>ateamO(a)-ateamO(b)).forEach(t=>{h+=`<tr><td colspan="${cf.lunch?8:6}" style="${td};font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);background:var(--soft)">${esc(ateamL(t))}</td></tr>`;
     gr[t].sort((a,b)=>a.name.localeCompare(b.name)).forEach(p=>{const s=astat(S.date,p),r=s.r,w='color:var(--warn);font-weight:700';
       h+=`<tr><td style="${td};white-space:normal;min-width:130px"><b>${esc(p.name)}</b><div class="hint" style="font-size:12px">${esc(p.des)}</div></td><td style="${td};${s.late?w:''}">${t12(r.in)}</td>${cf.lunch?`<td style="${td}">${t12(r.lo)}</td><td style="${td};${s.longL?w:''}">${t12(r.li)}</td>`:''}<td style="${td};${s.early?w:''}">${t12(r.out)}</td><td style="${td}">${adur(ahours(r))}</td><td style="${td}">${esc(s.l)}</td><td style="${td}">${esc(r.b&&r.b.in?r.b.in[0]:'')}</td></tr>`})});
@@ -1968,7 +1968,7 @@ function aPerson(p){
     <div class="fl">Note (optional)</div><input id="a-note" value="${esc(r.note||'')}" placeholder="e.g. Doctor visit, permission from Principal">
     ${p.sp&&sup()?(()=>{const q=p.sp,t=tmTeam(q.group);return `<div class="fl">This person's timing <small class="hint">(empty = team time ${t12(t.in)} – ${t12(t.out)})</small></div>
       <div class="row" style="gap:10px"><div><small class="hint">Late after</small><br>${tpk('a-pin',q.tin||'')}</div><div><small class="hint">Out from</small><br>${tpk('a-pout',q.tout||'')}</div></div>
-      <div class="fl">Lunch out / in for this person</div><div class="chipset" id="a-lun">${[['','Team setting ('+(t.lunch?'yes':'no')+')'],['on','Has lunch'],['off','No lunch']].map(x=>`<button type="button" class="ch ${(q.lun||'')===x[0]?'on':''}" data-ast="${x[0]}">${x[1]}</button>`).join('')}</div>`})():''}
+      <div class="fl">Lunch start / end for this person</div><div class="chipset" id="a-lun">${[['','Team setting ('+(t.lunch?'yes':'no')+')'],['on','Has lunch'],['off','No lunch']].map(x=>`<button type="button" class="ch ${(q.lun||'')===x[0]?'on':''}" data-ast="${x[0]}">${x[1]}</button>`).join('')}</div>`})():''}
     <div class="row" style="margin-top:18px"><button class="btn" style="flex:1" data-act="a-savep" data-id="${p.id}">Save</button><button class="btn sec" data-act="a-cal" data-id="${p.id}">Month</button><button class="btn sec" data-act="a-close">Close</button></div>
     ${bys||hist?`<div class="hint" style="margin-top:14px;border-top:1px solid var(--line);padding-top:8px">${bys}${hist?'<div style="margin-top:6px"><b>Changes</b></div>'+hist:''}</div>`:''}`);
 }
@@ -1983,7 +1983,7 @@ function attSetup(){
   return `<div class="fh">In / Out timings – each team<span class="fhn">a person can have their own time: In / Out → ⋯</span></div><div class="cgrid">
    ${gs.map(g=>{const t=tmTeam(g,c),own=people(g).filter(q=>q.tin||q.tout||q.lun);return `<div class="card tmc" style="--c:${G[g].c}"><b>${G[g].ico} ${esc(G[g].label)}</b>
      ${ed?`<div class="tmr"><div><small>Late after</small>${tpk('tm-in-'+g,t.in)}</div><div><small>Out from</small>${tpk('tm-out-'+g,t.out)}</div></div>
-     <div class="tmr"><label><small>Lunch out / in</small><select id="tm-lu-${g}" style="${inp}"><option value="1" ${t.lunch?'selected':''}>Yes</option><option value="0" ${t.lunch?'':'selected'}>No lunch</option></select></label>
+     <div class="tmr"><label><small>Lunch start / end</small><select id="tm-lu-${g}" style="${inp}"><option value="1" ${t.lunch?'selected':''}>Yes</option><option value="0" ${t.lunch?'':'selected'}>No lunch</option></select></label>
      <label><small>Lunch allowed (min)</small><input type="number" id="tm-lm-${g}" min="0" max="180" value="${t.lm}" style="${inp}"></label>
      <label><small>Uniform</small><select id="tm-un-${g}" style="${inp}"><option value="1" ${t.uni?'selected':''}>Checked</option><option value="0" ${t.uni?'':'selected'}>No uniform for this team</option></select></label></div>`
      :`<p class="hint">Late after ${t12(t.in)} · out from ${t12(t.out)} · ${t.lunch?'lunch '+t.lm+' min':'no lunch'} · uniform ${t.uni?'checked':'not checked'}</p>`}
@@ -2017,7 +2017,7 @@ document.addEventListener('click',e=>{
     const L=(h,f,g)=>{const x=rows.filter(f);if(x.length)t+=`\n*${h}*\n`+x.map(g).join('\n')+'\n'};
     L('Late',r=>/Late/.test(r[8]),r=>'• '+r[0]+' – '+r[3]);L('Absent',r=>/^Absent/.test(r[8]),r=>'• '+r[0]);L('On leave',r=>/^On leave/.test(r[8]),r=>'• '+r[0]);L('Not marked',r=>/^Not/.test(r[8]),r=>'• '+r[0]);
     (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied – paste in WhatsApp')).catch(()=>aShow(`<h3>Copy this</h3><textarea rows="14">${esc(t)}</textarea><button class="btn sec" style="margin-top:10px" data-act="a-close">Close</button>`))}
-  else if(a==='a-csv')adl('Staff attendance '+S.date+'.csv',acsv([['Name','Designation','Team','In','Lunch out','Lunch in','Out','Hours','Status','Check-in marked by','Note']].concat(aRows())));
+  else if(a==='a-csv')adl('Staff attendance '+S.date+'.csv',acsv([['Name','Designation','Team','In','Lunch start','Lunch end','Out','Hours','Status','Check-in marked by','Note']].concat(aRows())));
   else if(a==='a-csvm'){const rr=[['Name','Designation','Team','Present','Half days','Late','Left early','Absent','Leave','Not marked','Avg in','Avg out','Hours']];
     aList().sort((x,y)=>ateamO(x.team)-ateamO(y.team)||x.name.localeCompare(y.name)).forEach(p=>{const o=amStats(p,AS.month);rr.push([p.name,p.des,ateamL(p.team),o.P,o.HD,o.late,o.early,o.A,o.L,o.nm,aavg(o.ins),aavg(o.outs),Math.round(o.m/60)])});adl('Staff attendance '+AS.month+'.csv',acsv(rr))}
   else if(a==='a-rmsup'){const c=acfg();c.sups=c.sups.filter(n=>n!==v);attSave(c)}
@@ -2215,8 +2215,17 @@ function rGuards(ps){
 }
 /* ---------- Housekeeping live chart ---------- */
 const slotStart=x=>x.s||'';
+const timeBad=x=>!!(x.from&&x.to&&(x.to<=x.from||x.from<'05:00'||x.to<'05:00'));
+const TOL=5;
+function slotInfo(x,isT,nowT){ /* plan vs actual: start delay, finish delay, minutes taken */
+  const pl=x.from&&x.to?mins(x.to)-mins(x.from):null,e=x.st==='done'?(x.t||''):'';
+  const sd=x.s&&x.from?mins(x.s)-mins(x.from):null,ed=e&&x.to?mins(e)-mins(x.to):null;
+  const tk=x.s&&(e||(x.st==='working'&&isT))?Math.max(0,mins(e||nowT)-mins(x.s)):null;
+  return {pl,sd,ed,tk,e,over:tk!=null&&pl?tk-pl:null,noStart:x.st==='done'&&!x.s,sl:sd!=null&&sd>TOL,el:ed!=null&&ed>TOL}
+}
+const planAct=(x,isT,nowT)=>{const I=slotInfo(x,isT,nowT);return {I,txt:'plan '+(x.from?t12(x.from).replace(' ',''):'?')+'–'+(x.to?t12(x.to).replace(' ',''):'?')+' ('+dur(I.pl)+') · actual '+(x.s?t12(x.s).replace(' ',''):(I.noStart?'start not marked':'not started'))+' → '+(I.e?t12(I.e).replace(' ',''):'…')+(I.tk!=null?' ('+dur(I.tk)+')':'')}};
 function slotTaken(x,nowT){ /* minutes actually taken: start → done (or → now while working) */
-  const s=x.s||(x.st?x.from:'');if(!s)return null;const e=x.st==='done'?x.t:(x.st==='working'?nowT:'');if(!e)return null;return Math.max(0,mins(e)-mins(s));
+  const s=x.s||'';if(!s)return null;const e=x.st==='done'?x.t:(x.st==='working'?nowT:'');if(!e)return null;return Math.max(0,mins(e)-mins(s));
 }
 function slotState(x,isT,nowT){
   if(x.st==='done')return x.to&&x.t&&x.t>x.to?['Done late','w']:['Done','g'];
@@ -2230,16 +2239,16 @@ function rHKChart(g){
   peopleOn(g).forEach(p=>itemsOf(p).forEach(x=>{if(x.brk)return;const vs=vOf(p).filter(v=>v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to));rows.push({p,x,vs})}));
   if(!rows.length)return `<div class="card empty">No tasks given yet.<br>Open a person and tap "Add task".</div>`;
   rows.sort((a,b)=>(a.x.from||'99').localeCompare(b.x.from||'99')||a.p.name.localeCompare(b.p.name));
-  const PT2=S.date<=today(),st=rows.map(r=>slotState(r.x,PT2,nowT)[0]);
+  const PT2=S.date<=today(),st=rows.map(r=>slotState(r.x,PT2,nowT)[0]),IN=rows.map(r=>slotInfo(r.x,PT2,nowT)),nSL=IN.filter(i=>i.sl).length,nEL=IN.filter(i=>i.el).length,nNS=IN.filter(i=>i.noStart).length,nBad=rows.filter(r=>timeBad(r.x)).length;
   const ppl=peopleOn(g).map(p=>{const l=getLog(p,S.date);return `<span class="pplc ${l.att==='A'?'ab':l.lo&&!l.li?'lu':l.in&&!l.out?'in':''}"><b>${fnm(p)}</b> ${l.att==='A'?'Absent':l.in?'In '+t12(l.in):'not in'}${l.lo?' · 🍱 '+t12(l.lo)+'–'+(l.li?t12(l.li):'out now'):''}${l.out?' · Out '+t12(l.out):''}</span>`}).join('');
   const c=k=>st.filter(s=>s===k).length,over=rows.filter(r=>{const t=slotTaken(r.x,nowT),pl=r.x.from&&r.x.to?mins(r.x.to)-mins(r.x.from):null;return t!=null&&pl&&t>pl}).length;
-  let h=`<div class="ppl2">${ppl}</div><div class="kpis k4"><div class="kpi g"><span>Done</span><b>${c('Done')+c('Done late')}/${rows.length}</b></div><div class="kpi"><span>Working now</span><b>${c('Working')+c('Over time')}</b></div><div class="kpi ${over?'r':''}"><span>Took longer</span><b>${over}</b></div><div class="kpi ${c('Not done')+c('Not started')?'w':''}"><span>Late / not started</span><b>${c('Not done')+c('Not started')}</b></div></div>`;
-  h+=`<div class="card chartc"><div class="tw"><table class="tbl"><thead><tr><th>Time</th><th>Place · person</th><th>Status</th><th>Taken / plan</th></tr></thead><tbody>`;
+  let h=`<div class="ppl2">${ppl}</div><div class="kpis k4"><div class="kpi g"><span>Done</span><b>${c('Done')+c('Done late')}/${rows.length}</b></div><div class="kpi"><span>Working now</span><b>${c('Working')+c('Over time')}</b></div><div class="kpi ${over?'r':''}"><span>Took longer</span><b>${over}</b></div><div class="kpi ${c('Not done')+c('Not started')?'w':''}"><span>Late / not started</span><b>${c('Not done')+c('Not started')}</b></div></div><div class="kpis k4"><div class="kpi ${nSL?'w':''}"><span>Started late</span><b>${nSL}</b></div><div class="kpi ${nEL?'w':''}"><span>Finished late</span><b>${nEL}</b></div><div class="kpi ${nNS?'w':''}"><span>Done, start not marked</span><b>${nNS}</b></div><div class="kpi ${nBad?'r':''}"><span>Check am/pm in plan</span><b>${nBad}</b></div></div>`;
+  h+=`<div class="card chartc"><div class="tw"><table class="tbl"><thead><tr><th>Plan</th><th>Place · person</th><th>Status</th><th>Actual start → end</th></tr></thead><tbody>`;
   let lastH='';
-  rows.forEach((r,i)=>{const x=r.x,s=slotState(x,PT2,nowT),pl=x.from&&x.to?mins(x.to)-mins(x.from):null,tk=slotTaken(x,nowT),cur=isT&&x.from&&x.to&&x.from<=nowT&&nowT<x.to;
+  rows.forEach((r,i)=>{const x=r.x,s=slotState(x,PT2,nowT),pl=x.from&&x.to?mins(x.to)-mins(x.from):null,tk=slotTaken(x,nowT),I0=slotInfo(x,PT2,nowT),cur=isT&&x.from&&x.to&&x.from<=nowT&&nowT<x.to;
     const hh=x.from?x.from.slice(0,2):'–';if(hh!==lastH){lastH=hh;h+=`<tr class="hr"><td colspan="4">${x.from?t12(hh+':00')+' – '+t12(String(+hh+1).padStart(2,'0')+':00'):'Any time'}</td></tr>`}
-    h+=`<tr class="${cur?'cur':''}" data-act="pick" data-g="${r.p.group}" data-v="${r.p.id}"><td class="tn">${x.from?t12(x.from).replace(' ',''):'–'}<small>${x.to?t12(x.to).replace(' ',''):''}</small></td><td><b>${esc(x.name)}</b>${x.extra?'<span class="xtag">extra</span>':''}<small>${x.floor?esc(x.floor):''}</small><small>👤 ${esc(r.p.name)}${isGuest(r.p,g)?' · from '+esc(G[r.p.group].label.split(' / ')[0]):''}</small></td><td><span class="pill ${s[1]}">${s[0]}</span></td><td class="tn"><b class="${tk!=null&&pl&&tk>pl?'over':''}">${dur(tk)}</b> / ${dur(pl)}<small>🧭 ${r.vs.length} visit${r.vs.length===1?'':'s'}${r.vs.some(v=>badList(v).length)?' ⚠':''}</small></td></tr>`});
-  h+=`</tbody></table></div></div><p class="hint">Live: changes as staff mark Working / Done and supervisors log visits. Taken time runs from "Working" to "Done". Tap a row to open the person.</p>`;
+    h+=`<tr class="${cur?'cur':''}" data-act="pick" data-g="${r.p.group}" data-v="${r.p.id}"><td class="tn">${x.from?t12(x.from).replace(' ',''):'–'}<small>${x.to?t12(x.to).replace(' ',''):''}${I0.pl!=null?' · '+dur(I0.pl):''}</small>${timeBad(x)?'<small class="over">⚠ check am/pm</small>':''}</td><td><b>${esc(x.name)}</b>${x.extra?'<span class="xtag">extra</span>':''}<small>${x.floor?esc(x.floor):''}</small><small>👤 ${esc(r.p.name)}${isGuest(r.p,g)?' · from '+esc(G[r.p.group].label.split(' / ')[0]):''}</small></td><td><span class="pill ${s[1]}">${s[0]}</span></td><td class="tn"><b>${x.s?t12(x.s).replace(' ',''):(I0.noStart?'start not marked':'–')} → ${I0.e?t12(I0.e).replace(' ',''):(x.st==='working'?'working':'–')}</b>${I0.tk!=null?`<small class="${I0.over>TOL?'over':''}">took ${dur(I0.tk)} / plan ${dur(pl)}</small>`:''}${I0.sl?`<small class="over">started ${dur(I0.sd)} late</small>`:''}${I0.el?`<small class="over">finished ${dur(I0.ed)} late</small>`:''}<small>🧭 ${r.vs.length} visit${r.vs.length===1?'':'s'}${r.vs.some(v=>badList(v).length)?' ⚠':''}</small></td></tr>`});
+  h+=`</tbody></table></div></div><p class="hint">Live: changes as staff mark Working / Done and supervisors log visits. Actual start = when "Working" was tapped, end = when "Done" was tapped. Tap a row to open the person.</p>`;
   return h;
 }
 /* ---------- Evening housekeeping: hour × floor board ---------- */
@@ -2327,7 +2336,7 @@ async function plTimeFlow(p,sid){
 }
 async function personTimeFlow(q){
   const t=tmTeam(q.group);
-  const r=await sheet({title:'Timing – '+q.name,sub:'Empty = team time '+t12(t.in)+' – '+t12(t.out),fields:[{k:'tin',l:'Late after',type:'time',val:q.tin||''},{k:'tout',l:'Out from',type:'time',val:q.tout||''},{k:'lun',l:'Lunch out / in',type:'chips',o:['Team setting','Has lunch','No lunch'],val:q.lun==='on'?'Has lunch':q.lun==='off'?'No lunch':'Team setting'}],photo:'none',ok:'Save'});
+  const r=await sheet({title:'Timing – '+q.name,sub:'Empty = team time '+t12(t.in)+' – '+t12(t.out),fields:[{k:'tin',l:'Late after',type:'time',val:q.tin||''},{k:'tout',l:'Out from',type:'time',val:q.tout||''},{k:'lun',l:'Lunch start / end',type:'chips',o:['Team setting','Has lunch','No lunch'],val:q.lun==='on'?'Has lunch':q.lun==='off'?'No lunch':'Team setting'}],photo:'none',ok:'Save'});
   if(!r)return;
   saveStaff(staff.map(x=>x.id===q.id?Object.assign({},x,{tin:r.st.tin||'',tout:r.st.tout||'',lun:r.st.lun==='Has lunch'?'on':r.st.lun==='No lunch'?'off':''}):x));toast('Timing saved');
 }
@@ -2358,9 +2367,10 @@ function dayFacts(d){
   /* visits and remarks */
   const vs=Object.values(D.visits).filter(v=>isVis(v)&&v.date===d);o.visits=vs;o.neg=[];vs.forEach(v=>{const b=badList(v);if(b.length){const p=staff.find(x=>x.id===v.pid);o.neg.push([p||{name:v.name||'?',group:v.group},b.join(', ')+' · '+t12(v.t)])}});
   /* tasks */
-  const nowT=d===today()?hhmm():'23:59';o.tLate=[];o.tOver=[];let tn=0,td=0;
+  const nowT=d===today()?hhmm():'23:59';o.tLate=[];o.tOver=[];o.tSL=[];o.tEL=[];o.tNS=[];o.tBad=[];let tn=0,td=0;
   staff.forEach(p=>{if(d<today()&&!D.routine['ar_'+d+'_'+p.id])return;itemsOf(p,d).forEach(x=>{if(x.brk)return;tn++;if(x.st==='done')td++;const s=slotState(x,d<=today(),nowT)[0];if(s==='Not done'||s==='Over time')o.tLate.push([p,esc(x.name)+' · '+t12(x.from)+'–'+t12(x.to)]);
-    const tk=slotTaken(x,nowT),pl=x.from&&x.to?mins(x.to)-mins(x.from):null;if(tk!=null&&pl&&tk>pl)o.tOver.push([p,esc(x.name)+' · took '+dur(tk)+' of '+dur(pl)])})});o.tn=tn;o.td=td;
+    const tk=slotTaken(x,nowT),pl=x.from&&x.to?mins(x.to)-mins(x.from):null;if(tk!=null&&pl&&tk>pl+TOL)o.tOver.push([p,esc(x.name)+' · took '+dur(tk)+' of '+dur(pl)]);
+    const I=slotInfo(x,d<=today(),nowT),pa=planAct(x,d<=today(),nowT).txt;if(I.sl)o.tSL.push([p,esc(x.name)+' · started '+dur(I.sd)+' late · '+pa]);if(I.el)o.tEL.push([p,esc(x.name)+' · finished '+dur(I.ed)+' late · '+pa]);if(I.noStart)o.tNS.push([p,esc(x.name)+' · '+pa]);if(timeBad(x))o.tBad.push([p,esc(x.name)+' · '+t12(x.from)+'–'+t12(x.to)])})});o.tn=tn;o.td=td;
   /* complaints and washrooms */
   const cs=cAll();o.cNew=cs.filter(x=>x.date===d);o.cPend=cs.filter(cPend);
   const ws=WL(),wi=Object.values(D.wash).filter(x=>x.f&&x.date===d);o.wNot=ws.filter(w=>!wi.some(i=>i.wid===w.id));o.wBad=ws.filter(w=>{const l=wi.filter(i=>i.wid===w.id).sort((a,b)=>a.t.localeCompare(b.t)).pop();return l&&washBad(l).length});o.ws=ws;
@@ -2379,7 +2389,7 @@ function teamFacts(F,g,d){
 }
 const fnm=p=>esc(String(p.name||'').split(' ').slice(0,2).join(' '));
 function nameList(L,max){max=max||8;return L.slice(0,max).map(x=>`<span class="nmc">${fnm(x[0]||x)}${x[1]?` <small>${x[1]}</small>`:''}</span>`).join('')+(L.length>max?`<span class="nmc more">+${L.length-max} more</span>`:'')}
-function rHomeDash(){
+function rHomeDash(D4){
   const d=S.date,F=dayFacts(d),isT=d===today(),A=aStaff();
   const T=GK.filter(g=>people(g).length).map(g=>teamFacts(F,g,d));
   const sum=k=>T.reduce((n,o)=>n+o[k].length,0);
@@ -2405,15 +2415,29 @@ function rHomeDash(){
   h+=`<div class="gaps"><div class="gh"><b>${GP.length?'Needs attention':'All clear'}</b><small>${isT?'now · '+t12(hhmm()):fmtD(d)}</small></div>${GP.length?GP.map(x=>`<button class="gp ${x.sev}" data-act="${x.act}" data-v="${x.v}"><span class="gi">${x.ico}</span><span class="gb"><b>${x.n} · ${esc(x.t)}</b><small>${x.txt}</small></span><span class="ga">›</span></button>`).join(''):'<p class="hint" style="margin:6px 0 0">Nobody absent, late or without uniform and no problem open. 👍</p>'}</div>`;
   /* 2. every team on its own, numbers with names */
   const MET=[['abs','Absent','r'],['notin','Not in yet','r'],['late','Late','r'],['uni','No uniform','r'],['lunch','Lunch over','w'],['early','Left early','w'],['due','Need a visit','r']];
-  h+=`<div class="fh">Teams today<span class="fhn">tap a team to open it</span></div><div class="tgrid">`+T.map(o=>{const g=o.g,bad=MET.filter(m=>o[m[0]].length),zero=MET.filter(m=>!o[m[0]].length&&(m[0]!=='uni'||o.t.uni));
-    return `<div class="tcard" style="--c:${G[g].c}"><button class="th2" data-act="grp" data-v="${g}"><span><i>${G[g].ico}</i><b>${esc(G[g].label)}</b></span><span class="tin">${o.pres}<small>/${o.ps.length} in</small></span></button>
-      <div class="tvs"><span>🧭 <b>${o.vis.length}</b> visits${o.last?' · last '+t12(o.last):''}</span>${o.gap>90?`<span class="r">longest gap ${dur(o.gap)}</span>`:''}${o.prob.length?`<span class="${o.open.length?'r':'g'}">⚠ ${o.prob.length} problem${o.prob.length>1?'s':''} · ${o.prob.length-o.open.length} fixed</span>`:''}</div>
-      ${bad.map(m=>`<div class="tm ${m[2]}"><span class="tl"><b>${o[m[0]].length}</b>${m[1]}</span><span class="tn2">${nameList(o[m[0]])}</span></div>`).join('')}
-      ${zero.length?`<div class="tz">✓ ${zero.map(m=>'0 '+m[1].toLowerCase()).join(' · ')}</div>`:''}
-      ${g==='helper'?(()=>{const doc=chartDoc(d);return `<div class="tz">${doc.fresh?'Floor board not confirmed yet':'Floor board ready'}</div>`})():''}</div>`}).join('')+`</div>`;
+  h+=deskCards(D4,T,MET,F);
   return h;
 }
-function rTeams(){
+/* one set of cards: the desks (same names, same screens inside) in the Teams-today card look */
+function deskCards(D4,T,MET,F){
+  const t=today(),mer=k=>[].concat(...T.map(o=>o[k])),isT=S.date===t;
+  const row=(cls,n,l,names)=>n?`<div class="tm ${cls}"><span class="tl"><b>${n}</b>${l}</span><span class="tn2">${names||''}</span></div>`:'';
+  const metRows=(src)=>MET.map(m=>row(m[2],src(m[0]).length,m[1],nameList(src(m[0])))).join('');
+  const zeroLn=(src,skip)=>{const z=MET.filter(m=>!src(m[0]).length&&!(skip||[]).includes(m[0]));return z.length?`<div class="tz">✓ ${z.map(m=>'0 '+m[1].toLowerCase()).join(' · ')}</div>`:''};
+  const body={
+    att:()=>metRows(mer)+zeroLn(mer,['uni']),
+    helper:()=>{const o=T.find(x=>x.g==='helper');if(!o)return '';const g=k=>o[k];const doc=chartDoc(t);return `<div class="tvs"><span>🧭 <b>${o.vis.length}</b> visits${o.last?' · last '+t12(o.last):''}</span></div>`+metRows(g)+zeroLn(g,o.t.uni?[]:['uni'])+`<div class="tz">${doc.fresh?'Floor board not confirmed yet':'Floor board ready'}</div>`},
+    eboard:()=>{const k=ebCounts(ebDay(t,'eb'));return row('r',k.not,'Not done','')+row('w',k.pend,'Pending','')+`<div class="tz">✓ ${k.done} done${k.na?' · '+k.na+' not needed':''}</div>`},
+    mboard:()=>{const k=ebCounts(ebDay(t,'mb'));return row('r',k.not,'Not done','')+row('w',k.pend,'Pending','')+`<div class="tz">✓ ${k.done} done${k.na?' · '+k.na+' not needed':''}</div>`},
+    creg:()=>{const L=[];['mach','deep'].forEach(x=>rgAreas(x).forEach(a=>{const st=rgState(x,a);if(st.ag===null||st.ag>30)L.push(a.name)}));return row('w',L.length,'Not cleaned in a month',L.slice(0,6).map(n=>`<span class="nmc">${esc(n)}</span>`).join('')+(L.length>6?`<span class="nmc more">+${L.length-6} more</span>`:''))},
+    clean:()=>{const P=cAll().filter(cPend);return row('r',P.length,'Pending',P.slice(0,4).map(x=>`<span class="nmc">${esc(x.kind+' · '+cFL(x.floor))} <small>${cDur(cAge(x))}</small></span>`).join('')+(P.length>4?`<span class="nmc more">+${P.length-4} more</span>`:''))+(P.length?'':'<div class="tz">✓ nothing pending</div>')},
+    wash:()=>{const ws=WL(),ins=Object.values(D.wash).filter(x=>x.f&&x.date===t),B=[],N=[];ws.forEach(w=>{const l=ins.filter(i=>i.wid===w.id).sort((a,b)=>a.t.localeCompare(b.t)).pop();if(!l)N.push(w);else if(washBad(l).length)B.push(w)});
+      const nm=L=>L.slice(0,6).map(w=>`<span class="nmc">${esc(wShort(w))}</span>`).join('')+(L.length>6?`<span class="nmc more">+${L.length-6} more</span>`:'');return row('r',B.length,'With a problem',nm(B))+row('w',N.length,'Not checked',nm(N))+(B.length||N.length?'':'<div class="tz">✓ all checked, no problem</div>')}
+  };
+  const cards=D4.map(d=>`<div class="tcard" style="--c:${d[2]}"><button class="th2" data-act="${d[1]}" data-v="${d[0]}"><span><i>${d[3]}</i><b>${d[4]}</b></span><span class="tin">${d[5]}</span></button><div class="tvs"><span>${esc(d[6])}</span></div>${(body[d[0]]||(()=>''))()}</div>`).join('')+`<a class="tcard" style="--c:#E8A33D;text-decoration:none;color:inherit;display:block" href="../transport/?view=dlv"><span class="th2"><span><i>📦</i><b>Delivery</b></span><span class="tin">→</span></span><div class="tvs"><span>student lunch · staff parcel / lunch</span></div></a>`;
+  const teams=T.filter(o=>o.g!=='helper').map(o=>`<button class="btn sec sm" data-act="grp" data-v="${o.g}" style="--c:${G[o.g].c}">${G[o.g].ico} ${esc(G[o.g].label)} <small>${o.pres}/${o.ps.length} in${o.vis.length?' · '+o.vis.length+' visits':''}${o.due.length?' · '+o.due.length+' need visit':''}</small></button>`).join('');
+  return `<div class="fh">Today's desks<span class="fhn">tap a card to open it</span></div><div class="tgrid">${cards}</div><div class="fh">Teams<span class="fhn">people, visits and tasks</span></div><div class="row" style="gap:8px">${teams}</div>`;
+}function rTeams(){
   const t=today();
   let h=`<div class="row" style="gap:10px;margin:2px 0 12px">${sup()?`<button class="btn" data-act="x-new" style="flex:1 1 220px">＋ Give an extra task</button>`:''}<button class="btn sec" data-act="tab" data-v="tasks" style="flex:1 1 220px">🗓 Task chart – everyone’s tasks</button><button class="btn sec" data-act="tab" data-v="sunday" style="flex:1 1 220px">☀️ Sunday duty roster</button></div><div class="cgrid">`+helperHome()+GK.map(g=>{
     if(g==='helper')return '';
@@ -2449,10 +2473,16 @@ function repToday(F,T,d){
   /* tasks, complaints, washrooms */
   h+=`<div class="fh">Work and places</div><div class="dts">
     <div class="dt ${F.tLate.length?'w':'g'}"><span>Tasks late / not done</span><b>${F.tLate.length}</b><small>${F.td}/${F.tn} done</small></div>
+    <div class="dt ${F.tSL.length?'w':'g'}"><span>Work started late</span><b>${F.tSL.length}</b><small>more than ${TOL} min after plan</small></div>
+    <div class="dt ${F.tEL.length?'w':'g'}"><span>Work finished late</span><b>${F.tEL.length}</b><small></small></div>
     <div class="dt ${F.tOver.length?'w':'g'}"><span>Took longer than planned</span><b>${F.tOver.length}</b><small></small></div>
+    <div class="dt ${F.tNS.length?'w':'g'}"><span>Done, start not marked</span><b>${F.tNS.length}</b><small>"Working" was not tapped</small></div>
+    <div class="dt ${F.tBad.length?'r':'g'}"><span>Plan times to check (am/pm)</span><b>${F.tBad.length}</b><small></small></div>
     <div class="dt ${F.cPend.length?'r':'g'}"><span>Cleaning complaints open</span><b>${F.cPend.length}</b><small>${F.cNew.length} today</small></div>
     <div class="dt ${F.wBad.length?'r':'g'}"><span>Washrooms with a problem</span><b>${F.wBad.length}</b><small></small></div>
     <div class="dt ${F.wNot.length?'w':'g'}"><span>Washrooms not checked</span><b>${F.wNot.length}</b><small>${F.ws.length-F.wNot.length}/${F.ws.length} checked</small></div></div>`;
+  const TW=(t,L)=>L.length?`<div class="card"><b>${t}</b>${L.map(x=>`<div class="dlr"><b>${esc(x[0].name)}</b><small>${x[1]}</small></div>`).join('')}</div>`:'';
+  h+=TW('Work started late – plan vs actual',F.tSL)+TW('Work finished late – plan vs actual',F.tEL)+TW('Took longer than planned',F.tOver)+TW('Done but start time not marked',F.tNS)+TW('Plan times to correct (check am / pm)',F.tBad);
   if(F.tLate.length)h+=`<div class="card"><b>Tasks late or not done</b>${F.tLate.map(x=>`<div class="dlr"><b>${esc(x[0].name)}</b><small>${x[1]}</small></div>`).join('')}</div>`;
   h+=extraTable(S.date,true);
   h+=`<div class="row" style="margin-top:10px"><button class="btn ghost" data-act="ds-speed" style="flex:1">${DS.speed?'Hide':'Show'} task speed per person</button></div>`;
@@ -2618,7 +2648,7 @@ function rHome(){
   h=fixCard()+h;
   h+=`<button class="btn big cbtn" data-act="c-new">＋ Report a cleaning problem</button>`;
   if(!staff.length)return h+`<div class="card empty">No staff added yet.<br><br>${sup()?'<button class="btn" data-act="tab" data-v="setup">Add staff in Setup</button>':'A supervisor will add the staff list.'}</div>`;
-  if(sup())return fixCard()+rHomeDash()+`<div class="fh">Today's desks</div><div class="desks">${D4.map(d=>`<button class="desk" style="--c:${d[2]}" data-act="${d[1]}" data-v="${d[0]}"><span class="di">${d[3]}</span><b>${d[4]}</b><span class="dn">${d[5]}</span><small>${esc(d[6])}</small></button>`).join('')}</div><button class="btn big cbtn" data-act="c-new">＋ Report a cleaning problem</button>`;
+  if(sup())return fixCard()+rHomeDash(D4)+`<button class="btn big cbtn" data-act="c-new">＋ Report a cleaning problem</button>`;
   h+=`<div class="fh">Teams</div><div class="cgrid">`+GK.map(g=>{
     if(g==='helper'||g==='inout')return '';
     const ps=people(g);if(!ps.length)return '';
@@ -2681,7 +2711,7 @@ function rGroup(){
   return h;
 }
 /* ---------- one person's day as a timeline (like the Class Manager desk) ----------
-   Rows in time order: came in · each task slot (with the supervisor's photos for that slot underneath) · lunch out / back · other visits · left.
+   Rows in time order: came in · each task slot (with the supervisor's photos for that slot underneath) · lunch start / back · other visits · left.
    Tap a slot to change its status, log a visit, edit it or move it to someone else. */
 const PT={open:null};
 const vPhotos=v=>(v.phs&&v.phs.length?v.phs.map(x=>x&&x.id||x):(v.ph?[v.ph]:[]));
@@ -2697,7 +2727,7 @@ function rPerson(){
   const g=p.group,d=activeDate(p),l=getLog(p,d),vs=vOf(p),st=statusOf(p),sv=sinceVisit(p),isT=S.date===today(),nowT=hhmm();
   let h=dateBar()+'<div class="p2"><div class="pside">';
   /* hero like the Checking Desk: who, team, the four times of the day */
-  const T4=[['in','In',l.in],['lo','Lunch out',l.lo],['li','Lunch back',l.li],['out','Out',l.out]].filter(x=>!(noLunch(p)&&(x[0]==='lo'||x[0]==='li')));
+  const T4=[['in','In',l.in],['lo','Lunch start',l.lo],['li','Lunch end',l.li],['out','Out',l.out]].filter(x=>!(noLunch(p)&&(x[0]==='lo'||x[0]==='li')));
   const itK=itemsOf(p),dn=itK.filter(x=>x.st==='done').length,ov=isT?itK.filter(x=>x.st!=='done'&&x.to&&x.to<nowT).length:itK.filter(x=>x.st!=='done').length,nph=vs.reduce((n,v)=>n+vPhotos(v).length,0);
   h+=`<div class="phero"><i>${isT?'Today':fmtD(S.date)} · Duty plan</i><h2>${esc(p.name)}</h2>
    <div class="pchips"><span><small>Team</small>${G[g].ico} ${esc(G[g].label)}</span>${p.role?`<span><small>Role</small>${esc(p.role)}</span>`:''}${g==='guard'?`<span><small>Shift</small>${esc(p.shift||'Day')}</span>`:''}<span class="st-${st[1]}"><small>Now</small>${esc(st[0])}</span></div>
@@ -2715,8 +2745,8 @@ function rPerson(){
   it.forEach(x=>{const mv=vs.filter(v=>!used[v.id]&&(v.area===x.name||(!v.area&&x.from&&x.to&&v.t>=x.from&&v.t<x.to)));mv.forEach(v=>used[v.id]=1);E.push({t:x.from||'99:99',k:'task',x,vs:mv})});
   vs.filter(v=>!used[v.id]).forEach(v=>E.push({t:v.t,k:'visit',vs:[v]}));
   if(l.in)E.push({t:l.in,k:'ev',ico:'▶',l:'Came in',c:'ok',f:'in'});
-  if(l.lo)E.push({t:l.lo,k:'ev',ico:'🍱',l:'Lunch out',c:'lun',f:'lo'});
-  if(l.li){const m=l.lo?mins(l.li)-mins(l.lo):0;E.push({t:l.li,k:'ev',ico:'🍱',l:'Back from lunch'+(m>0?' · '+m+' min':''),c:m>(acfg().lunchMax||30)?'warn':'lun',f:'li'})}
+  if(l.lo)E.push({t:l.lo,k:'ev',ico:'🍱',l:'Lunch start',c:'lun',f:'lo'});
+  if(l.li){const m=l.lo?mins(l.li)-mins(l.lo):0;E.push({t:l.li,k:'ev',ico:'🍱',l:'Lunch ended'+(m>0?' · '+m+' min':''),c:m>(acfg().lunchMax||30)?'warn':'lun',f:'li'})}
   if(l.out)E.push({t:l.out,k:'ev',ico:'⏹',l:'Left',c:'out',f:'out'});
   if(l.att==='A')E.push({t:'00:00',k:'ev',ico:'✗',l:'Absent today',c:'bad',f:''});
   E.sort((a,b)=>a.t.localeCompare(b.t)||(a.k==='ev'?-1:1));
@@ -2733,7 +2763,7 @@ function rPerson(){
     const chip=x.st==='done'?`<span class="tchip ok">✓ Done${x.t?' '+t12(x.t).replace(' ',''):''}</span>`:x.st==='working'?'<span class="tchip wn">Working</span>':over?'<span class="tchip bd">Overdue</span>':cur?'<span class="tchip nw">Now</span>':'<span class="tchip">Pending</span>';
     const open=PT.open===x.id;
     h+=`<div class="tl ${sc}"><div class="tl-row" data-act="tlo" data-v="${x.id}"><div class="tl-t"><b>${x.from?t12(x.from):'Any'}</b><span>${x.to?t12(x.to):x.from?'':'time'}</span></div>
-      <div class="tl-b"><span class="tt">${esc(x.name)}</span><div class="tl-meta">${[x.floor?esc(x.floor):'',e.vs.length?e.vs.length+' visit'+(e.vs.length>1?'s':''):'no visit yet',x.was?'<span class="m-warn">from '+esc(x.was)+'</span>':''].filter(Boolean).join(' · ')}</div></div><div class="tr-act">${chip}</div></div>
+      <div class="tl-b"><span class="tt">${esc(x.name)}</span><div class="tl-meta">${[x.floor?esc(x.floor):'',(()=>{const I=slotInfo(x,isT,nowT);return (x.s||x.st==='done')?'<span class="'+(I.sl||I.el?'m-warn':'')+'">'+(x.s?'started '+t12(x.s):'start not marked')+(I.sl?' ('+dur(I.sd)+' late)':'')+(I.e?' · ended '+t12(I.e)+(I.el?' ('+dur(I.ed)+' late)':''):'')+(I.tk!=null?' · took '+dur(I.tk)+' of '+dur(I.pl):'')+'</span>':''})(),timeBad(x)?'<span class="m-bad">⚠ check am/pm</span>':'',e.vs.length?e.vs.length+' visit'+(e.vs.length>1?'s':''):'no visit yet',x.was?'<span class="m-warn">from '+esc(x.was)+'</span>':''].filter(Boolean).join(' · ')}</div></div><div class="tr-act">${chip}</div></div>
       ${vThumbs(e.vs)}
       ${open?`<div class="tl-panel"><div class="seg3"><button class="${!x.st?'on':''}" data-act="ast" data-v="${x.id}" data-s="">Pending</button><button class="${x.st==='working'?'on working':''}" data-act="ast" data-v="${x.id}" data-s="working">Working</button><button class="${x.st==='done'?'on done':''}" data-act="ast" data-v="${x.id}" data-s="done">Done</button></div>
         ${sup()?`<div class="row"><button class="btn sm" data-act="avisit" data-v="${x.id}">🧭 Visit</button><button class="btn sec sm" data-act="aedit" data-v="${x.id}">✎ Edit time</button><button class="btn sec sm" data-act="adel" data-v="${x.id}" style="color:var(--bad)">🗑 Delete</button><button class="btn sec sm" data-act="amove" data-v="${x.id}">↔ Give to someone else</button></div>`:''}</div>`:''}</div>`;
@@ -2841,14 +2871,14 @@ function floorSummary(ps){
 }
 function rSpeed(){
   const nT=S.date===today()?hhmm():'99:99';let h='';
-  GK.forEach(g=>{const ps=people(g).map(p=>{const it=itemsOf(p).filter(x=>x.from&&x.to);let on=0,late=0,nm=0,pl=0;
-      it.forEach(x=>{pl+=Math.max(0,mins(x.to)-mins(x.from));if(x.st==='done'){if(x.t&&x.t<=x.to)on++;else late++}else nm++});return {p,n:it.length,on,late,nm,pl,ov:it.filter(x=>x.st!=='done'&&x.to<nT).length}}).filter(x=>x.n);
+  GK.forEach(g=>{const ps=people(g).map(p=>{const it=itemsOf(p).filter(x=>x.from&&x.to);let on=0,late=0,nm=0,pl=0,sl=0,ns=0,lg=0;
+      it.forEach(x=>{pl+=Math.max(0,mins(x.to)-mins(x.from));const I=slotInfo(x,S.date===today(),nT);if(I.sl)sl++;if(I.noStart)ns++;if(I.over>TOL)lg++;if(x.st==='done'){if(x.t&&x.t<=x.to)on++;else late++}else nm++});return {p,n:it.length,on,late,nm,pl,sl,ns,lg,ov:it.filter(x=>x.st!=='done'&&x.to<nT).length}}).filter(x=>x.n);
     if(!ps.length)return;
     h+=`<div class="fh">${G[g].ico} ${G[g].label}<span class="fhn">${ps.length} with timed tasks</span></div><div class="cgrid">`+ps.map(x=>{const rate=x.on+x.late?Math.round(x.on*100/(x.on+x.late)):0,hr=Math.floor(x.pl/60),mn=x.pl%60;
       return `<button class="spd" data-act="pick" data-g="${g}" data-v="${x.p.id}"><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="av">${esc(x.p.name.trim()[0]||'?')}</span><div style="min-width:0"><b>${esc(x.p.name)}</b><small>${x.n} timed task${x.n>1?'s':''} · ${hr?hr+' hr ':''}${mn?mn+' min ':''}planned</small></div></div>
-       <div class="sg"><div><span>Done on time</span><b class="g">${x.on}</b></div><div><span>Done late</span><b class="${x.late?'w':''}">${x.late}</b></div><div><span>Not done yet</span><b class="${x.ov?'r':''}">${x.nm}</b></div><div><span>On-time rate</span><b>${x.on+x.late?rate+'%':'–'}</b></div></div></button>`}).join('')+'</div>';
+       <div class="sg"><div><span>Done on time</span><b class="g">${x.on}</b></div><div><span>Done late</span><b class="${x.late?'w':''}">${x.late}</b></div><div><span>Not done yet</span><b class="${x.ov?'r':''}">${x.nm}</b></div><div><span>On-time rate</span><b>${x.on+x.late?rate+'%':'–'}</b></div><div><span>Started late</span><b class="${x.sl?'w':''}">${x.sl}</b></div><div><span>Took longer</span><b class="${x.lg?'w':''}">${x.lg}</b></div><div><span>Start not marked</span><b class="${x.ns?'w':''}">${x.ns}</b></div></div></button>`}).join('')+'</div>';
   });
-  return h?`<div class="fh">Task speed<span class="fhn">Was the task marked done within its time?</span></div>`+h:'';
+  return h?`<div class="fh">Task speed<span class="fhn">Planned time vs actual start and end</span></div>`+h:'';
 }
 function rSetup(){
   let h=`<div class="card"><h2>You</h2><div class="row sp"><div><b>${esc(S.me)||'Not set'}</b><div class="hint">${esc(S.role==='sup'?'Supervisor':S.role)||'No role'}</div></div><button class="btn sec sm" data-act="setname">Change</button></div></div>`;
@@ -3303,7 +3333,7 @@ document.addEventListener('click',async e=>{
   try{
   if(a==='tab'){S.tab=v;S.group=null;S.pid=null;CS.open=null;WS.open=null;go()}
   else if(a==='wopen'){WS.open=v;go()}
-  else if(a==='grp'){S.group=v;S.pid=null;go()}
+  else if(a==='grp'){S.tab='home';S.group=v;S.pid=null;CS.open=null;WS.open=null;go()}
   else if(a==='pick'){S.group=b.dataset.g;S.pid=v;S.tab='home';go()}
   else if(a==='back')goBack();
   else if(a==='dshift'){S.date=shiftD(S.date,+v);S.follow=S.date===today();render()}
@@ -3405,7 +3435,7 @@ document.addEventListener('click',async e=>{
     const ord=w=>{const i=ADMW.findIndex(a=>a[0]===w.id);return i<0?99:i};L.sort((x,y)=>ord(x)-ord(y));washrooms=L;rsoon(true);put('cfg','washrooms',{list:L});toast('Admin washrooms set')}
   else if(a==='fix-skip'){try{localStorage.setItem('fis_fix1','done')}catch(e){}render()}
   else if(a==='tlo'){PT.open=PT.open===v?null:v;render()}
-  else if(a==='tlog'&&p){const d=activeDate(p);if(v==='in')await inFlow(p);else if(v==='out')await outFlow(p);else{if(!getLog(p,d).in){toast('Log IN first');return}mutLog(p,d,x=>{x[v]=hhmm()});toast((v==='lo'?'Lunch out ':'Back from lunch ')+t12(hhmm()))}}
+  else if(a==='tlog'&&p){const d=activeDate(p);if(v==='in')await inFlow(p);else if(v==='out')await outFlow(p);else{if(!getLog(p,d).in){toast('Log IN first');return}mutLog(p,d,x=>{x[v]=hhmm()});toast((v==='lo'?'Lunch start ':'Lunch ended ')+t12(hhmm()))}}
   else if(a==='ast'&&p)mutItems(p,S.date,arr=>{const x=arr.find(y=>y.id===v);if(x){const n=b.dataset.s;x.st=n;if(n==='working'){x.s=x.s||hhmm();x.t=''}else if(n==='done'){x.t=hhmm();x.s=x.s||''}else{x.s='';x.t=''}}});
   else if(a==='sadd')await staffFlow(null);
   else if(a==='sedit')await staffFlow(staff.find(x=>x.id===v));
