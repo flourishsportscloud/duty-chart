@@ -9,12 +9,13 @@
 const FLOORS=["LGF","GF","1F","2F","3F","STORE","OUTDOOR","CAMPUS"];
 // departments = the kind of work / trade (not vendors). Old names are mapped so old records still load and save.
 const CATS=["Electrical","Electronics","AC","CCTV & Camera","Digital Board","Computer Lab","Wi-Fi & Network","Machinery",
-  "Plumbing","Carpentry & Wood","Furniture","Masonry & Civil","Tiles & Flooring","Walls & Plaster","Painting","Iron & Welding","Others"];
+  "Plumbing","Carpentry & Wood","Furniture","Masonry & Civil","Tiles & Flooring","Walls & Plaster","Painting","Iron & Welding",
+  "Music items","Sports items","Lab equipment","Office machines","Kitchen & canteen","Classroom items","Others"];
 const OLD_CATS={"CCTV":"CCTV & Camera","Computer lab":"Computer Lab","Digital board":"Digital Board","Electric":"Electrical","Wifi":"Wi-Fi & Network","Vendors":"Others"};
 function catOf(v){v=String(v==null?"":v);return OLD_CATS[v]||v}
 const KINDS=["complaint","purchase","damage","task","vendor"]; // complaint = Repair
 const PRIOS=["urgent","normal","low"];
-const STATUSES=["open","working","done"];
+const STATUSES=["open","working","done","void"]; // void = null and void: closed without repair, with a reason
 const ROLES=["staff","manager","director"];
 const DEFAULT_VENDORS=["Raju ji · Carpentry & Wood","Rahul ji · AC"];
 const DEFAULT_TEAM=["Anoop","Rahul","Jay","Saurabh","Vaishali","Harshvardhan"];
@@ -82,7 +83,7 @@ function publicState(ctx,me){
   const DB=ctx.DB,cutoff=addDays(ctx.today,-WINDOW_DAYS),complaints={};
   if(me)Object.values(DB.Complaints).forEach(c=>{
     if(c.deleted)return;
-    if(c.status!=="done"||c.date>=cutoff||(c.doneDate&&c.doneDate>=cutoff))complaints[c.id]=pubComplaint(c);
+    if((c.status!=="done"&&c.status!=="void")||c.date>=cutoff||(c.doneDate&&c.doneDate>=cutoff))complaints[c.id]=pubComplaint(c);
   });
   return {
     sig:sigOf(ctx),
@@ -114,7 +115,7 @@ function applyManager(ctx,rec,P){
   }
   if("status" in P){
     const s=pick(P.status,STATUSES,"a status");
-    if(s!==rec.status){rec.status=s;rec.doneDate=s==="done"?ctx.today:"";rec.doneAt=s==="done"?new Date(ctx.now).toISOString():""}
+    if(s!==rec.status){const cl=s==="done"||s==="void";rec.status=s;rec.doneDate=cl?ctx.today:"";rec.doneAt=cl?new Date(ctx.now).toISOString():""}
   }
 }
 const LOGGED_KEYS=["floor","area","text","category","kind","priority"];
@@ -270,6 +271,7 @@ const API={
     text=str(text,300);
     if(!isRem&&!text)fail("Type the remark.");
     if(isRem&&rec.status==="done")fail("This is already done.");
+    if(isRem&&rec.status==="void")fail("This case is null and void.");
     const t=threadOf(rec);
     if(opId&&t.some(e=>e.op===opId))return publicState(ctx,me); // already received
     t.push({by:me.name,at:new Date(ctx.now).toISOString(),type:isRem?"reminder":"remark",text:text,op:opId});

@@ -225,6 +225,13 @@ button{cursor:pointer}
 .syncchip{top:10px!important;right:10px!important;font-size:10px!important;padding:4px 8px!important}
 #newreq{display:none!important}
 #list{padding-bottom:84px}
+.depfix{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px dashed var(--line);border-radius:11px;font-size:12px;color:var(--ink-2)}
+.depfix.warn{border-color:var(--work);background:var(--work-bg);color:var(--work);font-weight:600}
+.depsel{font:600 13px var(--sans);padding:6px 8px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink);max-width:58%}
+.voidln{display:block;width:100%;margin:10px 0 0;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;font:600 13px var(--sans);color:var(--ink-2)}
+.s-void.pill{color:var(--ink-2);background:var(--surface-2);text-decoration:line-through}
+.card.st-void::before{background:var(--ink-2)}
+.stseg .s-void[aria-pressed="true"]{background:var(--ink-2);color:#fff}
 .repbtn{display:grid;gap:2px;width:100%;margin:22px 0 6px;text-align:left;padding:15px 16px;border-radius:16px;border:0;background:radial-gradient(120% 140% at 100% 0%,var(--navy-2),var(--navy));color:#fff;box-shadow:var(--shadow)}
 .repbtn span{font:700 17px var(--serif)} .repbtn small{color:var(--gold-b);font-weight:600}
 .frow2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
@@ -584,6 +591,7 @@ var STORES=['Main store','Sports store','Book store','Stationery store'];
 var CAT_GROUPS=[
   ['Electrical and technology',['Electrical','Electronics','AC','CCTV & Camera','Digital Board','Computer Lab','Wi-Fi & Network','Machinery']],
   ['Civil work and fittings',['Plumbing','Carpentry & Wood','Furniture','Masonry & Civil','Tiles & Flooring','Walls & Plaster','Painting','Iron & Welding']],
+  ['School items (inventory)',['Music items','Sports items','Lab equipment','Office machines','Kitchen & canteen','Classroom items']],
   ['Anything else',['Others']]
 ];
 var CATS=[];CAT_GROUPS.forEach(function(g){g[1].forEach(function(c){CATS.push(c);});});
@@ -595,7 +603,7 @@ var KIND_TITLE={complaint:'Log a repair',purchase:'Log a purchase',damage:'Log a
 var KIND_SUBMIT={complaint:'Log repair',purchase:'Log purchase',damage:'Log damage',task:'Assign task',vendor:'Log vendor job'};
 var KIND_TAG={purchase:'Purchase',damage:'Damage',task:'Management task',vendor:'Vendor job'};
 var KIND_TEXT={complaint:'What needs fixing',purchase:'What has to be bought',damage:'What was damaged',task:'What needs to be done',vendor:'What the vendor needs to do'};
-var STATUS={open:'Open',working:'Working',done:'Done'};
+var STATUS={open:'Open',working:'Working',done:'Done',void:'Null & void'};
 var PRIOS=['urgent','normal','low'];
 var PRIO_LABEL={urgent:'Urgent',normal:'Normal',low:'Low'};
 var SLA_DAYS={urgent:1,normal:3,low:7}; // standard target when the manager has not given a repair estimate
@@ -981,8 +989,10 @@ function items(){
   var key=S.ver+'|'+TODAY();
   if(S.ic&&S.ic.k===key)return S.ic.d;
   var out=[],vw=view(),all=vw.d,today=TODAY();
+  var voids=[];
   for(var id in all){
     var c=all[id];if(!c)continue;
+    var tgt=c.status==='void'?voids:out;
     var st=STATUS[c.status]?c.status:'open';
     var date=DATE_RE.test(c.date)?c.date:'';
     var age=date?Math.max(0,daysBetween(date,today)):0;
@@ -998,7 +1008,7 @@ function items(){
       if(!isNaN(atMs)&&!isNaN(doneMs)&&doneMs>=atMs)took=doneMs-atMs;
       else if(date&&doneDate)took=Math.max(0,daysBetween(date,doneDate))*864e5;
     }
-    out.push({id:id,floor:FLOOR_KEYS.indexOf(c.floor)>-1?c.floor:'CAMPUS',area:c.area||'',text:c.text||'',
+    tgt.push({id:id,floor:FLOOR_KEYS.indexOf(c.floor)>-1?c.floor:'CAMPUS',area:c.area||'',text:c.text||'',
       cat:catOf(c.category),kind:KINDS[c.kind]?c.kind:'complaint',
       vendor:c.vendor||'',date:date,age:age,at:c.at||'',atMs:atMs,by:c.by||'',hasPhoto:!!c.hasPhoto,hasDonePhoto:!!c.hasDonePhoto,thread:c.thread||[],
       st:st,prio:prio,hot:st!=='done'&&(prio==='urgent'||age>=3),
@@ -1006,7 +1016,8 @@ function items(){
       overdue:st!=='done'&&!!deadline&&deadline<today,
       pending:!!vw.pend[id],doneDate:doneDate,doneAt:c.doneAt||'',doneMs:doneMs,took:took});
   }
-  out.forEach(function(i){i.trade=tradeOf(i);});
+  out.forEach(function(i){i.trade=tradeOf(i);});voids.forEach(function(i){i.trade=tradeOf(i);i.overdue=false;i.hot=false;});
+  S.voids=voids;
   S.ic={k:key,d:out};
   return out;
 }
@@ -1129,7 +1140,10 @@ function groupHead(titleKids,g){
 function timeline(i){
   var today=TODAY(),kids=[];
   kids.push(h('div',{class:'tl tl-in'},h('small',null,'Logged'),h('b',null,fmtDT(i.at,i.date))));
-  if(i.st==='done'){
+  if(i.st==='void'){
+    kids.push(h('span',{class:'tl-arrow','aria-hidden':'true'},'→'));
+    kids.push(h('div',{class:'tl tl-wait'},h('small',null,'Null & void'),h('b',null,fmtDT(i.doneAt,i.doneDate))));
+  }else if(i.st==='done'){
     kids.push(h('span',{class:'tl-arrow','aria-hidden':'true'},'→'));
     kids.push(h('div',{class:'tl tl-out'},h('small',null,'Resolved'),h('b',null,fmtDT(i.doneAt,i.doneDate))));
     if(i.took!=null)kids.push(h('div',{class:'tl tl-took'},h('small',null,'Time taken'),
@@ -1192,6 +1206,12 @@ function card(i,ctx){
   var rn=(i.thread||[]).filter(function(e){return e.type==='reminder';}).length;
   if(rn)meta.push(h('span',{class:'remn'},'Reminded '+rn+(rn===1?' time':' times')));
   kids.push(h('p',{class:'meta'},meta));
+  if(isMgr()&&i.st!=='void'){
+    var g=CAT_TRADE[i.cat]==='inv'?'':tradeGuess(i),hintT=g&&g!==CAT_TRADE[i.cat]&&TRADE_BY[g]?TRADE_BY[g].n:'';
+    var ds=h('select',{'aria-label':'Department',class:'depsel',onchange:function(e){enqueue('editComplaint',['@T',i.id,{category:e.target.value},{category:i.cat}]);toast('Department changed to '+e.target.value);}},
+      CAT_GROUPS.map(function(gr){return h('optgroup',{label:gr[0]},gr[1].map(function(c){return h('option',{value:c,selected:i.cat===c},c);}));}));
+    kids.push(h('div',{class:'depfix'+(hintT||i.cat==='Others'?' warn':'')},h('span',null,i.cat==='Others'?(hintT?'Department not set – looks like '+hintT:'Department not set'):hintT?'Check department – looks like '+hintT:'Department'),ds));
+  }
   kids.push(timeline(i));
   var th=thumbsOf(i);if(th)kids.push(th);
   if(i.remark||(i.eta&&i.st!=='done')||(i.eta&&i.st==='done'))kids.push(h('div',{class:'note'},
@@ -1199,7 +1219,7 @@ function card(i,ctx){
     i.eta?h('p',{class:'eta'},(i.st==='done'?'Estimated: ':'Time needed: ')+i.eta):null));
   var th2=threadBlock(i);if(th2)kids.push(th2);
   var acts=[];
-  if(i.st!=='done')acts.push(h('button',{class:'btn'+(i.overdue||i.age>=3?' primary':''),type:'button','data-remind':i.id,onclick:function(){remind(i);}},'Send reminder'));
+  if(i.st!=='done'&&i.st!=='void')acts.push(h('button',{class:'btn'+(i.overdue||i.age>=3?' primary':''),type:'button','data-remind':i.id,onclick:function(){remind(i);}},'Send reminder'));
   acts.push(h('button',{class:'btn',type:'button','data-remark':i.id,'aria-expanded':String(S.remarkOpen.has(i.id)),onclick:function(){if(S.remarkOpen.has(i.id))S.remarkOpen.delete(i.id);else S.remarkOpen.add(i.id);render();}},'Add remark'));
   if(canEditOwn(i))acts.push(h('button',{class:'btn',type:'button',onclick:function(){openSheet(i);}},'Edit'));
   if(isMgr()){
@@ -1290,6 +1310,12 @@ function savePanel(i){
 }
 function changeStatus(i,s){
   if(i.st===s)return;
+  if(s==='void'){
+    var why=window.prompt('Why is this case null and void? (e.g. not repairable, duplicate entry, wrong entry, replaced instead)','');
+    if(why==null)return;why=why.trim();if(!why){toast('Write a reason to make it null and void.');return;}
+    enqueue('editComplaint',['@T',i.id,{status:'void',remark:'Null & void: '+why},{status:i.st,remark:i.remark}]);
+    toast('Marked null and void');return;
+  }
   enqueue('editComplaint',['@T',i.id,{status:s},{status:i.st}]);
   toast(s==='done'&&!i.hasDonePhoto?'Marked done — now add the completion photo':'Marked '+STATUS[s].toLowerCase());
 }
@@ -1933,6 +1959,7 @@ var TRADES=[
   {k:'ac',n:'AC technician',d:['AC'],ic:'M12 2v20M3 7l18 10M21 7 3 17M9 4l3 2 3-2M9 20l3-2 3 2'},
   {k:'tech',n:'Electronics & IT',d:['Electronics','CCTV & Camera','Digital Board','Computer Lab','Wi-Fi & Network'],ic:'M3 5h18v11H3zM8 20h8M12 16v4'},
   {k:'mach',n:'Machinery',d:['Machinery'],ic:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'},
+  {k:'inv',n:'School items',d:['Music items','Sports items','Lab equipment','Office machines','Kitchen & canteen','Classroom items'],ic:'M4 7h16v13H4zM9 7V4h6v3M4 12h16'},
   {k:'other',n:'Others',d:['Others'],ic:'M5 12h.01M12 12h.01M19 12h.01'}
 ];
 var TRADE_BY={};TRADES.forEach(function(t){TRADE_BY[t.k]=t;});
@@ -1951,10 +1978,15 @@ var WORD_TRADE={};
 ].forEach(function(r){r[1].split(' ').forEach(function(w){WORD_TRADE[w]=r[0];});});
 function tradeOf(i){
   var t=CAT_TRADE[i.cat]||'other';
-  if(t!=='other'&&t!=='mach')return t;
+  if(t!=='other')return t;
   var ws=String(i.text||'').toLowerCase().replace(/[^a-z0-9\-\s]/g,' ').split(/\s+/);
   for(var k=0;k<ws.length;k++){var w=ws[k].replace(/^\d+(?=[a-z])/,'');if(WORD_TRADE[w]&&!(t==='mach'&&WORD_TRADE[w]==='mach'))return WORD_TRADE[w];}
   return t;
+}
+function tradeGuess(i){
+  var ws=String(i.text||'').toLowerCase().replace(/[^a-z0-9\-\s]/g,' ').split(/\s+/);
+  for(var k=0;k<ws.length;k++){var w=ws[k].replace(/^\d+(?=[a-z])/,'');if(WORD_TRADE[w])return WORD_TRADE[w];}
+  return '';
 }
 function tradeVendors(t){return S.vendors.filter(function(v){var d=vendorInfo(v).deps;return d.some(function(x){return t.d.indexOf(x)>-1;});}).map(function(v){return vendorInfo(v).name;});}
 function ico(path,cls){
@@ -1999,6 +2031,7 @@ function dash2(all){
     tile('d','Done',s.done,'closed '+perWord(),'grn',{status:'done'}),
     tile('n','New',s.newN,'logged '+perWord(),'nav',{status:'new'})));
   out.push(h('div',{class:'rate'},h('div',{class:'rbar'},h('i',{style:'width:'+rate+'%'})),h('span',null,rate+'% of all '+all.length+' requests are done · '+s.urg+' urgent pending')));
+  if((S.voids||[]).length)out.push(h('button',{type:'button',class:'voidln',onclick:function(){goReq({status:'void'});}},'Null & void: '+S.voids.length+' cases closed without repair ›'));
 
   // trades
   out.push(h('div',{class:'shead'},h('h3',null,'By trade'),h('span',null,'tap a worker to see the jobs')));
@@ -2045,7 +2078,7 @@ function dash2(all){
 }
 
 /* ---------- Requests: one list with clear filters ---------- */
-var RQ_ST=[['pending','Pending'],['overdue','Overdue'],['done','Done'],['new','New'],['all','All']];
+var RQ_ST=[['pending','Pending'],['overdue','Overdue'],['done','Done'],['new','New'],['all','All'],['void','Void']];
 function rqMatch(i,st){
   if(st==='pending')return i.st!=='done';
   if(st==='overdue')return i.overdue;
@@ -2055,11 +2088,14 @@ function rqMatch(i,st){
 }
 function reqView(all){
   var R=S.rq||(S.rq={status:'pending',trade:'all',floor:'all',cw:''}),out=[];
-  var base=all.filter(function(i){return (R.trade==='all'||i.trade===R.trade)&&(R.floor==='all'||i.floor===R.floor)&&(!R.cw||caseWord(i.text)===R.cw)&&matchesQ(i);});
+  var src=R.status==='void'?(S.voids||[]):all;
+  var cnt=function(st){return st==='void'?(S.voids||[]).filter(flt).length:all.filter(flt).filter(function(i){return rqMatch(i,st);}).length;};
+  var flt=function(i){return (R.trade==='all'||i.trade===R.trade)&&(R.floor==='all'||i.floor===R.floor)&&(!R.cw||caseWord(i.text)===R.cw)&&matchesQ(i);};
+  var base=src.filter(function(i){return (R.trade==='all'||i.trade===R.trade)&&(R.floor==='all'||i.floor===R.floor)&&(!R.cw||caseWord(i.text)===R.cw)&&matchesQ(i);});
   var title=[R.trade!=='all'?TRADE_BY[R.trade].n:'',R.floor!=='all'?(FLOOR_NAME[R.floor]||R.floor):'',R.cw].filter(Boolean).join(' · ')||'All requests';
   out.push(h('div',{class:'dhead'},h('div',null,h('p',{class:'kick'},'Requests'),h('h2',null,title)),perSeg()));
   out.push(h('div',{class:'seg st',role:'group','aria-label':'Status'},RQ_ST.map(function(x){
-    var n=base.filter(function(i){return rqMatch(i,x[0]);}).length;
+    var n=cnt(x[0]);
     return h('button',{type:'button',class:'s'+x[0],'aria-pressed':String(R.status===x[0]),onclick:function(){R.status=x[0];S.limit=PAGE;render();}},x[1],h('b',null,String(n)));
   })));
   var sel=function(id,label,val,opts,fn){
@@ -2070,11 +2106,11 @@ function reqView(all){
     sel('rq-trade','Trade',R.trade,[['all','All trades']].concat(TRADES.map(function(t){return [t.k,t.n];})),function(v){R.trade=v;}),
     sel('rq-floor','Floor',R.floor,[['all','All floors']].concat(FLOORS.map(function(f){return [f.k,f.n];})),function(v){R.floor=v;})));
   if(R.cw)out.push(h('div',{class:'chips'},h('button',{type:'button',class:'chip','aria-pressed':'true',onclick:function(){R.cw='';render();}},'Case: '+R.cw+'  ✕')));
-  var note={pending:'All open jobs, any date, oldest first.',overdue:'Open jobs past their repair date or target, oldest first.',done:'Jobs closed '+perWord()+'.',new:'Requests logged '+perWord()+'.',all:'Open jobs plus everything logged or closed '+perWord()+'.'}[R.status];
+  var note={pending:'All open jobs, any date, oldest first.',overdue:'Open jobs past their repair date or target, oldest first.',done:'Jobs closed '+perWord()+'.',new:'Requests logged '+perWord()+'.',all:'Open jobs plus everything logged or closed '+perWord()+'.',void:'Cases closed as null and void (not repairable, duplicate, wrong entry), with the reason.'}[R.status];
   out.push(h('p',{class:'rnote'},note));
-  var L=base.filter(function(i){return rqMatch(i,R.status);});
+  var L=R.status==='void'?base.slice():base.filter(function(i){return rqMatch(i,R.status);});
   if(R.status==='pending'||R.status==='overdue')L.sort(function(a,b){return (b.overdue?1:0)-(a.overdue?1:0)||(b.prio==='urgent'?1:0)-(a.prio==='urgent'?1:0)||b.age-a.age;});
-  else if(R.status==='done')L.sort(byResolved);
+  else if(R.status==='done'||R.status==='void')L.sort(byResolved);
   else L.sort(dateDescThenTime);
   if(!L.length){out.push(h('p',{class:'empty'},'Nothing here. Try another status or period.'));return out;}
   L.slice(0,S.limit).forEach(function(i){out.push(card(i,'req'));});
