@@ -780,6 +780,9 @@ body{background:linear-gradient(180deg,#F5F3EE,#F1EEE6 60%)}
 .gtks{display:grid;gap:3px;margin:4px 0 6px}.gtk{display:flex;gap:7px;align-items:baseline;font-size:12.5px}.gtk i{font-style:normal;font-weight:800;width:14px;color:var(--mute)}.gtk.ok i{color:var(--ok)}.gtk.bad i,.gtk.bad span{color:var(--bad)}.gtk span{font-weight:600;min-width:0;flex:1}.gtk small{color:var(--mute);white-space:nowrap}
 .gtk{all:unset;display:flex;gap:7px;align-items:baseline;font-size:12.5px;width:100%;box-sizing:border-box}button.gtk{cursor:pointer;padding:5px 4px;border-radius:8px}button.gtk:hover{background:var(--soft)}
 .whm th,.whm td{padding:5px 6px;text-align:center}.whm td:first-child,.whm th:first-child{text-align:left}.whc{font-weight:700;font-size:12.5px}.whc.g{background:#dff3e6;color:#1b6b43}.whc.a{background:#fdf0cf;color:#8a5b00}.whc.r{background:#f9dcdc;color:#a42a2a}.whc.n{color:var(--mute)}.wrh td{background:var(--soft);font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;text-align:left!important}
+.lsl{display:grid;gap:10px;margin-bottom:10px}.lsr{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:8px}.lsh{display:flex;gap:10px;align-items:center;justify-content:space-between}.lsh>div{flex:1;min-width:0}.lsh b{display:block}.lsh small{color:var(--mute);font-size:12.5px}.lsth{width:46px;height:46px;border-radius:10px;overflow:hidden;flex:none}.lsth img{width:100%;height:100%;object-fit:cover}
+.lsba{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lsba small{color:var(--mute);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.lsag{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:14px}.lsa{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:6px}.lsa small{color:var(--mute);font-size:12.5px}.lsat{height:110px;border-radius:10px;overflow:hidden;background:var(--soft);display:grid;place-items:center}.lsat img{width:100%;height:100%;object-fit:cover}.gt{display:block;flex:1;min-width:0}.gt b,.gt small{display:block}.gt small{color:var(--mute);font-weight:500}
 </style>
 </head>
 <body>
@@ -964,11 +967,12 @@ const G={
  eve:{label:'Evening Housekeeping',ico:'🌆',c:'var(--gEve)',every:60,tg:1,h0:14,h1:21},
  water:{label:'Waterman',ico:'💧',c:'var(--gWater)',every:60,tg:1,h0:7,h1:16},
  garden:{label:'Gardener',ico:'🌿',c:'var(--gGarden)',every:120,tg:1,h0:7,h1:16},
+ land:{label:'Landscape',ico:'🌿',c:'var(--gGarden)',every:120,tg:1,h0:7,h1:16},
  inout:{label:'Other staff (In / Out only)',ico:'🕘',c:'#5F6B7A',every:0,tg:0,h0:7,h1:21}
 };
-const GK=['guard','clean','helper','eve','water','garden','inout'];
+const GK=['guard','clean','helper','eve','land','inout'];
 const FLOORS=['Admin','LG','Ground','First','Second','Third','Outside','Other'];
-const PHOTO={guard:'opt',clean:'req',helper:'req',eve:'req',water:'req',garden:'req',inout:'opt'};
+const PHOTO={land:'req',guard:'opt',clean:'req',helper:'req',eve:'req',water:'req',garden:'req',inout:'opt'};
 const FORMS={
  guard:[
   {k:'where',l:'Where was he found?',o:['At gate','Guard room','Patrolling','!Not at post']},
@@ -986,7 +990,7 @@ const FORMS={
   {k:'doing',l:'What was the work?',o:['Watering','Weeding','Planting','Resting','!Not found']},
   {k:'quality',l:'Work quality',o:['Good','Average','!Poor']}]
 };
-FORMS.eve=FORMS.clean;FORMS.helper=FORMS.clean;FORMS.inout=[];
+FORMS.land=FORMS.garden;FORMS.eve=FORMS.clean;FORMS.helper=FORMS.clean;FORMS.inout=[];
 const WFL=['Admin','LG','Ground','First','Second','Third','Staff','Other'];
 const WFLL={Admin:'Admin block',LG:'LGF · Lower ground floor',Ground:'GF · Ground floor',First:'1st floor',Second:'2nd floor',Third:'3rd floor',Staff:'Staff rooms',Other:'Other'};
 const wFloorL=f=>WFLL[f]||f||'Other';
@@ -1107,7 +1111,7 @@ function pickPhotos(n){
 }
 
 /* ---------- model ---------- */
-const people=g=>staff.filter(p=>p.group===g);
+const people=g=>g==='land'?staff.filter(p=>p.group==='water'||p.group==='garden'):staff.filter(p=>p.group===g);
 /* help from another team for one day: the person keeps their own team (attendance, reports) and also shows in the team they help */
 const lendDoc=(d=S.date)=>D.routine['lend_'+d]||{id:'lend_'+d,type:'lend',date:d,list:[]};
 const lentTo=(p,d=S.date)=>{const x=lendDoc(d).list.find(z=>z.pid===p.id);return x?x.to:''};
@@ -1238,11 +1242,11 @@ async function welcome(){if(S.me&&S.role)return;await identify();render()}
 /* ---------- flows ---------- */
 async function visitFlow(p,v,pre){
   if(!(await needName()))return;
-  const g=p.group,items=itemsOf(p,v?v.date:S.date);
+  const g=p.group,isL=g==='water'||g==='garden',items=isL?lsAreas().map(a=>({id:a.id,name:a.name})):itemsOf(p,v?v.date:S.date);
   const f=[];
   if(items.length)f.push({k:'area',l:'Which area?',type:'chips',o:items.map(i=>i.name),val:v?v.area:(pre||'')});
   FORMS[g].forEach(x=>f.push({k:x.k,l:x.l,type:'chips',o:x.o,val:v&&v.f?v.f[x.k]:''}));
-  if(items.length)f.push({k:'astatus',l:'Area status now',type:'chips',o:['Not started','Working','Done'],val:''});
+  if(items.length&&!isL)f.push({k:'astatus',l:'Area status now',type:'chips',o:['Not started','Working','Done'],val:''});
   f.push({k:'remark',l:'Remark – what did you see?',type:'ta',val:v?v.remark:'',ph:'Write in your own words'});
   f.push({k:'fix',l:'Anything to fix?',type:'chips',o:['All fine','!Needs fixing'],val:v?v.fix||'':''});
   if(v)f.push({k:'t',l:'Time',type:'time',val:v.t});
@@ -1258,7 +1262,7 @@ async function visitFlow(p,v,pre){
   const base=v?clone(v):{id:'v'+uid(),date:S.date,t:hhmm(),by:S.me,ts:new Date().toISOString(),group:g,pid:p.id,name:p.name,type:'Visit'};
   if(v&&r.st.t)base.t=r.st.t;
   save('visits',base.id,Object.assign(base,{f:fv,remark:r.st.remark||'',fix:r.st.fix||'',ph,phs,area:r.st.area||''}));
-  if(r.st.area&&r.st.astatus){
+  if(!isL&&r.st.area&&r.st.astatus){
     const it=items.find(i=>i.name===r.st.area);
     if(it)mutItems(p,base.date,a=>{const x=a.find(y=>y.id===it.id);if(x){x.st=r.st.astatus==='Not started'?'':r.st.astatus==='Done'?'done':'working';x.t=base.t}});
   }
@@ -2591,7 +2595,7 @@ function rTrend(){
   const days=lastDays(TR.n);
   h+=`<div class="fh">Team by team<span class="fhn">last ${TR.n} days</span></div><div class="card chartc"><div class="tw"><table class="tbl wide"><thead><tr><th>Team</th><th>Present</th><th>Late</th><th>No uniform</th><th>Visits</th><th>Visits / day</th><th>Problems seen</th></tr></thead><tbody>`+GK.filter(g=>g!=='inout'&&people(g).length).map(g=>{let tot=0,pr=0,lt=0,un=0,v=0,pb=0,wd=0;
     days.forEach(d=>{let any=false;people(g).forEach(q=>{const l=D.log[lid(q.id,g,d)];if(l&&(l.in||l.att)){any=true;tot++;if(l.in&&l.att!=='A'&&l.st!=='A'){pr++;if(lateBy(q,l))lt++;if(l.uni==='N')un++}}});if(any)wd++});
-    Object.values(D.visits).forEach(x=>{if(isVis(x)&&x.group===g&&days.includes(x.date)){v++;if(vProb(x))pb++}});
+    const ids=people(g).map(q=>q.id);Object.values(D.visits).forEach(x=>{if(isVis(x)&&ids.includes(x.pid)&&days.includes(x.date)){v++;if(vProb(x))pb++}});
     return `<tr><td><button class="lnk" data-act="grp" data-v="${g}">${G[g].ico} ${esc(G[g].label)}</button></td><td class="tn ${tot&&pr<tot?'m-warn':''}">${tot?Math.round(pr*100/tot)+'%':'–'}</td>${cell(lt,1)}${cell(un,1)}<td class="tn">${v}</td><td class="tn">${wd?Math.round(v/wd*10)/10:'–'}</td>${cell(pb,1)}</tr>`}).join('')+`</tbody></table></div></div>`;
   return h;
 }
@@ -2854,6 +2858,7 @@ function rGroup(){
   const g=S.group,ps=people(g);
   let h=dateBar();
   if(g==='helper')return rHelpers();
+  if(g==='land'||g==='water'||g==='garden')return rLand();
   if(g==='clean')h+=`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn big" style="flex:1" data-act="tab" data-v="mboard">🌅 Morning board</button><button class="btn big sec" style="flex:1" data-act="tab" data-v="creg">🧽 Cleaning register</button></div>`;
   if(g==='eve')h+=`<button class="btn big" style="width:100%;margin-bottom:12px" data-act="tab" data-v="eboard">🌆 Open Evening board – rooms by time</button>`;
   if(!ps.length)return h+`<div class="card empty">No ${G[g].label.toLowerCase()} staff yet.<br><br>${sup()?'<button class="btn" data-act="tab" data-v="setup">Add in Setup</button>':''}</div>`;
@@ -3560,7 +3565,7 @@ function staffCard(p){
   else if(l.in&&!vs.length&&endT){const g=mins(endT)-mins(l.in);mx=g;tl=`<span class="gg r">no visit in ${dur(g)}</span>`}
   const rm=vs.filter(v=>v.remark||badList(v).length),ph=[];vs.forEach(v=>vPhotos(v).forEach(x=>ph.push([x,v])));
   let work='';
-  if(p.group!=='guard'){const it=itemsFor(p,d).filter(x=>x.st!=='na'),dn=it.filter(x=>x.st==='done'),nT=isT?now:'99:99',late=it.filter(x=>x.st!=='done'&&x.to&&x.to<nT);
+  if(p.group!=='guard'&&p.group!=='water'&&p.group!=='garden'){const it=itemsFor(p,d).filter(x=>x.st!=='na'),dn=it.filter(x=>x.st==='done'),nT=isT?now:'99:99',late=it.filter(x=>x.st!=='done'&&x.to&&x.to<nT);
     it.forEach(x=>(x.ph||[]).forEach(z=>ph.push([z,{t:x.t||x.from||'00:00'}])));
     const line=x=>{const a=slotInfo(x,isT,now);const tap=sup()&&!x.board&&isT;return `<${tap?'button':'div'} ${tap?`data-xa="gt-done" data-p="${p.id}" data-v="${x.id}"`:''} class="gtk ${x.st==='done'?'ok':late.includes(x)?'bad':''}"><i>${x.st==='done'?'✓':late.includes(x)?'!':'○'}</i><span>${esc(x.name)}</span><small>${x.from?t12(x.from).replace(' ','')+(x.to?'–'+t12(x.to).replace(' ',''):''):''}${x.st==='done'?' → '+(x.s?t12(x.s).replace(' ','')+'–':'')+(x.t?t12(x.t).replace(' ',''):''):''}</small></${tap?'button':'div'}>`};
     const noBoard=!BKEY[p.group];const show=noBoard?it.slice(0,14):dn.concat(late).slice(0,8);
@@ -3651,12 +3656,139 @@ function rPerf(){
   h+=`<p class="hint">A count is a prompt for a conversation, not a verdict – first check the “Not marked” column (missing entries) and the person's reason.</p>`;
   return h;
 }
+/* ===================== LANDSCAPE (Waterman + Gardener) ===================== */
+const LS_TYPES=['Cutting / pruning','Cleaning / raking','Weeding','Fertilizer','Pest spray','Planting','Mulching'];
+const LSV={tab:'today',n:14};
+function lsAD(){return D.routine.ls_areas||{id:'ls_areas',areas:[],types:LS_TYPES.slice()}}
+function lsAreas(){return lsAD().areas||[]}
+function lsTypes(){const t=lsAD().types;return t&&t.length?t:LS_TYPES}
+function lsDay(d){return D.routine['ls_'+d]?clone(D.routine['ls_'+d]):{id:'ls_'+d,date:d,water:{},work:[],asst:[],health:{}}}
+function lsSv(doc){save('routine',doc.id,doc)}
+function lsSvA(doc){save('routine','ls_areas',doc)}
+function lsDmg(){return D.routine.ls_dmg?clone(D.routine.ls_dmg):{id:'ls_dmg',list:[]}}
+function lsDev(){return D.routine.ls_dev?clone(D.routine.ls_dev):{id:'ls_dev',list:[]}}
+const lsPhs=(L,n)=>(L||[]).slice(0,n||6).map(x=>`<figure>${img(x,'s')}</figure>`).join('');
+const lsVis=(a,d)=>Object.values(D.visits).filter(v=>isVis(v)&&v.date===d&&(v.group==='water'||v.group==='garden')&&v.area===a.name);
+async function lsGetPhotos(max,have){const left=max-(have||[]).length;if(left<=0){toast(max+' photos is the limit');return null}const ds=await pickPhotos(left);if(!ds.length)return null;toast('Saving photo…');const ids=[];for(const x of ds.slice(0,left))ids.push(await savePhoto(x));return ids}
+function lsDays(n){const o=[],t=pd(today());for(let i=n-1;i>=0;i--){const x=new Date(t);x.setDate(x.getDate()-i);o.push(dkey(x))}return o}
+function lsSince(areaId,kind){const t=today();let best='';
+  Object.keys(D.routine).forEach(k=>{if(k.slice(0,3)!=='ls_'||k.length!==13)return;const dd=D.routine[k],d=dd.date;if(!d||d>t)return;
+    const ok=kind==='water'?(dd.water&&dd.water[areaId]&&dd.water[areaId].e):(dd.work||[]).some(w=>w.areaId===areaId&&w.e);if(ok&&d>best)best=d});
+  return best?Math.round((pd(t)-pd(best))/864e5):null}
+function rLand(){
+  const ps=people('land'),T=[['today','Today'],['areas','Areas & work list'],['health','Health · damage · development'],['grid','Week / month']];
+  let h=`<div class="chips big">${T.map(x=>`<button class="${LSV.tab===x[0]?'on':''}" data-xa="ls-tab" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+  if(LSV.tab!=='areas')h+=dateBar();
+  if(!lsAreas().length&&LSV.tab!=='areas'){
+    const imp=new Set();staff.filter(p=>p.group==='water'||p.group==='garden').forEach(p=>(p.tasks||[]).forEach(t=>t.name&&imp.add(String(t.name).trim())));
+    return h+`<div class="card empty">No landscape areas yet.<br><br>${sup()?`<button class="btn big" data-xa="ls-area-add">＋ Add an area</button>${imp.size?`<br><br><button class="btn sec" data-xa="ls-import">Import ${imp.size} areas from the old Waterman / Gardener lists</button>`:''}`:'Supervisor adds the areas.'}</div>`}
+  if(LSV.tab==='areas')return h+lsAreasView();
+  if(LSV.tab==='health')return h+lsHealthView();
+  if(LSV.tab==='grid')return h+lsGridView();
+  return h+lsToday(ps);
+}
+function lsOpenAlerts(){
+  const dm=lsDmg().list.filter(x=>!x.fixed),dv=lsDev().list.filter(x=>!x.done);if(!dm.length&&!dv.length)return '';
+  return `<div class="gaps"><div class="gh"><b>Still open</b><small>stays until repaired / developed</small></div>`+
+   dm.map(x=>`<div class="gp r"><span class="gi">${ic('alert')||'⚠'}</span><span class="gt"><b>Damage · ${esc(x.area)}</b><small>${esc(x.note||'')} · since ${fmtD(x.date)} (${Math.max(0,Math.round((pd(today())-pd(x.date))/864e5))}d)</small></span>${sup()?`<button class="btn sm" data-xa="ls-fix" data-v="${x.id}">✓ Repaired</button>`:''}</div>`).join('')+
+   dv.map(x=>`<div class="gp w"><span class="gi">🌱</span><span class="gt"><b>Develop · ${esc(x.area)}</b><small>${esc(x.note||'')} · marked ${fmtD(x.date)}</small></span>${sup()?`<button class="btn sm" data-xa="ls-devdone" data-v="${x.id}">✓ Done</button>`:''}</div>`).join('')+`</div>`}
+function lsToday(ps){
+  const d=S.date,isT=d===today(),doc=lsDay(d),A=lsAreas(),byId={};A.forEach(a=>byId[a.id]=a);
+  const wl=Object.keys(doc.water||{}).filter(k=>byId[k]&&doc.water[k].plan),wd=wl.filter(k=>doc.water[k].e).length;
+  const hOk=A.filter(a=>doc.health&&doc.health[a.id]&&doc.health[a.id].ok).length;
+  let h=`<div class="kpis k4"><div class="kpi ${wl.length&&wd<wl.length?'w':'g'}"><span>Watered</span><b>${wl.length?wd+'/'+wl.length:'–'}</b></div><div class="kpi"><span>Garden work</span><b>${doc.work.filter(w=>w.e).length}/${doc.work.length}</b></div><div class="kpi"><span>Areas checked</span><b>${hOk}/${A.length}</b></div><div class="kpi ${lsDmg().list.some(x=>!x.fixed)?'r':'g'}"><span>Open damage</span><b>${lsDmg().list.filter(x=>!x.fixed).length}</b></div></div>`;
+  h+=lsOpenAlerts();
+  h+=`<div class="fh">Who is here<span class="fhn">in · lunch · out</span></div><div class="gcg">${ps.map(staffCard).join('')||'<div class="card hint">No Waterman / Gardener in the staff list.</div>'}</div>`;
+  h+=`<div class="fh">Gardener's assistants<span class="fhn">${(doc.asst||[]).length} today</span></div><div class="card"><div class="tn2">${(doc.asst||[]).map((n,i)=>`<span class="nmc">${esc(n)}${sup()?` <button class="lnk sm" data-xa="ls-asst-del" data-v="${i}">✕</button>`:''}</span>`).join('')||'<span class="hint">No assistant marked today.</span>'}</div>${sup()?`<div class="row" style="margin-top:8px"><button class="btn sec sm" data-xa="ls-asst">＋ Add assistants</button></div>`:''}</div>`;
+  /* watering */
+  h+=`<div class="fh">💧 Watering today<span class="fhn">${wl.length} area${wl.length===1?'':'s'}</span></div>`;
+  if(sup())h+=`<button class="btn big" data-xa="ls-pick" style="width:100%;margin-bottom:8px">Choose areas to water today</button>`;
+  h+=wl.length?`<div class="lsl">`+wl.map(k=>{const a=byId[k],w=doc.water[k],vs=lsVis(a,d),st=w.e?['Done','g']:w.s?['Watering','n']:isT?['Waiting','']:['Not done','r'];
+    return `<div class="lsr"><div class="lsh">${a.ph?`<span class="lsth">${img(a.ph,'s')}</span>`:''}<div><b>${esc(a.name)}</b><small>${w.s?'Started '+t12(w.s):'not started'}${w.e?' · ended '+t12(w.e)+' ('+dur(mins(w.e)-mins(w.s||w.e))+')':''} · 🧭 ${vs.length} visit${vs.length===1?'':'s'}${vs.length?' ('+vs.map(v=>t12(v.t).replace(' ','')).join(', ')+')':''}</small></div><span class="pill ${st[1]}">${st[0]}</span></div>
+      ${(w.ph||[]).length?`<div class="gph">${lsPhs(w.ph)}</div>`:''}
+      ${sup()?`<div class="row" style="gap:6px">${w.s?'':`<button class="btn sec sm" data-xa="ls-w" data-v="${k}" data-a="start">▶ Start</button>`}${w.s&&!w.e?`<button class="btn sm" data-xa="ls-w" data-v="${k}" data-a="done">■ Finish</button>`:''}<button class="btn sec sm" data-xa="ls-w" data-v="${k}" data-a="ph">📷 Photo</button>${w.s?`<button class="btn sec sm" data-xa="ls-w" data-v="${k}" data-a="clear">↺ Reset</button>`:''}</div>`:''}</div>`}).join('')+`</div>`:'<div class="card hint">No area chosen for watering today.</div>';
+  /* gardening work */
+  h+=`<div class="fh">🌿 Gardening work today<span class="fhn">${doc.work.length} job${doc.work.length===1?'':'s'}</span></div>`;
+  if(sup())h+=`<button class="btn big" data-xa="ls-wk-add" style="width:100%;margin-bottom:8px">＋ Add gardening work (area + what)</button>`;
+  h+=doc.work.length?`<div class="lsl">`+doc.work.map(w=>{const vs=(byId[w.areaId]?lsVis(byId[w.areaId],d):[]),st=w.e?['Done','g']:w.s?['Working','n']:['Waiting',''];
+    return `<div class="lsr"><div class="lsh"><div><b>${esc(w.area)} · ${esc(w.type)}</b><small>${w.s?'Started '+t12(w.s):'not started'}${w.e?' · ended '+t12(w.e)+' ('+dur(mins(w.e)-mins(w.s||w.e))+')':''} · 🧭 ${vs.length} visit${vs.length===1?'':'s'}${w.note?' · '+esc(w.note):''}</small></div><span class="pill ${st[1]}">${st[0]}</span></div>
+      <div class="lsba"><div><small>Before</small><div class="gph">${lsPhs(w.b,3)||'<span class="hint">–</span>'}</div></div><div><small>After</small><div class="gph">${lsPhs(w.a,3)||'<span class="hint">–</span>'}</div></div></div>
+      ${sup()?`<div class="row" style="gap:6px">${w.s?'':`<button class="btn sec sm" data-xa="ls-wk" data-v="${w.id}" data-a="start">▶ Start</button>`}${w.s&&!w.e?`<button class="btn sm" data-xa="ls-wk" data-v="${w.id}" data-a="done">■ Finish</button>`:''}<button class="btn sec sm" data-xa="ls-wk" data-v="${w.id}" data-a="before">📷 Before</button><button class="btn sec sm" data-xa="ls-wk" data-v="${w.id}" data-a="after">📷 After</button><button class="btn sec sm" data-xa="ls-wk" data-v="${w.id}" data-a="del" style="color:var(--bad)">✕</button></div>`:''}</div>`}).join('')+`</div>`:'<div class="card hint">No gardening work added today.</div>';
+  return h;
+}
+function lsAreasView(){
+  const A=lsAreas(),dm=lsDmg().list.filter(x=>!x.fixed);
+  let h=sup()?`<button class="btn big" data-xa="ls-area-add" style="width:100%;margin-bottom:10px">＋ Add an area</button>`:'';
+  h+=`<div class="fh">Areas<span class="fhn">${A.length} · each area is a block the supervisor can plan</span></div><div class="lsag">`+A.map(a=>{const sw=lsSince(a.id,'water'),sg=lsSince(a.id,'work'),dg=dm.filter(x=>x.areaId===a.id).length;
+    return `<div class="lsa"><div class="lsat">${a.ph?img(a.ph,'m'):'<span class="hint">no photo</span>'}</div><b>${esc(a.name)}</b><small>Watered: ${sw==null?'never':sw===0?'today':sw+' d ago'} · Work: ${sg==null?'never':sg===0?'today':sg+' d ago'}${dg?` · <span class="m-bad">${dg} damage</span>`:''}</small>${sup()?`<div class="row" style="gap:6px"><button class="btn sec sm" data-xa="ls-area-edit" data-v="${a.id}">✎ Edit</button></div>`:''}</div>`}).join('')+`</div>`;
+  h+=`<div class="fh">Gardening checklist<span class="fhn">kinds of work – pick these when adding work</span></div><div class="card"><div class="tn2">${lsTypes().map((t,i)=>`<span class="nmc">${esc(t)}${sup()?` <button class="lnk sm" data-xa="ls-type-del" data-v="${i}">✕</button>`:''}</span>`).join('')}</div>${sup()?`<div class="row" style="margin-top:8px"><button class="btn sec sm" data-xa="ls-type-add">＋ Add work type</button></div>`:''}</div>`;
+  return h;
+}
+function lsHealthView(){
+  const d=S.date,doc=lsDay(d),A=lsAreas(),dm=lsDmg().list,dv=lsDev().list;
+  let h=lsOpenAlerts();
+  h+=`<div class="fh">Daily health check<span class="fhn">${A.filter(a=>doc.health[a.id]&&doc.health[a.id].ok).length}/${A.length} looked at · tap 👍 if fine, ⚠ if there is damage</span></div><div class="card ftc">`+A.map(a=>{const z=doc.health[a.id],open=dm.some(x=>x.areaId===a.id&&!x.fixed);
+    return `<div class="ftr"><div class="ftn"><b>${esc(a.name)}</b><small>${open?'<span class="m-bad">open damage</span>':z&&z.ok?'✓ fine · '+t12(z.t)+' · '+esc((z.by||'').split(' ')[0]):z&&z.dmg?'⚠ damage reported '+t12(z.t):'not checked'}</small></div>${sup()?`<div class="row" style="gap:6px"><button class="btn sec sm" data-xa="ls-ok" data-v="${a.id}" style="${z&&z.ok?'background:#dff3e6':''}">👍 Fine</button><button class="btn sec sm" data-xa="ls-dmg" data-v="${a.id}">⚠ Damage</button><button class="btn sec sm" data-xa="ls-dev" data-v="${a.id}">🌱 Develop</button></div>`:''}</div>`}).join('')+`</div>`;
+  const fx=dm.filter(x=>x.fixed).slice(-8).reverse(),dn=dv.filter(x=>x.done).slice(-8).reverse();
+  if(fx.length||dn.length)h+=`<div class="fh">Recently closed</div><div class="card">${fx.map(x=>`<div class="dlr"><b>✓ ${esc(x.area)}</b><small>damage repaired ${fmtD(x.fixed)} (was ${fmtD(x.date)})</small></div>`).join('')}${dn.map(x=>`<div class="dlr"><b>✓ ${esc(x.area)}</b><small>developed ${fmtD(x.done)}</small></div>`).join('')}</div>`;
+  return h;
+}
+function lsGridView(){
+  const A=lsAreas(),days=lsDays(LSV.n),docs={};days.forEach(d=>docs[d]=D.routine['ls_'+d]||null);
+  const hd=days.map(d=>`<th>${fmtD(d).split(' ').slice(1,3).join(' ')}</th>`).join('');
+  let h=`<div class="chips">${[7,14,30].map(n=>`<button class="${LSV.n===n?'on':''}" data-xa="ls-n" data-v="${n}">Last ${n} days</button>`).join('')}</div>`;
+  const gaps=A.map(a=>({a,s:lsSince(a.id,'water')})).filter(x=>x.s==null||x.s>=3).sort((x,y)=>(y.s==null?99:y.s)-(x.s==null?99:x.s));
+  h+=gaps.length?`<div class="gaps"><div class="gh"><b>Water has not reached</b><small>3 days or more</small></div>${gaps.map(x=>`<div class="gp r"><span class="gi">💧</span><span class="gt"><b>${esc(x.a.name)}</b><small>${x.s==null?'never watered (no record)':x.s+' days since last watering'}</small></span></div>`).join('')}</div>`:'<div class="card hint">✓ Every area was watered in the last 3 days.</div>';
+  h+=`<div class="fh">💧 Watering – area by day<span class="fhn">✓ = watered · ○ = planned, not finished</span></div><div class="card chartc"><div class="tw"><table class="tbl whm"><thead><tr><th>Area</th>${hd}<th>Days</th></tr></thead><tbody>`+A.map(a=>{let n=0;const c=days.map(d=>{const w=docs[d]&&docs[d].water&&docs[d].water[a.id];if(w&&w.e){n++;return `<td class="whc g">✓</td>`}return w&&w.plan?`<td class="whc a">○</td>`:`<td class="whc n">·</td>`}).join('');return `<tr><td><b>${esc(a.name)}</b></td>${c}<td class="tn">${n}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+  h+=`<div class="fh">🌿 Gardening work – area by day<span class="fhn">number of jobs finished</span></div><div class="card chartc"><div class="tw"><table class="tbl whm"><thead><tr><th>Area</th>${hd}<th>Jobs</th></tr></thead><tbody>`+A.map(a=>{let n=0;const c=days.map(d=>{const L=((docs[d]&&docs[d].work)||[]).filter(w=>w.areaId===a.id),f=L.filter(w=>w.e).length;n+=f;return L.length?`<td class="whc ${f===L.length?'g':'a'}" title="${esc(L.map(w=>w.type).join(', '))}">${f}</td>`:`<td class="whc n">·</td>`}).join('');return `<tr><td><b>${esc(a.name)}</b></td>${c}<td class="tn">${n}</td></tr>`}).join('')+`</tbody></table></div></div>`;
+  h+=`<div class="fh">Health check – area by day<span class="fhn">👍 fine · ⚠ damage</span></div><div class="card chartc"><div class="tw"><table class="tbl whm"><thead><tr><th>Area</th>${hd}</tr></thead><tbody>`+A.map(a=>`<tr><td><b>${esc(a.name)}</b></td>`+days.map(d=>{const z=docs[d]&&docs[d].health&&docs[d].health[a.id];return z?(z.ok?'<td class="whc g">👍</td>':'<td class="whc r">⚠</td>'):'<td class="whc n">·</td>'}).join('')+`</tr>`).join('')+`</tbody></table></div></div>`;
+  return h;
+}
+async function lsAct(a,v,el){
+  if(a==='ls-tab'){LSV.tab=v;render();return}
+  if(a==='ls-n'){LSV.n=+v;render();return}
+  if(!sup()){toast('Only supervisors can change this.');return}
+  if(!(await needName()))return;
+  const d=S.date,A=lsAreas();
+  if(a==='ls-import'){const imp=[];const seen=new Set();staff.filter(p=>p.group==='water'||p.group==='garden').forEach(p=>(p.tasks||[]).forEach(t=>{const n=String(t.name||'').trim();if(n&&!seen.has(n.toLowerCase())){seen.add(n.toLowerCase());imp.push({id:'a'+uid(),name:n,ph:''})}}));const doc=lsAD();doc.areas=(doc.areas||[]).concat(imp);doc.types=doc.types&&doc.types.length?doc.types:LS_TYPES.slice();lsSvA(doc);toast(imp.length+' areas added');render();return}
+  if(a==='ls-area-add'||a==='ls-area-edit'){const cur=a==='ls-area-edit'?A.find(x=>x.id===v):null;
+    const r=await sheet({title:cur?'Edit area':'Add an area',sub:'Give it a fixed name, e.g. Reception lawn, Playstation area',fields:[{k:'n',l:'Area name',type:'text',val:cur?cur.name:'',ph:'e.g. Reception lawn'}],photo:'multi',max:1,photoIds:cur&&cur.ph?[cur.ph]:[],del:!!cur,ok:'Save'});
+    if(!r)return;const doc=lsAD();doc.areas=(doc.areas||[]).slice();doc.types=doc.types&&doc.types.length?doc.types:LS_TYPES.slice();
+    if(r.del){doc.areas=doc.areas.filter(x=>x.id!==v);lsSvA(doc);render();return}
+    const nm=(r.st.n||'').trim();if(!nm){toast('Write the area name');return}
+    let ph=r.pids&&r.pids[0]||'';if(r.pics&&r.pics.length)ph=await savePhoto(r.pics[0]);
+    if(cur){const x=doc.areas.find(z=>z.id===v);if(x){x.name=nm;x.ph=ph}}else doc.areas.push({id:'a'+uid(),name:nm,ph});lsSvA(doc);render();return}
+  if(a==='ls-type-add'){const r=await sheet({title:'Add gardening work type',fields:[{k:'n',l:'Work (one per line)',type:'ta',rows:4,ph:'e.g. Hedge cutting'}],photo:'none',ok:'Add'});if(!r)return;const doc=lsAD();doc.areas=doc.areas||[];doc.types=(doc.types&&doc.types.length?doc.types:LS_TYPES.slice()).concat(r.st.n.split('\n').map(x=>x.trim()).filter(Boolean));lsSvA(doc);render();return}
+  if(a==='ls-type-del'){const doc=lsAD();doc.areas=doc.areas||[];doc.types=(doc.types&&doc.types.length?doc.types:LS_TYPES.slice()).filter((x,i)=>i!==+v);lsSvA(doc);render();return}
+  if(a==='ls-asst'){const r=await sheet({title:'Gardener\'s assistants – '+fmtD(d),sub:'One name per line',fields:[{k:'n',l:'Names',type:'ta',rows:5,ph:'e.g. Ramesh\nSuresh'}],photo:'none',ok:'Add'});if(!r)return;const doc=lsDay(d);doc.asst=(doc.asst||[]).concat(r.st.n.split('\n').map(x=>x.trim()).filter(Boolean));lsSv(doc);render();return}
+  if(a==='ls-asst-del'){const doc=lsDay(d);doc.asst=(doc.asst||[]).filter((x,i)=>i!==+v);lsSv(doc);render();return}
+  if(a==='ls-pick'){const doc=lsDay(d),cur=A.filter(x=>doc.water[x.id]&&doc.water[x.id].plan).map(x=>x.name);
+    const r=await sheet({title:'Areas to water – '+fmtD(d),sub:'Tick every area that gets water today',fields:[{k:'a',l:'Areas',type:'multi',o:A.map(x=>x.name),val:cur}],photo:'none',ok:'Save'});if(!r)return;const pick=r.st.a||[];
+    A.forEach(x=>{if(pick.includes(x.name)){doc.water[x.id]=Object.assign({plan:1},doc.water[x.id]||{})}else if(doc.water[x.id]&&!doc.water[x.id].s)delete doc.water[x.id]});lsSv(doc);render();return}
+  if(a==='ls-w'){const doc=lsDay(d),w=doc.water[v];if(!w)return;const k=el.dataset.a;
+    if(k==='start'){w.s=hhmm();w.by=S.me}else if(k==='done'){w.e=hhmm();if(!w.s)w.s=w.e}else if(k==='clear'){w.s='';w.e=''}
+    else if(k==='ph'){const ids=await lsGetPhotos(4,w.ph);if(!ids)return;w.ph=(w.ph||[]).concat(ids)}
+    lsSv(doc);render();return}
+  if(a==='ls-wk-add'){const r=await sheet({title:'Add gardening work',sub:fmtD(d),fields:[{k:'a',l:'Area',type:'chips',o:A.map(x=>x.name),val:''},{k:'t',l:'What work (checklist)',type:'multi',o:lsTypes(),val:[]},{k:'o',l:'…or type other work',type:'text',ph:'optional'},{k:'n',l:'Note (optional)',type:'text'}],photo:'none',ok:'Add',validate:s=>!s.a?'Choose the area':(!(s.t&&s.t.length)&&!(s.o||'').trim())?'Choose the work':''});if(!r)return;
+    const ar=A.find(x=>x.name===r.st.a),doc=lsDay(d),types=(r.st.t||[]).concat((r.st.o||'').trim()?[(r.st.o||'').trim()]:[]);types.forEach(t=>doc.work.push({id:'w'+uid(),areaId:ar.id,area:ar.name,type:t,note:r.st.n||'',s:'',e:'',b:[],a:[]}));lsSv(doc);render();return}
+  if(a==='ls-wk'){const doc=lsDay(d),w=doc.work.find(x=>x.id===v);if(!w)return;const k=el.dataset.a;
+    if(k==='start')w.s=hhmm();else if(k==='done'){w.e=hhmm();if(!w.s)w.s=w.e}
+    else if(k==='before'||k==='after'){const f=k==='before'?'b':'a',ids=await lsGetPhotos(3,w[f]);if(!ids)return;w[f]=(w[f]||[]).concat(ids)}
+    else if(k==='del'){const r=await sheet({title:'Remove this work?',sub:w.area+' · '+w.type,fields:[],photo:'none',ok:'Remove'});if(!r)return;doc.work=doc.work.filter(x=>x.id!==v)}
+    lsSv(doc);render();return}
+  if(a==='ls-ok'){const doc=lsDay(d);doc.health[v]={ok:1,t:hhmm(),by:S.me};lsSv(doc);render();return}
+  if(a==='ls-dmg'){const ar=A.find(x=>x.id===v);const r=await sheet({title:'Damage – '+ar.name,sub:'Stays on the list until it is repaired',fields:[{k:'n',l:'What is damaged?',type:'ta',rows:3,ph:'e.g. Tree fell, plants burnt, hedge broken'}],photo:'multi',max:3,ok:'Report damage',validate:s=>!(s.n||'').trim()?'Write what is damaged':''});if(!r)return;
+    const ph=[];for(const x of r.pics)ph.push(await savePhoto(x));const dm=lsDmg();dm.list.push({id:'d'+uid(),areaId:ar.id,area:ar.name,note:r.st.n.trim(),date:d,t:hhmm(),by:S.me,ph,fixed:'',fixT:''});lsSv(dm);const doc=lsDay(d);doc.health[v]={dmg:1,t:hhmm(),by:S.me};lsSv(doc);render();return}
+  if(a==='ls-fix'){const dm=lsDmg(),x=dm.list.find(z=>z.id===v);if(!x)return;const r=await sheet({title:'Repaired? – '+x.area,sub:x.note,fields:[{k:'n',l:'What was done',type:'ta',rows:3,ph:'e.g. New plants planted'}],photo:'multi',max:3,ok:'Mark repaired'});if(!r)return;const ph=[];for(const z of r.pics)ph.push(await savePhoto(z));x.fixed=today();x.fixT=hhmm();x.fixNote=r.st.n||'';x.fixPh=ph;lsSv(dm);render();return}
+  if(a==='ls-dev'){const ar=A.find(x=>x.id===v);const r=await sheet({title:'Area to develop – '+ar.name,sub:'Stays on the list until it is done',fields:[{k:'n',l:'What to develop?',type:'ta',rows:3,ph:'e.g. New lawn, plant saplings, path'}],photo:'none',ok:'Mark for development'});if(!r)return;const dv=lsDev();dv.list.push({id:'v'+uid(),areaId:ar.id,area:ar.name,note:(r.st.n||'').trim(),date:d,by:S.me,done:''});lsSv(dv);render();return}
+  if(a==='ls-devdone'){const dv=lsDev(),x=dv.list.find(z=>z.id===v);if(!x)return;const r=await sheet({title:'Development done? – '+x.area,sub:x.note,fields:[],photo:'none',ok:'Yes, done'});if(!r)return;x.done=today();lsSv(dv);render();return}
+}
 /* ---- one click listener for the new buttons ---- */
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-xa]');if(!b)return;const a=b.dataset.xa,v=b.dataset.v;
   try{
     if(a==='gr-mark'&&sup())grMark(v);else if(a==='gr-edit')await grEdit();else if(a==='gr-note')await grNote();
-    else if(a==='ds-go'){S.tab='dash';S.group=null;S.pid=null;DS.v=v;render()}else if(a==='gt-done'){gtDone(b.dataset.p,v)}else if(a==='tr-n'){TR.n=+v;render()}else if(a==='wr-n'){WR.n=+v;render()}else if(a==='wv-t'){WV.t=v;render()}else if(a==='wv-fl'){WV.fl=v;render()}else if(a==='dayrep'){DS.rep=!DS.rep;render()}else if(a==='ft-mode'){FT.mode=v;render()}else if(a==='ft-add')await ftAdd(v);else if(a==='ft-act')await ftAct(v,b.dataset.a);
+    else if(a.startsWith('ls-')){await lsAct(a,v,b)}else if(a==='ds-go'){S.tab='dash';S.group=null;S.pid=null;DS.v=v;render()}else if(a==='gt-done'){gtDone(b.dataset.p,v)}else if(a==='tr-n'){TR.n=+v;render()}else if(a==='wr-n'){WR.n=+v;render()}else if(a==='wv-t'){WV.t=v;render()}else if(a==='wv-fl'){WV.fl=v;render()}else if(a==='dayrep'){DS.rep=!DS.rep;render()}else if(a==='ft-mode'){FT.mode=v;render()}else if(a==='ft-add')await ftAdd(v);else if(a==='ft-act')await ftAct(v,b.dataset.a);
     else if(a==='pf-m'){PF.m=v;PF.open='';render()}else if(a==='pf-g'){PF.g=v;PF.open='';render()}else if(a==='pf-open'){PF.open=PF.open===v?'':v;render()}
   }catch(err){reportErr('xa '+a+': '+err.message);toast('Something went wrong – try again')}
 });
