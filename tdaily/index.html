@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script src="../fis/shell.js?v=202612281220"></script>
+<head><script src="../fis/shell.js?v=202612291640"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="../fis/fis-logo-192.png">
@@ -1402,12 +1402,13 @@ function lcRow(k,v){const id=v.k+"-"+k[0],g=LC.gate[id]||{},st=lcSt(id),n=lcLate
 const t2m=s=>{const m=/(\d+):(\d+)\s*(am|pm)?/i.exec(s||"");if(!m)return 9999;let h=+m[1]%12;if(/pm/i.test(m[3]||""))h+=12;return h*60+ +m[2]};
 const isFoDrop=g=>!!(g&&g.in&&(g.in.type==="PD"||(g.in.type==="LATE"&&g.in.src!=="Transport")));
 // Parent drop · missed the bus: bus students the Front Office marked as arriving with a parent (dropped by parent, or late at the gate)
-function lcFoRows(){const R=[];(LC.ros||[]).forEach(v=>v.kids.forEach(k=>{const id=v.k+"-"+k[0],g=LC.gate[id];if(!isFoDrop(g))return;
+const isBusVan=v=>/^(bus|van)\b/i.test(String((v&&v.l)||""));
+function lcFoRows(){const R=[];(LC.ros||[]).filter(isBusVan).forEach(v=>v.kids.forEach(k=>{const id=v.k+"-"+k[0],g=LC.gate[id];if(!isFoDrop(g))return;
   R.push({id,v,k,g,n:Object.keys(LC.month).filter(d=>isFoDrop(LC.month[d][id])).length})}));return R.sort((a,b)=>t2m(a.g.in.time)-t2m(b.g.in.time))}
 function lcFoList(){const R=lcFoRows();
   return `<div class="card2"><div class="sh"><b>Parent Drop · Missed the Bus</b><small>${R.length} · marked by the Front Office</small></div>
-   <div class="legend" style="margin:0 0 4px">Bus students who missed the bus and were dropped at school by a parent.</div>
-   ${R.length?R.map(r=>`<div class="lcd" data-lcv="${esc(r.v.k)}"><div><b>${esc(r.k[1])}</b><small>${esc(r.k[2])} · ${esc(r.v.l)} · marked by ${esc(r.g.by||"—")} (Front Office)${r.g.in.type==="PD"?" · dropped by parent":" · late at the gate"}${r.g.rem?" · "+esc(r.g.rem):""}</small>${r.g.trem&&r.g.trem.t?`<div class="lctr">📝 ${esc(r.g.trem.t)} <small>– ${esc(r.g.trem.by||"")}${r.g.trem.at?" · "+esc(r.g.trem.at):""}</small></div>`:""}
+   <div class="legend" style="margin:0 0 4px">Bus and van students who missed their vehicle and were dropped at school by a parent (autos not counted).</div>
+   ${R.length?R.map(r=>`<div class="lcd" data-lcv="${esc(r.v.k)}"><div><b>${esc(r.k[1])}</b><small>${esc(r.k[2])} · ${esc(r.v.l)} · marked by ${esc(r.g.by||"—")}${/front office/i.test(r.g.by||"")?"":" (Front Office)"}${r.g.in.type==="PD"?" · dropped by parent":" · late at the gate"}${r.g.rem?" · "+esc(r.g.rem):""}</small>${r.g.trem&&r.g.trem.t?`<div class="lctr">📝 ${esc(r.g.trem.t)} <small>– ${esc(r.g.trem.by||"")}${r.g.trem.at?" · "+esc(r.g.trem.at):""}</small></div>`:""}
     <div class="lcrem" onclick="event.stopPropagation()"><input id="lc-tr-${esc(r.id)}" class="lcin" value="${esc((r.g.trem||{}).t||"")}" placeholder="Remark — e.g. parent told to send the child on time"><button class="lcbtn sm" data-lctr="${esc(r.id)}">Save</button></div></div><span class="lct pd">${esc(r.g.in.time||"—")}<em>${r.n}× this month</em></span></div>`).join(""):'<div class="empty2">No bus student was dropped by a parent today.</div>'}</div>`}
 // the day's list: every student marked from this segment (all buses), late first, then absent without information
 function lcDayRows(){const R=[];(LC.ros||[]).forEach(v=>v.kids.forEach(k=>{const id=v.k+"-"+k[0],g=LC.gate[id];if(!g||!g.in||g.in.src!=="Transport")return;const st=lcSt(id);if(!st)return;
@@ -1977,9 +1978,9 @@ function anDays(){const out=[];if(anP==="week"){for(let i=6;i>=0;i--)out.push(ad
 function anHTML(){const D=anDays(),it=vciList(),nm=id=>esc(personName(id,id));if(!D.length)return '<div class="empty2">No school days in this period.</div>';
   const CE=(CRD.data&&CRD.data.entries)||[],ovC=id=>((CRD.data&&CRD.data.docs)||{})["ov/"+id]||{},kind=e=>ovC(e.id).kind||e.kind,vehC=e=>{const o=ovC(e.id);return (o.veh?[o.veh]:(e.vehs||[])).map(vnorm)};
   const COMP=CE.filter(e=>D.includes(e.d)&&kind(e)==="Complaint");
-  const LM=LC.month||{},KN={};(LC.ros||[]).forEach(v=>v.kids.forEach(k=>KN[v.k+"-"+k[0]]={n:k[1],c:k[2],v:v.l}));
+  const LM=LC.month||{},KN={};(LC.ros||[]).forEach(v=>v.kids.forEach(k=>KN[v.k+"-"+k[0]]={n:k[1],c:k[2],v:v.l,bv:isBusVan(v)}));
   const kidDays=(pred)=>{const M={};D.forEach(d=>Object.keys(LM[d]||{}).forEach(id=>{const g=LM[d][id];if(pred(g)){M[id]=(M[id]||0)+1}}));return M};
-  const busLate=kidDays(g=>g&&g.in&&g.in.type==="LATE"&&g.in.src==="Transport"),pdrop=kidDays(isFoDrop),absni=kidDays(g=>g&&g.in&&g.in.type==="ABS"&&g.in.noinfo);
+  const busLate=kidDays(g=>g&&g.in&&g.in.type==="LATE"&&g.in.src==="Transport"),pdrop=(()=>{const M=kidDays(isFoDrop);Object.keys(M).forEach(id=>{if(!KN[id]||!KN[id].bv)delete M[id]});return M})(),absni=kidDays(g=>g&&g.in&&g.in.type==="ABS"&&g.in.noinfo);
   const perVeh=M=>{const o={};Object.keys(M).forEach(id=>{const k=KN[id];if(k){const n=vnorm(k.v);o[n]=(o[n]||0)+M[id]}});return o};
   const vBL=perVeh(busLate),vPD=perVeh(pdrop);
   const sel=(k,l)=>`<button class="${anV===k?"on":""}" data-anv="${k}">${l}</button>`;
