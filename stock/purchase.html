@@ -1650,7 +1650,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
         out.push({ id: 'pi:' + r.id + ':' + i, reqId: r.id, idx: i, src: 'purchase', type: 'bill', date: bd, buyDate: bd, item: it.item, qty: boughtQty(it), unit: it.unit || '', rate: it.price, amount: Number(it.lineTotal) || 0,
           vendorId: vend ? (it.vendorId || '') : '', vendorName: vend ? (it.vendorName || '') : '', shop: it.shop || r.shop || '', cat: 'Purchase', dept: r.department || '', by: it.by || r.buyer || '', reqBy: r.staff || '', appr: r.approvedBy || '',
           doc: it.docType || (billOf(r, it) === 'yes' ? 'bill' : 'none'), docNo: it.billNo || '', mode: vend ? 'credit' : (paid ? (it.payMode || 'cash') : 'cash'), paid: paid,
-          paidOn: paid ? (it.paidOn || bd) : '', payMode: paid ? (it.payMode || 'cash') : '', paidBy: paid ? (it.paidBy || it.by || '') : '', payRef: it.payRef || '', payNote: it.payNote || '',
+          paidOn: paid ? (it.paidOn || bd) : '', paidAt: paid ? (it.paidAt || it.at || '') : '', payMode: paid ? (it.payMode || 'cash') : '', paidBy: paid ? (it.paidBy || it.by || '') : '', payRef: it.payRef || '', payNote: it.payNote || '',
           photo: it.billImg || r.billImg || '', due: it.dueDate || '', recv: vend ? it.received === true : true, recvBy: it.receivedBy || '', recvAt: it.receivedAt || '', loggedAt: at, pay: vend ? 'vendor' : 'cash', billId: it.billId || '', verified: !!it.verified, cbId: it.cbId || '', cbTotal: it.cbTotal, cbN: it.cbN, itemAmt: it.itemAmt });
       });
     });
@@ -2590,7 +2590,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
           g.idx.forEach(function (i) {
             var it = items[i];
             if (unpay) { it.paid = false; it.paidOn = ''; it.payMode = ''; it.paidBy = ''; it.payRef = ''; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · payment marked as not paid' }); }
-            else { it.paid = true; it.paidOn = d; it.payMode = mode; it.paidBy = by; it.payRef = ref; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · ' + (gid ? 'bill of ' + money(round2(tot)) + ' paid' : 'paid ' + money(it.lineTotal || 0)) + ' by ' + (MODE_NAMES[mode] || mode) + ' on ' + d + (by ? ', paid by ' + by : '') + (ref ? ', ref ' + ref : '') }); }
+            else { it.paid = true; it.paidAt = now; it.paidOn = d; it.payMode = mode; it.paidBy = by; it.payRef = ref; ents.push({ at: now, by: me(), kind: 'event', text: it.item + ' · ' + (gid ? 'bill of ' + money(round2(tot)) + ' paid' : 'paid ' + money(it.lineTotal || 0)) + ' by ' + (MODE_NAMES[mode] || mode) + ' on ' + d + (by ? ', paid by ' + by : '') + (ref ? ', ref ' + ref : '') }); }
           });
           return { op: 'update', id: id, data: applyItems(g.r, items, ents, now, me()) };
         });
@@ -3922,7 +3922,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   /* everything that has been paid: purchases and vendor payments, by payment date */
   function paidRows() {
     var out = [], f = S.paidF || '';
-    if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, item: x.item, itemLbl: x.itemLbl, n: x.n, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
+    if (!f || f === 'purchase') paidBuys().forEach(function (x) { if (inRng(x.paidOn + 'T12:00:00', 'accounts')) out.push({ kind: 'Cash purchase', id: x.id, buyDate: x.buyDate, payDate: x.paidOn, paidAt: x.paidAt || '', item: x.item, itemLbl: x.itemLbl, n: x.n, who: x.shop || '-', amount: x.amount, mode: MODE_NAMES[x.payMode] || x.payMode, mk: x.payMode, paidBy: x.paidBy, ref: x.payRef, photo: x.photo, by: x.by }); });
     if (!f || f === 'vendor') S.exp.filter(function (e) { return e.type === 'pay'; }).forEach(function (e) { if (inRng(e.date + 'T12:00:00', 'accounts')) out.push({ kind: 'Vendor payment', id: e.id, buyDate: '', payDate: e.date, item: e.ref ? 'Payment · ' + e.ref : 'Payment', who: vname(e) || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.ref || '', photo: e.photo || '', by: '' }); });
     if (!f || f === 'purchase') ledgerRows().forEach(function (e) {
       if (e.type === 'pay' || e.cat !== 'Local purchase' || e.vendorId || !e.paid) return;
@@ -3936,8 +3936,12 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
       out.push({ kind: 'Expense', id: e.id, buyDate: e.date, payDate: eMain(e), item: e.item || e.cat || 'Expense', who: e.cat || '-', amount: e.amount, mode: MODE_NAMES[e.mode] || e.mode, mk: e.mode, paidBy: e.by || e.loggedBy || '', ref: e.docNo || e.ref || '', photo: e.photo || '', by: '' });
     });
     var xi = {}; (S.exp || []).forEach(function (e, k) { xi[e.id] = k; });
+    var tk = function (x) {
+      var m = /^vb([0-9a-z]{8})/.exec(String(x.id || '')); if (m) return parseInt(m[1], 36);
+      var t = x.paidAt ? Date.parse(x.paidAt) : 0; return t > 0 ? t : 0;
+    };
     var ok = function (x) { return xi[x.id] !== undefined ? xi[x.id] : -1; };
-    return out.sort(function (a, b) { return a.payDate.localeCompare(b.payDate) || (ok(a) - ok(b)) || (String(a.id) > String(b.id) ? 1 : -1); });
+    return out.sort(function (a, b) { return a.payDate.localeCompare(b.payDate) || (tk(a) - tk(b)) || (ok(a) - ok(b)) || (String(a.id) > String(b.id) ? 1 : -1); });
   }
   function accPaid() {
     var rows = paidRows(), f = S.paidF || '', pq = (S.paidQ || '').trim().toLowerCase();
@@ -5025,6 +5029,7 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   }
   function tcall(fn, args) {
     var tk = TOKEN;
+    if (fn === 'expSave' && args && args[0] && typeof args[0] === 'object' && !args[0].id) args[0].id = 'vb' + Date.now().toString(36) + Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 4);
     function go() { return call(fn, [TOKEN].concat(args || [])); }
     return go().catch(function (e) {
       if (!/log in again/i.test(e && e.message)) throw e;
