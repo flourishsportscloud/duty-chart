@@ -3455,6 +3455,85 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
     var tbl = function (h, ks, src, withDue) { return '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>' + h + '</th><th class="n">Entries</th><th class="n">Spent in these dates</th><th class="n">Share</th>' + (withDue ? '<th class="n">Still to pay (all dates)</th>' : '') + '</tr></thead><tbody>' + ks.map(function (k) { return '<tr><td class="wrap"><b>' + esc(k) + '</b></td><td class="n">' + src[k].n + '</td><td class="n">' + esc(money(round2(src[k].amt))) + '</td><td class="n">' + (tot ? Math.round(src[k].amt / tot * 100) : 0) + '%</td>' + (withDue ? '<td class="n">' + (due[k] ? '<b class="bad">' + esc(money(round2(due[k]))) + '</b>' : '-') + '</td>' : '') + '</tr>'; }).join('') + '</tbody><tfoot><tr><td><b>Total</b></td><td class="n"><b>' + rows.length + '</b></td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td>' + (withDue ? '<td class="n"><b>' + esc(money(round2(vdue + cdue + edue))) + '</b></td>' : '') + '</tr></tfoot></table></div>'; };
     return (rows.length ? '<h3 class="sh">By head of account</h3>' + tbl('Head', names, hd, true) + '<h3 class="sh">By department</h3>' + tbl('Department', dn, dp, false) : '<p class="empty">Nothing was spent in these dates.</p>');
   }
+
+  /* ---------- department-wise (auto-picked from the item), event-wise and person-wise spending ---------- */
+  var EVENT_KEYS = [
+    ['Christmas', /christmas|xmas|santa|x-mas/], ['Diwali', /diwali|diya|diye|deepawali|rangoli|laxmi|lakshmi/], ['Holi', /holi\b|gulal|pichkari/], ['Annual Day', /annual day|annual function/],
+    ['Sports Day', /sports day|sports meet|legacy league|race|medal|trophy/], ['Republic Day', /republic day|26 jan/], ['Independence Day', /independence day|15 aug/], ['Teachers Day', /teacher'?s? day/],
+    ['Childrens Day', /children'?s? day|bal diwas/], ['Rakhi', /rakhi|raksha/], ['Navratri / Dandiya', /navratri|dandiya|garba/], ['Lohri / Makar Sankranti', /lohri|sankranti|patang|kite/],
+    ['New Year', /new year/], ['Farewell / Graduation', /farewell|graduation|convocation/], ['PTM / Open house', /\bptm\b|open house|parent meet/], ['Exhibition / Competition', /exhibition|competition|contest|fest\b/],
+    ['Admission drive', /admission|prospectus|brochure/], ['Birthday', /birthday|b'?day/], ['Event (other)', /\bevent\b|function|celebration|ceremony/]
+  ];
+  var DEPT_KEYS = [
+    ['Decor', /decor|flower|balloon|ribbon|garland|banner|backdrop|flex|tent|stage|curtain|fairy light|string light|tinsel|artificial|bunting|sunboard|standee/],
+    ['Transport', /diesel|petrol|\bcng\b|tyre|tire|engine oil|\bbus\b|\bvan\b|vehicle|puncture|wiper|clutch|brake/],
+    ['Cooking Room', /cook|ingredient|\bflour\b|maida|\bsuji\b|paneer|cheese|butter|cream|chocolate|baking|yeast|custard|jam\b|ketchup|sauce|\bcake\b|noodles|pasta/],
+    ['Kitchen and Canteen', /canteen|kitchen|\brice\b|\bdal\b|wheat|\batta\b|\boil\b|ghee|sugar|salt|masala|milk|\btea\b|coffee|water can|jar water|lunch|snack|biscuit|namkeen|tiffin|vegetable|sabzi|fruit|gas cylinder|\blpg\b|utensil/],
+    ['Washrooms', /toilet|washroom|urinal|flush|harpic|tissue roll|hand ?wash/],
+    ['Housekeeping', /phenyl|mop\b|broom|duster|cleaner|detergent|soap|sanitizer|dustbin|garbage|napkin|towel|bucket|dettol|floor clean|lizol|surf\b|scrub/],
+    ['Maintenance', /bulb|\bled\b|tube ?light|switch|wire\b|plumb|\btap\b|paint\b|cement|hardware|screw|\bnut\b|bolt|pipe|repair|\bfan\b|socket|plug\b|tool\b|drill|lock\b|hinge|handle|putty|brush roller|glue gun/],
+    ['IT', /laptop|computer|printer|\bink\b|toner|cartridge|mouse|keyboard|cable|router|hdmi|projector|monitor|pendrive|hard disk|\bups\b|cctv|camera|mic\b/],
+    ['Science Lab', /beaker|chemical|microscope|test tube|\bacid\b|specimen|burette|pipette|\blab\b/],
+    ['Library', /\bbooks?\b|library|magazine|newspaper|journal/],
+    ['Sports & Fitness', /cricket|football|\bbat\b|\bball\b|\bnet\b|racket|racquet|skating|shuttle|jersey|whistle|cone\b|badminton|basketball|volleyball|archery|shooting|yoga mat|dumbbell/],
+    ['Music', /harmonium|tabla|guitar|drum|piano|keyboard stand|music|speaker|amplifier|microphone/],
+    ['Dance', /ghungroo|ghungru|costume|dance/],
+    ['Arts', /water ?colou?r|poster colou?r|acrylic|brush|canvas|craft|clay|chart paper|glitter|crayon|sketch|origami|foam sheet|art paper|colou?r paper/],
+    ['Administration', /\bpen\b|pens\b|pencil|register|\bfile\b|folder|\bpaper\b|stapler|marker|notebook|stationery|\ba4\b|envelope|stamp|id card|diary|certificate|printing|photocopy|xerox/]
+  ];
+  function evOf(e) {
+    var t = [e.item, e.shop, e.vendorName, e.note, e.ref, e.cat].join(' ').toLowerCase(), k;
+    for (k = 0; k < EVENT_KEYS.length; k++) if (EVENT_KEYS[k][1].test(t)) return EVENT_KEYS[k][0];
+    if (/^events?$/i.test(e.dept || '')) return 'Event (other)';
+    return 'No event';
+  }
+  function dpOf(e) {
+    if (e.dept && !/^events?$/i.test(e.dept)) return { n: e.dept, auto: false };
+    var t = [e.item, e.shop, e.vendorName, e.note].join(' ').toLowerCase(), k;
+    for (k = 0; k < DEPT_KEYS.length; k++) if (DEPT_KEYS[k][1].test(t)) return { n: DEPT_KEYS[k][0], auto: true };
+    return { n: 'Not assigned', auto: false };
+  }
+  function grpItems(list) {
+    var m = {}; list.forEach(function (e) { var k = String(e.item || 'Expense').trim() || 'Expense', o = m[k.toLowerCase()] || (m[k.toLowerCase()] = { name: k, amt: 0, n: 0 }); o.amt += e.amount; o.n++; });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.amt - a.amt; });
+  }
+  function grpBlock(title, groups, tot, cols) {
+    var ks = Object.keys(groups).sort(function (a, b) { return (a === 'No event' || a === 'Not assigned' ? 1 : 0) - (b === 'No event' || b === 'Not assigned' ? 1 : 0) || groups[b].amt - groups[a].amt; });
+    if (!ks.length) return '';
+    return '<h3 class="sh">' + esc(title) + '</h3>' + ks.map(function (k) {
+      var g = groups[k], its = grpItems(g.list), auto = g.list.filter(function (e) { return e._auto; }).length;
+      return '<details class="gdet" style="background:#fff;border:1px solid var(--line,#e3e0d8);border-radius:12px;margin:0 0 8px;padding:0"><summary style="display:flex;gap:10px;align-items:center;justify-content:space-between;cursor:pointer;padding:12px 14px"><span><b>' + esc(k) + '</b> <small class="hint">' + esc(plural(g.list.length, 'entry')) + (auto ? ' · ' + auto + ' auto-picked from item' : '') + ' · ' + (tot ? Math.round(g.amt / tot * 100) : 0) + '%</small></span><b>' + esc(money(round2(g.amt))) + '</b></summary>' +
+        '<div class="tbl-wrap ledger" style="margin:0 8px 10px"><table class="dtbl"><thead><tr><th>' + esc(cols) + '</th><th class="n">Times</th><th class="n">Amount</th></tr></thead><tbody>' + its.slice(0, 60).map(function (o) { return '<tr><td class="wrap">' + esc(o.name) + '</td><td class="n">' + o.n + '</td><td class="n">' + esc(money(round2(o.amt))) + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+    }).join('');
+  }
+  function accDeptEvent() {
+    var rows = spendRows().filter(function (e) { return inR(e, 'accounts'); });
+    if (!rows.length) return '<p class="empty">Nothing was spent in these dates.</p>';
+    var tot = rows.reduce(function (a, e) { return a + e.amount; }, 0), D = {}, V = {};
+    rows.forEach(function (e) {
+      var d = dpOf(e), v = evOf(e), x = Object.assign({}, e, { _auto: d.auto });
+      (D[d.n] = D[d.n] || { amt: 0, list: [] }).amt += e.amount; D[d.n].list.push(x);
+      (V[v] = V[v] || { amt: 0, list: [] }).amt += e.amount; V[v].list.push(x);
+    });
+    var ev = rows.filter(function (e) { return evOf(e) !== 'No event'; }).reduce(function (a, e) { return a + e.amount; }, 0);
+    return '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total spent') + kpi(Object.keys(D).length, 'Departments') + kpi(esc(money(round2(ev))), 'Spent on events') + kpi(esc(money(round2(tot - ev))), 'Not for any event') + '</div>' +
+      '<p class="hint">The department comes from the entry if it was chosen. If it was left empty, it is picked from the item name (for example gulal, a bulb or flour). The event is picked from the item or note (Christmas, Diwali, Annual Day and so on). Tap a row to see the items.</p>' +
+      grpBlock('By department', D, tot, 'Item') + grpBlock('By event', V, tot, 'Item');
+  }
+  function accPerson() {
+    var rows = spendRows().filter(function (e) { return inR(e, 'accounts'); });
+    if (!rows.length) return '<p class="empty">Nothing was spent in these dates.</p>';
+    var tot = rows.reduce(function (a, e) { return a + e.amount; }, 0), P = {};
+    rows.forEach(function (e) { var k = String(e.by || e.loggedBy || '').trim() || 'Not entered'; (P[k] = P[k] || { amt: 0, list: [] }).amt += e.amount; P[k].list.push(e); });
+    var ks = Object.keys(P).sort(function (a, b) { return P[b].amt - P[a].amt; });
+    return '<div class="kpis six">' + kpi(esc(money(round2(tot))), 'Total spent') + kpi(ks.length, 'People') + kpi(esc(ks[0] || '-'), 'Spent the most') + '</div>' +
+      '<p class="hint">Who spent, how much, and on what. This is the person who bought or paid. Tap a name to see the items.</p>' +
+      '<div class="tbl-wrap ledger"><table class="dtbl"><thead><tr><th>Person</th><th class="n">Entries</th><th class="n">Spent</th><th class="n">Share</th><th>Mostly on</th></tr></thead><tbody>' + ks.map(function (k) {
+        var g = P[k], top = grpItems(g.list).slice(0, 3).map(function (o) { return o.name; }).join(', ');
+        return '<tr><td><b>' + esc(k) + '</b></td><td class="n">' + g.list.length + '</td><td class="n">' + esc(money(round2(g.amt))) + '</td><td class="n">' + (tot ? Math.round(g.amt / tot * 100) : 0) + '%</td><td class="wrap">' + esc(top) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td><b>Total</b></td><td class="n">' + rows.length + '</td><td class="n"><b>' + esc(money(round2(tot))) + '</b></td><td></td><td></td></tr></tfoot></table></div>' +
+      grpBlock('What each person spent on', P, tot, 'Item');
+  }
   /* reports dashboard */
   function accRepView() {
     var rv = S.rpv || 'dash';
@@ -3538,9 +3617,11 @@ b.bad,small.bad,span.bad{color:#D23D63}.xph{max-width:100%;max-height:220px;bord
   function accountsView() {
     var av = S.accv || 'summary';
     var out = boardHead('Accounts & Reports', 'The accountant\'s desk: what was spent, what is payable, what is paid, how old the dues are, and every report in one place.') + rangeBar('accounts') + periodTag('accounts') +
-      '<div class="accn">' + chipBar('data-accv', av, [['summary', 'Overview'], ['topay', 'Payable (money to pay)'], ['paid', 'Paid'], ['purchases', 'Bills and purchases'], ['aging', 'Payables ageing'], ['heads', 'By head'], ['reports', 'Reports']]).replace('class="fchips"', 'class="fchips" style="flex-wrap:nowrap"') + '</div>';
+      '<div class="accn">' + chipBar('data-accv', av, [['summary', 'Overview'], ['topay', 'Payable (money to pay)'], ['paid', 'Paid'], ['purchases', 'Bills and purchases'], ['aging', 'Payables ageing'], ['heads', 'By head'], ['deptv', 'Department and event'], ['perv', 'By person'], ['reports', 'Reports']]).replace('class="fchips"', 'class="fchips" style="flex-wrap:nowrap"') + '</div>';
     if (av === 'aging') return out + accAging();
     if (av === 'heads') return out + accHeads();
+    if (av === 'deptv') return out + accDeptEvent();
+    if (av === 'perv') return out + accPerson();
     if (av === 'topay') return out + accTopay();
     if (av === 'paid') return out + accPaid();
     if (av === 'purchases') return out + accountsPurchases();
