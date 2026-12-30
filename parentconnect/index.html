@@ -1452,34 +1452,35 @@ function homeCases(L,mine){
   if(!L.length)h+='<div class="card empty">No cases in this period.</div>';
   return h;
 }
+function caseDedupe(L){const m={},o=[];L.slice().sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0).forEach(r=>{const k=nk(r.n||'')+'|'+r.c+'|'+String(r.t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,90);if(m[k]){m[k].dup++;return}r.dup=1;m[k]=r;o.push(r)});return o}
 function caseCard(key,L){
-  const x=L.filter(r=>caseOf(r).includes(key));
+  const x=caseDedupe(L.filter(r=>caseOf(r).includes(key)));   /* the same case entered twice (call + feedback, teacher + office) shows once */
   let h='<div class="card cc"><h3>'+esc(key)+'<small>'+x.length+' in this period</small></h3>';
-  h+=x.length?x.slice(0,4).map(r=>'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="case" data-v="'+esc(key)+'">'+(x.length>4?'See all '+x.length+' cases':'Open this category')+'</button></div>':'<div class="empty" style="padding:18px 0">No cases in this period.</div>';
+  h+=x.length?x.slice(0,4).map(r=>'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+(r.dup>1?' <span class="st nu" title="Entered '+r.dup+' times">×'+r.dup+'</span>':'')+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="case" data-v="'+esc(key)+'">'+(x.length>4?'See all '+x.length+' cases':'Open this category')+'</button></div>':'<div class="empty" style="padding:18px 0">No cases in this period.</div>';
   return h+'</div>';
 }
 /* ---------- My pending work (Home only, for the signed-in person) ----------
    Teacher / PL: what they themselves have not acknowledged, remarked, checked, closed or ticked.
    Administration: the same for the Administration team's own work (admin-owned cases, Studybase replies, calls). */
 let MWO='';
-const MW_DAYS=7,MW_SER=['Injury','Health','Behaviour','Complaint'];
+const MW_COL={ak:'#1d4ed8',rm:'#7c3aed',fu:'#d97706',oc:'#dc2626',ca:'#0f766e',sb:'#9333ea',pl:'#15803d'},MW_DAYS=7,MW_SER=['Injury','Health','Behaviour','Complaint'];
 function mwData(){
-  if(!ME)return[];const T=todayISO(),f=addDays(T,-(MW_DAYS-1)),adm=ME.role==='admin'||ME.role==='director',me=String(ME.name||'').trim().toLowerCase(),f1=me.split(' ')[0];
+  if(!ME)return[];const T=todayISO(),RG=range(),f=RG[0],tE=RG[1]<T?RG[1]:T,PL=perLabel(),adm=ME.role==='admin'||ME.role==='director',me=String(ME.name||'').trim().toLowerCase(),f1=me.split(' ')[0];
   const isMe=b=>{b=String(b||'').trim().toLowerCase();return b===me||(f1.length>2&&b.split(' ')[0]===f1)};
   const admOwn=r=>ownerOf(r)==='Administration'||r.ct==='Complain'||hcatOf(r)==='Complaint'||r.m==='Studybase';
   const inS=r=>r&&r.c&&r.c!=='—'&&inScope(r),admBy=x=>/admin|director|office|front/i.test(String(x.role||''))||/^(harsh|vaishali|preeti|sumedha)/i.test(String(x.by||'').trim());
-  const R=D.f.filter(r=>r.d>=f&&r.d<=T&&inS(r)&&(!adm||admOwn(r)));
+  const R=D.f.filter(r=>r.d>=f&&r.d<=tE&&inS(r)&&(!adm||admOwn(r)));   /* the period picked in the date chips above the card */
   const akDone=r=>akItems(r.id).some(x=>adm?x.role==='admin'||x.role==='director':isMe(x.by));
   const rmDone=r=>remItems(r.id).some(x=>adm?admBy(x):isMe(x.by));
   const G=[];
   const add=(k,l,why,items)=>G.push({k,l,why,items});
-  add('ak','Not acknowledged',adm?'Administration updates of the last '+MW_DAYS+' days no one in Administration has acknowledged':'Updates of the last '+MW_DAYS+' days you have not acknowledged',R.filter(r=>!akDone(r)).map(r=>({r,w:'Waiting '+ago(r.d)})));
+  add('ak','Not acknowledged',adm?'Administration updates ('+PL+') no one in Administration has acknowledged':'Updates ('+PL+') you have not acknowledged',R.filter(r=>!akDone(r)).map(r=>({r,w:'Waiting '+ago(r.d)})));
   add('rm','No remark written',adm?'Complaints with no remark from Administration':'Injury, health, behaviour and complaint cases with no remark from you',R.filter(r=>(adm?(hcatOf(r)==='Complaint'||r.ct==='Complain'):MW_SER.includes(hcatOf(r)))&&!rmDone(r)).map(r=>({r,w:hcatOf(r)+' · no remark'})));
   const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)&&D.byId[id]&&(!adm||FU[id].by===ME.name||admOwn(D.byId[id])));
   add('fu','Follow-up not checked','Running follow-ups not checked today, or ended and waiting to be extended or closed',mine.filter(id=>FU[id].due<T||(!isSun(T)&&!doneOn(id,T))).map(id=>({r:D.byId[id],w:FU[id].due<T?'Follow-up ended · extend or close':'Not checked today'})));
-  add('oc','Open case not closed','Cases from before today that are still open',D.f.filter(r=>r.d<T&&ocState(r)==='open'&&inS(r)&&(!adm||admOwn(r))).sort((a,b)=>a.d<b.d?1:-1).map(r=>({r,w:'Open '+ago(r.d)})));
+  add('oc','Open case not closed','Cases from before today that are still open',D.f.filter(r=>r.d<T&&r.d>=f&&ocState(r)==='open'&&inS(r)&&(!adm||admOwn(r))).sort((a,b)=>a.d<b.d?1:-1).map(r=>({r,w:'Open '+ago(r.d)})));
   if(canCalls())add('ca','Call not made','Call requests still waiting for a call result',D.c.filter(c=>c&&c.app&&!callDone(c)&&(adm?true:callScope(c))).map(c=>({c,w:(c.urg==='Urgent'?'Urgent · ':'')+'requested '+(c.at?waitTxt(c.at)+' ago':ago(c.d))})));
-  if(adm)add('sb','Studybase not answered','Studybase messages of the last '+MW_DAYS+' days with no Studybase response saved',R.filter(r=>r.m==='Studybase'&&!sbOf(r.id)).map(r=>({r,w:'No reply saved'})));
+  if(adm)add('sb','Studybase not answered','Studybase messages ('+PL+') with no Studybase response saved',R.filter(r=>r.m==='Studybase'&&!sbOf(r.id)).map(r=>({r,w:'No reply saved'})));
   if(!adm&&!isSun(T)){const P=[];(typeof myClasses==='function'?myClasses():[]).forEach(c=>{try{agPlans(c).filter(p=>!p.done&&(!p.start||p.start<=T)).forEach(p=>{const ck=(p.checks||{})[T]||{};if(!Object.keys(ck).length)P.push({p,c,w:'Not ticked today'})})}catch(e){}});
     add('pl','Class plan not ticked','Running plans in Class Record with no tick today',P)}
   return G;
@@ -1487,11 +1488,12 @@ function mwData(){
 function myWorkCard(){
   let G;try{G=mwData()}catch(e){return''}
   const tot=G.reduce((a,g)=>a+g.items.length,0);
-  let h='<div class="mw" id="mw"><div class="mw-h"><div><b>Your pending work</b><br><small>'+esc(ME.name)+' · '+esc(roleLbl())+' · last '+MW_DAYS+' days</small></div><span class="n'+(tot?'':' ok')+'">'+(tot||'All done')+'</span></div>';
+  let h='<div class="mw" id="mw"><div class="mw-h"><div><b>Your pending work</b><br><small>'+esc(ME.name)+' · '+esc(roleLbl())+' · '+esc(perLabel())+'</small></div><span class="n'+(tot?'':' ok')+'">'+(tot||'All done')+'</span></div>';
   if(!tot)return h+'<div class="mw-ok">Nothing pending. Every update is acknowledged, remarked and checked.</div></div>';
   const z=G.filter(g=>!g.items.length).map(g=>g.l);
   G.filter(g=>g.items.length).forEach(g=>{const n=g.items.length;
-    h+='<div class="mw-r" style="cursor:default"><div class="l"><b>'+esc(g.l)+'</b><span>'+esc(g.why)+'</span></div><span class="c">'+n+'</span></div>';
+    const col=MW_COL[g.k]||'#1B3156';
+    h+='<div class="mw-r mw-hd" style="cursor:default;border-left:5px solid '+col+';background:'+col+'14"><div class="l"><b style="color:'+col+';font-size:15.5px;font-weight:800">'+esc(g.l)+'</b><span>'+esc(g.why)+'</span></div><span class="c" style="background:'+col+';color:#fff">'+n+'</span></div>';
     h+='<div class="mw-l">'+g.items.map(x=>x.r?'<div class="mw-i" data-a="open" data-id="'+x.r.id+'"><b>'+esc(x.r.n||'Unnamed')+'</b> <span class="st nu">'+esc(x.r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(x.r.d)+'</span><div class="t">'+esc(x.r.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
       :x.c?'<div class="mw-i" data-a="go" data-v="ca"><b>'+esc(x.c.n)+'</b> <span class="st nu">'+esc(x.c.c)+'</span><div class="t">'+esc(x.c.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
       :'<div class="mw-i" data-a="mwpl" data-v="'+esc(x.c)+'"><b>'+esc(x.p.title||'Plan')+'</b> <span class="st nu">'+esc(x.c)+'</span><div class="w">'+esc(x.w)+'</div></div>').join('')+'</div>';
@@ -1505,7 +1507,7 @@ function vHome(){
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
-  let h=myWorkCard()+dateBar()+noDataHint(L.length);
+  let h=dateBar()+myWorkCard()+noDataHint(L.length);
   try{if(window.dashOK&&dashOK()&&window.dashTiles)h+=dashTiles()}catch(e){}
   const need='<div class="sect">What needs you</div><div class="tiles">'+tile('fu','sug',sug,'Needs follow-up','Start a follow-up','w')+tile('fu','chk',pend.length,'Check today','Due for a check','w')+tile('fu','over',ended.length,'Follow-ups ended','Extend or close','b')+(canCalls()?tile('go','ca',nCalls,'Calls to make','Parents to call','w'):'')+'</div>';
   h+=stuFinder();
