@@ -1296,6 +1296,7 @@ function renderNotice(){
     <div class="nbtns">
       <button class="btn ghost" id="copyWa">Copy image for WhatsApp</button>
       <button class="btn" id="openEd" ${CAN_UI()?'':'hidden'}>${CAN_EDIT ? '✎ Update leave' : '✎ Fill leave → WhatsApp'}</button>
+      ${CAN_EDIT && isAdmin() ? '<button class="btn ghost" id="histBtn">🕘 Who changed what</button>' : ''}
     </div></div>`;
   $('#notice').classList.toggle('min', NMIN);
   $('#nMin').onclick = () => { NMIN = !NMIN; try { localStorage.setItem('dutyNoticeMin', NMIN ? '1' : ''); } catch(e){} renderNotice(); };
@@ -1303,6 +1304,7 @@ function renderNotice(){
   $('#nextDay').onclick = () => setDay(addDays(DAY,1));
   $('#copyWa').onclick = copyWa;
   $('#openEd').onclick = () => openEditor(DAY);
+  if ($('#histBtn')) $('#histBtn').onclick = showHist;
   const goTab = t => { NTAB = t; try { sessionStorage.setItem('dutyNTab', t); } catch(e){} renderNotice(); };
   $('#notice').querySelectorAll('[data-ntab]').forEach(b => b.onclick = () => goTab(b.dataset.ntab));
   $('#notice').querySelectorAll('[data-ng]').forEach(b => b.onclick = () => { NG[NTAB] = b.dataset.ng; renderNotice(); });
@@ -1882,8 +1884,11 @@ function parseNote(txt){
 /* ---------- editor ---------- */
 let CAN_EDIT = false, ART = null, ED = null;
 const blank = () => ({leave:[], cover:[], adj:[]});
+/* 30 Dec 2026: what the day looked like when the editor was opened – Save sends only YOUR changes from this,
+   so leave / check-ins others saved meanwhile are never wiped */
+let ED_BASE = null;
 function openEditor(day){
-  ED = {date: day, ...JSON.parse(JSON.stringify(DAILY[day] || blank()))};
+  ED = {date: day, ...JSON.parse(JSON.stringify(DAILY[day] || blank()))}; ED_BASE = {date: ED.date, day: JSON.parse(JSON.stringify(DAILY[ED.date] || null))};
   ['leave','cover','adj'].forEach(k => ED[k] = ED[k] || []);
   $('#ed').hidden = false; document.body.style.overflow = 'hidden';
   $('#paste').value = ''; $('#pickQ').value = ''; PICK_CAT = 'Pre Primary Teacher';
@@ -1964,7 +1969,7 @@ $('#ed').addEventListener('change', e => { if (e.target.matches('select.st')){ r
 $('#edDate').addEventListener('change', () => {
   readEditor(); const d = $('#edDate').value;
   const hasTyped = ED.leave.length || ED.cover.length || ED.adj.length;
-  if (!hasTyped && DAILY[d]) { ED = {date:d, ...JSON.parse(JSON.stringify(DAILY[d]))}; drawEditor(); }
+  if (!hasTyped && DAILY[d]) { ED = {date:d, ...JSON.parse(JSON.stringify(DAILY[d]))}; ED_BASE = {date: ED.date, day: JSON.parse(JSON.stringify(DAILY[ED.date] || null))}; drawEditor(); }
 });
 $('#readNote').onclick = () => {
   const ci = parseCheckins($('#paste').value);
@@ -1973,7 +1978,7 @@ $('#readNote').onclick = () => {
   if (!p.leave.length && !p.adj.length && !p.cover.length && !nCi){ toast('Could not find names in that note'); return; }
   readEditor();
   const date = p.date || ci.date;
-  if (date && date !== ED.date) ED = {date, ...JSON.parse(JSON.stringify(DAILY[date] || blank()))};
+  if (date && date !== ED.date) { ED = {date, ...JSON.parse(JSON.stringify(DAILY[date] || blank()))}; ED_BASE = {date: ED.date, day: JSON.parse(JSON.stringify(DAILY[ED.date] || null))}; }
   ['leave','cover','adj'].forEach(k => ED[k] = ED[k] || []);
   if (nCi){ ED.att = ED.att || {}; Object.entries(ci.att).forEach(([id, s]) => { ED.att[id] = {s: {...((ED.att[id] || {}).s || {}), ...s}, at: nowHM()}; }); }
   const merge = (arr, items, k) => items.forEach(it => { if (!arr.some(x => k(x) === k(it))) arr.push(it); });
@@ -1992,8 +1997,12 @@ $('#edSave').onclick = async () => {
     adj: ED.adj.filter(a => a.c || a.b || a.a).map(a => ({c:a.c||'', ...(a.a?{a:a.a}:{}), b:a.b||'', ...(a.t?{t:a.t}:{}), ...(a.b2?{b2:canon(a.b2)}:{}), ...(a.b2&&a.t2?{t2:a.t2}:{}), ...(a.b3?{b3:canon(a.b3)}:{}), ...(a.b3&&a.t3?{t3:a.t3}:{}), ...(a.f?{f:canon(a.f)}:{})}))
   };
   const next = {...DAILY};
-  const att = ED.att || (DAILY[ED.date] || {}).att; if (att) clean.att = att;
-  if (clean.leave.length || clean.cover.length || clean.adj.length || att) next[ED.date] = clean; else delete next[ED.date];
+  /* three-way: (day when editor opened) → (editor) applied on top of (day as it is NOW) */
+  const base0 = ED_BASE && ED_BASE.date === ED.date ? (ED_BASE.day || {}) : {};   /* date changed with typed entries: only add */
+  const val = {...base0, ...clean};
+  if (ED.att && JSON.stringify(ED.att) !== JSON.stringify(base0.att || null)) val.att = ED.att; else if (base0.att) val.att = base0.att; else delete val.att;
+  const merged = mergeDay(base0, val, DAILY[ED.date] || null);
+  if ((merged.leave || []).length || (merged.cover || []).length || (merged.adj || []).length || Object.keys(merged.att || {}).length || DAILY[ED.date]) next[ED.date] = merged; else delete next[ED.date];
   const cutoff = addDays(ymd(new Date()), -60);
   Object.keys(next).forEach(d => { if (d < cutoff) delete next[d]; });
   await save(next, ED.date, $('#edSave'));
@@ -2053,7 +2062,34 @@ function mergeDay(base, val, cur){
   return out;
 }
 const emptyDay = m => !(m.leave || []).length && !(m.cover || []).length && !(m.adj || []).length && !Object.keys(m.att || {}).length;
+/* ---------- 29 Dec 2026: "who changed what" record + guard for leave that vanishes by itself ----------
+   Every save writes a line into that day's log: time, the name picked on the phone, a phone code, and what was
+   added / removed. If leave, cover or adjustment disappears and NO ONE removed it, the app puts it back. */
+const DEV = (() => { try { let d = localStorage.getItem('dutyDev'); if (!d){ d = Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem('dutyDev', d); } return d; } catch(e){ return '----'; } })();
+const hsh = x => { let h = 0; const t = JSON.stringify(x === undefined ? null : x); for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const LOGL = {leave: x => (x.n || '?') + (x.late ? ' (late)' : x.half === 'first' ? ' (first half)' : x.half === 'second' ? ' (second half)' : x.half ? ' (half day)' : x.na ? ' (not available)' : ''),
+              cover: x => (x.n || '?') + ' covers ' + (x.f || '?') + (x.d ? ' · ' + x.d : ''),
+              adj:   x => (x.b || '?') + ' for ' + (x.f || '?') + (x.c ? ' · ' + x.c : '')};
+const LOGT = {leave: 'Leave', cover: 'Cover', adj: 'Adjustment'};
+let LOG_BY = '';
+function stampLog(prev, next){
+  const now = new Date(), t = now.toLocaleDateString('en-IN', {day: 'numeric', month: 'short'}) + ', ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+  Object.keys(next || {}).forEach(d => {
+    const p = (prev || {})[d] || {}, n = next[d]; if (!n || p === n) return;
+    const a = [];
+    ['leave', 'cover', 'adj'].forEach(k => {
+      const P = new Map((p[k] || []).map(x => [JSON.stringify(x), x])), N = new Map((n[k] || []).map(x => [JSON.stringify(x), x]));
+      P.forEach((x, j) => { if (!N.has(j)) a.push('− ' + LOGT[k] + ': ' + LOGL[k](x) + ' #' + hsh(x)); });
+      N.forEach((x, j) => { if (!P.has(j)) a.push('+ ' + LOGT[k] + ': ' + LOGL[k](x)); });
+    });
+    const pa = p.att || {}, na = n.att || {};
+    Object.keys(na).forEach(id => { if (JSON.stringify(pa[id]) !== JSON.stringify(na[id])) a.push('Check-in: ' + ((typeof AREAS !== 'undefined' && AREAS.find(z => z.id === id)) || {}).t || id); });
+    if (!a.length) return;
+    n.log = (n.log || []).concat([{t, by: LOG_BY || WHO || (IS_OWNER ? 'Owner' : 'name not picked'), dev: DEV, a}]);
+  });
+}
 function diffOps(prev, next, prevR, nextR){
+  if (next && next !== prev) try { stampLog(prev, next); } catch(e){}
   const ops = [];
   new Set([...Object.keys(prev || {}), ...Object.keys(next || {})]).forEach(d => { if (jk(prev[d]) !== jk(next[d])) ops.push({t:'day', day:d, base:prev[d] || null, val:next[d] || null}); });
   if (nextR) new Set([...Object.keys(prevR || {}), ...Object.keys(nextR)]).forEach(id => { if (jk((prevR || {})[id]) !== jk(nextR[id])) ops.push({t:'roster', id, val:nextR[id] || null}); });
@@ -2092,6 +2128,7 @@ async function flush(){
     DAILY = v.daily; ROSTER = v.roster;
     if (moved && dialogsClosed()) setDay(DAY);
     if (!Q.ops.length) toast('Saved for everyone ✓');
+    if (!Q.ops.length) setTimeout(guardLost, 50);
   } catch(e){
     if (e && e.code === 'not_writer'){ toast('Your edit PIN is not accepted – enter the PIN again. Your changes are kept on this phone.'); GS.lock(); }
     else { Q.wait = Math.min(30000, Math.max(2000, (Q.wait || 1000) * 2)); clearTimeout(Q.timer); Q.timer = setTimeout(() => { Q.timer = null; flush(); }, Q.wait + Math.random() * 1500); }
@@ -2099,6 +2136,41 @@ async function flush(){
   if (ok && Q.ops.length) flush();
 }
 window.addEventListener('online', () => flush());
+let SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('dutySeen') || '{}') || {}; } catch(e){ SEEN = {}; }
+function guardLost(){
+  if (!CAN_EDIT || !ART || Q.busy) return;
+  const today = ymd(new Date()), upto = addDays(today, 3);
+  Object.keys(SEEN).forEach(d => { if (d < today) delete SEEN[d]; });
+  const next = JSON.parse(JSON.stringify(DAILY)); const back = [];
+  for (let d = today; d <= upto; d = addDays(d, 1)){
+    const cur = next[d] || {}, sn = SEEN[d] || {items: {}, gone: []};
+    const gone = new Set(sn.gone || []);
+    (cur.log || []).forEach(e => (e.a || []).forEach(x => { const m = / #(\w+)$/.exec(x); if (m && x[0] === '−') gone.add(m[1]); }));
+    const have = new Set(); ['leave', 'cover', 'adj'].forEach(k => (cur[k] || []).forEach(x => have.add(k + '|' + JSON.stringify(x))));
+    Object.entries(sn.items || {}).forEach(([kj, x]) => { if (have.has(kj) || gone.has(hsh(x))) return;
+      const k = kj.split('|')[0]; const dd = next[d] = next[d] || blank(); dd[k] = dd[k] || []; dd[k].push(x); have.add(kj); back.push(d + ' ' + LOGT[k] + ': ' + LOGL[k](x)); });
+    const nd = next[d] || {}; const items = {};
+    ['leave', 'cover', 'adj'].forEach(k => (nd[k] || []).forEach(x => { items[k + '|' + JSON.stringify(x)] = x; }));
+    SEEN[d] = {items, gone: [...gone].slice(-300)};
+  }
+  try { localStorage.setItem('dutySeen', JSON.stringify(SEEN)); } catch(e){}
+  if (!back.length) return;
+  LOG_BY = 'Auto-restore (it vanished – nobody removed it)'; const ops = diffOps(DAILY, next); LOG_BY = '';
+  if (!ops.length) return;
+  Q.ops.push(...ops); qSave(); DAILY = next; if (dialogsClosed()) setDay(DAY);
+  if (isAdmin()) toast('Put back ' + back.length + ' entr' + (back.length > 1 ? 'ies' : 'y') + ' that vanished without anyone removing ' + (back.length > 1 ? 'them' : 'it'));
+  flush();
+}
+function showHist(){
+  const d = dayData(), L = (d.log || []).slice().reverse();
+  let el = document.getElementById('histOv');
+  if (!el){ el = document.createElement('div'); el.id = 'histOv'; el.className = 'ed'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Who changed what"><div class="sheet-h"><h2>Who changed what · ${esc(nice(DAY))}</h2><button class="x" id="histX" aria-label="Close" style="color:var(--ink)">×</button></div><section>`
+    + (L.length ? L.map(e => `<div style="padding:9px 0;border-bottom:1px solid rgba(0,0,0,.08)"><b>${esc(e.t || '')}</b> · ${esc(e.by || '')} <small style="opacity:.6">phone ${esc(e.dev || '')}</small><ul style="margin:4px 0 0 18px;padding:0">${(e.a || []).map(x => `<li style="${x[0] === '−' ? 'color:#b03a48' : ''}">${esc(String(x).replace(/ #\w+$/, ''))}</li>`).join('')}</ul></div>`).join('')
+       : '<p class="hint">No changes recorded for this day yet. Recording started on 29 Dec 2026.</p>')
+    + `<p class="hint">“Auto-restore” means the entry disappeared without anyone removing it, so the app put it back. Red lines are removals.</p></section></div>`;
+  el.hidden = false; el.onclick = e => { if (e.target === el || e.target.id === 'histX') el.hidden = true; };
+}
 function buildPage(data, roster){
   const json = JSON.stringify(data).replace(/</g,'\\u003c');
   const S = '<' + '/script>';
@@ -2153,6 +2225,7 @@ const GS = (() => {
         const moved = jk(mv.daily) !== jk(DAILY) || jk(mv.roster) !== jk(ROSTER);
         DAILY = mv.daily; ROSTER = mv.roster;
         if (moved) setDay(DAY);
+        guardLost();
       } catch(e){}
     },
     async unlock(pin){
@@ -2183,21 +2256,24 @@ async function gsEnable(){
                              if (left(a.b2)){ delete a.b2; delete a.t2; changed = true; }
                              if (left(a.b3)){ delete a.b3; delete a.t3; changed = true; } }); }
     });
-    if (changed){ Q.ops.push(...diffOps(DAILY, next)); qSave(); }
+    if (changed){ LOG_BY = 'Auto (staff who left)'; Q.ops.push(...diffOps(DAILY, next)); LOG_BY = ''; qSave(); }
   }
   /* One-time leave entries sent by the Director (added once by the first editor who opens the app; later edits are kept) */
   { const N21 = ['Pooja Sharma','Shobha Sharma','Sunita Nirban','Suman Bishnoi','Priyanshi Bhojak','Shikha Sharma','Sarita Saini','Nisha','Shivika Ranjan'];
     const H21 = {'Pooja Sharma': 'first'};   /* correction 21 Nov: only Pooja Sharma first half, the rest full day */
-    const SEEDS = [{id: 's261121', day: '2026-11-21', names: N21, half: H21}, {id: 's261121b', day: '2026-11-21', names: N21, half: H21, fix: true}];
+    const SEEDS = [{id: 's261121', day: '2026-11-21', names: N21, half: H21}, {id: 's261121b', day: '2026-11-21', names: N21, half: H21, fix: true},
+      /* 29 Dec 2026: leave that vanished during the morning – put back once */
+      {id: 's261229', day: '2026-12-29', names: ['Chhavi Vinaik','Swati Sehgal','Tripti','Rashmi Singh','Renuka Tak','Shikha Sharma'], half: {'Tripti': 'second'}}];
     const next = JSON.parse(JSON.stringify(DAILY)); let changed = false;
     SEEDS.forEach(sd => { const d = next[sd.day] = next[sd.day] || blank(); ['leave','cover','adj'].forEach(k => d[k] = d[k] || []);
       d.seeds = d.seeds || []; if (d.seeds.includes(sd.id)) return; d.seeds.push(sd.id); changed = true;
       sd.names.forEach(n => { const h = sd.half[n], l = d.leave.find(x => key(x.n) === key(n));
         if (l){ if (sd.fix){ delete l.ht; delete l.late; if (h) l.half = h; else delete l.half; } }
         else if (!sd.fix) d.leave.push({n, k: catOfName(n), ...(h ? {half: h} : {})}); }); });
-    if (changed){ Q.ops.push(...diffOps(DAILY, next)); qSave(); }
+    if (changed){ LOG_BY = 'Auto (Director’s one-time entries)'; Q.ops.push(...diffOps(DAILY, next)); LOG_BY = ''; qSave(); }
   }
   if (Q.ops.length){ const v = applyOps(DAILY, ROSTER, Q.ops); DAILY = v.daily; ROSTER = v.roster; setDay(DAY); flush(); }
+  else setTimeout(guardLost, 50);
 }
 (async () => {
   const st = window.__B.settings || {};
