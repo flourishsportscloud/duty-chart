@@ -11,7 +11,7 @@ const LEAD = ['Admin', 'Operations', 'PL', 'Primary Manager', 'Floor Manager']; 
 const EXTRA = [];                                                                // more people, e.g. ['Sakil Gouri']
 const BLOCKED = ['shaan', 'shaan siddiqui', 'renu', 'renu harsh'];
 const COLS = ['sections', 'items', 'people', 'slots', 'songs', 'families', 'meta'];
-const IMPORT_FILE = 'annual-day-2027-import.txt';
+const IMPORT_FILES = ['annual-day-2027-import-1.json', 'annual-day-2027-import-2.json'];
 const TOKEN_DAYS = 120, MAX_CELL = 49000;
 
 function fail(m) { throw new Error(m); }
@@ -31,9 +31,8 @@ function setup() {
   if (!ss.getSheetByName('Log')) ss.insertSheet('Log').appendRow(['time', 'who', 'record', 'change']);
   const sh = ss.getSheetByName('Docs');
   if (sh.getLastRow() < 2) {
-    const f = DriveApp.getFilesByName(IMPORT_FILE); if (!f.hasNext()) fail('Import file not found in Drive: ' + IMPORT_FILE);
-    const z = Utilities.newBlob(Utilities.base64Decode(f.next().getBlob().getDataAsString().trim()), 'application/x-gzip', 'a.gz');
-    const docs = JSON.parse(Utilities.ungzip(z).getDataAsString('UTF-8'));
+    const docs = {};
+    IMPORT_FILES.forEach(n => { const f = DriveApp.getFilesByName(n); if (!f.hasNext()) fail('Import file not found in Drive: ' + n); Object.assign(docs, JSON.parse(f.next().getBlob().getDataAsString('UTF-8'))); });
     const rows = Object.keys(docs).map(k => [k, '1', JSON.stringify(docs[k])]);
     sh.getRange(2, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
     p.setProperty('REV', '1');
