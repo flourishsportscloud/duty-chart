@@ -10,3 +10,5 @@ Children's names are kept in the Google Sheet "Annual Day 2027 Data", never in t
 5. After it works, delete the two Drive import files.
 
 After changing `Code.gs`: **Manage deployments > Edit > New version > Deploy**.
+
+Server connected 31 Dec 2026 (project "FIS Annual Day API" and sheet "Annual Day 2027 Data", account flourishcloud1@gmail.com).

@@ -2,7 +2,7 @@
    index.html is the same page as the Claude version. It asks for window.claude.use('db') and gets this store. */
 (function () {
   'use strict';
-  var API = '';   /* the live /exec address goes between these quotes */
+  var API = 'https://script.google.com/macros/s/AKfycbyNcTQ0yCvqmdPRD6GaJFEqVgXSo3j3QwZ0k0I5DjKavY1GNoj3ANMdJAjKpd-Mh6H6/exec';   /* the live /exec address goes between these quotes */
   if (location.hostname === 'localhost') API = new URLSearchParams(location.search).get('api') || API;   /* testing only */
   var KEY = 'fisAnnualDay', QKEY = 'fisAnnualDayQueue', me = read(KEY), queue = read(QKEY) || [], docs = {}, rev = 0, subs = [], loaded = false, busy = false, ready, timer, wait = 0;
   var dbReady = new Promise(function (r) { ready = r; });
