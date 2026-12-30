@@ -1502,7 +1502,7 @@ function viewSessions(){
 
 /* ---------- Session drawer ---------- */
 const srcByRole=()=>ui.me.role==='coach'?'coach':'manager';
-function openSession(id){try{ensureRoster(S.sessions[id])}catch(e){}ui.sess=id;ui.stab='att';ui.sq='';ui.af='all';ui.lfi='all';ui.noteOpen={};ui.lrOpen={};ui.obsDraft=null;renderDrawer();openDrawer()}
+function openSession(id){try{ensureRoster(S.sessions[id])}catch(e){}ui.sess=id;ui.stab='att';ui.sq='';ui.af='all';ui.secf='all';ui.lfi='all';ui.noteOpen={};ui.lrOpen={};ui.obsDraft=null;renderDrawer();openDrawer()}
 function curS(){return S?S.sessions[ui.sess]:null}
 function renderDrawer(keepScroll){
  const s=curS();if(!s){return}
@@ -1563,8 +1563,13 @@ function renderStudents(){
   }else ac.innerHTML=`<button class="chip ${ui.af!=='U'?'on':''}" data-a="af" data-v="all">All<span class="n">${ids.length}</span></button><button class="chip ${ui.af==='U'?'on':''}" data-a="af" data-v="U">Unmarked<span class="n">${t.U}</span></button>`;
  }
  const q=(ui.sq||'').toLowerCase();const _sc=scSet('att');
- let rows=ids.filter(id=>{
+ const _secs=[...new Set(ids.map(id=>(stu(id)||{}).sec||''))].sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
+ if(!_secs.includes(ui.secf))ui.secf='all';
+ if(ac&&_secs.length>1)ac.innerHTML+=`<span class="sp"></span>`+_secs.map(k=>`<button class="chip ${ui.secf===k?'on':''}" data-a="secf" data-v="${h(k)}">${h(k)}<span class="n">${ids.filter(id=>((stu(id)||{}).sec||'')===k).length}</span></button>`).join('');
+ const _ord=Object.fromEntries(_secs.map((k,i)=>[k,i]));
+ let rows=ids.slice().sort((x,y)=>(_ord[(stu(x)||{}).sec||'']||0)-(_ord[(stu(y)||{}).sec||'']||0)).filter(id=>{
   const st=stu(id);if(q&&!st.n.toLowerCase().includes(q))return false;
+  if(ui.secf!=='all'&&(st.sec||'')!==ui.secf)return false;
   if(_sc&&!_sc.has(id))return false;
   if(ui.af==='U')return!effMark(s,id);
   if(ui.af!=='all'&&lane.mode==='enrol'){const e=activeEnr(id,s.date,lane.acts,isCoachView()?coachName():'');return e&&e.act===ui.af}
@@ -8894,8 +8899,9 @@ document.addEventListener('click',e=>{
   case'closemodal':closeModal();break;
   case'stab':ui.stab=t.dataset.t;renderDrawer();break;
   case'sstatus':{if(subOf(s))break;s.status=t.dataset.v;if(s.status==='notheld'){s.reason=s.reason||NOTHELD[0];s.cx={by:ui.me.name,role:ui.me.role,ts:nowIso()}}else{s.reason='';s.cx=null}save();renderDrawer(true);break}
-  case'allpresent':{if(s.date>TODAY){toast('Attendance opens on the day of the class');break}if(subOf(s)){reopenAtt(s);renderDrawer(true)}let n=0;expected(s).forEach(id=>{if(!effMark(s,id)){s.marks[id]=['P',srcByRole(),ui.me.name,nowIso(),''];n++}});if(s.status!=='held')s.status='held';save();renderStudents();$('#ov .df').innerHTML=footAtt(s,false);toast(n?`${n} marked present`:'Everyone is already marked');break}
+  case'allpresent':{if(s.date>TODAY){toast('Attendance opens on the day of the class');break}if(subOf(s)){reopenAtt(s);renderDrawer(true)}let n=0;expected(s).forEach(id=>{if(ui.secf&&ui.secf!=='all'&&((stu(id)||{}).sec||'')!==ui.secf)return;if(!effMark(s,id)){s.marks[id]=['P',srcByRole(),ui.me.name,nowIso(),''];n++}});if(s.status!=='held')s.status='held';save();renderStudents();$('#ov .df').innerHTML=footAtt(s,false);toast(n?`${n} marked present`:'Everyone is already marked');break}
   case'af':ui.af=t.dataset.v;renderStudents();break;
+  case'secf':ui.secf=t.dataset.v;renderStudents();break;
   case'mark':doMark(t.dataset.s,t.dataset.v);break;
   case'notebtn':ui.noteOpen[t.dataset.s]=!ui.noteOpen[t.dataset.s];renderStudents();break;
   case'followed':{const L=lpOf(s);L.followed=L.followed===t.dataset.v?'':t.dataset.v}save();renderDrawer(true);break;
@@ -10541,6 +10547,16 @@ function lvDecorate(){
   root.querySelectorAll('button[data-a="edittt"][data-mode="date"]').forEach(b=>{const tr=b.closest('tr');if(!tr||tr.querySelector('[data-lv]'))return;const s=S.sessions[b.dataset.i];if(s&&coachOnLeave(s.coach,s.date||d)){const td=tr.querySelector('td.sm');if(td)td.insertAdjacentHTML('beforeend',(td.textContent?' ':'')+tag)}});
  }catch(e){}}
 const _rd_lv=render;render=function(){_rd_lv.apply(this,arguments);lvDecorate()};
+
+
+/* ===== School timings (30 Dec): from 28 Dec 2026 activity-class staff times are 8:30-3:30 (all staff times moved 30 min later). Old defaults (8:00 / 3:00 pm, sports 12:00, music 4:30 pm ...) shift automatically; times a manager set for that day by hand are kept. ===== */
+const TIME_NEW_FROM='2026-12-28';
+const _grpTime_tm=grpTime;
+grpTime=function(date,g){
+ const r=_grpTime_tm(date,g);if(date<TIME_NEW_FROM||r.own)return r;
+ const RT={'08:00':'08:30','09:30':'10:00','10:30':'11:00'},XT={'12:00':'12:30','15:00':'15:30','16:30':'17:00'};
+ return Object.assign({},r,{rt:RT[r.rt]||r.rt,xt:XT[r.xt]||r.xt});
+};
 
 hubStart();
 
