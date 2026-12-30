@@ -413,6 +413,10 @@ const SEC=['A','B'];
 const CT={'PGA':'Dilshad','PGB':'Komal','NurseryA':'Poojal','NurseryB':'Anamika','LKGA':'Juhi','LKGB':'Mahak','UKGA':'Shivangi','UKGB':'Sonika'};
 /* Co-teachers (Leaves & Duty Cover record of 10 Dec 2026; made teachers in this app on 30 Dec 2026, Director): each sees and marks the work of her section together with the class teacher, who stays the named owner of the section. */
 const CO={'PGA':'Poonam Rathore','PGB':'Priya Bagri','NurseryA':'Rekha','NurseryB':'Mamta Wadhwani','LKGA':'Nandini Shekhawat','LKGB':'Priyanka Sand'};
+/* every teacher has her own name in the name strips (Director, 30 Dec 2026): a co-teacher's name follows her class teacher's and opens the same section */
+const co1=cs=>CO[cs]?CO[cs].split(' ')[0]:null, coCT=n=>{ const cs=Object.keys(CO).find(k=>co1(k)===n); return cs?CT[cs]:null; }, ownerOf=n=>coCT(n)||n;
+function withCo(names){ const out=[]; names.forEach(n=>{ out.push(n); Object.keys(CT).forEach(cs=>{ if(CT[cs]===n&&CO[cs]&&out.indexOf(co1(cs))<0) out.push(co1(cs)); }); }); return out; }
+const ownFirst=(a,b)=>{ const f=x=>ME&&String(x).toLowerCase()===String(ME).trim().toLowerCase().split(/\s+/)[0]?0:1; return f(a)-f(b); };
 const HT={};
 const CMGR={};   // Class Manager of each class
 const cmItem=n=>n==='Notebook'||n==='Book Exercise';
@@ -592,16 +596,16 @@ function render(){
     pool.some(r=>r.g===k&&r.st.late)?el('span',{class:'dot',title:'Has overdue work'}):null)));
 
   const mine=pool.filter(r=>r.g===subj);
-  const staff=[...new Set(mine.slice().sort((a,b)=>a.cs.slice(-1)<b.cs.slice(-1)?-1:a.cs.slice(-1)>b.cs.slice(-1)?1:0).map(r=>r.t))];
+  const staff=withCo([...new Set(mine.slice().sort((a,b)=>a.cs.slice(-1)<b.cs.slice(-1)?-1:a.cs.slice(-1)>b.cs.slice(-1)?1:0).map(r=>r.t))]);
   if(teacher!=='All'&&!staff.includes(teacher)) teacher='All';
   const tab=(v,label)=>el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(teacher===v),onclick:()=>{teacher=v;picking=editing=null;render()}},label,
-    mine.some(r=>(v==='All'||r.t===v)&&r.st.late)?el('span',{class:'dot',title:'Has overdue work'}):null);
-  if(!canDash()){ const own=staff.filter(isMe); teacher=own[0]||'\u2014'; $('teachers').replaceChildren(...own.map(n=>tab(n,n))); } else $('teachers').replaceChildren(tab('All','All'),...staff.map(n=>tab(n,n))); centre($('teachers'));
+    mine.some(r=>(v==='All'||r.t===ownerOf(v))&&r.st.late)?el('span',{class:'dot',title:'Has overdue work'}):null);
+  if(!canDash()){ const own=staff.filter(isMe).sort(ownFirst); teacher=own[0]||'\u2014'; $('teachers').replaceChildren(...own.map(n=>tab(n,n))); } else $('teachers').replaceChildren(tab('All','All'),...staff.map(n=>tab(n,n))); centre($('teachers'));
 
   $('grades').replaceChildren(...[['All','All classes']].concat(GRADES[wing].map(g=>[g,g])).map(([v,l])=>el('button',{type:'button','aria-pressed':String(grade===v),onclick:()=>{grade=v;render()}},l)));
   $('leftOnly').setAttribute('aria-pressed',String(leftOnly)); const canEd=canDash()||seg==='check'||seg==='prep'; if(!canEd) manage=false; $('manage').hidden=!canEd; $('manage').setAttribute('aria-pressed',String(manage));
 
-  let rows=mine.filter(r=>(grade==='All'||r.c===grade)&&(teacher==='All'||r.t===teacher));
+  let rows=mine.filter(r=>(grade==='All'||r.c===grade)&&(teacher==='All'||r.t===ownerOf(teacher)));
   const secs=[...new Set(rows.map(r=>r.cs))];
   $('listTitle').replaceChildren(subj,el('small',{text:(teacher==='All'?'':'Classes '+secs.join(', ')+' · ')+(seg==='prep'?'Latest lessons first':'Latest received first')}));
 
@@ -699,7 +703,7 @@ function renderManage(all){
   const fLes=el('input',{id:'ad-les',type:'text',placeholder:'e.g. L-10'});
   const fSb=el('input',{id:'ad-sb',type:'text',placeholder:'e.g. Maths'});
   const fDate=el('input',{id:'ad-date',type:'date',value:TODAY});
-  const fT=staffSelect('ad-staff',all,teacher!=='All'?teacher:null), fNew=el('input',{id:'ad-new',type:'text',placeholder:'Type a name'});
+  const fT=staffSelect('ad-staff',all,teacher!=='All'?ownerOf(teacher):null), fNew=el('input',{id:'ad-new',type:'text',placeholder:'Type a name'});
   const fSub=el('input',{id:'ad-sub',type:'text',placeholder:'e.g. Art'});
   box.replaceChildren(
     el('h2',{text:'Edit list · '+subj+' · '+kindWord}),
@@ -779,7 +783,7 @@ function secVal(id,old){ const mine=boxVals(id), other=(old||M_ALL).filter(cs=>S
 function renderMentor(){
   const box=$('mentorView'); box.replaceChildren(); if(!mDate) mDate=TODAY; const head=canDash(); if(!head) mManage=false; window.mBusy=!!(mPick||mEdit||mManage);
   box.append(el('div',{class:'chips','aria-label':'Type of task'},...['d','w','o'].map(k=>el('button',{type:'button',class:'chip','aria-pressed':String(mKind===k),onclick:()=>{mKind=k;mPick=mEdit=null;render()}},M_KIND[k]))));
-  const names=[...new Set(SECTIONS[wing].filter(cs=>MENTOR[cs]).map(cs=>MENTOR[cs]))]; if(!head){ const own=names.filter(isMe); names.length=0; own.forEach(x=>names.push(x)); mWho=names[0]||'\u2014'; } else if(mWho!=='All'&&names.indexOf(mWho)<0) mWho='All';
+  const names=withCo([...new Set(SECTIONS[wing].filter(cs=>MENTOR[cs]).map(cs=>MENTOR[cs]))]); if(!head){ const own=names.filter(isMe).sort(ownFirst); names.length=0; own.forEach(x=>names.push(x)); mWho=names[0]||'\u2014'; } else if(mWho!=='All'&&names.indexOf(mWho)<0) mWho='All';
   const tabs=el('div',{class:'tabs',role:'tablist','aria-label':'Mentor'}); (head?['All']:[]).concat(names).forEach(n=>tabs.append(el('button',{type:'button',class:'tab',role:'tab','aria-selected':String(mWho===n),onclick:()=>{mWho=n;mPick=mEdit=null;render()}},n))); box.append(tabs);
   const wk=weekStart(mDate), step=mKind==='w'?7:0;
   const nav=mKind==='o'?null:el('div',{class:'mini',role:'group','aria-label':'Change date'},
@@ -796,7 +800,7 @@ function renderMentor(){
         pushTask(mKind+Date.now().toString(36),{k:mKind,t,s:boxVals('mt-secs').length===SECTIONS[wing].length&&SECTIONS[wing].length===M_ALL.length?'*':boxVals('mt-secs').join(','),d:mKind==='o'?fD.value:''},'Task added'); }},'Add task')))); }
   const list=el('div',{class:'list'}); let shown=0;
   mTasks().filter(t=>t.k===mKind).sort((a,b)=>mKind==='o'?((a.d||'')<(b.d||'')?1:-1):0).forEach(t=>{
-    const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'||MENTOR[cs]===mWho)); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
+    const secs=mSecs(t).filter(cs=>(grade==='All'||cs.replace(/[A-C]$/,'')===grade)&&(mWho==='All'||MENTOR[cs]===ownerOf(mWho))); if(!secs.length&&!(mManage&&mWho==='All'&&grade==='All')) return; shown++;
     const due=mDue(t,mDate), n=daysTo(due), sts=secs.map(cs=>mGet(t,cs,mDate)), open=sts.filter(isOpen).length;
     const tag=!secs.length?el('span',{class:'tag wait',text:'Not allocated in this grade group'}):!open?el('span',{class:'tag ok',text:'Completed'}):n<0?el('span',{class:'tag late',text:'Overdue · was due on '+nice(due)}):el('span',{class:'tag '+(n<=1?'soon':'wait'),text:'Pending · due '+(n===0?'today':'on '+nice(due))});
     const card=el('div',{class:'card'}), els=el('div',{class:'els'}); let pk=null;
