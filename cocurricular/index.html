@@ -4436,10 +4436,10 @@ function updChip(){
  const hasApi=typeof API!=='undefined'&&API;const sy=typeof SYNC!=='undefined'?SYNC:{};
  let t,k='';
  if(ui.warn){t='Phone storage full - not saved';k='bad'}
- else if(hasApi&&sy.fail>0){t='Not saved yet - tap to see why';k='bad'}
- else if(hasApi&&navigator.onLine===false){t='Offline'+(sy.edits?' - '+sy.edits+' change'+(sy.edits>1?'s':'')+' pending':'');k='off'}
- else if(LDIRTY||(hasApi&&(sy.dirty||sy.busy))){t=(hasApi&&sy.edits>1?sy.edits+' changes pending':'Saving...');k='sv'}
- else{t=hasApi?'Saved':'Saved on this phone';k=''}
+ else if(hasApi&&sy.fail>0){t='Not synced - keep app open / reopen';k='bad'}
+ else if(hasApi&&navigator.onLine===false){t='Offline'+(sy.edits?' - '+sy.edits+' change'+(sy.edits>1?'s':'')+' waiting':'');k='off'}
+ else if(LDIRTY||(hasApi&&(sy.dirty||sy.busy))){t=(hasApi?((sy.edits>1?sy.edits+' changes':'Saving')+'… keep app open'):'Saving…');k='sv'}
+ else{t=hasApi?'Synced ✓':'Saved on this phone';k=''}
  c.textContent=t;c.className=k;
 }
 window.addEventListener('online',()=>{updChip();if(typeof pushNow==='function')pushNow()});
@@ -4518,7 +4518,22 @@ function navUi(){
 /* touch: no long-press menu except in text fields */
 document.addEventListener('contextmenu',e=>{const t=e.target;if(t&&t.closest&&t.closest('input,textarea,[contenteditable="true"],.sel'))return;e.preventDefault()});
 /* flush on leaving */
-function leaveFlush(){try{flushSave()}catch(e){}try{if(typeof SYNC!=='undefined'&&SYNC.dirty&&typeof pushNow==='function')pushNow()}catch(e){}}
+function leaveFlush(){
+ try{flushSave()}catch(e){}
+ try{
+  if(typeof API==='undefined'||!API||typeof SYNC==='undefined'||!SYNC.tok||!SYNC.dirty)return;
+  /* best-effort upload that survives the app being backgrounded or closed: a small keepalive patch.
+     SYNC.dirty stays true so the normal foreground push still reconciles versions when the app returns. */
+  var sent=false;
+  if(SYNC.base&&!SYNC.patchOff){
+   try{var ops=buildOps(JSON.parse(SYNC.base),S);
+    if(ops&&ops.length){var body=_PJ(ops);if(body.length<58000){rpc('putPatch',[ops],{keepalive:true}).catch(function(){});sent=true}}
+    else sent=true;
+   }catch(e){}
+  }
+  if(!sent&&typeof pushNow==='function')pushNow();
+ }catch(e){}
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)leaveFlush();else if(typeof pullSoon==='function')pullSoon()});
 window.addEventListener('pagehide',leaveFlush);
 window.addEventListener('beforeunload',e=>{
@@ -9081,8 +9096,9 @@ async function enrPub(){
 setTimeout(enrPub,25000);setInterval(enrPub,120000);
 
 function gdone(){const g=document.getElementById('gate');if(g)g.remove()}
-async function rpc(fn,args){
- let r,ab=null,tm=null;try{if(typeof AbortController!=='undefined'){ab=new AbortController();tm=setTimeout(()=>ab.abort(),90000)}r=await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:args||[],code:SYNC.tok}),signal:ab?ab.signal:undefined})}catch(e){throw new Error('No connection. Check the internet and try again.')}finally{if(tm)clearTimeout(tm)}
+async function rpc(fn,args,opts){
+ opts=opts||{};
+ let r,ab=null,tm=null;try{if(!opts.keepalive&&typeof AbortController!=='undefined'){ab=new AbortController();tm=setTimeout(()=>ab.abort(),90000)}const _o={method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:args||[],code:SYNC.tok}),signal:ab?ab.signal:undefined};if(opts.keepalive)_o.keepalive=true;r=await fetch(API,_o)}catch(e){throw new Error('No connection. Check the internet and try again.')}finally{if(tm)clearTimeout(tm)}
  let j;try{j=await r.json()}catch(e){throw new Error('The server did not answer properly. Try again.')}
  if(!j.ok){if(j.auth){try{localStorage.removeItem(TOKK)}catch(e){}SYNC.tok=''}throw new Error(j.error||'Something went wrong.')}
  return j.data;
@@ -9198,7 +9214,7 @@ function pullLoop(){
  setTimeout(()=>{if(!document.hidden)pullNow(false);pullLoop()},12000+Math.random()*6000);
 }
 let syncT;
-function syncSoon(){if(!API||!SYNC.tok)return;SYNC.dirty=true;SYNC.edits++;lsSet('fis-cc-dirty','1');if(typeof updChip==='function')updChip();clearTimeout(syncT);syncT=setTimeout(pushNow,1200)}
+function syncSoon(){if(!API||!SYNC.tok)return;SYNC.dirty=true;SYNC.edits++;lsSet('fis-cc-dirty','1');if(typeof updChip==='function')updChip();clearTimeout(syncT);syncT=setTimeout(pushNow,400)}
 
 /* ---- patch saves: send only what changed since the last synced copy; the server merges it into the latest data one change at a time ---- */
 const _PJ=JSON.stringify;
