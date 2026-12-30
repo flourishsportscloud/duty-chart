@@ -1058,11 +1058,36 @@ let HEALED={};
 function healDay(date){
  if(HEALED[date])return;HEALED[date]=1;const cd=CHART_DAYS[date];const d=S.days[date];if(!cd||!d)return;
  try{d.ids=d.ids||[];const want=new Set(cd.defs.map(def=>sid_(date,def)));const tpl=new Set((S.template[wd(date)]||[]).map(def=>sid_(date,def)));
-  const have=new Set(d.ids);Object.keys(S.sessions).forEach(i=>{const s=S.sessions[i];if(s&&s.date===date&&!have.has(i)){d.ids.push(i);have.add(i);STRUCT++}});
+  const have=new Set(d.ids);Object.keys(S.sessions).forEach(i=>{const s=S.sessions[i];if(s&&s.date===date&&!s.merged&&!have.has(i)){d.ids.push(i);have.add(i);STRUCT++}});
   d.ids.slice().forEach(i=>{const s=S.sessions[i];if(!s){d.ids=d.ids.filter(x=>x!==i);return}if(!want.has(i)&&tpl.has(i)&&!hasData(s))removeSession(i)});
   cd.defs.forEach(def=>{const id=sid_(date,def);if(!S.sessions[id])addSession(date,def)})}catch(e){}
 }
+const RECON_T={};
+function reconcileDupes(date){
+ const now=Date.now();if(RECON_T[date]&&now-RECON_T[date]<20000)return;RECON_T[date]=now;
+ const d=S.days[date];if(!d||!d.ids)return;
+ const ss=Object.keys(S.sessions).filter(k=>S.sessions[k].date===date).map(k=>S.sessions[k]);
+ const key=x=>x.lane+'|'+(x.targets||[]).join(',');const mn=t=>{const q=String(t||'0:0').split(':').map(Number);return q[0]*60+q[1]};
+ if(date<'2026-12-30')return;const tpl=new Set((S.template[wd(date)]||[]).map(def=>sid_(date,def)));
+ const twins=ss.filter(x=>x.man&&!x.merged);let ch=0;
+ ss.filter(o=>!o.man&&o.id&&(o.merged||tpl.has(o.id))).forEach(o=>{
+  const has=Object.keys(o.marks||{}).length||Object.keys(o.learn||{}).length||(o.obs||[]).length||(o.lp&&(o.lp.title||o.lp.taught))||o.sub;
+  if(!o.merged&&!has)return;
+  const c=twins.filter(x=>key(x)===key(o)).sort((x,y)=>Math.abs(mn(x.start)-mn(o.start))-Math.abs(mn(y.start)-mn(o.start)))[0];
+  if(!c)return;
+  c.marks=c.marks||{};
+  Object.entries(o.marks||{}).forEach(([id,m])=>{const k=c.marks[id];if(!k||(String(m[3]||'')>String(k[3]||'')&&m[0]!==k[0])){c.marks[id]=m;ch++}});
+  if(o.learn){c.learn=c.learn||{};Object.entries(o.learn).forEach(([id,v])=>{if(!c.learn[id]){c.learn[id]=v;ch++}})}
+  if((o.obs||[]).length&&!(c.obs||[]).length){c.obs=o.obs;ch++}
+  if(o.lp&&(o.lp.title||o.lp.taught)&&!(c.lp&&(c.lp.title||c.lp.taught))){c.lp=o.lp;ch++}
+  if(['held','notheld'].includes(o.status)&&!['held','notheld'].includes(c.status)){c.status=o.status;c.reason=o.reason||'';ch++}
+  if(o.sub&&!c.sub){c.sub=o.sub;ch++}
+  if(o.merged!==c.id){o.merged=c.id;ch++}
+ });
+ if(ch){d.ids=d.ids.filter(i=>!(S.sessions[i]&&S.sessions[i].merged));STRUCT++;ENRV++;MUT++;try{save()}catch(e){}}
+}
 function ensureDay(date){
+ try{if(S.days[date]&&S.days[date].init)reconcileDupes(date)}catch(e){}
  let d=S.days[date];if(d&&d.init){healDay(date);return d}
  d=S.days[date]=d||{absent:{},note:'',holiday:'',image:null,ids:[]};d.init=true;d.ids=d.ids||[];
  (CHART_DAYS[date]?CHART_DAYS[date].defs:(S.template[wd(date)]||[])).forEach(def=>addSession(date,def));
@@ -1076,7 +1101,7 @@ function addSession(date,def){
 }
 function removeSession(id){const s=S.sessions[id];if(!s)return;const d=S.days[s.date];d.ids=d.ids.filter(x=>x!==id);delete S.sessions[id];STRUCT++}
 const cmpS=(a,b)=>LANE[a.lane].cat-LANE[b.lane].cat||a.start.localeCompare(b.start)||LANES.findIndex(l=>l.id===a.lane)-LANES.findIndex(l=>l.id===b.lane)||a.targets[0].localeCompare(b.targets[0],undefined,{numeric:true});
-function sessionsOn(date){const d=ensureDay(date);return d.ids.map(i=>S.sessions[i]).filter(Boolean).sort(cmpS)}
+function sessionsOn(date){const d=ensureDay(date);return d.ids.map(i=>S.sessions[i]).filter(x=>x&&!x.merged).sort(cmpS)}
 function datesBetween(a,b){const r=[];for(let d=a;d<=b;d=addDays(d,1))r.push(d);return r}
 function sessionsInRange(a,b){
  const out=[];
@@ -1084,7 +1109,7 @@ const ps=pickSet(a,b);
  for(const d of datesBetween(a,b)){
   if(ps&&!ps.has(d))continue;
   if(S.days[d]&&S.days[d].init||S.template[wd(d)]){ensureDay(d);}
-  const day=S.days[d];if(day&&day.ids)day.ids.forEach(i=>S.sessions[i]&&out.push(S.sessions[i]));
+  const day=S.days[d];if(day&&day.ids)day.ids.forEach(i=>S.sessions[i]&&!S.sessions[i].merged&&out.push(S.sessions[i]));
  }
  return out;
 }
