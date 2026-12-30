@@ -9819,6 +9819,7 @@ function r8GroupId(){const l=ui.r2.lane||'';if(LANE[l])return l;const k=Object.k
 function r8GroupName(gid){return(LANE[gid]&&(LANE[gid].name||LANE[gid].short))||gid}
 function staffAbsent(c,d){
  try{const r=(S.staff&&S.staff.rec&&S.staff.rec[d])||null;if(!r||!c)return false;
+  if(r[c.id]&&r[c.id].leave)return true;
   const ins=Object.values(r).filter(x=>x&&x.in).length;if(ins<5)return false;
   const m=r[c.id];return !(m&&m.in)}catch(e){return false}}
 function r8Stats(c,dates){
@@ -10497,6 +10498,33 @@ function rcAtt(a,sid,laneRow){
  }catch(e){}
  return laneRow&&laneRow.held?Math.round(laneRow.P*100/laneRow.held)+'%':'–';
 }
+
+
+/* ===== Coach on leave (30 Dec): managers mark a coach on leave from Timetable / Classes; classes stay scheduled and show "Coach on leave"; marking still works; reports do not count the coach ===== */
+function lvRec(c,d){return((S.staff&&S.staff.rec&&S.staff.rec[d])||{})[c.id]||null}
+function coachOnLeave(name,d){try{const c=S.coaches.find(x=>x.name===name);if(!c)return false;const r=lvRec(c,d);return !!(r&&r.leave)}catch(e){return false}}
+function leaveBar(){
+ const d=ui.date||TODAY;const mgr=isMgr()||can.staffAdmin();
+ const on=S.coaches.filter(c=>{const r=lvRec(c,d);return r&&r.leave});
+ const rest=S.coaches.filter(c=>!on.includes(c)&&!c.pseudo&&!R8_LEFT.includes(c.name)).sort((a,b)=>a.name.localeCompare(b.name));
+ return`<div class="card mb no-print" style="padding:10px 12px;border-left:4px solid #D97706"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b style="color:var(--navy)">Coaches on leave · ${h(fds(d))}</b>${on.length?on.map(c=>`<span class="pill" style="background:#FEF3C7;color:#92400E">${h(c.name)}${mgr?` <a href="#" data-a="lvdel" data-c="${c.id}" style="color:#92400E;margin-left:4px" title="Remove leave">×</a>`:''}</span>`).join(''):'<span class="xs mut">None marked</span>'}</div>
+ ${mgr?`<div class="row" style="gap:6px;margin-top:8px"><select id="lvsel" style="flex:1;min-width:0"><option value="">Mark a coach on leave…</option>${rest.map(c=>`<option value="${c.id}">${h(c.name)}</option>`).join('')}</select><button class="btn sm pri" data-a="lvadd">Mark leave</button></div>`:''}
+ <div class="xs mut" style="margin-top:6px">Classes stay on the chart. They show “Coach on leave”, managers can still mark attendance, and these classes are not counted against the coach in reports.</div></div>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-a="lvadd"],[data-a="lvdel"]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();
+ if(!(isMgr()||can.staffAdmin())){toast('Only managers can mark leave');return}
+ const d=ui.date||TODAY;
+ if(t.dataset.a==='lvadd'){const v=($('#lvsel')||{}).value;if(!v){toast('Choose the coach first');return}const r=sRec(d,v);r.leave=true;const c=S.coaches.find(x=>x.id===v);STRUCT++;MUT++;try{log('Marked '+(c?c.name:'coach')+' on leave for '+fds(d))}catch(_){}save();toast((c?c.name:'Coach')+' marked on leave');render()}
+ else{const r=sRec(d,t.dataset.c);r.leave=false;const c=S.coaches.find(x=>x.id===t.dataset.c);STRUCT++;MUT++;try{log('Removed leave of '+(c?c.name:'coach')+' for '+fds(d))}catch(_){}save();toast('Leave removed');render()}
+},true);
+const _vtt_lv=viewTimetable;viewTimetable=function(){const o=_vtt_lv();return ui.ttab==='date'?leaveBar()+o:o};
+const _vcl_lv=viewClasses;viewClasses=function(){const o=_vcl_lv();return leaveBar()+o};
+function lvDecorate(){
+ try{const root=document.getElementById('view');if(!root)return;const d=ui.date||TODAY;
+  const tag=`<span class="pill" data-lv="1" style="background:#FEF3C7;color:#92400E;font-weight:700">Coach on leave</span>`;
+  root.querySelectorAll('[data-cprow]').forEach(el=>{if(el.querySelector('[data-lv]'))return;const s=S.sessions[el.dataset.cprow];if(!s)return;if(coachOnLeave(s.coach,s.date||d)){const r=el.querySelector('.row');if(r)r.insertAdjacentHTML('beforeend',tag)}});
+  root.querySelectorAll('button[data-a="edittt"][data-mode="date"]').forEach(b=>{const tr=b.closest('tr');if(!tr||tr.querySelector('[data-lv]'))return;const s=S.sessions[b.dataset.i];if(s&&coachOnLeave(s.coach,s.date||d)){const td=tr.querySelector('td.sm');if(td)td.insertAdjacentHTML('beforeend',(td.textContent?' ':'')+tag)}});
+ }catch(e){}}
+const _rd_lv=render;render=function(){_rd_lv.apply(this,arguments);lvDecorate()};
 
 hubStart();
 
