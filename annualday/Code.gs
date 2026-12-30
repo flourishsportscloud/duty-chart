@@ -11,7 +11,7 @@ const LEAD = ['Admin', 'Operations', 'PL', 'Primary Manager', 'Floor Manager']; 
 const EXTRA = [];                                                                // more people, e.g. ['Sakil Gouri']
 const BLOCKED = ['shaan', 'shaan siddiqui', 'renu', 'renu harsh'];
 const COLS = ['sections', 'items', 'people', 'slots', 'songs', 'families', 'meta'];
-const IMPORT_FILES = ['annual-day-2027-import-1.json', 'annual-day-2027-import-2.json'];
+const IMPORT_IDS = ['1RtmqI9eM4gxbbmDBHd9fdUSQGnOQWwHb', '1zUeLWdCuv2WfnvAyPI8sE01oUNa57hM4'];   // private Drive files, used once by setup
 const TOKEN_DAYS = 120, MAX_CELL = 49000;
 
 function fail(m) { throw new Error(m); }
@@ -32,7 +32,7 @@ function setup() {
   const sh = ss.getSheetByName('Docs');
   if (sh.getLastRow() < 2) {
     const docs = {};
-    IMPORT_FILES.forEach(n => { const f = DriveApp.getFilesByName(n); if (!f.hasNext()) fail('Import file not found in Drive: ' + n); Object.assign(docs, JSON.parse(f.next().getBlob().getDataAsString('UTF-8'))); });
+    IMPORT_IDS.forEach(id => Object.assign(docs, JSON.parse(DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8'))));
     const rows = Object.keys(docs).map(k => [k, '1', JSON.stringify(docs[k])]);
     sh.getRange(2, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
     p.setProperty('REV', '1');
