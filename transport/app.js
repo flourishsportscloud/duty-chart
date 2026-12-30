@@ -10,13 +10,19 @@ addEventListener('unhandledrejection',e=>onAppError('promise: '+(e.reason&&e.rea
 
 const VEH = window.FIS_R.veh;
 const WALK = window.FIS_R.walk;
-const STAFF = ["Juhi Ma'am","Priyanka S Ma'am","Mansi Ma'am","Komal Ma'am","Sonika Ma'am","Ram Sir","Chandan Sir","Rashmi Ma'am","Renuka Ma'am","Vijay Sir","Yashika Ma'am","Saurabh & Anoop","Harsh Yadav Sir"];
+const STAFF = ["Juhi Ahuja","Priyanka Sand","Mansi Soni","Komal Suthar","Priya Bagri","Ram Singh Rathore","Chandan Soni","Rashmi Singh","Renuka Tak","Vijay Raj Soni","Yashika Gupta","Sourabh Tripathi","Naziya","Suhel","Harsh Yadav"];  /* 30 Dec 2026: full login names, so one person = one name */
 const RANGES=[[1,3,0],[4,6,1],[7,9,2],[10,12,3],[13,15,4],[16,18,5],[19,22,6],[23,26,7],[27,30,8],[31,34,9],[35,38,10]];
 function defaultStaff(v){
-  if(v.t==='Auto') return "Saurabh & Anoop";
-  if(v.t==='Pre-Primary') return "Harsh Yadav Sir";
-  const n=+v.k.replace(/\D/g,''); const r=RANGES.find(r=>n>=r[0]&&n<=r[1]); return r?STAFF[r[2]]:"Harsh Yadav Sir";
+  if(v.t==='Auto') return "Sourabh Tripathi";
+  if(v.t==='Pre-Primary') return "Harsh Yadav";
+  const n=+v.k.replace(/\D/g,''); const r=RANGES.find(r=>n>=r[0]&&n<=r[1]); return r?STAFF[r[2]]:"Harsh Yadav";
 }
+/* Old short names (before 30 Dec 2026) -> the person's full name, so old and new records show as one person */
+const NAME_FIX={"juhi ma'am":"Juhi Ahuja","priyanka s ma'am":"Priyanka Sand","mansi ma'am":"Mansi Soni","komal ma'am":"Komal Suthar","sonika ma'am":"Sonika Lalwani","ram sir":"Ram Singh Rathore","chandan sir":"Chandan Soni","chandan":"Chandan Soni","rashmi ma'am":"Rashmi Singh","renuka ma'am":"Renuka Tak","vijay sir":"Vijay Raj Soni","yashika ma'am":"Yashika Gupta","harsh yadav sir":"Harsh Yadav","harsh yadav":"Harsh Yadav","chandan soni sir":"Chandan Soni","chandan soni":"Chandan Soni","narendra dara sir":"Narendra Dara","narendra dara":"Narendra Dara","mahendra dara sir":"Narendra Dara","mahendra dara":"Narendra Dara"};
+/* one name per person: drop Sir/Ma'am and role tags like (Staff), (Gate), (All Vehicles) */
+function canonName(x){const s=String(x||'').trim();if(!s)return s;const b=s.replace(/\s*\((Staff|Gate|All Vehicles|Manager|Front Office)\)\s*$/i,'').trim();const k=b.toLowerCase().replace(/\s+/g,' ');
+  if(NAME_FIX[k])return NAME_FIX[k];if(NAME_FIX[k.replace(/\s+(sir|ma'am|maam|mam)$/,'')])return NAME_FIX[k.replace(/\s+(sir|ma'am|maam|mam)$/,'')];return s}
+const ALLOC_FIX={"Saurabh & Anoop":"Sourabh Tripathi"};
 // Students who have left (TC): hidden everywhere. Default list used until the Settings list is first saved.
 const LEFT_DEFAULT={'B9-21':{name:'Medhansh Singh Dev',cls:'Sixth - A',v:'B9',note:'TC'}};
 const ALLKIDS={};VEH.concat(WALK).forEach(v=>v.kids.forEach(k=>ALLKIDS[v.k+'-'+k[0]]={k:v.k,kid:k,l:v.l}));
@@ -245,13 +251,13 @@ function subscribeConfig(){
   store.subDoc('config/privateVan',o=>{S.privVan=(o&&o.kids)||{};render()});
   store.subDoc('config/managers',o=>{S.managers=(o&&o.names)||[];fillStaffSelects();fillSbBy();render()});
 }
-const staffOf=k=>S.alloc[k]||defaultStaff(VBY[k]);
+const staffOf=k=>{const a=S.alloc[k];return a?(ALLOC_FIX[a]||canonName(a)):defaultStaff(VBY[k])};
 const ALL_V='All Vehicles';
 const isMgr=w=>w===ALL_V||S.managers.includes(w);
 // who is recorded as marker: the selected staff, or for 'All Vehicles' the vehicle's in-charge (or logged-in user)
 const markBy=(sel,vk)=>{const w=$(sel).value;return w===ALL_V?((window.FIS_ME||'')+(window.FIS_ME?' (All Vehicles)':'')||staffOf(vk)):w};
 const vehOf=w=>isMgr(w)?VEH:VEH.filter(v=>staffOf(v.k)===w);
-const LATE_NAMES=["Chandan Soni Sir (Gate)","Narendra Dara Sir (Gate)"];
+const LATE_NAMES=["Chandan Soni (Gate)","Narendra Dara (Gate)"];
 const FO_NAMES=["Harshvardhan Soni Sir (Front Office)","Vaishali Ma'am (Front Office)","Preeti Jain Ma'am (Front Office)"];
 function modeOf(k){if(k.walk)return S.privVan[k.id]?'Private Van':'By Walk';const t=VBY[k.v].t;return t==='Auto'?'Auto':t==='Bus'?'Bus':t==='Van'?'School Van':(k.v==='VI'?'School Van':'Bus')}
 function modeLabel(k){return k.walk?modeOf(k):VBY[k.v].l}
@@ -264,8 +270,9 @@ function fillSbBy(){$('sbBy').innerHTML=byOpts(LS.get('sbBy','__ME'),[['PL – C
 function fillStaffSelects(){
   const opts=(cur)=>'<option'+(cur===ALL_V?' selected':'')+'>'+ALL_V+'</option><optgroup label="Vehicle duty staff">'+STAFF.map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>'+
     (S.managers.length?'<optgroup label="Managers – all vehicles">'+S.managers.map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'');
-  $('dutyStaff').innerHTML=opts(LS.get('staff',STAFF[0]));
-  $('depStaff').innerHTML=opts(LS.get('depStaff',LS.get('staff',STAFF[0])));
+  const lsN=k=>{const v=LS.get(k,'');const c=v?(ALLOC_FIX[v]||canonName(v)):'';return c&&(c===ALL_V||STAFF.includes(c)||S.managers.includes(c))?c:''};
+  $('dutyStaff').innerHTML=opts(lsN('staff')||STAFF[0]);
+  $('depStaff').innerHTML=opts(lsN('depStaff')||lsN('staff')||STAFF[0]);
   $('gateBy').innerHTML=byOpts(LS.get('gateBy','__ME'),[['Front Office',FO_NAMES],['Managers',mgrNames()]]);
 }
 
@@ -278,15 +285,15 @@ function fmtDL(d){return new Date(d+'T00:00').toLocaleDateString('en-IN',{weekda
 const byName=(a,b)=>a.name.localeCompare(b.name);
 const ALLBY='__ALL';
 function mgrNames(){return S.managers.map(m=>m+' (Manager)')}
-function byOpts(cur,groups){const me=(window.FIS_ME||'').trim();const base=x=>String(x).split(' (')[0].trim().toLowerCase();
-  const all=groups.flatMap(g=>g[1]);let mine=me?all.find(x=>base(x)===me.toLowerCase()):null;
+function byOpts(cur,groups){const me=(window.FIS_ME||'').trim();const base=x=>canonName(String(x).split(' (')[0].trim()).toLowerCase();
+  const all=groups.flatMap(g=>g[1]);let mine=me?all.find(x=>base(x)===canonName(me).toLowerCase()):null;
   if(me&&!mine){mine=me+' (Staff)';groups=[['You – signed in',[mine]]].concat(groups)}
   if(cur&&cur!=='__ME'&&LEFT_BY.test(String(cur)))cur='__ME';
   if(cur==='__ME')cur=mine||ALLBY;
   if(cur&&cur!==ALLBY&&!groups.some(g=>g[1].includes(cur)))groups=groups.concat([['Earlier choice',[cur]]]);
   return '<option value="'+ALLBY+'"'+(cur===ALLBY?' selected':'')+'>All (view only)</option>'+groups.map(g=>g[1].length?'<optgroup label="'+g[0]+'">'+g[1].map(s=>'<option'+(s===cur?' selected':'')+'>'+esc(s)+'</option>').join('')+'</optgroup>':'').join('')}
 function needBy(id){if($(id).value!==ALLBY)return false;toast('Choose your name in "Marked by" to mark');return true}
-function byShort(b){return String(b||'').replace(/ \((Front Office|Gate|PL|PM|Manager)\)/,'')}
+function byShort(b){return canonName(String(b||'').replace(/ \((Front Office|Gate|PL|PM|Manager)\)/,''))}
 function cpGet(key){S.cp=S.cp||{};if(!S.cp[key])S.cp[key]=(LS.get('cp_'+key,[])||[]).filter(c=>CLASSES.includes(c));return S.cp[key]}
 function cpSet(key,arr){S.cp=S.cp||{};S.cp[key]=CLASSES.filter(c=>arr.includes(c));LS.set('cp_'+key,S.cp[key]);render()}
 function cpHas(key,cls){const a=cpGet(key);return !a.length||a.includes(cls)}
@@ -462,7 +469,7 @@ function renderDutyVeh(){
   const tgL=st=>st==='P'?'Present':st==='A'?'Absent':st==='PD'?'By Parent':'—';
   const pdLine=n=>draft[n]==='PD'?'<div class="row" style="gap:6px;margin-top:4px"><span class="muted" style="font-size:12px">Going home:</span><button class="tg XS '+((mDraft.depBy||{})[n]==='PARENT'?'PD':'U')+'" data-depby="'+n+':PARENT">By Parent</button><button class="tg XS '+((mDraft.depBy||{})[n]!=='PARENT'?'P':'U')+'" data-depby="'+n+':AUTO">Auto will come</button></div>':'';
   $('dutyVeh').innerHTML='<div class="row" style="justify-content:space-between"><button class="btn ghost sm" id="backV">← Back</button><b style="font-size:17px">'+esc(v.l)+'</b><span class="muted">'+esc(staffOf(v.k))+'</span></div>'+(isPPveh(v.k)?'<p class="muted" style="margin:4px 0 0;color:var(--late)"><b>Pre-Primary · School 9:00 AM – 2:00 PM</b> · late after '+hm12(ppCut())+'</p>':'')+
-   '<div class="counts"><div><b>'+v.kids.length+'</b>Total</div><div><b style="color:var(--p)">'+c.P+'</b>Present</div><div><b style="color:var(--a)">'+c.A+'</b>Absent</div><div><b style="color:var(--un)">'+c.U+'</b>Pending</div>'+(vd.submitted?'<div><b style="font-size:14px">'+esc(vd.time)+'</b>Submitted by '+esc(vd.by)+'</div>':'')+'</div>'+
+   '<div class="counts"><div><b>'+v.kids.length+'</b>Total</div><div><b style="color:var(--p)">'+c.P+'</b>Present</div><div><b style="color:var(--a)">'+c.A+'</b>Absent</div><div><b style="color:var(--un)">'+c.U+'</b>Pending</div>'+(vd.submitted?'<div><b style="font-size:14px">'+esc(vd.time)+'</b>Submitted by '+esc(byShort(vd.by))+'</div>':'')+'</div>'+
    (foCountVeh(v)?'<div class="banner" style="background:var(--brand2);color:var(--brand)"><b>Front Office updates ('+foCountVeh(v)+')</b> – late arrivals / early pickups for this vehicle are shown under each child. Front Office marks override this list.</div>':'')+
    mchkHtml(v.k)+
    '<div class="row" style="margin-bottom:6px"><button class="btn green sm" id="allP">Mark All Present</button><button class="btn ghost sm" id="clrV">Clear</button><span class="muted">Tap the status to switch Present / Absent'+(isAuto?' / By Parent (auto did not come, parent dropped)':'')+'</span></div>'+
@@ -502,7 +509,7 @@ function renderFO(){const _lh=gatePick?lateHist(gatePick):[];window._lateRec=_lh
     '<h3>Report an Error</h3>'+((g.errs||[]).length?(g.errs||[]).map((e,i)=>'<div class="nrow"><span class="no">'+(i+1)+'</span>'+nrow(esc(e.type),dots([esc(e.ph),esc(e.time),e.rem?'<b>'+esc(e.rem)+'</b>':'','by '+esc(byShort(e.by))]),'<button class="btn ghost sm" data-gerrdel="'+i+'">×</button>')+'</div>').join(''):'')+
     '<div class="row"><select id="gErrPh"><option>Arrival</option><option'+(new Date().getHours()>=12?' selected':'')+'>Departure</option></select><select id="gErrT" style="flex:1;min-width:180px">'+FO_ERR.map(t=>'<option>'+esc(t)+'</option>').join('')+'</select></div>'+
     '<div class="row" style="margin-top:8px"><input type="text" id="gErrRem" placeholder="What was the case? (remark)" style="flex:1"><button class="btn ghost" id="gErrAdd">Add Error</button></div>'+
-    (window._lateRec||'')+['LATE','EARLY'].map(sg=>lastFuHtml(k.id,sg)).filter(Boolean).map(x=>'<p style="margin:6px 0 0;font-size:13px">'+x+'</p>').join('')+'<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc(foBy||$('gateBy').value)+'</b>'+(g.by?' · last marked by '+esc(g.by):'')+'</p></div></div>';
+    (window._lateRec||'')+['LATE','EARLY'].map(sg=>lastFuHtml(k.id,sg)).filter(Boolean).map(x=>'<p style="margin:6px 0 0;font-size:13px">'+x+'</p>').join('')+'<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc(foBy||$('gateBy').value)+'</b>'+(g.by?' · last marked by '+esc(byShort(g.by)):'')+'</p></div></div>';
 }
 let gDraft=null;let foBy=null;
 const FO_ERR=['Wrong marking in vehicle','Marked present – child absent','Marked absent – child present','Came with parent – not marked','Left with parent – not informed','Sent in wrong vehicle','Stay back marked wrongly','Late entry not marked','Other'];
@@ -823,7 +830,7 @@ function reportText(){
 let modalVeh=null;
 function renderModal(){
   const v=VBY[modalVeh];const s=vehStats(v);const vd=S.veh[v.k]||{};
-  $('modalRoot').innerHTML='<div class="modal" id="mbg"><div class="card"><button class="x" id="mx">×</button><h2>'+esc(v.l)+' — '+esc(staffOf(v.k))+'</h2><div class="muted">'+(vd.submitted?'Submitted by '+esc(vd.by)+' at '+esc(vd.time):'Not submitted')+(vd.arr?' · Arrival '+esc(vd.arr):'')+'</div>'+
+  $('modalRoot').innerHTML='<div class="modal" id="mbg"><div class="card"><button class="x" id="mx">×</button><h2>'+esc(v.l)+' — '+esc(staffOf(v.k))+'</h2><div class="muted">'+(vd.submitted?'Submitted by '+esc(byShort(vd.by))+' at '+esc(vd.time):'Not submitted')+(vd.arr?' · Arrival '+esc(vd.arr):'')+'</div>'+
   '<div class="counts"><div><b>'+s.roll+'</b>Total</div><div><b>'+s.present+'</b>Present</div><div><b>'+s.abs+'</b>Absent</div><div><b>'+s.sb+'</b>SB</div><div><b>'+s.dep+'</b>Departure</div></div>'+
   '<div class="tw"><table><tr><th>S.No.</th><th>SB</th><th>Name</th><th>Class</th><th>IN</th><th>OUT</th></tr>'+v.kids.map(k=>{const id=v.k+'-'+k[0];const st=kidStatus(id);return '<tr><td>'+k[0]+'</td><td>'+(st.OUT==='SB'||sbOf(id)?'<span class="tag t-SB">Stayback</span>':'')+'</td><td class="l">'+esc(k[1])+'</td><td>'+esc(k[2])+'</td><td><span class="tag t-'+st.IN+'">'+LBL[st.IN]+'</span></td><td>'+(st.OUT?'<span class="tag t-'+st.OUT+'">'+LBL[st.OUT]+'</span>':'')+'</td></tr>'}).join('')+'</table></div></div></div>';
 }
@@ -986,7 +993,7 @@ function renderBusErr(list){
     '<tr class="tot"><td></td><td class="l">Total</td><td></td><td>'+tot.n+'</td>'+BERR_T.map(t=>'<td>'+(tot.t[t]||'')+'</td>').join('')+'<td>'+(tot.du||'')+'</td><td>'+(tot.cu||'')+'</td></tr></table></div>':'<p class="muted">No bus errors recorded this month.</p>');
   if(rows.length){rows.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:a.v.l.localeCompare(b.v.l));
     BERR_ROWS=rows;h+='<div class="secthead" style="margin-top:16px"><i></i><span>Error details</span><small>'+rows.length+' entries</small></div><div class="row" style="margin-bottom:8px"><button class="btn ghost sm" id="berrDetCopy">Copy details (WhatsApp)</button><button class="btn ghost sm" id="berrDetWa">Send details to WhatsApp</button></div><div class="tw" style="max-height:none"><table><tr><th>Date</th><th class="l">Vehicle</th><th>Error</th><th class="l">Child</th><th class="l">Remark</th><th class="l">By / time</th><th>Share</th></tr>'+
-    rows.map((r,ri)=>'<tr><td>'+esc(fmtD(r.d))+'</td><td class="l"><b>'+esc(r.v.l)+'</b></td><td><span class="tag t-A">'+esc(r.type)+'</span></td><td class="l">'+(r.kid&&KID[r.kid]?esc(KID[r.kid].name)+' <span class="muted">'+esc(shortCls(KID[r.kid].cls))+'</span>':'')+'</td><td class="l">'+esc(r.rem)+'</td><td class="l muted">'+esc(r.by)+'</td><td style="white-space:nowrap"><button class="btn ghost sm" data-berrcp="'+ri+'">Copy</button> <button class="btn ghost sm" data-berrwa="'+ri+'">WhatsApp</button></td></tr>').join('')+'</table></div>'}
+    rows.map((r,ri)=>'<tr><td>'+esc(fmtD(r.d))+'</td><td class="l"><b>'+esc(r.v.l)+'</b></td><td><span class="tag t-A">'+esc(r.type)+'</span></td><td class="l">'+(r.kid&&KID[r.kid]?esc(KID[r.kid].name)+' <span class="muted">'+esc(shortCls(KID[r.kid].cls))+'</span>':'')+'</td><td class="l">'+esc(r.rem)+'</td><td class="l muted">'+esc(byShort(r.by))+'</td><td style="white-space:nowrap"><button class="btn ghost sm" data-berrcp="'+ri+'">Copy</button> <button class="btn ghost sm" data-berrwa="'+ri+'">WhatsApp</button></td></tr>').join('')+'</table></div>'}
   $('dashExtra').innerHTML=h;
 }
 function busErrDetText(){const mon=new Date(S.date+'T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});return '*Bus Error Details – '+mon+(S.berrType?' ('+S.berrType+')':'')+'*\n'+BERR_ROWS.map((r,i)=>{const k=r.kid&&KID[r.kid];return (i+1)+'. '+fmtD(r.d)+' – '+r.v.l+' – '+r.type+(k?' – '+k.name+' ('+shortCls(k.cls)+')':'')+(r.rem?' – '+r.rem:'')+(r.by?' [by '+r.by+']':'')}).join('\n')}
@@ -1388,7 +1395,7 @@ function renderDep(){
     '<h3>Going in vehicle ('+go.length+')</h3><div class="row" style="margin-bottom:4px"><button class="btn green sm" id="depAll">Mark All Boarded</button><button class="btn ghost sm" id="depClr">Clear</button></div>'+go.map(line).join('')+
     (no.length?'<h3>Not going in vehicle ('+no.length+')</h3>'+no.sort((a,b)=>a.i.tag.localeCompare(b.i.tag)).map(line).join(''):'')+
     depChecksHtml(v)+
-    '<div class="stick"><button class="btn" id="depSave">'+(od.submitted?'Update Departure':'Submit Departure')+'</button><span class="muted">'+(od.submitted?'Departed '+esc(od.time)+' by '+esc(od.by):'')+'</span></div>';
+    '<div class="stick"><button class="btn" id="depSave">'+(od.submitted?'Update Departure':'Submit Departure')+'</button><span class="muted">'+(od.submitted?'Departed '+esc(od.time)+' by '+esc(byShort(od.by)):'')+'</span></div>';
 }
 
 /* SCHOOL LIST */
@@ -2164,7 +2171,7 @@ function renderUnif(){
   const rows=gateRows('unif',g=>g.unif&&(g.unif.items||[]).length);
   const cnt={};rows.forEach(r=>r.g.unif.items.forEach(i=>cnt[i]=(cnt[i]||0)+1));
   $('unifToday').innerHTML=catHead('Uniform Defaulters – '+fmtDL(S.date),rows.length,'A')+(rows.length?'<div class="sbcount">'+UNIF.filter(u=>cnt[u[0]]).map(u=>'<span class="tag t-LATE">'+u[1]+' '+cnt[u[0]]+'</span>').join('')+'</div>':'')+
-    strips(rows,r=>{const u=r.g.unif;return nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(u))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(u.rem),u.by?(u.first?'<b>Logged by '+esc(u.first.by)+'</b> '+esc(u.first.time||'')+' · edited by <b>'+esc(u.by)+'</b>':'<b>Logged by '+esc(u.by)+'</b>')+(u.time?' '+esc(u.time):'')+(u.login&&u.by.indexOf(u.login)<0?' (login: '+esc(u.login)+')':''):''])+(fuOf(r.g,'UNIF')?'<div class="ful">'+fuLine(fuOf(r.g,'UNIF'))+'</div>':lastFuHtml(r.k.id,'UNIF')),histTag(unifHist(r.k.id).length,'defaulter')+fuBtn('UNIF',r.k.id))},{attr:r=>' data-unif="'+r.k.id+'"',empty:'No uniform defaulters in the selected classes.'});
+    strips(rows,r=>{const u=r.g.unif;return nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(u))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(u.rem),u.by?(u.first?'<b>Logged by '+esc(byShort(u.first.by))+'</b> '+esc(u.first.time||'')+' · edited by <b>'+esc(byShort(u.by))+'</b>':'<b>Logged by '+esc(byShort(u.by))+'</b>')+(u.time?' '+esc(u.time):'')+(u.login&&u.by.indexOf(u.login)<0?' (login: '+esc(u.login)+')':''):''])+(fuOf(r.g,'UNIF')?'<div class="ful">'+fuLine(fuOf(r.g,'UNIF'))+'</div>':lastFuHtml(r.k.id,'UNIF')),histTag(unifHist(r.k.id).length,'defaulter')+fuBtn('UNIF',r.k.id))},{attr:r=>' data-unif="'+r.k.id+'"',empty:'No uniform defaulters in the selected classes.'});
 }
 let unifPick=null,unifDraft=null;
 function renderUnifPop(){const k=KID[unifPick];const g=S.gate[unifPick]||{};const u=g.unif||{};if(!unifDraft)unifDraft=new Set(u.items||[]);const h=unifHist(unifPick).filter(x=>x.d!==S.date);
@@ -2173,7 +2180,7 @@ function renderUnifPop(){const k=KID[unifPick];const g=S.gate[unifPick]||{};cons
     '<label class="f" style="margin-top:10px">Remark</label><input type="text" id="unifRem" value="'+esc(u.rem||'')+'" style="width:100%" placeholder="Optional">'+
     (h.length?'<p style="margin:10px 0 0;color:var(--late);font-size:13px"><b>Earlier this month ('+h.length+'×):</b> '+h.map(x=>esc(fmtD(x.d))+' – '+esc(unifTxt(x.u))).join('; ')+'</p>':'<p class="muted" style="margin:10px 0 0">No uniform record earlier this month.</p>')+(lastFuHtml(unifPick,'UNIF')?'<p style="margin:6px 0 0;font-size:13px">'+lastFuHtml(unifPick,'UNIF')+'</p>':'')+
     '<div class="row" style="margin-top:12px"><button class="btn" id="unifSave" style="flex:1">Save</button>'+(u.items&&u.items.length?'<button class="btn ghost" id="unifClear">Remove record</button>':'')+'</div>'+
-    '<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc($('unifBy').value)+'</b>'+(u.by?' · last marked by '+esc(u.by)+' '+esc(u.time||''):'')+'</p></div></div>';}
+    '<p class="muted" style="margin:8px 0 0">Saving as: <b>'+esc($('unifBy').value)+'</b>'+(u.by?' · last marked by '+esc(byShort(u.by))+' '+esc(u.time||''):'')+'</p></div></div>';}
 async function saveUnif(items){const path='att/'+S.date+'/gate/'+unifPick;const g=Object.assign({},S.gate[unifPick]||{});
   if(items.length){const pu=g.unif||{};const by=$('unifBy').value;const first=pu.first||(pu.by&&pu.by!==by?{by:pu.by,time:pu.time||''}:null);g.unif={items,by,login:window.FIS_ME||'',time:nowT(),rem:($('unifRem')||{}).value||''};if(first)g.unif.first=first}else delete g.unif;g.ts=Date.now();
   if(!Object.keys(g).some(x=>x!=='ts'))await store.del(path);else await store.set(path,g);
@@ -2182,7 +2189,7 @@ function renderSchool(){
   const dk=Object.values(KID).filter(k=>sbDoubt(k.id)).sort((a,b)=>CLASSES.indexOf(a.cls)-CLASSES.indexOf(b.cls)||a.name.localeCompare(b.name));
   $('schDoubt').classList.toggle('hide',!dk.length);
   $('schDoubt').innerHTML=dk.length?'<div class="secthead"><i></i><span>Stay back doubt cases – confirm with parent</span><small>'+dk.length+'</small></div>'+dk.map(k=>{const d=S.sb[seg(k.cls)]||{};
-    return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+(d.by?' · marked by '+esc(d.by)+' '+esc(d.time||''):'')+'</span></div><div style="display:flex;gap:6px"><button class="tg SB" data-dclr="'+k.id+'|1">Staying</button><button class="tg noSB" data-dclr="'+k.id+'|0">Not Staying</button></div></div>'}).join(''):'';
+    return '<div class="kid"><div class="nm"><div>'+esc(k.name)+'</div><span>'+esc(clsName(k.cls))+' · '+esc(modeLabel(k))+(d.by?' · marked by '+esc(byShort(d.by))+' '+esc(d.time||''):'')+'</span></div><div style="display:flex;gap:6px"><button class="tg SB" data-dclr="'+k.id+'|1">Staying</button><button class="tg noSB" data-dclr="'+k.id+'|0">Not Staying</button></div></div>'}).join(''):'';
   const rows=schoolRows();const by={};rows.forEach(r=>(by[r.k.cls]=by[r.k.cls]||[]).push(r));
   const cls=CLASSES.filter(c=>by[c]);const sum=$('gateBy').value===ALLBY&&!$('schSt').value&&!$('schQ').value.trim();
   const CATS=[['Absent','A',r=>r.st.IN==='A'],['Late arrival','LATE',r=>r.st.IN==='LATE',r=>r.st.g.in&&r.st.g.in.time],['Early leavers','EARLY',r=>r.st.OUT==='EARLY',r=>r.st.g.out&&r.st.g.out.time],['Stay back','SB',r=>r.st.OUT==='SB'],['Bus Child (Parent Pick Up)','GOWALK',r=>r.st.OUT==='GOWALK'],['Stay back doubt – confirm with parent','LATE',r=>sbDoubt(r.k.id)],['Errors reported','A',r=>((r.st.g||{}).errs||[]).length,r=>((r.st.g||{}).errs||[]).map(e=>e.type+(e.rem?' – '+e.rem:'')).join('; ')]];
@@ -2270,7 +2277,7 @@ function renderDay(){
     '<div class="card">'+catHead('Bus Late Comers – boarded the bus late',D.busLate.length,'LATE')+'<p class="muted" style="margin:0 0 6px">Marked in Transport Operations. Not counted in Late Comers above.</p>'+timesChips(D.busLate,'BLATE')+strips(D.busLate,r=>nrow(timesTag(r.k.id,'BLATE')+esc(r.k.name),dots([esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),r.g.in.time?'<span class="tag t-LATE">'+esc(r.g.in.time)+'</span>':''),{empty:'No bus late comers.'})+'</div>'+
     '<div class="card">'+catHead('Early Leavers',D.early.length,'EARLY')+timesChips(D.early,'EARLY')+strips(D.early,r=>nrow(timesTag(r.k.id,'EARLY')+esc(r.k.name),dots(['Regular: '+esc(modeLabel(r.k)),r.g.rem?'<b>'+esc(r.g.rem)+'</b>':'',r.g.by?'by '+esc(byShort(r.g.by)):'']),'<span class="tag t-EARLY">Left '+esc(r.g.out.time||'')+'</span>'),{empty:'No early leavers.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back',D.sb.length,'SB')+strips(D.sb,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),esc(sbSrc(r.k))]),''),{empty:'No stay back students.'})+'</div>'+
-    '<div class="card">'+catHead('Uniform Defaulters',D.unif.length,'A')+strips(D.unif,r=>nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(r.g.unif))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(r.g.unif.rem),r.g.unif.by?'Logged by '+esc(r.g.unif.by)+(r.g.unif.time?' '+esc(r.g.unif.time):''):'']),''),{empty:'No uniform defaulters.'})+'</div>'+
+    '<div class="card">'+catHead('Uniform Defaulters',D.unif.length,'A')+strips(D.unif,r=>nrow(esc(r.k.name),'<span class="tag t-A" style="white-space:normal">'+esc(unifTxt(r.g.unif))+'</span><br>'+dots([esc(modeLabel(r.k)),esc(r.g.unif.rem),r.g.unif.by?'Logged by '+esc(byShort(r.g.unif.by))+(r.g.unif.time?' '+esc(r.g.unif.time):''):'']),''),{empty:'No uniform defaulters.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back Doubt – confirm with parent',D.doubt.length,'LATE')+strips(D.doubt,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Marked by '+esc(byShort((S.sb[seg(r.k.cls)]||{}).by||''))]),''),{empty:'No doubt cases.'})+'</div>'+
     '<div class="card">'+catHead('Stay Back Doubts – all received today',DA.length,'LATE')+'<p class="muted" style="margin:0 0 6px">'+DA.filter(x=>!x.pending).length+' resolved · <b>'+DA.filter(x=>x.pending).length+' unresolved</b></p>'+
       strips(DA,r=>nrow(esc(r.k.name),dots([esc(modeLabel(r.k)),'Posted '+esc(r.at||'–')+(r.by?' by '+esc(byShort(r.by)):''),r.pending?'<b style="color:var(--late)">Pending</b>':'Cleared '+esc(r.clr||'–')+(r.clrBy?' by '+esc(byShort(r.clrBy)):'')]),r.pending?'<span class="tag t-LATE">Pending</span>':'<span class="tag t-SB">'+esc(r.res||'Cleared')+'</span>'),{empty:'No stay back doubts today.'})+'</div>'+
