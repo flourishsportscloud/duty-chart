@@ -4432,6 +4432,81 @@ function rsEdu(text){const out={};const lines=text.split(/\r?\n/).map(s=>s.repla
   ['bed','ctet'].forEach(k=>{if(W[k]&&!/^(yes|no)$/i.test(W[k]))W[k]='Yes'});
   return n}}
 
+/* ================= v7.5 (30 Dec): Misc. Expenses — fee items (trip etc.) have only Received → Given to accounts; goods have Requested → Paid → Ordered → Ready → Handed over; "Received from" name; no receipt no. ================= */
+const MX_FEE0=['Trip / excursion','Event fee','Late fee','Exam fee','Activity fee'];
+const mxFeeList=()=>{const c=cfgRec('mxitems');return MX_FEE0.concat((c&&c.fee)||[])};
+const mxIsFee=r=>r.kind?r.kind==='fee':mxFeeList().includes(r.item);
+const MX_GOODS=[['req','Requested'],['paid','Paid'],['ord','Ordered / purchased'],['ready','Ready at desk'],['del','Handed over to child']];
+const mxDone=r=>r.cancel?true:mxIsFee(r)?!!r.dep:mxSt(r)==='del';
+const MX_FROM=['Father','Mother','Guardian','Staff','Student','Other'];
+mxForm=function(r0,pre){const r=r0?JSON.parse(JSON.stringify(r0)):Object.assign({id:'mx_'+uid('m'),name:'Misc. expense',date:today(),qty:1,mode:'Cash',st:'paid',by:S.name},pre||{});
+  const items=mxItems();
+  sheet(r0?'Edit entry':'Money received','Record any amount taken at the front desk — ID cards, belts, diaries, trips, fees, replacements…',`<div class="card fs"><div class="fg">
+   <div class="f w"><label>Student (type to search)</label><input id="mx_stu" list="mxdl" value="${esc(r.stu?r.stu+(r.cls?' — '+shortC(r.cls)+(r.sec?' '+r.sec:''):''):'')}" placeholder="Name of the student (or staff / visitor)"><datalist id="mxdl">${D('stu').slice(0,2000).map(s=>`<option value="${esc(s.name+' — '+shortC(s.cls||'')+(s.sec?' '+s.sec:''))}">`).join('')}</datalist></div>
+   <div class="f w"><label>Item</label><div class="qchips" id="mx_it">${items.map(i=>`<button type="button" class="${r.item===i?'on':''}" data-mi="${esc(i)}">${esc(i)}${mxFeeList().includes(i)?' ·  fee':''}</button>`).join('')}</div><input id="mx_ito" placeholder="Other item — type it" value="${esc(items.includes(r.item)?'':r.item||'')}" style="margin-top:6px">
+     <div class="seg" id="mx_kind" style="margin-top:6px"><button type="button" data-mk="item">Item to hand over</button><button type="button" data-mk="fee">Fee only — nothing to hand over</button></div></div>
+   <div class="f"><label>Amount (₹)</label><input id="mx_amt" type="number" inputmode="numeric" value="${esc(r.amt||'')}"></div>
+   <div class="f"><label>Quantity</label><input id="mx_qty" type="number" value="${esc(r.qty||1)}"></div>
+   <div class="f"><label>Date</label><input id="mx_date" type="date" value="${esc(r.date)}"></div>
+   <div class="f"><label>Payment mode</label><select id="mx_mode">${MX_MODES.map(m=>`<option ${r.mode===m?'selected':''}>${m}</option>`).join('')}</select></div>
+   <div class="f w"><label>Received from</label><div class="qchips" id="mx_frl">${MX_FROM.map(x=>`<button type="button" class="${r.fromRel===x?'on':''}" data-mf="${x}">${x}</button>`).join('')}</div><input id="mx_from" placeholder="Name of the person who paid" value="${esc(r.from||'')}" style="margin-top:6px"></div>
+   <div class="f w" id="mx_stw"><label>Status</label><select id="mx_st">${MX_GOODS.map(([k,l])=>`<option value="${k}" ${r.st===k?'selected':''}>${l}</option>`).join('')}</select></div>
+   <div class="f w"><label>Remark (size, trip name, which lost item…)</label><input id="mx_note" value="${esc(r.note||'')}"></div></div></div>`,
+   `${r0&&!r.cancel?'<button class="btn" id="mxcn">Cancel / refund</button>':''}<button class="btn" id="cnl">Close</button><button class="btn pri" id="mxsv">Save</button>`);
+  let item=r.item||'',kind=r.kind||(item?(mxFeeList().includes(item)?'fee':'item'):'item'),rel=r.fromRel||'';
+  const paintKind=()=>{$$('[data-mk]').forEach(b=>b.classList.toggle('on',b.dataset.mk===kind));$('#mx_stw').style.display=kind==='fee'?'none':''};paintKind();
+  $$('[data-mk]').forEach(b=>b.onclick=()=>{kind=b.dataset.mk;paintKind()});
+  $$('[data-mi]').forEach(b=>b.onclick=()=>{$$('[data-mi]').forEach(x=>x.classList.remove('on'));b.classList.add('on');item=b.dataset.mi;kind=mxFeeList().includes(item)?'fee':'item';paintKind();if(item==='Other')$('#mx_ito').focus()});
+  const fillFrom=()=>{const st=$('#mx_stu').value.trim();const m=st.match(/^(.*?)\s+—\s+(.*)$/);const s=m?D('stu').find(x=>x.name===m[1]&&m[2].startsWith(shortC(x.cls||''))):null;if(!s)return;const v=rel==='Father'?s.father:rel==='Mother'?s.mother:rel==='Student'?s.name:'';if(v&&!$('#mx_from').value.trim())$('#mx_from').value=v};
+  $$('[data-mf]').forEach(b=>b.onclick=()=>{$$('[data-mf]').forEach(x=>x.classList.remove('on'));b.classList.add('on');rel=b.dataset.mf;$('#mx_from').value='';fillFrom();$('#mx_from').focus()});
+  $('#cnl').onclick=closeSheet;
+  $('#mxsv').onclick=async()=>{const st=$('#mx_stu').value.trim();const m=st.match(/^(.*?)\s+—\s+(.*)$/);let nm=st,cl='',sc='';if(m){nm=m[1];const s=D('stu').find(x=>x.name===m[1]&&m[2].startsWith(shortC(x.cls||'')));if(s){cl=s.cls;sc=s.sec||'';r.sid=s.id}}
+    const it=($('#mx_ito').value.trim()&&(item==='Other'||!item))?$('#mx_ito').value.trim():item;if(!it){toast('Pick or type the item',1);return}
+    const ns=kind==='fee'?'paid':$('#mx_st').value;const amt=+$('#mx_amt').value;if(!amt&&ns!=='req'){toast('Enter the amount',1);return}
+    Object.assign(r,{stu:nm,cls:cl||r.cls||'',sec:sc||r.sec||'',item:it,kind,amt,qty:+$('#mx_qty').value||1,date:$('#mx_date').value||today(),mode:$('#mx_mode').value,from:$('#mx_from').value.trim(),fromRel:rel,note:$('#mx_note').value.trim()});delete r.rcpt;
+    r.steps=r.steps||{};if(ns!==r.st)r.steps[ns]={d:today(),by:S.name};r.st=ns;if(ns!=='req'&&!r.steps.paid)r.steps.paid={d:r.date,by:r.by||S.name};
+    if(!mxItems().includes(it)||(kind==='fee'&&!mxFeeList().includes(it))){const c=JSON.parse(JSON.stringify(cfgRec('mxitems')||{id:'mxitems',name:'Misc. expense items',list:[]}));if(!mxItems().includes(it))c.list=[...new Set((c.list||[]).concat([it]))];if(kind==='fee')c.fee=[...new Set((c.fee||[]).concat([it]))];await save('cfg',c)}
+    await save('cfg',r);toast('Saved');closeSheet();draw()};
+  if($('#mxcn'))$('#mxcn').onclick=async()=>{const why=$('#mx_note').value.trim();r.cancel={d:today(),by:S.name,why};await save('cfg',r);toast('Marked cancelled / refunded');closeSheet();draw()}};
+vMx=function(){const f=S.f=S.f||{};f.ml=f.ml||'open';const A=mxAll();const t=today(),ms=monthStart();
+  const inCal=A.filter(r=>calHit(f,[r.date]));const base=inCal.filter(r=>(!f.cls||r.cls===f.cls)&&(!f.it||r.item===f.it));
+  const goods=r=>!r.cancel&&!mxIsFee(r);
+  const L0=[['open','Pending',r=>!mxDone(r)],['req','Requested — not paid',r=>goods(r)&&mxSt(r)==='req'],['ord','To order / purchase',r=>goods(r)&&mxSt(r)==='paid'],['ready','Ready at desk — call the child',r=>goods(r)&&mxSt(r)==='ready'],['del','Handed over to child',r=>goods(r)&&mxSt(r)==='del'],['fee','Fees (trip etc.)',r=>!r.cancel&&mxIsFee(r)],['dep','Not given to accounts',r=>!r.cancel&&mxSt(r)!=='req'&&!r.dep],['cancel','Cancelled / refunded',r=>!!r.cancel],['all','All',()=>1]];
+  const LZ=L0.find(x=>x[0]===f.ml)||L0[0];const q=low(f.q).trim();
+  const L=base.filter(LZ[2]).filter(r=>!q||low([r.stu,r.item,r.from,r.note].join(' ')).includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const sum=a=>a.filter(r=>!r.cancel&&mxSt(r)!=='req').reduce((s,r)=>s+(+r.amt||0),0);const rs=n=>'₹'+(+n||0).toLocaleString('en-IN');
+  let h=head('Miscellaneous Expenses','Money taken at the front desk — for what, from whom, and whether it has reached the child or the accounts',`<button class="btn" id="mxdl2">${ic('down',16)} Download</button><button class="btn" id="mxwa">WhatsApp text</button>${can('cfg')?`<button class="btn pri" id="mxnew">${ic('plus',16)} Money received</button>`:''}`);
+  const notDep=A.filter(r=>!r.cancel&&mxSt(r)!=='req'&&!r.dep);
+  h+=`<div class="kpis sstrip"><div class="kpi" style="--c:var(--green)"><span>Today</span><b>${rs(sum(A.filter(r=>r.date===t)))}</b><small>${A.filter(r=>r.date===t&&!r.cancel).length} entries</small></div><div class="kpi" style="--c:var(--pink)"><span>This month</span><b>${rs(sum(A.filter(r=>r.date>=ms)))}</b><small>${A.filter(r=>r.date>=ms&&!r.cancel).length} entries</small></div><div class="kpi" style="--c:var(--gold)"><span>Item due to child</span><b>${A.filter(r=>goods(r)&&mxSt(r)!=='del').length}</b><small>not handed over</small></div><div class="kpi" style="--c:var(--navy3)"><span>With desk</span><b>${rs(sum(notDep))}</b><small>not yet given to accounts</small></div></div>`;
+  h+=`<div class="eq-pipe">${L0.map(([k,l,fn])=>`<button data-mxl="${k}" class="${f.ml===k?'on':''}"><b>${base.filter(fn).length}</b><span>${l}</span></button>`).join('')}</div>`;
+  const itN={};inCal.forEach(r=>{if(r.cancel)return;const k=r.item;itN[k]=itN[k]||{n:0,a:0,p:0,fee:mxIsFee(r)};itN[k].n+=+r.qty||1;itN[k].a+=mxSt(r)==='req'?0:+r.amt||0;if(!mxDone(r))itN[k].p++});
+  h+=`<div class="m-facet pf"><span>Item</span><div class="chips"><button class="chip ${!f.it?'on':''}" data-mxi="">All</button>${Object.keys(itN).sort().map(k=>`<button class="chip ${f.it===k?'on':''}" data-mxi="${esc(k)}">${esc(k)}<em>${itN[k].n}</em></button>`).join('')}</div></div>`;
+  h+=clsBar(f,inCal,r=>r.cls)+calBar(f)+`<div class="tools"><label class="search">${ic('search',16)}<input id="mxq" placeholder="Search student, item, payer" value="${esc(f.q||'')}"></label></div>`;
+  h+=`<p class="count">${L.length} entries · ${rs(sum(L))}</p>`;
+  const step=(on,l,d,attr)=>`<button class="es ${on?'on':''}" ${attr||''}><i>${on?'✓':''}</i>${l}${d?`<small>${fds(d)}</small>`:''}</button>`;
+  h+=L.length?`<div class="eq-list">${L.slice(0,f.n||100).map(r=>{const st=mxSt(r),stp=r.steps||{},fee=mxIsFee(r);
+    const steps=fee?step(true,'Amount received',r.date)+step(!!r.dep,r.dep?'Given to accounts':'Give to accounts',r.dep&&r.dep.d,`data-mxd="${esc(r.id)}"`)
+      :MX_GOODS.map(([k,l],i)=>{const done=MX_GOODS.findIndex(x=>x[0]===st)>=i;return step(done,l,stp[k]&&stp[k].d,`data-mxs="${esc(r.id)}|${k}"`)}).join('')+(st!=='req'?step(!!r.dep,r.dep?'Given to accounts':'Money with desk',r.dep&&r.dep.d,`data-mxd="${esc(r.id)}"`):'');
+    return `<div class="eq-c mxc ${r.cancel?'cx':''}"><div class="eq-t" data-mxe="${esc(r.id)}"><div><b>${esc(r.stu||'—')}</b>${r.cls?`<span class="m-cls">${esc(shortC(r.cls)+(r.sec?' '+r.sec:''))}</span>`:''}</div><b class="mxa">${st==='req'?'<small>not paid</small>':rs(r.amt)}</b></div>
+    <small class="eq-s">${esc(r.item)}${r.qty>1?' × '+r.qty:''}${fee?' (fee)':''} · ${fds(r.date)} · ${esc(r.mode||'')}${r.from||r.fromRel?' · from '+esc([r.from,r.fromRel?'('+r.fromRel+')':''].filter(Boolean).join(' ')):''}${r.note?' · '+esc(r.note):''}</small>
+    ${r.cancel?`<div class="eq-f"><span class="due">Cancelled / refunded ${fds(r.cancel.d)}${r.cancel.why?' — '+esc(r.cancel.why):''}</span></div>`:`<div class="eq-st">${steps}</div>`}</div>`}).join('')}</div>${L.length>(f.n||100)?'<button class="btn more" id="mxm">Show more</button>':''}`:'<div class="card panel empty">No entries here.</div>';
+  if(Object.keys(itN).length)h+=`<div class="card panel"><h3>Item-wise</h3><div class="tw"><table class="sp-t mxt"><thead><tr><th>Item</th><th>Qty</th><th>Amount</th><th>Pending</th></tr></thead><tbody>${Object.entries(itN).sort((a,b)=>b[1].a-a[1].a).map(([k,v])=>`<tr><td>${esc(k)}${v.fee?' <small>(fee)</small>':''}</td><td>${v.n}</td><td>${rs(v.a)}</td><td>${v.p||'·'}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td>${Object.values(itN).reduce((s,v)=>s+v.n,0)}</td><td>${rs(Object.values(itN).reduce((s,v)=>s+v.a,0))}</td><td>${Object.values(itN).reduce((s,v)=>s+v.p,0)}</td></tr></tbody></table></div></div>`;
+  if(notDep.length&&can('cfg'))h+=`<div class="card panel"><h3>Hand over to accounts<em>${notDep.length} entries · ${rs(sum(notDep))} (cash ${rs(sum(notDep.filter(r=>r.mode==='Cash')))})</em></h3><button class="btn pri" id="mxdep">Mark all as given to accounts today</button></div>`;
+  $('#view').innerHTML=h;clsBind(f);calBind(f);
+  $$('[data-mxl]').forEach(b=>b.onclick=()=>{f.ml=b.dataset.mxl;draw()});$$('[data-mxi]').forEach(b=>b.onclick=()=>{f.it=b.dataset.mxi;draw()});
+  $('#mxq').onchange=e=>{f.q=e.target.value;draw()};if($('#mxm'))$('#mxm').onclick=()=>{f.n=(f.n||100)+150;draw()};
+  if($('#mxnew'))$('#mxnew').onclick=()=>mxForm(null);
+  $$('[data-mxe]').forEach(e=>e.onclick=()=>{const r=A.find(x=>x.id===e.dataset.mxe);if(r&&can('cfg'))mxForm(r)});
+  const keep=async r=>{const y=scrollY;await save('cfg',r);draw();scrollTo(0,y)};
+  $$('[data-mxs]').forEach(b=>b.onclick=()=>{if(!can('cfg'))return;const [id,k]=b.dataset.mxs.split('|');const r=JSON.parse(JSON.stringify(A.find(x=>x.id===id)));r.steps=r.steps||{};const cur=MX_GOODS.findIndex(x=>x[0]===mxSt(r)),ni=MX_GOODS.findIndex(x=>x[0]===k);
+    if(ni===cur&&ni>0){delete r.steps[k];r.st=MX_GOODS[ni-1][0]}else{r.st=k;MX_GOODS.slice(1,ni+1).forEach(([kk])=>{if(!r.steps[kk])r.steps[kk]={d:today(),by:S.name}})}keep(r)});
+  $$('[data-mxd]').forEach(b=>b.onclick=()=>{if(!can('cfg'))return;const r=JSON.parse(JSON.stringify(A.find(x=>x.id===b.dataset.mxd)));if(r.dep)delete r.dep;else r.dep={d:today(),by:S.name};keep(r)});
+  if($('#mxdep'))$('#mxdep').onclick=async()=>{const docs=notDep.map(r=>Object.assign(JSON.parse(JSON.stringify(r)),{dep:{d:today(),by:S.name}}));await saveMany('cfg',docs);toast(docs.length+' entries marked as given to accounts');draw()};
+  $('#mxdl2').onclick=()=>xlsx('FIS Miscellaneous Expenses',L.map((r,i)=>({'S.No':i+1,Date:fd(r.date),Student:r.stu,Class:shortC(r.cls||'')+' '+(r.sec||''),Item:r.item,Type:mxIsFee(r)?'Fee':'Item',Qty:r.qty,Amount:mxSt(r)==='req'?0:+r.amt,Mode:r.mode,'Received from':[r.from,r.fromRel].filter(Boolean).join(' — '),Status:r.cancel?'Cancelled / refunded':mxIsFee(r)?'Received':(MX_GOODS.find(x=>x[0]===mxSt(r))||[])[1],'Given to accounts':r.dep?fd(r.dep.d):'',Remark:r.note||'','Entered by':r.by||''})),'Misc');
+  $('#mxwa').onclick=()=>{const T=A.filter(r=>r.date===t&&!r.cancel&&mxSt(r)!=='req');const by={};T.forEach(r=>{by[r.item]=by[r.item]||{n:0,a:0};by[r.item].n+=+r.qty||1;by[r.item].a+=+r.amt||0});
+    shareText('Today\'s collection',`Front desk — miscellaneous collection, ${fd(t)}\n\n${Object.entries(by).map(([k,v])=>`${k}: ${v.n} — ${rs(v.a)}`).join('\n')||'Nothing collected today.'}\n\nTotal: ${rs(sum(T))}\nCash: ${rs(sum(T.filter(r=>r.mode==='Cash')))} · Other modes: ${rs(sum(T.filter(r=>r.mode!=='Cash')))}\nItems still to hand over to children: ${A.filter(r=>goods(r)&&mxSt(r)!=='del').length}\nNot yet given to accounts: ${rs(sum(notDep))}`)}};
+{const b0=badge;badge=function(v){if(v==='mx')return mxAll().filter(r=>!r.cancel&&!mxIsFee(r)&&mxSt(r)==='ready').length||'';return b0(v)}}
+
 /* ---------- start ---------- */
 async function start(){
   if(PREVIEW){S.role=ACCESS[S.role]?S.role:deviceRole(S.name);S.cols=ACCESS[S.role];S.users=Object.keys(DEVICE_ROLES).map(k=>({n:k.replace(/\b\w/g,x=>x.toUpperCase()),r:DEVICE_ROLES[k]}));
