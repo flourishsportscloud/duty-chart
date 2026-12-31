@@ -1157,7 +1157,8 @@ function scopeTxt(s){const pre=['PG','Nur','LKG','UKG'].filter(x=>s.includes(x))
   const p=pre.length?(pre.length===4?'PG to UKG':pre.join(', ')):'';return[p,rng].filter(Boolean).join(' and ')}
 const SUBX={GK:/\bg\.?\s?k\b\.?|general knowledge|सामान्य ज्ञान/i,Science:/\bscience\b|\bphysics\b|\bchemistry\b|\bbiology\b|\bevs\b|विज्ञान/i,English:/\benglish\b|\bgrammar\b|\bspelling|\bdictation\b|\breading\b|\bhandwriting\b|अंग्रेज/i,SST:/\bsst\b|social (studies|science)|\bhistory\b|\bgeography\b|\bcivics\b|\bpolitical science\b|सामाजिक/i,Maths:/\bmaths?\b|mathematics|गणित|मैथ|\barithmetic\b|\babacus\b/i,Hindi:/\bhindi\b|हिंदी|हिन्दी|मात्रा|वर्णमाला/i,Computer:/\bcomputers?\b|कंप्यूटर|कम्प्यूटर|\btyping\b|\bcoding\b/i,Sanskrit:/\bsanskrit\b|संस्कृत/i,French:/\bfrench\b|फ्रेंच/i,German:/\bgerman\b|जर्मन/i};
 function subx(r){if(r._sx)return r._sx;const t=r.t||'',a=(r.sub||[]).slice();for(const k in SUBX)if(SUBX[k].test(t)&&!a.includes(k))a.push(k);r._sx=a;return a}
-function inScope(r){
+function inScope(r){return inScope0(r)&&(!HOME_ON||hOk(r))}
+function inScope0(r){
   if(!ME)return false;
   if(r.add&&r.by===ME.name)return true;
   if(ME.alloc)return ME.alloc.some(p=>p[0]===r.c&&(p[1]==='Class Teacher'||subx(r).includes(p[1])));
@@ -1167,6 +1168,24 @@ function inScope(r){
   const cl=ME.classes||[],subs=ME.subs&&ME.subs.length?ME.subs:[ME.subject];
   return subs.some(s=>s==='Class Teacher'?cl.includes(r.c):(s==='Co-curricular'?(r.dp==='Co Curricular'||r.dp==='Competition'):(r.sub||[]).includes(s))&&(!cl.length||cl.includes(r.c)));
 }
+/* ---------- Home focus (31 Dec 2026) ----------
+   Each manager's Home shows her own classes first: Karishma Class 3, Rashmi / Neha / Arti PG to UKG, Sanjana and Shaily Class 1-2,
+   Divyanshi Class 4, Diksha Class 5. Ticks at the top of Home add other classes she has power over, for today only
+   (e.g. when a colleague is absent). Other screens keep her full access. */
+const PRE4=['PG','Nur','LKG','UKG'],HOME_FOCUS=[['karishma',['3']],['rashmirathore',PRE4],['nehasethia',PRE4],['artiuppal',PRE4],['aarti',PRE4],['arti',PRE4],['sanjana',['1','2']],['shail',['1','2']],['shell',['1','2']],['divyanshi',['4']],['diksha',['5']]];
+let HOME_ON=false;
+function hBase(){if(!ME||ME.role==='director'||ME.role==='admin'||ME.role==='teacher')return null;const n=nk(ME.name||'');const x=HOME_FOCUS.find(f=>n.indexOf(f[0])===0);return x?x[1]:null}
+function hExtra(){try{const o=JSON.parse(localStorage.getItem('pc_hx')||'{}');return o.d===todayISO()?(o.x||[]):[]}catch(e){return[]}}
+function hSetExtra(a){try{localStorage.setItem('pc_hx',JSON.stringify({d:todayISO(),x:a}))}catch(e){}}
+function hFocus(){const b=hBase();return b?b.concat(hExtra()):null}
+function hOk(r){const f=hFocus();return!f||f.includes(cbase(r.c))}
+let HAV=null,HAVN=-1;
+function hAvail(){if(HAV&&HAVN===D.f.length)return HAV;const o=new Set();D.f.forEach(r=>{if(r.c&&r.c!=='—'&&inScope0(r))o.add(cbase(r.c))});const ord=x=>PRE4.includes(x)?PRE4.indexOf(x)-10:+x||99;HAV=[...o].sort((a,b)=>ord(a)-ord(b));HAVN=D.f.length;return HAV}
+function hBar(){const b=hBase();if(!b)return'';const ex=hExtra(),av=hAvail().filter(c=>!b.includes(c)),lb=c=>PRE4.includes(c)?c:'Class '+c;
+  return'<div class="card" style="margin-bottom:12px;padding:12px 14px"><div style="font-size:12.5px;color:#64748b;margin-bottom:6px">Your Home: <b style="color:#1B3156">'+esc(scopeTxt(b))+'</b>'+(av.length?' · tick to add other classes for today':'')+'</div><div class="pillrow">'
+   +b.map(c=>'<span class="chip on" style="cursor:default">✓ '+esc(lb(c))+'</span>').join('')
+   +av.map(c=>'<button class="chip '+(ex.includes(c)?'on':'')+'" data-a="hx" data-v="'+esc(c)+'">'+(ex.includes(c)?'✓ ':'+ ')+esc(lb(c))+'</button>').join('')+'</div></div>'}
+function homeRender(){HOME_ON=true;try{return vHome()}finally{HOME_ON=false}}
 const canCalls=()=>ME&&(ME.role!=='teacher'||ME.subject==='Class Teacher');
 function fuVisible(id){const r=D.byId[id];if(!r||!inScope(r))return false;if(ME.role==='teacher')return myKeys().includes(owner(id))||FU[id].by===ME.name;return true}
 
@@ -1452,11 +1471,25 @@ function homeCases(L,mine){
   if(!L.length)h+='<div class="card empty">No cases in this period.</div>';
   return h;
 }
-function caseDedupe(L){const m={},o=[];L.slice().sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0).forEach(r=>{const k=nk(r.n||'')+'|'+r.c+'|'+String(r.t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,90);if(m[k]){m[k].dup++;return}r.dup=1;m[k]=r;o.push(r)});return o}
+function caseDedupe(L){const m={},o=[];L.slice().sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0).forEach(r=>{const k=nk(r.n||'')+'|'+r.c+'|'+r.d+'|'+String(r.t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,90);if(m[k]){m[k].dup++;return}r.dup=1;m[k]=r;o.push(r)});return o}
+/* each case card is split inside into Complaints / Requests / Daily updates / Information, so the reader sees at once what kind of case it is */
+const CSUB=[['Complaint','#dc2626'],['Request','#1d4ed8'],['Daily update','#0f766e'],['Information','#64748b']];
+const CS_CMP=/complain|left without|without pick|not picked|(bus|van|driver|vehicle|auto|nanny|conductor)[^.]{0,40}(late|delay|did ?n.?t|not come|not stop|rude|rash|fast|overcrowd|missed|forgot|issue|problem)|\brude\b|misbehav|\bhurt|injur|\bbeat|\bhit\b|bull(y|ied)|missing|\blost\b|not (found|returned)|wrong (bus|van|stop|child|item)|unhappy|not happy|\bupset|careless|negligen|dirty|unhygien|not (clean|working)|broken|no water|not (given|checked|served)|did ?n.?t (get|receive|give)/i,
+  CS_PERM=/onwards|from now|from (next|coming|monday|tuesday|wednesday|thursday|friday|saturday|1st|january|jan)\b|permanent|discontinu|(leave|stop|start|join|add|change|shift)\w* (the )?(transport|bus|van|auto|route|stop|academy|stay ?back)|new (route|stop|address)|debarred/i,
+  CS_REQ=/request|wants? to|would like|please|kindly|\bask(ed|ing)? (to|for|if|whether)|change|shift|discontinu|allow|permission|share|provide|arrange|enquir|inquir|wanted to know|feasible|guide/i,
+  CS_DAY=/\btoday\b|\btomorrow\b|\btonight\b|stay ?back|will (not )?(come|be absent|leave|go|reach|attend|be (late|picked|going|staying))|absent|on leave|leave (today|early|tomorrow)|\bpick(ing|ed|up|-up)?\b|\bcollect|\bdrop(ping|ped)?\b|\b(go|goes|going) (home )?(with|by|in)\b|has to go|\bdelayed\b|late today|came late|arriv\w* late|reach\w* late|(next|coming) (few|\d+|two|three|four|five) days|half day|out of (station|city|town)/i;
+function csub(r){const t=String(r.t||'');if(r.ct==='Complaint'||CS_CMP.test(t))return'Complaint';if(CS_PERM.test(t))return'Request';if(CS_DAY.test(t))return'Daily update';if(r.ct==='Request'||CS_REQ.test(t))return'Request';return'Information'}
+let CCX={};   /* which case cards are opened with Read more (this screen only) */
+function caseRow(r){return'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+(r.dup>1?' <span class="st nu" title="Entered '+r.dup+' times">×'+r.dup+'</span>':'')+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>'}
 function caseCard(key,L){
   const x=caseDedupe(L.filter(r=>caseOf(r).includes(key)));   /* the same case entered twice (call + feedback, teacher + office) shows once */
   let h='<div class="card cc"><h3>'+esc(key)+'<small>'+x.length+' in this period</small></h3>';
-  h+=x.length?x.slice(0,4).map(r=>'<div class="att" data-a="open" data-id="'+r.id+'"><div class="m"><b>'+esc(r.n)+'</b> <span class="st nu">'+esc(r.c)+'</span> '+srcP(r.m)+(r.dup>1?' <span class="st nu" title="Entered '+r.dup+' times">×'+r.dup+'</span>':'')+'<div class="mut" style="font-size:12.5px">'+esc(r.t.slice(0,110))+(r.t.length>110?'…':'')+'</div></div><div class="x mut" style="font-size:12px">'+dayLbl(r.d)+'</div></div>').join('')+'<div style="margin-top:10px"><button class="btn sm" data-a="case" data-v="'+esc(key)+'">'+(x.length>4?'See all '+x.length+' cases':'Open this category')+'</button></div>':'<div class="empty" style="padding:18px 0">No cases in this period.</div>';
+  if(!x.length)return h+'<div class="empty" style="padding:18px 0">No cases in this period.</div></div>';
+  const open=!!CCX[key],per=open?1e9:2,G={};x.forEach(r=>{(G[csub(r)]=G[csub(r)]||[]).push(r)});let hidden=0;
+  CSUB.forEach(([k,col])=>{const a=G[k];if(!a)return;const lb=k==='Information'?'Information':k+'s';
+    h+='<div style="margin:12px 0 2px;padding:4px 10px;border-left:4px solid '+col+';background:'+col+'12;border-radius:4px;display:flex;justify-content:space-between"><b style="color:'+col+';font-size:13.5px">'+lb+'</b><span style="color:'+col+';font-weight:700;font-size:12.5px">'+a.length+'</span></div>';
+    h+=a.slice(0,per).map(caseRow).join('');hidden+=Math.max(0,a.length-per)});
+  h+='<div style="margin-top:10px" class="row">'+(hidden||open?'<button class="btn sm" data-a="ccx" data-v="'+esc(key)+'">'+(open?'Show less':'Read more ('+hidden+' more)')+'</button>':'')+'</div>';
   return h+'</div>';
 }
 /* ---------- My pending work (Home only, for the signed-in person) ----------
@@ -1473,7 +1506,8 @@ function mwData(){
   const akDone=r=>akItems(r.id).some(x=>adm?x.role==='admin'||x.role==='director':isMe(x.by));
   const rmDone=r=>remItems(r.id).some(x=>adm?admBy(x):isMe(x.by));
   const G=[];
-  const add=(k,l,why,items)=>G.push({k,l,why,items});
+  /* one line per case: the same child with the same text entered twice shows once (×2) */
+  const add=(k,l,why,items)=>{const m={},o=[];(items||[]).forEach(x=>{const r=x&&x.r?x.r:x;const kk=r&&r.n?nk(r.n)+'|'+r.c+'|'+r.d+'|'+String(r.t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,90):Math.random();if(m[kk]){m[kk].dup=(m[kk].dup||1)+1;return}m[kk]=x;o.push(x)});G.push({k,l,why,items:o})};
   add('ak','Not acknowledged',adm?'Administration updates ('+PL+') no one in Administration has acknowledged':'Updates ('+PL+') you have not acknowledged',R.filter(r=>!akDone(r)).map(r=>({r,w:'Waiting '+ago(r.d)})));
   add('rm','No remark written',adm?'Complaints with no remark from Administration':'Injury, health, behaviour and complaint cases with no remark from you',R.filter(r=>(adm?(hcatOf(r)==='Complaint'||r.ct==='Complain'):MW_SER.includes(hcatOf(r)))&&!rmDone(r)).map(r=>({r,w:hcatOf(r)+' · no remark'})));
   const mine=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)&&D.byId[id]&&(!adm||FU[id].by===ME.name||admOwn(D.byId[id])));
@@ -1494,8 +1528,8 @@ function myWorkCard(){
   G.filter(g=>g.items.length).forEach(g=>{const n=g.items.length;
     const col=MW_COL[g.k]||'#1B3156';
     h+='<div class="mw-r mw-hd" style="cursor:default;border-left:5px solid '+col+';background:'+col+'14"><div class="l"><b style="color:'+col+';font-size:15.5px;font-weight:800">'+esc(g.l)+'</b><span>'+esc(g.why)+'</span></div><span class="c" style="background:'+col+';color:#fff">'+n+'</span></div>';
-    h+='<div class="mw-l">'+g.items.map(x=>x.r?'<div class="mw-i" data-a="open" data-id="'+x.r.id+'"><b>'+esc(x.r.n||'Unnamed')+'</b> <span class="st nu">'+esc(x.r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(x.r.d)+'</span><div class="t">'+esc(x.r.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
-      :x.c?'<div class="mw-i" data-a="go" data-v="ca"><b>'+esc(x.c.n)+'</b> <span class="st nu">'+esc(x.c.c)+'</span><div class="t">'+esc(x.c.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
+    h+='<div class="mw-l">'+g.items.map(x=>x.r?'<div class="mw-i" data-a="open" data-id="'+x.r.id+'"><b>'+esc(x.r.n||'Unnamed')+'</b> <span class="st nu">'+esc(x.r.c)+'</span> <span class="mut" style="font-size:12px">'+fmtS(x.r.d)+'</span>'+(x.dup>1?' <span class="st nu" title="Entered '+x.dup+' times">×'+x.dup+'</span>':'')+'<div class="t">'+esc(x.r.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
+      :x.c&&!x.p?'<div class="mw-i" data-a="go" data-v="ca"><b>'+esc(x.c.n)+'</b> <span class="st nu">'+esc(x.c.c)+'</span><div class="t">'+esc(x.c.t||'')+'</div><div class="w">'+esc(x.w)+'</div></div>'
       :'<div class="mw-i" data-a="mwpl" data-v="'+esc(x.c)+'"><b>'+esc(x.p.title||'Plan')+'</b> <span class="st nu">'+esc(x.c)+'</span><div class="w">'+esc(x.w)+'</div></div>').join('')+'</div>';
   });
   if(z.length)h+='<div class="mw-ok" style="padding:10px 14px;font-size:13px;border-top:1px solid #eef2f7">✓ Nothing pending in: '+esc(z.join(' · '))+'</div>';
@@ -1507,7 +1541,7 @@ function vHome(){
   const sug=L.filter(r=>r.why.length&&!FU[r.id]).length,calls=canCalls()?callList().filter(c=>!callDone(c)).length:null;
   const nCalls=canCalls()?callList().filter(c=>!callDone(c)).length:0;
   const tile=(a,v,n,l,s,cl)=>'<button class="tile '+(n?cl:'z')+'" data-a="'+a+'" data-v="'+v+'"><b>'+n+'</b><span>'+l+'</span><small>'+s+'</small></button>';
-  let h=dateBar()+myWorkCard()+noDataHint(L.length);
+  let h=hBar()+dateBar()+myWorkCard()+noDataHint(L.length);
   try{if(window.dashOK&&dashOK()&&window.dashTiles)h+=dashTiles()}catch(e){}
   const need='<div class="sect">What needs you</div><div class="tiles">'+tile('fu','sug',sug,'Needs follow-up','Start a follow-up','w')+tile('fu','chk',pend.length,'Check today','Due for a check','w')+tile('fu','over',ended.length,'Follow-ups ended','Extend or close','b')+(canCalls()?tile('go','ca',nCalls,'Calls to make','Parents to call','w'):'')+'</div>';
   h+=stuFinder();
@@ -2063,7 +2097,7 @@ function render0(keep){
   const nOpen=Object.keys(FU).filter(id=>FU[id].st==='open'&&fuVisible(id)).length;
   const pend=callList().filter(c=>!callDone(c)&&(c.app||c.d>=addDays(todayISO(),-7))),nav=[['ov','Home']].concat([['fb','Feedback'],['ca','Calls',pend.length],['rq','Requests'],['cl','Class Record'],['fu','Follow-ups',nOpen],['cc','Care Chart']])
   if(!nav.find(n=>n[0]===view)&&view!=='st'&&!(view==='db'&&window.dashOK&&dashOK()))view='ov';
-  const body=view==='db'&&window.vDash?vDash():view==='ov'?vHome():view==='fb'?vFeedback():view==='fu'?vFollow():view==='cc'?vCare():view==='ca'?vCalls():view==='st'?vStudent():view==='cl'?vClass():vRequests();
+  const body=view==='db'&&window.vDash?vDash():view==='ov'?homeRender():view==='fb'?vFeedback():view==='fu'?vFollow():view==='cc'?vCare():view==='ca'?vCalls():view==='st'?vStudent():view==='cl'?vClass():vRequests();
   const nv=view==='st'?(prevView||'fb'):view==='db'?'ov':view;
   const ini=ME.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
   $('#app').innerHTML='<div class="shell"><aside class="side"><div class="logo">'+MARK+'<div><b>Parent Connect</b><small>FIS · Bikaner</small></div></div>'
@@ -2107,6 +2141,8 @@ document.addEventListener('click',e=>{
     case'chg':view='rq';rqMode='chg';rqSeg='';reset();render();window.scrollTo(0,0);break;
     case'rqm':rqMode=v;rqSeg='';reset();render();break;
     case'rqs':rqSeg=v;reset();render();break;
+    case'hx':{const e=hExtra(),i=e.indexOf(v);if(i>=0)e.splice(i,1);else e.push(v);hSetExtra(e);render();break}
+    case'ccx':CCX[v]=!CCX[v];render();break;
     case'ccgo':view='rq';rqMode='req';rqSeg=v||'Activity change';reset();render();window.scrollTo(0,0);break;
     case'lvref':liveSync(true);break;
     case'img':{const o=overlay('<div class="lightbox"><img src="'+esc(t.src)+'" alt="attachment"><button class="btn sm" data-a="xo">Close</button></div>',true);break}
