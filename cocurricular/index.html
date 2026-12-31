@@ -10863,6 +10863,40 @@ document.addEventListener('click',e=>{
   try{if(navigator.clipboard&&window.ClipboardItem){navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>toast('Image copied. Paste it in WhatsApp'),show);return}}catch(x){}
   show()},'image/png')},true);
 
+/* ---- Overview reports with activity named: Regular and attention, Run rate ---- */
+const ovAN=sl=>ovActNames(sl)||((LANE[sl.s.lane]||{}).name||sl.s.lane);
+function ovAttnRep(L,a,b){
+ const R={};
+ L.forEach(sl=>{if(sstate(sl.s)!=='held')return;const an=ovAN(sl);const cl=String(secClass((sl.s.targets||[])[0]));
+  sl.ids.forEach(id=>{const m=effMark(sl.s,id);if(!m)return;const k=id+'|'+an;const r=R[k]=R[k]||{id,an,cl,P:0,miss:0,d:[],co:new Set()};sl.coaches.forEach(c=>r.co.add(c));
+   if(m.st==='P')r.P++;else if(m.st!=='D'){r.miss++;r.d.push(sl.s.date+'|'+m.st)}else{}})});
+ let rows=Object.values(R).map(r=>{r.den=r.P+r.miss;r.rate=r.den?r.P*100/r.den:null;r.cls=r.rate==null?'New':r.rate>=85?'Regular':r.rate>=60?'Irregular':'Needs attention';return r}).filter(r=>r.den&&stu(r.id));
+ const cnt={'Needs attention':0,Irregular:0,Regular:0};rows.forEach(r=>cnt[r.cls]++);
+ const f=ui.ovat||'Needs attention';const sh=rows.filter(r=>f==='all'||r.cls===f).sort((x,y)=>x.rate-y.rate||String(x.an).localeCompare(y.an)||stu(x.id).n.localeCompare(stu(y.id).n));
+ const chips=`<div class="chips mb">${[['Needs attention','below 60%'],['Irregular','60-84%'],['Regular','85%+'],['all','All']].map(([k,l])=>`<button class="chip ${f===k?'on':''}" data-ovat="${k}">${k==='all'?'All':k}<span class="n">${k==='all'?rows.length:cnt[k]}</span></button>`).join('')}</div>`;
+ const col=c=>c==='Regular'?'ok':c==='Irregular'?'amb':'bad';
+ const tr_=sh.slice(0,300).map((r,i)=>{const st=stu(r.id);const dl=r.d.sort().slice(-6).map(x=>{const[d,s]=x.split('|');return fds(d)+' '+s}).join(', ');
+  return`<tr><td class="nm"><span class="xs mut">${i+1}</span> ${h(st.n)}</td><td class="rc">${h(r.cl)}</td><td class="nm2"><b>${h(r.an)}</b></td><td class="rc">${r.den}</td><td class="rc ok">${r.P}</td><td class="rc ${r.miss?'bad':'na'}">${r.miss}</td><td class="rc ${col(r.cls)}"><b>${Math.round(r.rate)}%</b></td><td class="xs">${h(dl)}${r.d.length>6?' +'+(r.d.length-6):''}</td><td class="xs">${h([...r.co].join(', '))}</td></tr>`}).join('');
+ const tbl=sh.length?`<table class="ov-gt ov-rg"><thead><tr><th>Child</th><th>Class</th><th>Activity</th><th>Held</th><th>Attended</th><th>Missed</th><th>Rate</th><th>Missed on</th><th>Coach</th></tr></thead><tbody>${tr_}</tbody></table>`:'<div class="empty">No child in this group for this period and selection.</div>';
+ return chips+ovRegCard('Regular and attention · '+(f==='all'?'all children':f),'', '',`<span class="xs">${sh.length} child-activity rows${sh.length>300?' (first 300)':''}</span>`,tbl,'<div class="xs mut" style="margin-bottom:4px">Each row is one child in one activity. Rate = present ÷ (present + missed) in that activity only. Regular 85%+, Irregular 60-84%, Needs attention below 60%.</div>')}
+function ovRunRep(){
+ const [ma,mb0]=rangeFor('month',TODAY);const mb=mb0>TODAY?TODAY:mb0;
+ const base=sessionsInRange(ma,mb0).filter(s=>s.lane!=='events'&&(!ui.ovco||ovCoachesOf(s).includes(ui.ovco)));
+ const L=ovSlices(base);const G={};
+ L.forEach(sl=>{const k=String(secClass((sl.s.targets||[])[0])).padStart(3,'0')+'|'+targetLabel(sl.s.targets)+'|'+ovAN(sl);(G[k]=G[k]||[]).push(sl)});
+ const keys=Object.keys(G).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));
+ const cc=(n,d)=>!d?'na':n*100/d>=85?'ok':n*100/d>=60?'amb':'bad';
+ const tot={pl:0,he:0,cx:0,at:0,lp:0,lr:0,ob:0};
+ const rows=keys.map(k=>{const g=G[k],[,cl,an]=k.split('|');const held=g.filter(sl=>sstate(sl.s)==='held'),cx=g.filter(sl=>sstate(sl.s)==='notheld').length;
+  const at=held.filter(sl=>{const t=ovAtt(sl);return t&&(t.den>0||sl.s.sub)}).length,lp=held.filter(ovLpOK).length,lr=held.filter(ovLrnHas).length,ob=g.reduce((n,sl)=>n+ovObs(sl).length,0);
+  const past=held.length+cx;tot.pl+=g.length;tot.he+=held.length;tot.cx+=cx;tot.at+=at;tot.lp+=lp;tot.lr+=lr;tot.ob+=ob;
+  const cs=[...new Set(g.flatMap(sl=>sl.coaches))].join(', ');
+  return`<tr><td class="nm">Class ${h(cl)}</td><td class="nm2"><b>${h(an)}</b><div class="xs mut">${h(cs)}</div></td><td class="rc ${cc(held.length,past)}"><b>${held.length}/${g.length}</b></td><td class="rc ${cx?'amb':'na'}">${cx}</td><td class="rc ${cc(at,held.length)}">${held.length?at+'/'+held.length:'–'}</td><td class="rc ${cc(lp,held.length)}">${held.length?lp+'/'+held.length:'–'}</td><td class="rc ${cc(lr,held.length)}">${held.length?lr+'/'+held.length:'–'}</td><td class="rc ${ob?'ok':'na'}">${ob}</td></tr>`}).join('');
+ const tl=`<tr><td class="nm"><b>Total</b></td><td></td><td class="rc"><b>${tot.he}/${tot.pl}</b></td><td class="rc">${tot.cx}</td><td class="rc"><b>${tot.at}/${tot.he}</b></td><td class="rc"><b>${tot.lp}/${tot.he}</b></td><td class="rc"><b>${tot.lr}/${tot.he}</b></td><td class="rc"><b>${tot.ob}</b></td></tr>`;
+ const M=pd(ma);const tbl=rows?`<table class="ov-gt ov-rg"><thead><tr><th>Class</th><th>Activity · coach</th><th>Held / planned</th><th>Cancelled</th><th>Attendance recorded</th><th>Lesson plan filed</th><th>Learning report</th><th>Observations</th></tr></thead><tbody>${rows}${tl}</tbody></table>`:'<div class="empty">No classes this month for this selection.</div>';
+ return ovRegCard('Run rate · '+MON[M.getMonth()]+' '+M.getFullYear(),'','',`<span class="xs">till ${h(fds(mb))}</span>`,tbl,'<div class="xs mut" style="margin-bottom:4px">How many classes actually ran, and for the classes that ran: attendance recorded, lesson plan filed, learning report written. Green 85%+, yellow 60-84%, red below 60%. Uses the Coach and Activity selection above.</div>')}
+document.addEventListener('click',e=>{if(ui.route!=='overview')return;const t=e.target.closest&&e.target.closest('[data-ovat]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();ui.ovat=t.dataset.ovat;render()},true);
+
 const OVC_REP='#D97706';OVC.rep=OVC_REP;
 const OV_RTABS=[['r2:dayperf','Daily performance'],['r2:health','Work review'],['r2:concern','Children not attending'],['r2:inclass','In class'],['chist','Class history'],['ovw','Charts'],['grade','By grade'],['attn','Regular & attention'],['cancelled','Cancelled'],['lists','Band & teams'],['runrate','Run-rate'],['students','Students'],['coaches','Coaches & lessons'],['obs','Observation insights'],['hist','History'],['reports','Reports'],['cal','Schedule'],['creport','Class report']];
 function ovReports(L,a,b){
@@ -10875,7 +10909,7 @@ function ovReports(L,a,b){
  ui.dtab=ui.ovrt==='ovw'?'overview':ui.ovrt.startsWith('r2:')?'reports':ui.ovrt;ui.period=ui.ovp==='cal'?'day':ui.ovp;ui.date=ui.ovp==='cal'?ovDates()[0]:TODAY;
  let body='';
  try{
-  const F={'r2:dayperf':()=>viewReports2(),'r2:health':()=>viewReports2(),'r2:concern':()=>viewReports2(),'r2:inclass':()=>viewReports2(),chist:()=>viewHistory(),ovw:()=>dOverview(sess,a,b,ag,obs),grade:()=>dGrade(sess,a,b,ag,obs),attn:()=>dAttn(sess,a,b,ag,obs),cancelled:()=>dCancelled(sess,a,b,ag,obs),lists:()=>dLists(sess,a,b,ag,obs),runrate:()=>dRunrate(sess,a,b,ag,obs),students:()=>dStudents(sess,a,b,ag,obs),coaches:()=>dCoaches(sess,a,b,ag,obs),obs:()=>dObs(sess,a,b,ag,obs),hist:()=>viewHistory(),reports:()=>viewReports(),cal:()=>viewClassCal(),creport:()=>{DCF.on=true;try{return creport()}finally{DCF.on=false}}};
+  const F={'r2:dayperf':()=>viewReports2(),'r2:health':()=>viewReports2(),'r2:concern':()=>viewReports2(),'r2:inclass':()=>viewReports2(),chist:()=>viewHistory(),ovw:()=>dOverview(sess,a,b,ag,obs),grade:()=>dGrade(sess,a,b,ag,obs),attn:()=>ovAttnRep(L,a,b),cancelled:()=>dCancelled(sess,a,b,ag,obs),lists:()=>dLists(sess,a,b,ag,obs),runrate:()=>ovRunRep(),students:()=>dStudents(sess,a,b,ag,obs),coaches:()=>dCoaches(sess,a,b,ag,obs),obs:()=>dObs(sess,a,b,ag,obs),hist:()=>viewHistory(),reports:()=>viewReports(),cal:()=>viewClassCal(),creport:()=>{DCF.on=true;try{return creport()}finally{DCF.on=false}}};
   body=F[ui.ovrt]();
  }catch(e){console.error(e);body='<div class="card"><span class="sm mut">This report could not be shown here ('+h(String(e.message||e))+').</span></div>'}
  finally{ui.dtab=sv.dtab;ui.period=sv.period;ui.date=sv.date}
@@ -11032,7 +11066,7 @@ document.addEventListener('change',e=>{
 .ov-seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ov-seg button{flex:1 1 auto;border:1.5px solid var(--line);background:#F6F8FC;color:var(--navy);border-radius:999px;padding:7px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}.ov-seg button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.ov-seg .n{margin-left:6px;background:#D93A4B;color:#fff;border-radius:999px;padding:0 6px;font-size:11px}
 .ov-rtabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.ov-rtabs button{flex:0 0 auto;border:1.5px solid #D97706;background:#fff;color:#B45309;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}.ov-rtabs button.on{background:#D97706;color:#fff}
 @media(min-width:900px){.ov-need{grid-template-columns:repeat(6,1fr)!important}}
-.ov-rg td.rc,.ov-rg th{text-align:center}.ov-rg td.nm{white-space:nowrap;position:sticky;left:0;background:#fff;font-weight:600;color:var(--navy)}.ov-rg td.rc{padding:4px 5px;min-width:34px;font-weight:700}.ov-rg td.rc.ok{background:#E3F6EC;color:#157347}.ov-rg td.rc.bad{background:#FDE7EA;color:#B3261E}.ov-rg td.rc.amb{background:#FFF4D6;color:#9A6700}.ov-rg td.rc.na{color:#9aa3b5;font-weight:400}.ov-rg th{min-width:46px}
+.ov-rg td.nm2{min-width:120px}.ov-rg td.nm{width:1%}.ov-rg td.rc,.ov-rg th{text-align:center}.ov-rg td.nm{white-space:nowrap;position:sticky;left:0;background:#fff;font-weight:600;color:var(--navy)}.ov-rg td.rc{padding:4px 5px;min-width:34px;font-weight:700}.ov-rg td.rc.ok{background:#E3F6EC;color:#157347}.ov-rg td.rc.bad{background:#FDE7EA;color:#B3261E}.ov-rg td.rc.amb{background:#FFF4D6;color:#9A6700}.ov-rg td.rc.na{color:#9aa3b5;font-weight:400}.ov-rg th{min-width:46px}
 @media(min-width:700px){.ov-steps button:last-child:nth-child(odd){grid-column:auto}}
 @media(min-width:1000px){.ov-steps{grid-template-columns:repeat(7,1fr)!important}}
 @media(min-width:700px) and (max-width:999px){.ov-steps{grid-template-columns:repeat(4,1fr)!important}}
