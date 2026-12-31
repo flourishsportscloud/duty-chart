@@ -10584,165 +10584,276 @@ grpTime=function(date,g){
 };
 
 /* ===== block OV: Overview - period strip, greeting, report steps, activity/academy drill-down, KPIs, breakdown ===== */
-ui.ovp='day';ui.ovd=TODAY;ui.ovr='att';ui.ovg='act';ui.ovl='';ui.ova='';ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';
+ui.ovp='day';ui.ovds=[];ui.ovcal=0;ui.ovcm='';ui.ovr='att';ui.ovg='act';ui.ovls=[];ui.ovas=[];ui.ovacs=[];ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';ui.ovx='';
 ROUTES.unshift(['overview','Overview','dash','Today, classes and reports']);
 const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs']];
+const OVC={att:'#2B9BD6',lp:'#572686',lrn:'#1E9E6A',obs:'#E91D69',cls:'#14233F'};
+const ovStrip=c=>String(c||'').replace(/[^A-Za-z0-9 ]/g,'');
+function ovDates(){const d=(ui.ovds||[]).slice().sort();return d.length?d:[TODAY]}
 function ovRange(){
- if(ui.ovp==='cal'){const d=ui.ovd||TODAY;return[d,d]}
+ if(ui.ovp==='cal'){const d=ovDates();return[d[0],d[d.length-1]]}
  let[a,b]=rangeFor(ui.ovp,TODAY);if(b>TODAY)b=TODAY;if(a>b)a=b;return[a,b]}
-function ovLabel(a,b){return a===b?fd(a):fds(a)+' – '+fds(b)}
-function ovSess(a,b){return sessionsInRange(a,b).filter(s=>s.lane!=='events'&&s.date<=TODAY)}
-function ovActMatch(s,act){
- const lane=LANE[s.lane];if(!lane||lane.mode!=='enrol')return true;
- try{return expected(s).some(id=>{const e=activeEnr(id,s.date,lane.acts,'');return e&&e.act===act})}catch(e){return false}}
-function ovAcadRows(a,b,key){
- const out=[];if(!S.ac||!S.ac.slots)return out;
- let d=a;for(let i=0;i<40&&d<=b;i++,d=addDays(d,1)){if(wd(d)===0)continue;
-  S.ac.slots.forEach(sl=>sl.opts.forEach(op=>{if(key&&op.n!==key)return;const n=acEnrolled(sl.id,op.id).length;if(!n)return;const r=acRec(d,sl.id,op.id,false);out.push({date:d,sl,op,n,r})}))}
- return out.sort((x,y)=>y.date.localeCompare(x.date)||x.sl.start.localeCompare(y.sl.start))}
+function ovLabel(a,b){
+ if(ui.ovp==='cal'){const d=ovDates();if(d.length===1)return fd(d[0]);return d.length+' dates: '+d.slice(0,4).map(fds).join(', ')+(d.length>4?' …':'')}
+ return a===b?fd(a):fds(a)+' – '+fds(b)}
+function ovSess(a,b){const set=ui.ovp==='cal'?new Set(ovDates()):null;return sessionsInRange(a,b).filter(s=>s.lane!=='events'&&s.date<=TODAY&&(!set||set.has(s.date)))}
+function ovCoachesOf(s){const r=[];const add=c=>{c=String(c||'').trim();if(c&&!r.includes(c))r.push(c)};
+ try{sessActCoaches(s).forEach(x=>x.coaches.forEach(add))}catch(e){}
+ String(s.coach||'').split(',').forEach(add);return r}
+function ovSlice(s){
+ const lane=LANE[s.lane];if(!lane)return null;const enrol=lane.mode==='enrol';
+ let coaches=ovCoachesOf(s);let ids=[];try{ids=expected(s)}catch(e){}
+ const AS=ui.ovg==='act'?ui.ovas:[];const co=ui.ovco;
+ if(co&&!coaches.includes(co))return null;
+ let acts=null;let sc=[];try{sc=sessActCoaches(s)}catch(e){}
+ if(enrol){
+  if(AS.length)acts=AS.slice();
+  if(co){const ca=coachActsOf(co);if(ca&&ca.length&&sc.length)acts=acts?acts.filter(a=>ca.includes(a)):ca.slice()}
+ }
+ if(acts){
+  ids=ids.filter(id=>{const e=activeEnr(id,s.date,lane.acts,'');return e&&acts.includes(e.act)});
+  if(!ids.length)return null;
+  const cs=[];sc.filter(x=>acts.includes(x.a)).forEach(x=>x.coaches.forEach(c=>{if(!cs.includes(c))cs.push(c)}));
+  if(cs.length)coaches=cs;
+ }
+ if(co)coaches=[co];
+ if(!coaches.length)coaches=[];
+ return{s,coaches,ids,acts}}
+function ovSlices(base){const out=[];base.forEach(s=>{if(ui.ovg==='act'&&ui.ovls.length&&!ui.ovls.includes(s.lane))return;const sl=ovSlice(s);if(sl)out.push(sl)});return out}
+function ovHasLp(l){return !!(l&&(l.title||l.taught||Object.values(l.plan||{}).some(v=>v&&String(v).trim())))}
+function ovPlans(sl){const s=sl.s;const lx=s.lpx||{};const own=ovStrip(s.coach||'');const out=[];
+ const cs=sl.coaches.length?sl.coaches:[s.coach||''];
+ cs.forEach(c=>{let l=lx[ovStrip(c)];if(!ovHasLp(l)&&ovStrip(c)===own&&ovHasLp(s.lp))l=s.lp;if(!ovHasLp(l)&&cs.length===1&&!Object.keys(lx).some(k=>ovHasLp(lx[k]))&&ovHasLp(s.lp))l=s.lp;out.push({c,l:ovHasLp(l)?l:null})});
+ return out}
+function ovLpOK(sl){return ovPlans(sl).some(x=>x.l)}
+function ovAtt(sl){const s=sl.s;if(sstate(s)!=='held')return null;const t={P:0,miss:0,U:0,tot:0,names:[]};
+ sl.ids.forEach(id=>{const m=effMark(s,id);t.tot++;if(!m)t.U++;else if(m.st==='P')t.P++;else if(m.st!=='D'){t.miss++;t.names.push(((stu(id)||{}).n||'?')+' ('+m.st+')')}});
+ t.den=t.P+t.miss;t.rate=t.den?t.P*100/t.den:null;return t}
+function ovObs(sl){let L=[];try{L=visObs(sl.s)}catch(e){}
+ return L.filter(o=>{if(sl.acts&&o.act&&!sl.acts.includes(o.act))return false;if(ui.ovco&&o.coach&&o.coach!==ui.ovco)return false;return true})}
+function ovLrnHas(sl){const s=sl.s,r=s.lr||{};try{return !!(r.level||r.disc||r.covered||r.note||sl.ids.some(id=>lrHas(s,id)))}catch(e){return false}}
+function ovAgg(L){const a={planned:L.length,held:0,cx:0,pend:0,P:0,den:0,miss:0,lp:0,obs:0,lrn:0};
+ L.forEach(sl=>{const st=sstate(sl.s);if(st==='held'){a.held++;const t=ovAtt(sl);a.P+=t.P;a.den+=t.den;a.miss+=t.miss;if(ovLpOK(sl))a.lp++;if(ovLrnHas(sl))a.lrn++}else if(st==='notheld')a.cx++;else if(st==='pending')a.pend++;a.obs+=ovObs(sl).length});
+ a.rate=a.den?a.P*100/a.den:null;return a}
+function ovActNames(sl){return(sl.acts||[]).filter(a=>ACT[a]).map(a=>ACT[a].n).join(', ')}
 function ovFeedback(by,k,a,b){
  try{return(S.fb||[]).filter(f=>{const d=String(f.ts||'').slice(0,10);if(d<a||d>b)return false;return by==='act'?f.lane===k:by==='cls'?String(secClass(f.sec||''))===k:(f.coach||'')===k}).length}catch(e){return 0}}
-function ovCoachOK(s){return !ui.ovco||String(s.coach||'').split(/\s*,\s*/).includes(ui.ovco)||String(s.coach||'').includes(ui.ovco)}
-function ovKV(l,v){return v&&String(v).trim()?`<div class="ov-kv"><span>${h(l)}</span><b>${h(v)}</b></div>`:''}
-function ovPlanHtml(s){
- const m=lpM(s),F=PLAN[s.lane]||[['topic','Topic']];
- return`${m.title?`<div class="ov-pt">${h(m.title)}</div>`:''}${F.map(([k,l])=>ovKV(l,m.plan[k])).join('')}${ovKV('What was taught',m.taught)}${ovKV('Next class',m.next)}${m.followed?ovKV('Plan followed',m.followed):''}`}
-function ovLrnHtml(s){
- const r=s.lr||{};const LV={g:'Good',a:'Average',w:'Needs work'};
- const ids=expected(s);const n=ids.filter(id=>lrHas(s,id)).length;
- const kids=ids.filter(id=>lrHas(s,id)).slice(0,6).map(id=>{const x=s.learn[id];return`<div class="ov-kv"><span>${h((stu(id)||{}).n||'')}</span><b>${h([x.lv,x.topic,x.note].filter(Boolean).join(' · ')||'Remark added')}</b></div>`}).join('');
- return`${r.level?ovKV('Overall learning',LV[r.level]||r.level):''}${r.disc?ovKV('Class discipline',LV[r.disc]||r.disc):''}${ovKV('Covered',r.covered)}${ovKV('Highlight / concern',r.note)}${n?`<div class="xs mut" style="margin-top:4px">${n} children with remarks</div>${kids}`:''}`}
-function ovHasLrn(s){const r=s.lr||{};try{return !!(r.level||r.disc||r.covered||r.note||expected(s).some(id=>lrHas(s,id)))}catch(e){return false}}
-function ovObsList(cl){
- const out=[];cl.forEach(s=>{let L=[];try{L=visObs(s)}catch(e){}L.forEach(o=>out.push({s,o}))});return out.sort((x,y)=>String(y.o.ts||'').localeCompare(String(x.o.ts||'')))}
+function ovAcadRows(a,b,keys){
+ const out=[];if(!S.ac||!S.ac.slots)return out;const set=ui.ovp==='cal'?new Set(ovDates()):null;
+ let d=a;for(let i=0;i<40&&d<=b;i++,d=addDays(d,1)){if(wd(d)===0||(set&&!set.has(d)))continue;
+  S.ac.slots.forEach(sl=>sl.opts.forEach(op=>{if(keys&&keys.length&&!keys.includes(op.n))return;const n=acEnrolled(sl.id,op.id).length;if(!n)return;const r=acRec(d,sl.id,op.id,false);out.push({date:d,sl,op,n,r})}))}
+ return out.sort((x,y)=>y.date.localeCompare(x.date)||x.sl.start.localeCompare(y.sl.start))}
+const ovKV=(l,v)=>v&&String(v).trim()?`<div class="ov-f"><i>${h(l)}</i><p>${h(v)}</p></div>`:'';
+const ovLv=v=>{const m={g:['Good','ok'],a:['Average','amb'],w:['Needs work','bad']}[v];return m?`<span class="pill ${m[1]}">${m[0]}</span>`:''};
+function ovPlanHtml(sl){
+ const F=PLAN[sl.s.lane]||[['topic','Topic']];
+ return ovPlans(sl).map(({c,l})=>{
+  if(!l)return`<div class="ov-cb"><b>${h(c||'No coach')}</b> <span class="pill bad">No plan</span></div>`;
+  return`<div class="ov-cb"><b>${h(c||'Coach')}</b>${l.title?`<div class="ov-pt">${h(l.title)}</div>`:''}<div class="ov-fg">${F.map(([k,t])=>ovKV(t,(l.plan||{})[k])).join('')}${ovKV('What was taught',l.taught)}${ovKV('Next class',l.next)}</div>${l.followed?`<span class="pill ${l.followed==='yes'?'ok':l.followed==='partly'?'amb':'bad'}">Plan followed: ${h(l.followed)}</span>`:''}</div>`}).join('')}
+function ovLrnHtml(sl){
+ const s=sl.s,r=s.lr||{};const kids=sl.ids.filter(id=>{try{return lrHas(s,id)}catch(e){return false}});
+ return`<div class="ov-pl">${r.level?`<span>Learning ${ovLv(r.level)}</span>`:''}${r.disc?`<span>Discipline ${ovLv(r.disc)}</span>`:''}</div><div class="ov-fg">${ovKV('Covered',r.covered)}${ovKV('Highlight / concern',r.note)}</div>${kids.length?`<div class="ov-sub">${kids.length} children with remarks</div>${kids.slice(0,8).map(id=>{const x=s.learn[id]||{};return`<div class="ov-kid"><b>${h((stu(id)||{}).n||'')}</b> ${x.lv?`<span class="pill grey">${h(x.lv)}</span>`:''} <span>${h([x.topic,x.note].filter(Boolean).join(' · '))}</span></div>`}).join('')}${kids.length>8?`<div class="xs mut">+${kids.length-8} more</div>`:''}`:''}`}
 function ovObsHtml(o,s){
  const sc=(()=>{try{return obsScore(o)}catch(e){return null}})();
- const ratings=Object.entries(o.ratings||{}).map(([k,v])=>{const lab=[...OBS_BASE,...(OBS_LANE[s.lane]||OBS_LANE._).r].find(a=>a[0]===k);return lab?`<span class="tag">${h(lab[1])} ${v}/5</span>`:''}).join('');
- return`<div class="ov-kv"><span>Observed by</span><b>${h(o.by||'—')}${o.role?` <span class="xs mut">(${h(o.role)})</span>`:''}</b></div>${sc!=null?ovKV('Score',sc.toFixed(1)+' / 5'):''}<div class="tagwrap" style="margin:3px 0">${ratings}</div>${ovKV('Remark',o.remark)}${o.action?ovKV('Action',o.action+(o.done?' (done)':' (pending)')):''}`}
-function ovRow(s,body,right){
- const lane=LANE[s.lane];
- return`<div class="ov-r" data-ovc="${h(s.id||'')}"><div class="ov-rh"><span class="ov-t num">${tr(s.start,s.end)}</span>${sessPill(s)}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(targetLabel(s.targets))}</b> <span class="xs mut">${h(lane.name)}</span></div><div><span class="xs mut">Coach</span><b>${h(s.coach||'No coach')}</b></div>${right?`<div class="ov-rt">${right}</div>`:''}</div>${body?`<div class="ov-body">${body}</div>`:''}</div>`}
-function ovList(base,a,b){
- const rep=ui.ovr;let cl=base;
- if(ui.ovg==='act'&&ui.ovl){cl=cl.filter(s=>s.lane===ui.ovl);if(ui.ova)cl=cl.filter(s=>ovActMatch(s,ui.ova))}
- cl=cl.slice().sort((x,y)=>y.date.localeCompare(x.date)||x.start.localeCompare(y.start));
- const title=(ui.ovl?LANE[ui.ovl].name+(ui.ova?' · '+ACT[ui.ova].n:''):'All activities');
- const repName=(OV_REP.find(x=>x[0]===rep)||[])[1]||'';
+ const ratings=Object.entries(o.ratings||{}).map(([k,v])=>{const lab=[...OBS_BASE,...(OBS_LANE[s.lane]||OBS_LANE._).r].find(a=>a[0]===k);return lab&&v?`<span class="tag ${v>=4?'g':v<=2?'r':''}">${h(lab[1])} ${v}/5</span>`:''}).join('');
+ return`<div class="ov-pl"><span>By <b>${h(o.by||'—')}</b>${o.role?` <span class="xs mut">(${h(o.role)})</span>`:''}</span>${o.coach?`<span>Coach observed <b>${h(o.coach)}</b></span>`:''}${o.act&&ACT[o.act]?`<span>${h(ACT[o.act].n)}</span>`:''}${sc!=null?`<span class="pill ${sc>=4?'ok':sc>=3?'amb':'bad'}">${sc.toFixed(1)} / 5</span>`:''}</div><div class="tagwrap" style="margin:3px 0">${ratings}</div><div class="ov-fg">${ovKV('Remark',o.remark)}${o.action?ovKV('Action',o.action+(o.done?' (done)':' (pending)')):''}</div>`}
+function ovRow(sl,body,right,cls){
+ const s=sl.s,lane=LANE[s.lane];const an=ovActNames(sl);
+ return`<div class="ov-r ${cls||''}" data-ovc="${h(s.id||'')}"><div class="ov-rh"><span class="ov-t num">${tr(s.start,s.end)}</span>${sessPill(s)}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(targetLabel(s.targets))}</b> <span class="xs mut">${h(lane.name)}${an?' · '+h(an):''}</span></div><div><span class="xs mut">Coach</span><b>${h(sl.coaches.join(', ')||s.coach||'No coach')}</b></div>${right?`<div class="ov-rt">${right}</div>`:''}</div>${body?`<div class="ov-body">${body}</div>`:''}</div>`}
+function ovAttRight(sl){const t=ovAtt(sl);if(!t)return'';return`<span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span> <span class="xs mut">Present</span> <b>${t.P} / ${t.den}</b>${t.U?` <span class="xs mut">${t.U} unmarked</span>`:''}`}
+function ovRows(rows,a,b,lim){
+ let last='';const multi=a!==b;
+ return rows.slice(0,lim).map(x=>{let hd='';if(multi&&x.sl.s.date!==last){last=x.sl.s.date;hd=`<div class="ov-d">${h(fd(x.sl.s.date))}</div>`}return hd+ovRow(x.sl,x.body,x.right,x.cls)}).join('')}
+function ovList(L,a,b){
+ const rep=ui.ovr;L=L.slice().sort((x,y)=>y.s.date.localeCompare(x.s.date)||x.s.start.localeCompare(y.s.start));
+ const ttl=(ui.ovls.length?ui.ovls.map(l=>LANE[l].name).join(' + '):'All activities')+(ui.ovas.length?' · '+ui.ovas.filter(x=>ACT[x]).map(x=>ACT[x].n).join(' + '):'')+(ui.ovco?' · '+ui.ovco:'');
+ const repName=(OV_REP.find(x=>x[0]===rep)||[])[1]||'Classes';
  let rows=[],extra='';
- if(rep==='att')rows=cl.map(s=>{let t={P:0,total:0};try{t=tally(s)}catch(e){}return{s,body:'',right:sstate(s)==='held'?`<span class="xs mut">Present</span><b>${t.P} / ${t.total-(t.U||0)}</b>`:''}});
- else if(rep==='lp'){
-  const f=cl.filter(s=>{try{return lpHasPlan(s)}catch(e){return false}}),m=cl.filter(s=>!f.includes(s)&&sstate(s)!=='notheld');
-  extra=`<div class="chips mb"><button class="chip ${ui.ovlp!=='miss'?'on':''}" data-ovlp="filed">Plan filed<span class="n">${f.length}</span></button><button class="chip ${ui.ovlp==='miss'?'on':''}" data-ovlp="miss">Not filed<span class="n">${m.length}</span></button></div>`;
-  rows=(ui.ovlp==='miss'?m:f).map(s=>({s,body:ui.ovlp==='miss'?'<span class="pill bad">No lesson plan</span>':ovPlanHtml(s),right:''}))}
- else if(rep==='lrn'){
-  const f=cl.filter(ovHasLrn),m=cl.filter(s=>!f.includes(s)&&sstate(s)==='held');
-  extra=`<div class="chips mb"><button class="chip ${ui.ovlp!=='miss'?'on':''}" data-ovlp="filed">Report filed<span class="n">${f.length}</span></button><button class="chip ${ui.ovlp==='miss'?'on':''}" data-ovlp="miss">Not filed<span class="n">${m.length}</span></button></div>`;
-  rows=(ui.ovlp==='miss'?m:f).map(s=>({s,body:ui.ovlp==='miss'?'<span class="pill grey">No learning report</span>':ovLrnHtml(s),right:''}))}
- else{
-  const L=ovObsList(cl);const src={};L.forEach(x=>{const k=x.o.by||'Unknown';src[k]=(src[k]||0)+1});
-  extra=`<div class="xs mut mb">${L.length} observation${L.length===1?'':'s'}${Object.keys(src).length?' · '+Object.entries(src).map(([k,v])=>h(k)+' '+v).join(' · '):''}</div>`;
-  rows=L.map(x=>({s:x.s,body:ovObsHtml(x.o,x.s),right:''}))}
- let last='';const lim=ui.ovall?400:60;
- return`<div class="dx-sec">${h(title)} · ${h(repName)} <span class="xs mut" style="font-weight:400">${rows.length} ${rep==='obs'?'observations':'classes'} · tap to open</span></div>${extra}<div class="card" style="padding:4px 12px">${rows.slice(0,lim).map(x=>{let hd='';if(a!==b&&x.s.date!==last){last=x.s.date;hd=`<div class="ov-d">${h(fd(x.s.date))}</div>`}return hd+ovRow(x.s,x.body,x.right)}).join('')||'<div class="empty">Nothing in this period.</div>'}${rows.length>lim?`<button class="btn sm" data-ovmore="1" style="margin:8px 0">Show all ${rows.length}</button>`:''}</div>`}
+ const tabs=(f,m,fl,ml)=>`<div class="chips mb"><button class="chip ${ui.ovlp!=='miss'?'on':''}" data-ovlp="filed">${fl}<span class="n">${f}</span></button><button class="chip ${ui.ovlp==='miss'?'on':''}" data-ovlp="miss">${ml}<span class="n">${m}</span></button></div>`;
+ if(!rep)rows=L.map(sl=>({sl,body:'',right:ovAttRight(sl)}));
+ else if(rep==='att')rows=L.map(sl=>({sl,body:'',right:ovAttRight(sl)}));
+ else if(rep==='lp'){const f=L.filter(ovLpOK),m=L.filter(sl=>!ovLpOK(sl)&&sstate(sl.s)!=='notheld'&&sstate(sl.s)!=='upcoming');extra=tabs(f.length,m.length,'Plan filed','Not filed');
+  rows=(ui.ovlp==='miss'?m:f).map(sl=>({sl,body:ui.ovlp==='miss'?'<span class="pill bad">No lesson plan</span>':ovPlanHtml(sl),right:''}))}
+ else if(rep==='lrn'){const f=L.filter(ovLrnHas),m=L.filter(sl=>!ovLrnHas(sl)&&sstate(sl.s)==='held');extra=tabs(f.length,m.length,'Report filed','Not filed');
+  rows=(ui.ovlp==='miss'?m:f).map(sl=>({sl,body:ui.ovlp==='miss'?'<span class="pill grey">No learning report</span>':ovLrnHtml(sl),right:''}))}
+ else{const O=[];L.forEach(sl=>ovObs(sl).forEach(o=>O.push({sl,o})));O.sort((x,y)=>String(y.o.ts||'').localeCompare(String(x.o.ts||'')));
+  const src={};O.forEach(x=>{const k=x.o.by||'Unknown';src[k]=(src[k]||0)+1});
+  extra=`<div class="ov-pl mb"><span><b>${O.length}</b> observation${O.length===1?'':'s'}</span>${Object.entries(src).map(([k,v])=>`<span class="pill grey">${h(k)} ${v}</span>`).join('')}</div>`;
+  rows=O.map(x=>({sl:x.sl,body:ovObsHtml(x.o,x.sl.s),right:''}))}
+ const lim=ui.ovall?400:60;
+ return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">${rows.length} ${rep==='obs'?'observations':'classes'} · tap to open</span></div>${extra}<div class="card ov-list" style="--rc:${OVC[rep||'cls']};padding:4px 12px">${ovRows(rows,a,b,lim)||'<div class="empty">Nothing in this period.</div>'}${rows.length>lim?`<button class="btn sm" data-ovmore="1" style="margin:8px 0">Show all ${rows.length}</button>`:''}</div>`}
 function ovAcadList(a,b){
- const rows=ovAcadRows(a,b,ui.ovl);const rep=ui.ovr;
+ const rows=ovAcadRows(a,b,ui.ovacs);const rep=ui.ovr;const nm=ui.ovacs.length?ui.ovacs.join(' + '):'All academy';
  if(rep==='obs'){
-  const L=(S.acobs||[]).filter(x=>x.date>=a&&x.date<=b&&(!ui.ovl||x.optN===ui.ovl)).sort((x,y)=>String(y.ts).localeCompare(String(x.ts)));
-  return`<div class="dx-sec">${h(ui.ovl||'All academy')} · Observations <span class="xs mut" style="font-weight:400">${L.length}</span></div><div class="card" style="padding:4px 12px">${L.map(x=>`<div class="ov-r"><div class="ov-rh"><span class="ov-t">${h(fd(x.date))}</span></div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(x.optN||'')}</b></div><div><span class="xs mut">Observed by</span><b>${h(x.by||'')}</b></div></div><div class="ov-body">${ovKV('Remark',x.remark)}${ovKV('Action',x.action)}</div></div>`).join('')||'<div class="empty">No academy observations in this period.</div>'}</div>`}
- if(rep!=='att')return`<div class="dx-sec">${h(ui.ovl||'All academy')}</div><div class="card"><span class="sm mut">Academy classes keep attendance and observations. Choose Attendance or Observations above.</span></div>`;
- return`<div class="dx-sec">${h(ui.ovl||'All academy')} · Attendance <span class="xs mut" style="font-weight:400">${rows.length} classes · tap to open</span></div><div class="card" style="padding:4px 12px">${rows.slice(0,80).map(x=>{const t={P:0,total:0};if(x.r)Object.values(x.r.marks||{}).forEach(m=>{t.total++;if(m[0]==='P')t.P++});return`<div class="ov-r" data-ovac="${x.date}|${x.sl.id}|${x.op.id}"><div class="ov-rh"><span class="ov-t num">${h(fd(x.date))} · ${fmt12(x.sl.start)}</span>${x.r&&x.r.sub?'<span class="pill ok">Submitted</span>':'<span class="pill amb">Open</span>'}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(x.op.n)}</b> <span class="xs mut">${h(x.sl.name)}</span></div><div><span class="xs mut">Coach</span><b>${h((x.r&&x.r.coach)||x.op.coach||'No coach')}</b></div><div class="ov-rt">${t.total?`<span class="xs mut">Present</span><b>${t.P} / ${t.total}</b>`:'<span class="pill grey">Not marked</span>'}</div></div></div>`}).join('')||'<div class="empty">No classes.</div>'}</div>`}
+  const set=ui.ovp==='cal'?new Set(ovDates()):null;
+  const L=(S.acobs||[]).filter(x=>x.date>=a&&x.date<=b&&(!set||set.has(x.date))&&(!ui.ovacs.length||ui.ovacs.includes(x.optN))).sort((x,y)=>String(y.ts).localeCompare(String(x.ts)));
+  return`<div class="dx-sec">${h(nm)} · Observations <span class="xs mut" style="font-weight:400">${L.length}</span></div><div class="card ov-list" style="--rc:${OVC.obs};padding:4px 12px">${L.map(x=>`<div class="ov-r"><div class="ov-rh"><span class="ov-t">${h(fd(x.date))}</span></div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(x.optN||'')}</b></div><div><span class="xs mut">Observed by</span><b>${h(x.by||'')}</b></div></div><div class="ov-body"><div class="ov-fg">${ovKV('Remark',x.remark)}${ovKV('Action',x.action)}</div></div></div>`).join('')||'<div class="empty">No academy observations in this period.</div>'}</div>`}
+ if(rep==='lp'||rep==='lrn')return`<div class="dx-sec">${h(nm)}</div><div class="card"><span class="sm mut">Academy keeps attendance and observations only. Choose Attendance or Observations above.</span></div>`;
+ return`<div class="dx-sec">${h(nm)} · Attendance <span class="xs mut" style="font-weight:400">${rows.length} classes · tap to open</span></div><div class="card ov-list" style="--rc:${OVC.att};padding:4px 12px">${rows.slice(0,80).map(x=>{const t={P:0,total:0};if(x.r)Object.values(x.r.marks||{}).forEach(m=>{t.total++;if(m[0]==='P')t.P++});return`<div class="ov-r" data-ovac="${x.date}|${x.sl.id}|${x.op.id}"><div class="ov-rh"><span class="ov-t num">${h(fd(x.date))} · ${fmt12(x.sl.start)}</span>${x.r&&x.r.sub?'<span class="pill ok">Submitted</span>':'<span class="pill amb">Open</span>'}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(x.op.n)}</b> <span class="xs mut">${h(x.sl.name)}</span></div><div><span class="xs mut">Coach</span><b>${h((x.r&&x.r.coach)||x.op.coach||'No coach')}</b></div><div class="ov-rt">${t.total?`<span class="xs mut">Present</span> <b>${t.P} / ${t.total}</b>`:'<span class="pill grey">Not marked</span>'}</div></div></div>`}).join('')||'<div class="empty">No classes.</div>'}</div>`}
+/* ---- detail panels opened from the live strip, numbers, needs-attention and breakdown ---- */
+function ovPanelWrap(title,color,inner){return`<div class="ov-det card" style="--rc:${color}"><div class="ov-dh"><b>${h(title)}</b><button class="btn sm" data-ovx="">Close</button></div>${inner}</div>`}
+function ovSec(t,n,color){return`<div class="ov-ds" style="--c:${color}"><b>${h(t)}</b><span>${n}</span></div>`}
+function ovSessRows(L,fn){return L.map(sl=>ovRow(sl,fn&&fn(sl)||'',fn&&fn.right?fn.right(sl):'')).join('')}
+function ovDetail(key,L,a,b){
+ const [g,k]=key.split(':');const held=L.filter(sl=>sstate(sl.s)==='held');
+ const R=(arr,body,right)=>arr.length?arr.map(sl=>ovRow(sl,body?body(sl):'',right?right(sl):'')).join(''):'<div class="empty">None.</div>';
+ const lpOK=sl=>ovLpOK(sl);
+ if(g==='num'||g==='live'){
+  if(k==='held'||k==='cls'){const nh=L.filter(sl=>sstate(sl.s)==='notheld'),pe=L.filter(sl=>['pending','today'].includes(sstate(sl.s)));
+   return ovPanelWrap('Classes',OVC.att,ovSec('Held',held.length,'#1E9E6A')+R(held,null,ovAttRight)+ovSec('Cancelled / not held',nh.length,'#D93A4B')+R(nh,sl=>`<span class="pill bad">${h(reasonOf(sl.s)||'Not held')}</span>`)+ovSec('Not recorded yet',pe.length,'#EFA11D')+R(pe,()=>'<span class="pill amb">Attendance not recorded</span>'))}
+  if(k==='att'){const sub=held.filter(sl=>sl.s.sub),ns=L.filter(sl=>sstate(sl.s)!=='notheld'&&!sl.s.sub);
+   if(g==='live')return ovPanelWrap('Attendance submitted',OVC.att,ovSec('Not submitted',ns.length,'#D93A4B')+R(ns,()=>'<span class="pill bad">Attendance not submitted</span>')+ovSec('Submitted',sub.length,'#1E9E6A')+R(sub,null,ovAttRight));
+   const s2=held.slice().sort((x,y)=>(ovAtt(x).rate??101)-(ovAtt(y).rate??101));
+   return ovPanelWrap('Attendance, lowest first',OVC.att,R(s2,sl=>{const t=ovAtt(sl);return t.names.length?`<div class="ov-sub">Not present</div><div class="ov-kid">${h(t.names.slice(0,10).join(', '))}${t.names.length>10?' +'+(t.names.length-10)+' more':''}</div>`:''},ovAttRight))}
+  if(k==='miss'){const m=held.filter(sl=>ovAtt(sl).miss>0).sort((x,y)=>ovAtt(y).miss-ovAtt(x).miss);
+   return ovPanelWrap('Misses (absent, sick, leave, no-show)',OVC.att,R(m,sl=>`<div class="ov-kid">${h(ovAtt(sl).names.join(', '))}</div>`,sl=>`<span class="pill bad">${ovAtt(sl).miss} missed</span>`))}
+  if(k==='lp'){const m=L.filter(sl=>!lpOK(sl)&&['held','pending','today'].includes(sstate(sl.s))),f=L.filter(lpOK);
+   return ovPanelWrap('Lesson plans',OVC.lp,ovSec('Missing',m.length,'#D93A4B')+R(m,()=>'<span class="pill bad">Lesson plan missing</span>')+ovSec('Filed',f.length,'#1E9E6A')+R(f,ovPlanHtml))}
+  if(k==='cx'){const nh=L.filter(sl=>sstate(sl.s)==='notheld');return ovPanelWrap('Cancelled classes',OVC.att,R(nh,sl=>`<span class="pill bad">${h(reasonOf(sl.s)||'Not held')}</span>${sl.s.note?' '+h(sl.s.note):''}`))}
+  if(k==='obs'){const O=[];L.forEach(sl=>ovObs(sl).forEach(o=>O.push({sl,o})));
+   return ovPanelWrap('Observations',OVC.obs,O.length?O.map(x=>ovRow(x.sl,ovObsHtml(x.o,x.sl.s),'')).join(''):'<div class="empty">None recorded.</div>')}
+  if(k==='staff'){const rows=S.coaches.map(c=>{let st;try{st=staffState(TODAY,c)}catch(e){return null}return st&&(st.k==='late'||st.k==='na')?{c,st}:null}).filter(Boolean);
+   return ovPanelWrap('Staff late or not checked in',OVC.obs,rows.length?rows.map(({c,st})=>`<div class="ov-r nr"><b>${h(c.name)}</b> <span class="xs mut">${h(c.title||'')}</span><div>${st.k==='late'?`<span class="pill amb">Late by ${st.late} min</span> in at ${h(st.rec.in)}`:`<span class="pill bad">Not checked in</span> due ${h(st.rt)}`}</div></div>`).join(''):'<div class="empty">Everyone is in.</div>')}
+ }
+ return'';
+}
+function ovNeed(k,P){
+ const map={att:['Attendance not submitted',P.att,OVC.att],lp:['Lesson plans missing',P.lp,OVC.lp],acad:['Academy not submitted',P.acad||[],'#2B9BD6']};
+ const[t,arr,c]=map[k]||['',[],OVC.cls];const by={};arr.forEach(x=>{(by[x.w]=by[x.w]||[]).push(x.t)});
+ return ovPanelWrap(t,c,Object.keys(by).length?Object.entries(by).map(([w,L])=>`<div class="ov-r nr"><b>${h(w)}</b> <span class="pill bad">${L.length}</span>${L.map(x=>`<div class="xs">${h(x)}</div>`).join('')}</div>`).join(''):'<div class="empty">Nothing pending.</div>')}
+function ovBrk(grpL,by){
+ const sub={};grpL.forEach(sl=>{const s=sl.s;const cl=targetLabel(s.targets);const co=sl.coaches.join(', ')||'No coach';const act=LANE[s.lane].name+(ovActNames(sl)?' · '+ovActNames(sl):'');
+  const key=by==='act'?cl+'|'+co:by==='cls'?act+'|'+co:cl+'|'+act;(sub[key]=sub[key]||[]).push(sl)});
+ const rows=Object.entries(sub).sort((x,y)=>x[0].localeCompare(y[0],undefined,{numeric:true})).map(([key,L])=>{const[p,q]=key.split('|');const g=ovAgg(L);
+  const O=[];L.forEach(sl=>ovObs(sl).forEach(o=>O.push(o.by||'?')));const ou=[...new Set(O)];
+  const lpm=g.held-g.lp;
+  return`<tr><td><b>${h(p)}</b></td><td>${h(q)}</td><td class="r num">${g.held}<span class="xs mut">/${g.planned}</span></td><td class="r"><span class="pill ${g.rate==null?'grey':g.rate>=85?'ok':g.rate>=60?'amb':'bad'}">${pf(g.rate)}</span></td><td class="r">${!g.held?'<span class="pill grey">–</span>':lpm?`<span class="pill bad">${lpm} missing</span>`:'<span class="pill ok">Filed</span>'}</td><td>${O.length?`<span class="pill ok">${O.length}</span> <span class="xs">${h(ou.join(', '))}</span>`:'<span class="pill grey">None</span>'}</td></tr>`}).join('');
+ const h1=by==='act'?['Class','Coach']:by==='cls'?['Activity','Coach']:['Class','Activity'];
+ return`<div style="overflow:auto"><table class="tbl ov-sub-t" style="min-width:100%"><thead><tr><th>${h1[0]}</th><th>${h1[1]}</th><th class="r">Held</th><th class="r">Attend.</th><th class="r">Lesson plan</th><th>Observations by</th></tr></thead><tbody>${rows}</tbody></table></div>`}
+function ovCalHtml(){
+ const m=ui.ovcm||TODAY.slice(0,7);const[y,mo]=m.split('-').map(Number);const first=new Date(y,mo-1,1);const nd=new Date(y,mo,0).getDate();const lead=(first.getDay()+6)%7;
+ const pv=mo===1?(y-1)+'-12':y+'-'+String(mo-1).padStart(2,'0'),nx=mo===12?(y+1)+'-01':y+'-'+String(mo+1).padStart(2,'0');
+ const set=new Set(ui.ovds||[]);let cells='';for(let i=0;i<lead;i++)cells+='<i></i>';
+ for(let d=1;d<=nd;d++){const ds=m+'-'+String(d).padStart(2,'0');const fut=ds>TODAY;cells+=`<button ${fut?'disabled':''} class="${set.has(ds)?'on':''}${ds===TODAY?' td':''}" data-ovday="${ds}">${d}</button>`}
+ const nm=first.toLocaleString('en-GB',{month:'long',year:'numeric'});
+ return`<div class="ov-modal"><div class="ov-mb" data-ovcdone="1"></div><div class="ov-mc"><div class="ov-mh"><button data-ovcm="${pv}">‹</button><b>${nm}</b><button data-ovcm="${nx}" ${nx>TODAY.slice(0,7)?'disabled':''}>›</button></div><div class="ov-wk"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="ov-gr">${cells}</div><div class="xs mut" style="margin:6px 0">Tap several dates. ${set.size} selected.</div><div class="row" style="gap:8px"><button class="btn" data-ovcclr="1">Clear</button><button class="btn pri" data-ovcdone="1" style="flex:1">Done</button></div></div></div>`}
 function viewOverview(){
  if(!S.sessions)return'';
  const[a,b]=ovRange();const hr=new Date().getHours();const gr=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
  const nm0=(ui.me&&ui.me.name)?String(ui.me.name).split(' ')[0]:'';const nm=nm0&&nm0!=='Director'?', '+h(nm0):'';
- const base=ovSess(a,b).filter(ovCoachOK);const nb=base.filter(s=>!NONCC.includes(s.lane));const ag=aggregate(nb);const D=ctlData(nb,a,b);const P=pendData(TODAY);
- const obs=nb.flatMap(s=>{try{return visObs(s)}catch(e){return[]}});
- const tod=sessionsOn(TODAY).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane)&&ovCoachOK(s));
- const tHeld=tod.filter(s=>sstate(s)==='held').length,tCx=tod.filter(s=>sstate(s)==='notheld').length,tSub=tod.filter(s=>s.sub).length,tLp=tod.filter(s=>{try{return lpHasPlan(s)}catch(e){return false}}).length;
+ const baseAll=ovSess(a,b);
+ const coachOK=s=>!ui.ovco||ovCoachesOf(s).includes(ui.ovco);
+ const base=baseAll.filter(coachOK);
+ const L=ovSlices(base);const LN=L.filter(sl=>!NONCC.includes(sl.s.lane));
+ const ag=ovAgg(LN);const P=pendData(TODAY);
+ const nbS=[...new Set(LN.map(sl=>sl.s))];const D=ctlData(nbS,a,b);
+ const todS=sessionsOn(TODAY).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane)&&coachOK(s));
+ const tod=ovSlices(todS);const tCx=tod.filter(sl=>sstate(sl.s)==='notheld').length,tHeld=tod.filter(sl=>sstate(sl.s)==='held').length,tSub=tod.filter(sl=>sl.s.sub).length,tLp=tod.filter(ovLpOK).length;
  const staffLate=S.coaches.filter(c=>{try{const k=staffState(TODAY,c).k;return k==='late'||k==='na'}catch(e){return false}}).length;
- const calTxt=ui.ovp==='cal'?fds(ui.ovd||TODAY):'Calendar';
- let o=`<div class="ov-top"><button class="${ui.ovp==='day'?'on':''}" data-ovp="day">Today</button><button class="${ui.ovp==='week'?'on':''}" data-ovp="week">Week</button><button class="${ui.ovp==='month'?'on':''}" data-ovp="month">Month</button><label class="ovcal ${ui.ovp==='cal'?'on':''}">${h(calTxt)}<input type="date" data-ovdate="1" value="${h(ui.ovd||TODAY)}" max="${TODAY}"></label></div>`;
+ const nDates=(ui.ovds||[]).length;const calTxt=ui.ovp==='cal'?(nDates<=1?fds(ovDates()[0]):nDates+' dates'):'Calendar';
+ let o=`<div class="ov-top"><button class="${ui.ovp==='day'?'on':''}" data-ovp="day">Today</button><button class="${ui.ovp==='week'?'on':''}" data-ovp="week">Week</button><button class="${ui.ovp==='month'?'on':''}" data-ovp="month">Month</button><button class="${ui.ovp==='cal'?'on':''}" data-ovcal="1">${h(calTxt)}</button></div>`;
+ if(ui.ovcal)o+=ovCalHtml();
  o+=`<div class="card ov-white"><h2>${gr}${nm}</h2><div class="sub">${h(ovLabel(a,b))}</div>
-  <div class="ov-steps">${OV_REP.map(([k,l],i)=>`<button class="${ui.ovr===k?'on':''}" data-ovr="${k}"><span class="sn">${i+1}</span>${l}</button>`).join('')}</div>
+  <div class="ov-steps">${OV_REP.map(([k,l],i)=>`<button class="${ui.ovr===k?'on':''}" style="--bc:${OVC[k]}" data-ovr="${k}"><span class="sn">${i+1}</span>${l}</button>`).join('')}</div>
   <div class="row" style="margin-top:12px;gap:8px"><span class="xs mut">Coach</span><select data-ovco="1" style="flex:1;max-width:280px"><option value="">Everyone</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.ovco===n?'selected':''}>${h(n)}</option>`).join('')}</select></div></div>`;
- const lanes=LANES.filter(l=>l.id!=='events'&&base.some(s=>s.lane===l.id));
- const acadKeys=[...new Set(ovAcadRows(a,b,'').map(x=>x.op.n))];
+ const lanes=LANES.filter(l=>l.id!=='events'&&baseAll.filter(coachOK).some(s=>s.lane===l.id));
  const chip=(on,at,l,n)=>`<button class="chip ${on?'on':''}" ${at}>${h(l)}${n!=null?`<span class="n">${n}</span>`:''}</button>`;
- const allAct=ui.ovg==='act'&&!ui.ovl,allAc=ui.ovg==='acad'&&!ui.ovl;
- o+=`<div class="card ov-pick"><div class="row"><b class="ov-h">Activity</b><div class="chips">${chip(allAct,'data-ovl="act|"','All activities',base.length)}${lanes.map(l=>chip(ui.ovg==='act'&&ui.ovl===l.id,`data-ovl="act|${l.id}"`,l.name,base.filter(s=>s.lane===l.id).length)).join('')}</div></div>`;
- if(ui.ovg==='act'&&ui.ovl&&LANE[ui.ovl]&&(LANE[ui.ovl].acts||[]).length){const L=LANE[ui.ovl];
-  o+=`<div class="row" style="margin-top:10px"><b class="ov-h sub2">Options</b><div class="chips">${chip(!ui.ova,'data-ova=""','All',null)}${L.acts.map(k=>chip(ui.ova===k,`data-ova="${k}"`,ACT[k].n,null)).join('')}</div></div>`}
- o+=`<div class="row" style="margin-top:12px"><b class="ov-h">Academy</b><div class="chips">${chip(allAc,'data-ovl="acad|"','All academy',null)}${acadKeys.map(k=>chip(ui.ovg==='acad'&&ui.ovl===k,`data-ovl="acad|${h(k)}"`,k,null)).join('')}</div></div></div>`;
- o+=ui.ovg==='acad'?ovAcadList(a,b):ovList(base,a,b);
+ const act=ui.ovg==='act';
+ o+=`<div class="card ov-pick"><div class="row"><b class="ov-h">Activity</b><div class="chips">${chip(act&&!ui.ovls.length,'data-ovl="act|"','All activities',base.length)}${lanes.map(l=>chip(act&&ui.ovls.includes(l.id),`data-ovl="act|${l.id}"`,l.name,base.filter(s=>s.lane===l.id).length)).join('')}</div></div>`;
+ if(act&&ui.ovls.length){let opts=[];ui.ovls.forEach(id=>((LANE[id]||{}).acts||[]).forEach(k=>{if(!opts.includes(k))opts.push(k)}));
+  if(ui.ovco){const ca=coachActsOf(ui.ovco);if(ca&&ca.length)opts=opts.filter(k=>ca.includes(k))}
+  if(opts.length>1||(opts.length&&ui.ovas.length))o+=`<div class="row" style="margin-top:10px"><b class="ov-h sub2">Options</b><div class="chips">${chip(!ui.ovas.length,'data-ova=""','All',null)}${opts.filter(k=>ACT[k]).map(k=>chip(ui.ovas.includes(k),`data-ova="${k}"`,ACT[k].n,null)).join('')}</div></div>`}
+ if(!ui.ovco){const acadKeys=[...new Set(ovAcadRows(a,b,[]).map(x=>x.op.n))];
+  o+=`<div class="row" style="margin-top:12px"><b class="ov-h">Academy</b><div class="chips">${chip(ui.ovg==='acad'&&!ui.ovacs.length,'data-ovl="acad|"','All academy',null)}${acadKeys.map(k=>chip(ui.ovg==='acad'&&ui.ovacs.includes(k),`data-ovl="acad|${h(k)}"`,k,null)).join('')}</div></div>`}
+ o+=`</div>`;
+ o+=ui.ovg==='acad'&&!ui.ovco?ovAcadList(a,b):ovList(L,a,b);
  // today live
- o+=`<div class="dx-sec">Today, live</div><div class="card" style="padding:12px 14px"><div class="row" style="gap:18px;flex-wrap:wrap;justify-content:space-between">
-  <div><div class="xs mut">Classes</div><b style="font-size:20px;color:var(--navy)">${tod.length}</b> <span class="xs mut">${tHeld} held · ${tCx} cancelled</span></div>
-  <div><div class="xs mut">Attendance submitted</div><b style="font-size:20px;color:var(--navy)">${tSub}</b><span class="xs mut"> of ${tod.length-tCx}</span></div>
-  <div><div class="xs mut">Lesson plans</div><b style="font-size:20px;color:var(--navy)">${tLp}</b><span class="xs mut"> of ${tod.length-tCx}</span></div>
-  <div><div class="xs mut">Staff late / not in</div><b style="font-size:20px;color:${staffLate?'#D93A4B':'var(--navy)'}">${staffLate}</b></div></div></div>`;
- // colourful numbers
- const T=(c,l,v,d)=>`<div class="dx-t ${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
- o+=`<div class="dx-sec">Numbers <span class="xs mut" style="font-weight:400">${h(ovLabel(a,b))}</span></div><div class="dx-tiles">${T('b1','Classes held',`${ag.held}<span style="font-size:15px;opacity:.8"> / ${ag.planned}</span>`,`${ag.notheld} cancelled · ${ag.pending} not recorded`)}${T('b2','Attendance',pf(ag.rate),`${ag.P} present of ${ag.den}`)}${T('b3','Misses',ag.A+ag.S+ag.I+ag.L+ag.N,`${ag.A} absent · ${ag.S} sick · ${ag.L} leave · ${ag.N} no-show`)}${T('b5','Lesson plans',pf(pct(ag.lp,ag.held)),`${ag.lp} of ${ag.held} held`)}${T('b4','Cancelled',ag.notheld,'classes not held')}${T('b6','Observations',obs.length,obs.length?'recorded':'none recorded')}</div>`;
- // needs attention
- const N=(c,n,t,sub,go)=>`<button class="dx-n ${n?'':'z'}" style="--c:${c}" data-ovn="${go}"><b class="n">${n}</b><span><div class="t">${t}</div><div class="s">${sub}</div></span></button>`;
+ const X=(k,l,v,sub,col)=>`<div class="ov-lv ${ui.ovx===k?'on':''}" data-ovx="${k}"><div class="xs mut">${l}</div><b style="color:${col||'var(--navy)'}">${v}</b>${sub?`<span class="xs mut"> ${sub}</span>`:''}</div>`;
+ o+=`<div class="dx-sec">Today, live <span class="xs mut" style="font-weight:400">tap a number to see which classes</span></div><div class="card" style="padding:12px 14px"><div class="ov-lvs">
+  ${X('live:cls','Classes',tod.length,`${tHeld} held · ${tCx} cancelled`)}${X('live:att','Attendance submitted',tSub,`of ${tod.length-tCx}`)}${X('live:lp','Lesson plans',tLp,`of ${tod.length-tCx}`)}${X('live:staff','Staff late / not in',staffLate,'',staffLate?'#D93A4B':'')}</div></div>`;
+ if(ui.ovx.startsWith('live:'))o+=ovDetail(ui.ovx,ui.ovx==='live:staff'?[]:tod,TODAY,TODAY);
+ const T=(c,k,l,v,d)=>`<div class="dx-t ${c} ov-tl ${ui.ovx===k?'on':''}" data-ovx="${k}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
+ o+=`<div class="dx-sec">Numbers <span class="xs mut" style="font-weight:400">${h(ovLabel(a,b))} · tap to see the classes</span></div><div class="dx-tiles">${T('b1','num:held','Classes held',`${ag.held}<span style="font-size:15px;opacity:.8"> / ${ag.planned}</span>`,`${ag.cx} cancelled · ${ag.pend} not recorded`)}${T('b2','num:att','Attendance',pf(ag.rate),`${ag.P} present of ${ag.den}`)}${T('b3','num:miss','Misses',ag.miss,'tap for names')}${T('b5','num:lp','Lesson plans',pf(pct(ag.lp,ag.held)),`${ag.lp} of ${ag.held} held`)}${T('b4','num:cx','Cancelled',ag.cx,'classes not held')}${T('b6','num:obs','Observations',ag.obs,ag.obs?'tap to read':'none recorded')}</div>`;
+ if(ui.ovx.startsWith('num:'))o+=ovDetail(ui.ovx,LN,a,b);
+ const N=(c,n,t,k)=>`<button class="dx-n ${n?'':'z'} ${ui.ovx===k?'on':''}" style="--c:${c}" data-ovx="${k}"><b class="n">${n}</b><span><div class="t">${t}</div><div class="s">tap to see who</div></span></button>`;
  o+=`<div class="dx-sec">Needs attention today <span class="xs mut" style="font-weight:400">whole school</span></div><div class="dx-need">
-  ${N('#D93A4B',P.att.length,'Attendance not submitted','tap to see who','need_att')}
-  ${N('#572686',P.lp.length,'Lesson plans missing','tap to see who','need_lp')}
-  ${N('#2B9BD6',(P.acad||[]).length,'Academy not submitted','tap to see who','need_acad')}
-  ${N('#EFA11D',staffLate,'Staff late or not in','check-in today','staff')}
-  ${N('#E91D69',D.openC.length,'Open concerns','parent feedback','feedback')}</div>`;
- // children who need attention (highlighted)
+  ${N('#D93A4B',P.att.length,'Attendance not submitted','need:att')}${N('#572686',P.lp.length,'Lesson plans missing','need:lp')}${N('#2B9BD6',(P.acad||[]).length,'Academy not submitted','need:acad')}${N('#EFA11D',staffLate,'Staff late or not in','live:staff')}
+  <button class="dx-n ${D.openC.length?'':'z'}" style="--c:#E91D69" data-ovn="feedback"><b class="n">${D.openC.length}</b><span><div class="t">Open concerns</div><div class="s">parent feedback</div></span></button></div>`;
+ if(ui.ovx.startsWith('need:'))o+=ovNeed(ui.ovx.slice(5),P);else if(ui.ovx==='live:staff')o+=ovDetail('live:staff',[],TODAY,TODAY);
  o+=`<div class="ov-kids"><div class="dx-sec" style="margin-top:0">Children who need attention <span class="xs mut" style="font-weight:400">${D.att.length} · attendance below 60%</span></div>${D.att.length?`<div class="card">${ctlPchips(D.att,16)}</div>`:'<div class="card"><span class="sm mut">No child below 60% in this period.</span></div>'}</div>`;
- // breakdown
- const by=ui.ovby;const grp={};const add=(k,s)=>{(grp[k]=grp[k]||[]).push(s)};
-  nb.forEach(s=>{if(by==='act')add(s.lane,s);else if(by==='cls')[...new Set((s.targets||[]).map(t=>String(secClass(t))))].forEach(c=>add(c,s));else add(cn15(s),s)});
+ const by=ui.ovby;const grp={};const add=(k,sl)=>{(grp[k]=grp[k]||[]).push(sl)};
+ LN.forEach(sl=>{const s=sl.s;if(by==='act')add(s.lane,sl);else if(by==='cls')[...new Set((s.targets||[]).map(t=>String(secClass(t))))].forEach(c=>add(c,sl));else(sl.coaches.length?sl.coaches:['No coach assigned']).forEach(c=>add(c,sl))});
  let keys=Object.keys(grp);if(by==='cls')keys.sort(clsNum);else if(by==='act')keys.sort((x,y)=>LANES.findIndex(l=>l.id===x)-LANES.findIndex(l=>l.id===y));else keys.sort();
  const lab=k=>by==='act'?((LANE[k]||{}).name||k):by==='cls'?(/^\d+$/.test(k)?'Class '+k:k):k;
  const hl=k=>ui.ovr===k?'background:#EEF2FA;':'';
- o+=`<div class="dx-sec">Breakdown</div><div class="chips mb">${[['act','By activity'],['cls','By class'],['coach','By coach']].map(([k,l])=>chip(by===k,`data-ovby="${k}"`,l,null)).join('')}</div>
- <div class="card" style="padding:4px 0;overflow:auto"><table class="tbl" style="min-width:100%"><thead><tr><th>${by==='act'?'Activity':by==='cls'?'Class':'Coach'}</th><th class="r">Held</th><th class="r" style="${hl('att')}">Attend.</th><th class="r" style="${hl('lp')}">Plans</th><th class="r" style="${hl('obs')}">Obs.</th><th class="r">Feedback</th><th class="r" style="${hl('lrn')}">Learning</th></tr></thead><tbody>${keys.map(k=>{const g=aggregate(grp[k]);let no=0,nl=0;grp[k].forEach(s=>{try{no+=visObs(s).length}catch(e){}try{if(sstate(s)==='held')nl+=expected(s).filter(id=>lrHas(s,id)).length}catch(e){}});
-  return`<tr><td><b>${h(lab(k))}</b></td><td class="r num">${g.held}<span class="xs mut"> / ${g.planned}</span></td><td class="r num" style="${hl('att')}"><span class="pill ${g.rate==null?'grey':g.rate>=85?'ok':g.rate>=60?'amb':'bad'}">${pf(g.rate)}</span></td><td class="r num" style="${hl('lp')}"><span class="pill ${!g.held?'grey':pct(g.lp,g.held)>=85?'ok':pct(g.lp,g.held)>=60?'amb':'bad'}">${pf(pct(g.lp,g.held))}</span></td><td class="r num" style="${hl('obs')}">${no}</td><td class="r num">${ovFeedback(by,k,a,b)}</td><td class="r num" style="${hl('lrn')}">${nl}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No classes in this period.</td></tr>'}</tbody></table></div>`;
+ const pp=(n,t)=>`<span class="pill ${!t?'grey':pct(n,t)>=85?'ok':pct(n,t)>=60?'amb':'bad'}">${pf(pct(n,t))}</span>`;
+ o+=`<div class="dx-sec">Breakdown <span class="xs mut" style="font-weight:400">tap a row to see class and coach names</span></div><div class="chips mb">${[['act','By activity'],['cls','By class'],['coach','By coach']].map(([k,l])=>chip(by===k,`data-ovby="${k}"`,l,null)).join('')}</div>
+ <div class="card" style="padding:4px 0;overflow:auto"><table class="tbl" style="min-width:100%"><thead><tr><th>${by==='act'?'Activity':by==='cls'?'Class':'Coach'}</th><th class="r">Held</th><th class="r" style="${hl('att')}">Attend.</th><th class="r" style="${hl('lp')}">Plans</th><th class="r" style="${hl('obs')}">Obs.</th><th class="r">Feedback</th><th class="r" style="${hl('lrn')}">Learning</th></tr></thead><tbody>${keys.map(k=>{const g=ovAgg(grp[k]);const op=ui.ovx==='brk:'+k;
+  return`<tr class="ov-br ${op?'on':''}" data-ovx="brk:${h(k)}"><td><b>${op?'▾ ':'▸ '}${h(lab(k))}</b></td><td class="r num">${g.held}<span class="xs mut"> / ${g.planned}</span></td><td class="r num" style="${hl('att')}"><span class="pill ${g.rate==null?'grey':g.rate>=85?'ok':g.rate>=60?'amb':'bad'}">${pf(g.rate)}</span></td><td class="r num" style="${hl('lp')}">${pp(g.lp,g.held)}</td><td class="r num" style="${hl('obs')}">${g.obs}</td><td class="r num">${ovFeedback(by,k,a,b)}</td><td class="r num" style="${hl('lrn')}">${pp(g.lrn,g.held)}</td></tr>${op?`<tr class="ov-bx"><td colspan="7">${ovBrk(grp[k],by)}</td></tr>`:''}`}).join('')}</tbody></table></div>`;
  o+=`<div class="dx-sec">Quick open</div><div class="dx-q"><a href="#classes">Class</a><a href="#timetable">Timetable</a><a href="#staff">Staff Check-in</a><a href="#feedback">Feedback</a><a href="#lists">Best performers</a><a href="#observations">Observations</a></div>`;
  return o}
+const ovTog=(arr,v)=>{const i=arr.indexOf(v);if(i<0)arr.push(v);else arr.splice(i,1)};
 document.addEventListener('click',e=>{
  if(ui.route!=='overview')return;const q=s=>e.target.closest&&e.target.closest(s);let t;
  const go=()=>{e.preventDefault();e.stopImmediatePropagation()};
- if(t=q('[data-ovp]')){go();ui.ovp=t.dataset.ovp;if(ui.ovp==='cal'&&!ui.ovd)ui.ovd=TODAY;ui.ovall=0;render();return}
- if(t=q('[data-ovr]')){go();ui.ovr=t.dataset.ovr;render();return}
- if(t=q('[data-ovl]')){go();const[g,k]=t.dataset.ovl.split('|');if(ui.ovg===g&&ui.ovl===k&&k){ui.ovg='act';ui.ovl='';ui.ova=''}else{ui.ovg=g;ui.ovl=k;ui.ova=''}ui.ovall=0;render();return}
+ if(t=q('[data-ovp]')){go();ui.ovp=t.dataset.ovp;ui.ovall=0;ui.ovx='';render();return}
+ if(t=q('[data-ovcal]')){go();ui.ovp='cal';if(!(ui.ovds||[]).length)ui.ovds=[TODAY];ui.ovcal=1;ui.ovcm=(ui.ovds[0]||TODAY).slice(0,7);ui.ovx='';render();return}
+ if(t=q('[data-ovday]')){go();ui.ovds=ui.ovds||[];ovTog(ui.ovds,t.dataset.ovday);ui.ovds.sort();render();return}
+ if(t=q('[data-ovcm]')){go();if(!t.disabled){ui.ovcm=t.dataset.ovcm;render()}return}
+ if(t=q('[data-ovcclr]')){go();ui.ovds=[];render();return}
+ if(t=q('[data-ovcdone]')){go();ui.ovcal=0;ui.ovall=0;if(!(ui.ovds||[]).length)ui.ovds=[TODAY];render();return}
+ if(t=q('[data-ovr]')){go();ui.ovr=ui.ovr===t.dataset.ovr?'':t.dataset.ovr;ui.ovlp='filed';render();return}
+ if(t=q('[data-ovl]')){go();const[g,k]=t.dataset.ovl.split('|');ui.ovall=0;
+  if(g==='act'){ui.ovg='act';ui.ovacs=[];if(!k){ui.ovls=[];ui.ovas=[]}else{ovTog(ui.ovls,k);const ok=new Set();ui.ovls.forEach(l=>((LANE[l]||{}).acts||[]).forEach(a=>ok.add(a)));ui.ovas=ui.ovas.filter(a=>ok.has(a))}}
+  else{ui.ovg='acad';if(!k)ui.ovacs=[];else ovTog(ui.ovacs,k)}
+  render();return}
  if(t=q('[data-ovlp]')){go();ui.ovlp=t.dataset.ovlp;render();return}
- if(t=q('[data-ova]')){go();ui.ova=t.dataset.ova;ui.ovall=0;render();return}
+ if(t=q('[data-ova]')){go();const v=t.dataset.ova;if(!v)ui.ovas=[];else ovTog(ui.ovas,v);ui.ovall=0;render();return}
  if(t=q('[data-ovmore]')){go();ui.ovall=1;render();return}
- if(t=q('[data-ovby]')){go();ui.ovby=t.dataset.ovby;render();return}
- if((t=q('[data-ovc]'))&&!q('[data-ovlp]')){go();const id=t.dataset.ovc;if(!S.sessions[id])return;openSession(id);ui.stab=(OV_REP.find(x=>x[0]===ui.ovr)||OV_REP[0])[2];if(ui.ova)ui.af=ui.ova;renderDrawer(true);return}
+ if(t=q('[data-ovby]')){go();ui.ovby=t.dataset.ovby;ui.ovx='';render();return}
+ if(t=q('[data-ovx]')){go();const v=t.dataset.ovx;ui.ovx=(ui.ovx===v)?'':v;render();return}
+ if((t=q('[data-ovc]'))&&!q('[data-ovlp]')){go();const id=t.dataset.ovc;if(!S.sessions[id])return;openSession(id);ui.stab=(OV_REP.find(x=>x[0]===ui.ovr)||OV_REP[0])[2];if(ui.ovg==='act'&&ui.ovas.length===1)ui.af=ui.ovas[0];renderDrawer(true);return}
  if(t=q('[data-ovac]')){go();const[d,sl,op]=t.dataset.ovac.split('|');ui.date=d;ui.acT='mark';ui.acS=sl;ui.acO=op;location.hash='#academy';render();return}
- if(t=q('[data-ovn]')){go();const g=t.dataset.ovn;if(g==='staff'||g==='feedback'){location.hash='#'+g;return}ui.dneed=g;ui.dtab='need';location.hash='#dashboard';render();return}
+ if(t=q('[data-ovn]')){go();const g=t.dataset.ovn;location.hash='#'+g;return}
 },true);
-document.addEventListener('click',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.ovdate){try{t.showPicker()}catch(x){}}},true);
 document.addEventListener('change',e=>{
- const t=e.target;if(t&&t.dataset&&t.dataset.ovco!==undefined){e.stopImmediatePropagation();ui.ovco=t.value;ui.ovall=0;render();return}
- if(t&&t.dataset&&t.dataset.ovdate){e.stopImmediatePropagation();ui.ovd=t.value||TODAY;ui.ovp='cal';ui.ovall=0;render()}
+ const t=e.target;if(t&&t.dataset&&t.dataset.ovco!==undefined){e.stopImmediatePropagation();ui.ovco=t.value;if(ui.ovco){ui.ovg='act';ui.ovacs=[]}ui.ovall=0;ui.ovx='';render()}
 },true);
 (function(){const st=document.createElement('style');st.textContent=`
 .ov-top{display:grid;grid-template-columns:repeat(4,1fr);gap:0;background:#14233F;border-radius:12px;padding:4px;margin-bottom:12px}
-.ov-top button{border:0;background:transparent;color:#cfd8ec;font:inherit;font-weight:700;padding:10px 4px;border-radius:9px;cursor:pointer}
+.ov-top button{border:0;background:transparent;color:#cfd8ec;font:inherit;font-weight:700;padding:10px 4px;border-radius:9px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-top button.on{background:#fff;color:#14233F}
 .ov-white{background:#fff;padding:16px 16px 12px}.ov-white h2{margin:0;font-size:22px;color:var(--navy)}.ov-white .sub{color:var(--mut);font-size:13px;margin:2px 0 12px}
 .ov-steps{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 @media(min-width:700px){.ov-steps{grid-template-columns:repeat(4,1fr)}}
-.ov-steps button{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 10px;font:inherit;font-weight:700;color:var(--navy);cursor:pointer;text-align:left}
-.ov-steps button .sn{width:22px;height:22px;border-radius:50%;background:#E9EEF8;display:grid;place-items:center;font-size:12px}
-.ov-steps button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.ov-steps button.on .sn{background:#fff;color:var(--navy)}
-.ov-pick .chips{flex-wrap:wrap!important;overflow:visible!important;white-space:normal}.ov-pick .row{flex-direction:column;align-items:stretch!important;gap:4px!important}.ov-pick .ov-h{padding-top:0}.ovcal{position:relative;display:grid;place-items:center;color:#cfd8ec;font-weight:700;padding:10px 4px;border-radius:9px;cursor:pointer;overflow:hidden;white-space:nowrap}.ovcal.on{background:#fff;color:#14233F}.ovcal input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.ov-r{border-bottom:1px solid var(--line);padding:10px 2px;cursor:pointer}.ov-rh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ov-rh .ov-t{color:var(--navy);font-weight:700;font-size:13px}
-.ov-cc{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px}.ov-cc>div{display:flex;flex-direction:column}.ov-cc b{font-size:14px;color:var(--navy)}.ov-rt{grid-column:1/3}
-.ov-body{margin-top:8px;background:#F6F8FC;border-radius:10px;padding:8px 10px}.ov-pt{font-weight:800;color:var(--navy);margin-bottom:4px}
-.ov-kv{display:grid;grid-template-columns:110px 1fr;gap:8px;font-size:13px;padding:2px 0}.ov-kv span{color:var(--mut)}.ov-kv b{font-weight:600;color:#25324d}
+.ov-steps button{display:flex;align-items:center;gap:8px;border:2px solid var(--bc);background:#fff;border-radius:12px;padding:10px 10px;font:inherit;font-weight:700;color:var(--bc);cursor:pointer;text-align:left}
+.ov-steps button .sn{width:22px;height:22px;border-radius:50%;background:var(--bc);color:#fff;display:grid;place-items:center;font-size:12px}
+.ov-steps button.on{background:var(--bc);color:#fff}.ov-steps button.on .sn{background:#fff;color:var(--bc)}
+.ov-pick .chips{flex-wrap:wrap!important;overflow:visible!important;white-space:normal}.ov-pick .row{flex-direction:column;align-items:stretch!important;gap:4px!important}.ov-pick .ov-h{padding-top:0}
 .ov-pick{margin-top:12px}.ov-h{min-width:74px;font-size:15px;color:var(--navy);padding-top:6px}.ov-h.sub2{font-weight:600;color:var(--mut);font-size:13px}
-.ov-c{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:10px 2px;font:inherit;cursor:pointer}
-.ov-c .ov-t{color:var(--navy);font-weight:700;font-size:13px}.ov-c .ov-s{grid-column:2;font-size:12px;color:var(--mut)}.ov-c .pill{grid-row:1/3;grid-column:3}
+.ov-list{border-top:4px solid var(--rc)}
+.ov-r{border-bottom:1px solid var(--line);border-left:4px solid var(--rc,#14233F);padding:10px 8px;margin:6px 0;cursor:pointer;background:#fff;border-radius:6px}.ov-r.nr{cursor:default}
+.ov-rh{display:flex;justify-content:space-between;align-items:center;gap:8px}.ov-rh .ov-t{color:var(--rc,var(--navy));font-weight:800;font-size:13px}
+.ov-cc{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px}.ov-cc>div{display:flex;flex-direction:column}.ov-cc b{font-size:14px;color:var(--navy)}.ov-rt{grid-column:1/3;flex-direction:row!important;align-items:center;gap:6px;flex-wrap:wrap}
+.ov-body{margin-top:8px;background:color-mix(in srgb,var(--rc,#14233F) 7%,#fff);border-radius:10px;padding:8px 10px}
+.ov-pt{font-weight:800;color:var(--rc);margin:2px 0 6px;font-size:15px}.ov-cb{padding:6px 0;border-bottom:1px dashed #d8dde9}.ov-cb:last-child{border:0}.ov-cb>b{color:var(--navy)}
+.ov-fg{display:grid;grid-template-columns:1fr;gap:6px}@media(min-width:640px){.ov-fg{grid-template-columns:1fr 1fr}}
+.ov-f{background:#fff;border-radius:8px;border-left:3px solid var(--rc);padding:5px 8px}.ov-f i{display:block;font-style:normal;font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:800;color:var(--rc)}.ov-f p{margin:2px 0 0;font-size:13.5px;color:#25324d}
+.ov-pl{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;margin-bottom:6px}
+.ov-sub{font-size:12px;font-weight:800;color:var(--rc);margin:8px 0 2px}.ov-kid{font-size:13px;padding:2px 0}
+.tag.g{background:#E3F6EC;color:#157347}.tag.r{background:#FDE7EA;color:#B3261E}
 .ov-d{font-weight:800;color:var(--navy);font-size:13px;padding:10px 2px 2px}
-.ov-kids .card{border:2px solid #D93A4B;background:#FFF5F6}.ov-kids .dx-sec{color:#B3261E}`;document.head.appendChild(st)})();
+.ov-kids .card{border:2px solid #D93A4B;background:#FFF5F6}.ov-kids .dx-sec{color:#B3261E}
+.ov-lvs{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}.ov-lv{cursor:pointer;padding:8px 10px;border-radius:10px;border:2px solid transparent;flex:1 1 40%}.ov-lv b{font-size:20px}.ov-lv.on{border-color:var(--navy);background:#F1F5FB}
+.ov-tl{cursor:pointer}.ov-tl.on{outline:3px solid var(--navy)}.dx-n.on{outline:3px solid var(--navy)}
+.ov-det{border-top:4px solid var(--rc);margin-top:10px}.ov-dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ov-dh b{color:var(--rc);font-size:16px}
+.ov-ds{display:flex;justify-content:space-between;background:var(--c);color:#fff;border-radius:8px;padding:6px 10px;margin:10px 0 4px;font-size:13px}
+.ov-br{cursor:pointer}.ov-br.on{background:#EEF2FA}.ov-bx>td{background:#F8FAFD;padding:6px!important}.ov-sub-t th{font-size:11px}
+.ov-modal{position:fixed;inset:0;z-index:300;display:grid;place-items:center}.ov-mb{position:absolute;inset:0;background:rgba(10,20,40,.55)}
+.ov-mc{position:relative;background:#fff;border-radius:16px;padding:14px;width:min(340px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.ov-mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ov-mh button{border:0;background:#EEF2FA;border-radius:8px;width:36px;height:34px;font-size:20px;cursor:pointer}.ov-mh button:disabled{opacity:.3}
+.ov-wk,.ov-gr{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.ov-wk span{font-size:11px;color:var(--mut);font-weight:700}
+.ov-gr button{border:0;background:#F3F5FA;border-radius:8px;height:38px;font:inherit;font-weight:700;color:var(--navy);cursor:pointer}.ov-gr button.on{background:#14233F;color:#fff}.ov-gr button.td{outline:2px solid #2B9BD6}.ov-gr button:disabled{opacity:.25}`;document.head.appendChild(st)})();
 /* ===== end block OV ===== */
 
 hubStart();
