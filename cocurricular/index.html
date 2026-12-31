@@ -10627,8 +10627,8 @@ function ovPlans(sl){const s=sl.s;const lx=s.lpx||{};const own=ovStrip(s.coach||
  cs.forEach(c=>{let l=lx[ovStrip(c)];if(!ovHasLp(l)&&ovStrip(c)===own&&ovHasLp(s.lp))l=s.lp;if(!ovHasLp(l)&&cs.length===1&&!Object.keys(lx).some(k=>ovHasLp(lx[k]))&&ovHasLp(s.lp))l=s.lp;out.push({c,l:ovHasLp(l)?l:null})});
  return out}
 function ovLpOK(sl){return ovPlans(sl).some(x=>x.l)}
-function ovAtt(sl){const s=sl.s;if(sstate(s)!=='held')return null;const t={P:0,miss:0,U:0,tot:0,names:[],by:[]};
- sl.ids.forEach(id=>{const m=effMark(s,id);t.tot++;if(m&&!m.auto&&m.by&&!t.by.includes(m.by))t.by.push(m.by);if(!m)t.U++;else if(m.st==='P')t.P++;else if(m.st!=='D'){t.miss++;t.names.push(((stu(id)||{}).n||'?')+' ('+m.st+')')}});
+function ovAtt(sl){const s=sl.s;if(sstate(s)!=='held')return null;const t={P:0,miss:0,U:0,tot:0,names:[],by:[],un:[]};
+ sl.ids.forEach(id=>{const m=effMark(s,id);t.tot++;if(m&&!m.auto&&m.by&&!t.by.includes(m.by))t.by.push(m.by);if(!m){t.U++;t.un.push(((stu(id)||{}).n||'?'))}else if(m.st==='P')t.P++;else if(m.st!=='D'){t.miss++;t.names.push(((stu(id)||{}).n||'?')+' ('+m.st+')')}});
  t.den=t.P+t.miss;t.rate=t.den?t.P*100/t.den:null;return t}
 function ovObs(sl){let L=[];try{L=visObs(sl.s)}catch(e){}
  return L.filter(o=>{if(sl.acts&&o.act&&!sl.acts.includes(o.act))return false;if(ui.ovco&&o.coach&&o.coach!==ui.ovco)return false;return true})}
@@ -10661,7 +10661,7 @@ function ovObsHtml(o,s){
 function ovRow(sl,body,right,cls){
  const s=sl.s,lane=LANE[s.lane];const an=ovActNames(sl);
  return`<div class="ov-r ${cls||''}" data-ovc="${h(s.id||'')}"><div class="ov-rh"><span class="ov-t num">${h(fds(s.date))} · ${tr(s.start,s.end)}</span>${sessPill(s)}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(targetLabel(s.targets))}</b> <span class="xs mut">${h(lane.name)}${an?' · '+h(an):''}</span></div><div><span class="xs mut">Coach</span><b>${h(sl.coaches.join(', ')||s.coach||'No coach')}</b></div>${right?`<div class="ov-rt">${right}</div>`:''}</div>${body?`<div class="ov-body">${body}</div>`:''}</div>`}
-function ovAttRight(sl){const t=ovAtt(sl);if(!t)return'';return`<span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span> <span class="xs mut">Present</span> <b>${t.P} / ${t.den}</b>${t.U?` <span class="xs mut">${t.U} unmarked</span>`:''}${t.by.length?` <span class="xs" style="color:${OVC.att}">· marked by <b>${h(t.by.slice(0,2).join(', '))}</b></span>`:''}`}
+function ovAttRight(sl){const t=ovAtt(sl);if(!t)return'';return`<span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span> <span class="xs mut">Present</span> <b>${t.P} / ${t.den}</b>${t.U?` <span class="xs" style="color:#B7791F"><b>${t.U} not marked:</b> ${h(t.un.slice(0,4).join(', '))}${t.un.length>4?' +'+(t.un.length-4):''}</span>`:''}${t.miss?` <span class="xs" style="color:#B3261E"><b>Absent:</b> ${h(t.names.slice(0,4).join(', '))}${t.names.length>4?' +'+(t.names.length-4):''}</span>`:''}${t.by.length?` <span class="xs" style="color:${OVC.att}">· marked by <b>${h(t.by.slice(0,2).join(', '))}</b></span>`:''}`}
 function ovRows(rows,a,b,lim){
  let last='';const multi=a!==b;
  return rows.slice(0,lim).map(x=>{let hd='';if(multi&&x.sl.s.date!==last){last=x.sl.s.date;hd=`<div class="ov-d">${h(fd(x.sl.s.date))}</div>`}return hd+ovRow(x.sl,x.body,x.right,x.cls)}).join('')}
@@ -10704,7 +10704,7 @@ function ovGroup(rows,rep,L){
   if(miss){sum=`<span class="pill bad">${rs.length} missing</span>`;body=`<div class="ov-chs">${rs.map(r=>`<span class="pill bad" data-ovc="${h(r.sl.s.id)}" style="cursor:pointer">${ds(r)}</span>`).join('')}</div>`}
   else if(rep==='att'){
    let P=0,den=0;const tr_=rs.map(r=>{const t=ovAtt(r.sl);if(!t)return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td colspan="4">${sessPill(r.sl.s)}</td></tr>`;P+=t.P;den+=t.den;
-    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td class="num">${t.P}/${t.den}</td><td><span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span></td><td>${h(r.sl.coaches.join(', '))}</td><td class="xs">${t.miss?h(short(t.names.slice(0,3).join(', '),60))+(t.names.length>3?' +'+(t.names.length-3):''):'–'}${t.U?` <span class="pill amb">${t.U} unmarked</span>`:''}</td></tr>`}).join('');
+    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td class="num">${t.P}/${t.den}</td><td><span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span></td><td>${h(r.sl.coaches.join(', '))}</td><td class="xs">${t.miss?h(short(t.names.slice(0,3).join(', '),60))+(t.names.length>3?' +'+(t.names.length-3):''):'–'}${t.U?` <span class="pill amb">${t.U} not marked</span> <span class="xs">${h(short(t.un.slice(0,3).join(', '),50))}${t.un.length>3?' +'+(t.un.length-3):''}</span>`:''}</td></tr>`}).join('');
    sum=`<span class="pill ${!den?'grey':P*100/den>=85?'ok':P*100/den>=60?'amb':'bad'}">${den?Math.round(P*100/den)+'%':'–'}</span> <span class="xs">${rs.length} classes</span>`;
    body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Present</th><th>%</th><th>Coach</th><th>Not present</th></tr></thead><tbody>${tr_}</tbody></table></div>`}
   else if(rep==='lp'){
