@@ -10679,9 +10679,51 @@ function ovList(L,a,b){
  else{const O=[];L.forEach(sl=>ovObs(sl).forEach(o=>O.push({sl,o})));O.sort((x,y)=>String(y.o.ts||'').localeCompare(String(x.o.ts||'')));
   const src={};O.forEach(x=>{const k=x.o.by||'Unknown';src[k]=(src[k]||0)+1});
   extra=`<div class="ov-pl mb"><span><b>${O.length}</b> observation${O.length===1?'':'s'}</span>${Object.entries(src).map(([k,v])=>`<span class="pill grey">${h(k)} ${v}</span>`).join('')}</div>`;
-  rows=O.map(x=>({sl:x.sl,body:ovObsHtml(x.o,x.sl.s),right:''}))}
+  rows=O.map(x=>({sl:x.sl,o:x.o,body:ovObsHtml(x.o,x.sl.s),right:''}))}
+ const grouped=(ui.ovp==='week'||ui.ovp==='month')&&rep;
  const lim=ui.ovall?400:60;
+ if(grouped)return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">class-wise · ${rows.length} ${rep==='obs'?'observations':'classes'} · tap a row to open</span></div>${extra}${ovGroup(rows,rep,L)}`;
  return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">${rows.length} ${rep==='obs'?'observations':'classes'} · tap to open</span></div>${extra}<div class="card ov-list" style="--rc:${OVC[rep||'cls']};padding:4px 12px">${ovRows(rows,a,b,lim)||'<div class="empty">Nothing in this period.</div>'}${rows.length>lim?`<button class="btn sm" data-ovmore="1" style="margin:8px 0">Show all ${rows.length}</button>`:''}</div>`}
+
+function ovGroup(rows,rep,L){
+ const miss=(rep==='lp'||rep==='lrn')&&ui.ovlp==='miss';const color=OVC[rep];
+ const kf=sl=>targetLabel(sl.s.targets)+'|'+sl.s.lane;
+ const G={};rows.forEach(r=>{(G[kf(r.sl)]=G[kf(r.sl)]||[]).push(r)});
+ const tot={};L.forEach(sl=>{if(sstate(sl.s)==='held')tot[kf(sl)]=(tot[kf(sl)]||0)+1});
+ const keys=Object.keys(G).sort((x,y)=>x.split('|')[0].localeCompare(y.split('|')[0],undefined,{numeric:true})||x.localeCompare(y));
+ const nrm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]/g,' ').replace(/\s+/g,' ').trim();
+ const short=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n)+'…':t};
+ const ds=r=>h(fds(r.sl.s.date));
+ if(!keys.length)return'<div class="card"><div class="empty">Nothing in this period.</div></div>';
+ return keys.map(k=>{
+  const rs=G[k].slice().sort((x,y)=>x.sl.s.date.localeCompare(y.sl.s.date)||x.sl.s.start.localeCompare(y.sl.s.start));
+  const[cl,ln]=k.split('|');const lane=LANE[ln];const cs=[...new Set(rs.flatMap(r=>r.sl.coaches))];const an=[...new Set(rs.map(r=>ovActNames(r.sl)).filter(Boolean))].join(', ');
+  const hd=(sum)=>`<div class="ov-gh"><div><b>Class ${h(cl)}</b> <span class="xs">${h(lane.name)}${an?' · '+h(an):''}</span><div class="xs mut">${h(cs.join(', ')||'No coach')}</div></div><div class="ov-gs">${sum}</div></div>`;
+  let sum='',body='';
+  if(miss){sum=`<span class="pill bad">${rs.length} missing</span>`;body=`<div class="ov-chs">${rs.map(r=>`<span class="pill bad" data-ovc="${h(r.sl.s.id)}" style="cursor:pointer">${ds(r)}</span>`).join('')}</div>`}
+  else if(rep==='att'){
+   let P=0,den=0;const tr_=rs.map(r=>{const t=ovAtt(r.sl);if(!t)return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td colspan="4">${sessPill(r.sl.s)}</td></tr>`;P+=t.P;den+=t.den;
+    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td class="num">${t.P}/${t.den}</td><td><span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span></td><td>${h(r.sl.coaches.join(', '))}</td><td class="xs">${t.miss?h(short(t.names.slice(0,3).join(', '),60))+(t.names.length>3?' +'+(t.names.length-3):''):'–'}${t.U?` <span class="pill amb">${t.U} unmarked</span>`:''}</td></tr>`}).join('');
+   sum=`<span class="pill ${!den?'grey':P*100/den>=85?'ok':P*100/den>=60?'amb':'bad'}">${den?Math.round(P*100/den)+'%':'–'}</span> <span class="xs">${rs.length} classes</span>`;
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Present</th><th>%</th><th>Coach</th><th>Not present</th></tr></thead><tbody>${tr_}</tbody></table></div>`}
+  else if(rep==='lp'){
+   const F=PLAN[ln]||[['topic','Topic']];const seen={};let rep_=0;
+   const trs=[];rs.forEach(r=>ovPlans(r.sl).forEach(({c,l})=>{if(!l)return;
+    const cells=F.map(([f])=>{const v=(l.plan||{})[f];if(!v||!String(v).trim())return'<td class="xs mut">–</td>';const n=nrm(v);const dup=seen[f+n];seen[f+n]=1;if(dup)rep_++;return`<td class="${dup?'rep':''}">${h(short(v,90))}${dup?'<div class="xs">repeat</div>':''}</td>`}).join('');
+    trs.push(`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td>${h(c||'')}</td><td><b>${h(short(l.title||'',40))}</b></td>${cells}<td>${h(short(l.taught||'',70))}</td></tr>`)}));
+   sum=`<span class="pill ${(tot[k]||0)&&trs.length>=tot[k]?'ok':'amb'}">${trs.length} of ${tot[k]||trs.length} held</span>${rep_?` <span class="pill amb">${rep_} repeated</span>`:''}`;
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Coach</th><th>Focus</th>${F.map(([f,t])=>`<th>${h(t)}</th>`).join('')}<th>Taught</th></tr></thead><tbody>${trs.join('')}</tbody></table></div>`}
+  else if(rep==='lrn'){
+   const trs=rs.map(r=>{const s=r.sl.s,x=s.lr||{};const kids=r.sl.ids.filter(id=>{try{return lrHas(s,id)}catch(e){return false}});
+    return`<tr data-ovc="${h(s.id)}"><td>${ds(r)}</td><td>${h(r.sl.coaches.join(', '))}</td><td>${ovLv(x.level)||'–'}</td><td>${ovLv(x.disc)||'–'}</td><td>${h(short(x.covered||'',70))}</td><td>${h(short(x.note||'',70))}</td><td class="xs">${kids.length?kids.length+': '+h(short(kids.slice(0,4).map(id=>(stu(id)||{}).n||'').join(', '),60))+(kids.length>4?' +'+(kids.length-4):''):'–'}</td></tr>`}).join('');
+   sum=`<span class="pill ${(tot[k]||0)&&rs.length>=tot[k]?'ok':'amb'}">${rs.length} of ${tot[k]||rs.length} held</span>`;
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Coach</th><th>Learning</th><th>Discipline</th><th>Covered</th><th>Note</th><th>Children</th></tr></thead><tbody>${trs}</tbody></table></div>`}
+  else{
+   const trs=rs.map(r=>{const o=r.o||{};const sc=(()=>{try{return obsScore(o)}catch(e){return null}})();
+    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td><b>${h(o.by||'—')}</b></td><td>${h(o.coach||r.sl.coaches.join(', '))}${o.act&&ACT[o.act]?'<div class="xs">'+h(ACT[o.act].n)+'</div>':''}</td><td>${sc!=null?`<span class="pill ${sc>=4?'ok':sc>=3?'amb':'bad'}">${sc.toFixed(1)}</span>`:'–'}</td><td>${h(short(o.remark||'',110))}${o.action?`<div class="xs"><b>Action:</b> ${h(short(o.action,60))}${o.done?' ✓':''}</div>`:''}</td></tr>`}).join('');
+   sum=`<span class="pill ok">${rs.length} observation${rs.length===1?'':'s'}</span>`;
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Observed by</th><th>Coach</th><th>Score</th><th>Remark</th></tr></thead><tbody>${trs}</tbody></table></div>`}
+  return`<div class="card ov-gc" style="--rc:${color}">${hd(sum)}${body}</div>`}).join('')}
 function ovAcadList(a,b){
  const rows=ovAcadRows(a,b,ui.ovacs);const rep=ui.ovr;const nm=ui.ovacs.length?ui.ovacs.join(' + '):'All academy';
  if(rep==='obs'){
@@ -10849,6 +10891,7 @@ document.addEventListener('change',e=>{
 .ov-det{border-top:4px solid var(--rc);margin-top:10px}.ov-dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.ov-dh b{color:var(--rc);font-size:16px}
 .ov-ds{display:flex;justify-content:space-between;background:var(--c);color:#fff;border-radius:8px;padding:6px 10px;margin:10px 0 4px;font-size:13px}
 .ov-br{cursor:pointer}.ov-br.on{background:#EEF2FA}.ov-bx>td{background:#F8FAFD;padding:6px!important}.ov-sub-t th{font-size:11px}
+.ov-gc{border-top:4px solid var(--rc);padding:8px 10px;margin-top:10px}.ov-gh{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:6px}.ov-gh b{font-size:16px;color:var(--rc)}.ov-gs{text-align:right;white-space:nowrap}.ov-gw{overflow-x:auto}.ov-gt{border-collapse:collapse;width:100%;font-size:12px}.ov-gt th{background:color-mix(in srgb,var(--rc) 10%,#fff);color:var(--rc);text-align:left;padding:4px 6px;font-size:11px;white-space:nowrap}.ov-gt td{padding:5px 6px;border-top:1px solid #E6EAF2;vertical-align:top;min-width:64px}.ov-gt td:first-child,.ov-gt th:first-child{position:sticky;left:0;background:#fff;font-weight:700;white-space:nowrap;min-width:0}.ov-gt th:first-child{background:color-mix(in srgb,var(--rc) 10%,#fff)}.ov-gt tr[data-ovc]{cursor:pointer}.ov-gt td.rep{background:#FFF4D6}.ov-chs{display:flex;flex-wrap:wrap;gap:6px}
 .ov-modal{position:fixed;inset:0;z-index:300;display:grid;place-items:center}.ov-mb{position:absolute;inset:0;background:rgba(10,20,40,.55)}
 .ov-mc{position:relative;background:#fff;border-radius:16px;padding:14px;width:min(340px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .ov-mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ov-mh button{border:0;background:#EEF2FA;border-radius:8px;width:36px;height:34px;font-size:20px;cursor:pointer}.ov-mh button:disabled{opacity:.3}
