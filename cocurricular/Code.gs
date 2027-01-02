@@ -12,7 +12,7 @@
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const FULL_NAMES=["harsh","vaishali","nahida","saurabh","jay","anoop","priyanka","chandan","rahul","nishant","sanjana","diksha","divyanshi","karishma","poonam","sharda","asha","sarita","saba","rashmi","neha","santosh","shubhangi","shally"]; /* these people see and do everything, like the Director */
 const OBS_NAMES=["manmohan","akash"]; /* sports and fitness heads: they see and write observations like the Director team */
-const TOKEN_DAYS=120, CHUNK=40000, MAX_LEN=6000000;
+const TOKEN_DAYS=120, CHUNK=40000, MAX_LEN=16000000; /* was 6000000: the data reached 5.4 MB on 2 Jan 2027 and grows about 100 KB per fully marked day */
 
 function setupCoCurricular(){
   const ss=SpreadsheetApp.getActive();
