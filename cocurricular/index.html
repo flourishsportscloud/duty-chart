@@ -10588,7 +10588,7 @@ grpTime=function(date,g){
 ui.ovcl='';ui.ovp='day';ui.ovds=[];ui.ovcal=0;ui.ovcm='';ui.ovr='rep';ui.ovs='need';ui.ovrt='seg:need';ui.ovav='ses';ui.ovg='act';ui.ovls=[];ui.ovas=[];ui.ovacs=[];ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';ui.ovx='';
 ROUTES.unshift(['overview','Overview','dash','Today, classes and reports']);ROUTES.splice(ROUTES.findIndex(x=>x[0]==='classes'),0,['classplan','Class Plan','users',"Today's classes, attendance, plans, checking and notes"]);
 function viewClassPlan(){window.__cpMode=1;try{return viewOverview()}finally{window.__cpMode=0}}
-const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs'],['chk','Checking','att'],['notes','Notes','att'],['rep','Reports','att'],['fb','Feedback','att'],['test','Tests','att']];
+const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs'],['chk','Checking','att'],['notes','Notes','att'],['rep','Reports','att'],['an','Analytics','att'],['fb','Feedback','att'],['test','Tests','att']];
 const OVC={att:'#2B9BD6',lp:'#572686',lrn:'#1E9E6A',obs:'#E91D69',cls:'#14233F'};
 const ovStrip=c=>String(c||'').replace(/[^A-Za-z0-9 ]/g,'');
 function ovDates(){const d=(ui.ovds||[]).slice().sort();return d.length?d:[TODAY]}
@@ -10813,7 +10813,7 @@ function ovCalHtml(){
  for(let d=1;d<=nd;d++){const ds=m+'-'+String(d).padStart(2,'0');const fut=ds>TODAY;cells+=`<button ${fut?'disabled':''} class="${set.has(ds)?'on':''}${ds===TODAY?' td':''}" data-ovday="${ds}">${d}</button>`}
  const nm=first.toLocaleString('en-GB',{month:'long',year:'numeric'});
  return`<div class="ov-modal"><div class="ov-mb" data-ovcdone="1"></div><div class="ov-mc"><div class="ov-mh"><button data-ovcm="${pv}">‹</button><b>${nm}</b><button data-ovcm="${nx}" ${nx>TODAY.slice(0,7)?'disabled':''}>›</button></div><div class="ov-wk"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="ov-gr">${cells}</div><div class="xs mut" style="margin:6px 0"><div class="row" style="gap:8px;margin:6px 0"><button class="btn sm" data-ovcwm="${m}">Whole ${h(nm)}</button></div><div class="xs mut" style="margin:6px 0">Tap several dates or pick a whole month. ${set.size} selected.</div><div class="row" style="gap:8px"><button class="btn" data-ovcclr="1">Clear</button><button class="btn pri" data-ovcdone="1" style="flex:1">Done</button></div></div></div>`}
-OVC.chk='#0E9AA7';OVC.notes='#8B5E34';OVC.fb='#2B9BD6';OVC.test='#C2410C';
+OVC.chk='#0E9AA7';OVC.notes='#8B5E34';OVC.fb='#2B9BD6';OVC.an='#0B7285';OVC.test='#C2410C';
 /* ---- registers (class view) and image copy ---- */
 function ovAvTog(){return`<div class="chips mb"><button class="chip ${ui.ovav!=='cls'?'on':''}" data-ovav="ses">Session view</button><button class="chip ${ui.ovav==='cls'?'on':''}" data-ovav="cls">Class register</button>${ui.ovav!=='cls'?'<button class="btn sm" data-ovsimg="1" style="margin-left:auto">Copy image</button>':''}</div>`}
 const ovCell=(t,c)=>`<td class="rc ${c||''}">${t}</td>`;
@@ -10949,24 +10949,35 @@ document.addEventListener('click',e=>{
   show()},'image/png')},true);
 
 const OVC_REP='#D97706';OVC.rep=OVC_REP;
-const OV_RTABS=[['seg:need','Pending updates'],['seg:live','Today live'],['seg:nums','Numbers'],['seg:brk','Breakdown'],['seg:kids','Children'],['r2:dayperf','Daily performance'],['r2:health','Work review'],['r2:concern','Children not attending'],['r2:inclass','In class'],['chist','Class history'],['ovw','Charts'],['grade','By grade'],['attn','Regular & attention'],['cancelled','Cancelled'],['lists','Band & teams'],['runrate','Run-rate'],['students','Students'],['coaches','Coaches & lessons'],['obs','Observation insights'],['hist','History'],['reports','Reports'],['cal','Schedule'],['creport','Class report']];
+const OV_AKEYS=['ovw','grade','attn','cancelled','lists','runrate','students','coaches','obs'];
+function ovAnKpis(sess,ag,obs){
+ const os=avg(obs.map(x=>obsScore(x.o)).filter(v=>v!=null));const pend=obs.filter(x=>x.o.action&&!x.o.done).length;const topReason=Object.entries(ag.reasons).sort((x,y)=>y[1]-x[1])[0];
+ return`<div class="kpis">
+  <div class="kpi" style="--c:var(--navy)"><div class="l">Classes held</div><div class="v">${ag.held}<span style="font-size:15px;color:var(--mut)"> / ${ag.planned}</span></div><div class="d">${ag.notheld} cancelled · ${ag.pending} not recorded · ${ag.upcoming} upcoming</div></div>
+  <div class="kpi" style="--c:var(--ok)"><div class="l">Attendance rate</div><div class="v">${pf(ag.rate)}</div><div class="d num">${ag.P} present of ${ag.den} student-classes</div></div>
+  <div class="kpi" style="--c:var(--bad)"><div class="l">Student misses</div><div class="v">${ag.A+ag.S+ag.I+ag.L+ag.N+ag.E}</div><div class="d">${ag.A} absent · ${ag.S} sick · ${ag.I} in class · ${ag.N} no-show${ag.D?' · '+ag.D+' on duty':''}</div></div>
+  <div class="kpi" style="--c:var(--amb)"><div class="l">Classes cancelled</div><div class="v">${ag.notheld}</div><div class="d">${topReason?`Top reason: ${h(topReason[0])} (${topReason[1]})`:'None in this period'}</div></div>
+  <div class="kpi" style="--c:var(--pur)"><div class="l">Lesson plans filed</div><div class="v">${pf(pct(ag.lp,ag.held))}</div><div class="d">${ag.lp} of ${ag.held} held · ${ag.taught} with “what was taught”</div></div>
+  <div class="kpi" style="--c:var(--mag)"><div class="l">Observations</div><div class="v">${obs.length}</div><div class="d">${os!=null?`Average ${os.toFixed(1)} / 5 · `:''}${pend} action${pend===1?'':'s'} pending</div></div></div>`}
+const OV_RTABS=[['seg:need','Pending updates'],['seg:live','Today live'],['seg:nums','Numbers'],['seg:brk','Breakdown'],['seg:kids','Children'],['r2:dayperf','Daily performance'],['r2:health','Work review'],['r2:concern','Children not attending'],['r2:inclass','In class'],['chist','Class history'],['ovw','Overview charts'],['grade','By grade'],['attn','Regular & attention'],['cancelled','Cancelled'],['lists','Band & teams'],['runrate','Run-rate'],['students','Students'],['coaches','Coaches & lessons'],['obs','Observation insights'],['hist','History'],['reports','Reports'],['cal','Schedule'],['creport','Class report']];
 function ovSegHtml(k){const sv={r:ui.ovr,s:ui.ovs};ui.ovr='';ui.ovs=k;window.__ovSeg=1;let x='';try{x=viewOverview()}finally{window.__ovSeg=0;ui.ovr=sv.r;ui.ovs=sv.s}
  const i=[x.indexOf('<div class="dx-sec"'),x.indexOf('<div class="ov-kids"')].filter(v=>v>=0).sort((p,q)=>p-q)[0];return i>=0?x.slice(i):x}
-function ovReports(L,a,b){
- const tabs=OV_RTABS.filter(x=>x[0]!=='obs'||can.observe());
- if(String(ui.ovrt).startsWith('r2:')&&ui.r2&&ui.r2.kind&&ui.r2.kind!==ui.ovrt.slice(3)&&tabs.some(x=>x[0]==='r2:'+ui.r2.kind)&&ui.ovr2sync)ui.ovrt='r2:'+ui.r2.kind;
- if(!tabs.some(x=>x[0]===ui.ovrt))ui.ovrt=tabs[0][0];
- ui.ovr2sync=1;if(ui.ovrt.startsWith('r2:'))ui.r2.kind=ui.ovrt.slice(3);
+function ovReports(L,a,b,mode){
+ const AN=mode==='an',KEY=AN?'ovat':'ovrt';
+ const tabs=OV_RTABS.filter(x=>(x[0]!=='obs'||can.observe())&&(AN?OV_AKEYS.includes(x[0]):!OV_AKEYS.includes(x[0])));if(AN&&!ui.ovat)ui.ovat='ovw';
+ if(String(ui[KEY]).startsWith('r2:')&&ui.r2&&ui.r2.kind&&ui.r2.kind!==ui[KEY].slice(3)&&tabs.some(x=>x[0]==='r2:'+ui.r2.kind)&&ui.ovr2sync)ui[KEY]='r2:'+ui.r2.kind;
+ if(!tabs.some(x=>x[0]===ui[KEY]))ui[KEY]=tabs[0][0];
+ ui.ovr2sync=1;if(ui[KEY].startsWith('r2:'))ui.r2.kind=ui[KEY].slice(3);
  const sess=[...new Set(L.map(sl=>sl.s))];const ag=aggregate(sess);const obs=sess.flatMap(s=>{let v=[];try{v=visObs(s)}catch(e){}return v.map(o=>({s,o}))});
  const sv={dtab:ui.dtab,period:ui.period,date:ui.date};
- ui.dtab=ui.ovrt==='ovw'?'overview':ui.ovrt.startsWith('r2:')?'reports':ui.ovrt;ui.period=ui.ovp==='cal'?'day':ui.ovp;ui.date=ui.ovp==='cal'?ovDates()[0]:TODAY;
+ ui.dtab=ui[KEY]==='ovw'?'overview':ui[KEY].startsWith('r2:')?'reports':ui[KEY];ui.period=ui.ovp==='cal'?'day':ui.ovp;ui.date=ui.ovp==='cal'?ovDates()[0]:TODAY;
  let body='';
  try{
   const F={'seg:need':()=>ovSegHtml('need'),'seg:live':()=>ovSegHtml('live'),'seg:nums':()=>ovSegHtml('nums'),'seg:brk':()=>ovSegHtml('brk'),'seg:kids':()=>ovSegHtml('kids'),'r2:dayperf':()=>viewReports2(),'r2:health':()=>viewReports2(),'r2:concern':()=>viewReports2(),'r2:inclass':()=>viewReports2(),chist:()=>viewHistory(),ovw:()=>dOverview(sess,a,b,ag,obs),grade:()=>dGrade(sess,a,b,ag,obs),attn:()=>ovAttnRep(L,a,b),cancelled:()=>dCancelled(sess,a,b,ag,obs),lists:()=>dLists(sess,a,b,ag,obs),runrate:()=>ovRunRep(),students:()=>dStudents(sess,a,b,ag,obs),coaches:()=>dCoaches(sess,a,b,ag,obs),obs:()=>dObs(sess,a,b,ag,obs),hist:()=>viewHistory(),reports:()=>viewReports(),cal:()=>viewClassCal(),creport:()=>{DCF.on=true;try{return creport()}finally{DCF.on=false}}};
-  body=F[ui.ovrt]();
+  body=F[ui[KEY]]();
  }catch(e){console.error(e);body='<div class="card"><span class="sm mut">This report could not be shown here ('+h(String(e.message||e))+').</span></div>'}
  finally{ui.dtab=sv.dtab;ui.period=sv.period;ui.date=sv.date}
- return`<div class="dx-sec">Reports <span class="xs mut" style="font-weight:400">${h(ovLabel(a,b))}</span></div><div class="ov-rtabs">${tabs.map(([k,l])=>`<button class="${ui.ovrt===k?'on':''}" data-ovrt="${k}">${h(l)}</button>`).join('')}</div><div class="ov-rbody">${body}</div>`}
+ return`${AN?ovAnKpis(sess,ag,obs):''}<div class="dx-sec">${AN?'Analytics':'Reports'} <span class="xs mut" style="font-weight:400">${h(ovLabel(a,b))}</span></div><div class="ov-rtabs">${tabs.map(([k,l])=>`<button class="${ui[KEY]===k?'on':''}" data-${AN?'ovat':'ovrt'}="${k}">${h(l)}</button>`).join('')}</div><div class="ov-rbody">${body}</div>`}
 function ovWho(PP){
  const W={};const add=(k,arr)=>(arr||[]).forEach(x=>{(W[x.w]=W[x.w]||{att:[],lp:[],lrn:[],acad:[]})[k].push(x.t)});
  add('att',PP.att);add('lp',PP.lp);add('lrn',PP.lrn);add('acad',PP.acad);
@@ -11030,6 +11041,7 @@ function viewOverview(){
  if(CPH)o+=CPH;
  if(isRep)return o+ovReports(L,a,b);
  if(isRpt){
+  if(rep==='an')return o+ovReports(L,a,b,'an');
   if(ui.ovg==='acad'&&!ui.ovco)return o+ovAcadList(a,b);
   if(rep==='fb')return o+cpFeedbackHtml(L,a,b);
   if(rep==='test')return o+cpTestsHtml(L,a,b);
@@ -11078,6 +11090,7 @@ document.addEventListener('click',e=>{
  if(t=q('[data-ovcdone]')){go();ui.ovcal=0;ui.ovall=0;if(!(ui.ovds||[]).length)ui.ovds=[TODAY];render();return}
  if(t=q('[data-ovr]')){go();ui.ovr=t.dataset.ovr||'rep';ui.ovlp='filed';ui.ovcl='';ui.ovx='';ui.ovall=0;render();return}
  if(t=q('[data-ovs]')){go();ui.ovs=t.dataset.ovs;ui.ovrt='seg:'+t.dataset.ovs;ui.ovr='rep';ui.ovx='';render();return}
+ if(t=q('[data-ovat]')){go();ui.ovat=t.dataset.ovat;ui.ovx='';render();return}
  if(t=q('[data-ovrt]')){go();ui.ovrt=t.dataset.ovrt;ui.ovx='';if(ui.ovrt.startsWith('r2:'))ui.r2.kind=ui.ovrt.slice(3);render();return}
  if(t=q('[data-ovav]')){go();ui.ovav=t.dataset.ovav;render();return}
  if(t=q('[data-ovl]')){go();const[g,k]=t.dataset.ovl.split('|');ui.ovall=0;
@@ -11141,7 +11154,7 @@ document.addEventListener('change',e=>{
 @media(min-width:900px){.ov-need{grid-template-columns:repeat(6,1fr)!important}}
 .ov-rg td.nm2{min-width:120px}.ov-rg td.nm{width:1%}.ov-rg td.rc,.ov-rg th{text-align:center}.ov-rg td.nm{white-space:nowrap;position:sticky;left:0;background:#fff;font-weight:600;color:var(--navy)}.ov-rg td.rc{padding:4px 5px;min-width:34px;font-weight:700}.ov-rg td.rc.ok{background:#E3F6EC;color:#157347}.ov-rg td.rc.bad{background:#FDE7EA;color:#B3261E}.ov-rg td.rc.amb{background:#FFF4D6;color:#9A6700}.ov-rg td.rc.na{color:#9aa3b5;font-weight:400}.ov-rg th{min-width:46px}
 @media(min-width:700px){.ov-steps button:last-child:nth-child(odd){grid-column:auto}}
-@media(min-width:1000px){.ov-steps{grid-template-columns:repeat(7,1fr)!important}}
+@media(min-width:1000px){.ov-steps{grid-template-columns:repeat(8,1fr)!important}}
 @media(min-width:700px) and (max-width:999px){.ov-steps{grid-template-columns:repeat(4,1fr)!important}}
 .ov-modal{position:fixed;inset:0;z-index:300;display:grid;place-items:center}.ov-mb{position:absolute;inset:0;background:rgba(10,20,40,.55)}
 .ov-mc{position:relative;background:#fff;border-radius:16px;padding:14px;width:min(340px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
