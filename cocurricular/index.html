@@ -11325,8 +11325,11 @@ homeRoute=function(){return'home'};
 .hm-q{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:#fff}
 .hm-bar{height:6px;background:#EEF1F7;border-radius:3px;margin-top:5px}.hm-bar i{display:block;height:6px;border-radius:3px}
 `;document.head.appendChild(st)})();
-function hmWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];ui.ovco=isCoachView()?coachName():'';ui.ovas=[];ui.ovls=[];ui.ovg='act';try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
-function hmScope(){const co=isCoachView()?coachName():'';let ss=sessionsOn(TODAY).filter(x=>x.lane!=='events'&&!NONCC.includes(x.lane));if(co)ss=ss.filter(x=>ovCoachesOf(x).includes(co));return{co,ss}}
+const hmCo=()=>isCoachView()?coachName():(ui.hmco||'');
+function hmRange(){const p=ui.hmp||'day';if(p==='week'){const a=addDays(TODAY,-((pd(TODAY).getDay()+6)%7));return[a,addDays(a,5)]}if(p==='month'){const d=pd(TODAY);const a=TODAY.slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return[a,TODAY.slice(0,8)+String(e).padStart(2,'0')]}return[TODAY,TODAY]}
+const hmPL=()=>({day:'today',week:'this week',month:'this month'})[ui.hmp||'day'];
+function hmWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];ui.ovco=hmCo();ui.ovas=[];ui.ovls=[];ui.ovg='act';try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
+function hmScope(){const co=hmCo();const[ra,rb]=hmRange();let ss=sessionsInRange(ra,rb).filter(x=>x.lane!=='events'&&!NONCC.includes(x.lane));if(co)ss=ss.filter(x=>ovCoachesOf(x).includes(co));return{co,ss}}
 function hmFind(q){q=String(q||'').trim().toLowerCase();if(q.length<2)return'';
  const kids=S.students.filter(x=>String(x.n).toLowerCase().includes(q)).slice(0,6);
  const cos=S.coaches.filter(c=>String(c.name).toLowerCase().includes(q)).slice(0,4);
@@ -11335,28 +11338,28 @@ function hmFind(q){q=String(q||'').trim().toLowerCase();if(q.length<2)return'';
  return r.join('')||'<div class="sm mut" style="padding:4px 2px">Nothing found.</div>'}
 function viewHome(){
  const{co,ss}=hmScope();const now=mins(hhmm());const stt=x=>ovState(x);
- const live=ss.filter(x=>stt(x)!=='notheld');
+ const live=ss.filter(x=>stt(x)!=='notheld');const liveT=live.filter(x=>x.date===TODAY);
  const held=ss.filter(x=>stt(x)==='held').length,cx=ss.filter(x=>stt(x)==='notheld').length;
- const run=live.filter(x=>mins(x.start)<=now&&now<mins(x.end));const nxt=live.filter(x=>mins(x.start)>now).sort((x,y)=>x.start.localeCompare(y.start)).slice(0,3);
+ const run=liveT.filter(x=>mins(x.start)<=now&&now<mins(x.end));const nxt=liveT.filter(x=>mins(x.start)>now).sort((x,y)=>x.start.localeCompare(y.start)).slice(0,3);
  const P=pendData(TODAY);const f=a=>(a||[]).filter(i=>!co||i.w===co).length;
- const noCo=co?0:live.filter(x=>!x.sub&&!ovCoachesOf(x).length).length;
+ const noCo=co?0:liveT.filter(x=>!x.sub&&!ovCoachesOf(x).length).length;
  let obsOpen=0;try{sessionsInRange(addDays(TODAY,-30),TODAY).forEach(x=>{if(co&&!ovCoachesOf(x).includes(co))return;obsOpen+=visObs(x).filter(o=>o.action&&!o.done).length})}catch(e){}
  let fbN=0;try{fbN=co?0:fbOpenCount()}catch(e){}
  const T=(k,n,l,cl)=>`<button class="hm-t ${n?cl:'z'}" data-hm="${k}"><b>${n}</b><span>${l}</span></button>`;
  const nm0=(ui.me&&ui.me.name)?String(ui.me.name).split(' ')[0]:'';const hr=new Date().getHours();
- let o=`<div class="hm-hd"><div><b>${hr<12?'Good morning':hr<17?'Good afternoon':'Good evening'}${nm0&&nm0!=='Director'?', '+h(nm0):''}</b><br><span>${h(fds(TODAY))} · ${ss.length} classes ${co?'for '+h(co):'today'}</span></div></div>
+ let o=`<div class="hm-hd"><div><b>${hr<12?'Good morning':hr<17?'Good afternoon':'Good evening'}${nm0&&nm0!=='Director'?', '+h(nm0):''}</b><br><span>${h(fds(TODAY))} · ${ss.length} classes ${co?'for '+h(co)+' ':''}${hmPL()}</span></div></div>${hmTop()}
  <div class="hm-st"><div style="--c:#1E9E6A"><b>${held}</b><span>held</span></div><div style="--c:#2B9BD6"><b>${run.length}</b><span>running now</span></div><div style="--c:#D93A4B"><b>${cx}</b><span>cancelled</span></div><div style="--c:#98a2b3"><b>${Math.max(0,ss.length-held-cx-run.length)}</b><span>to come</span></div></div>
  <input class="hm-q" id="hmq" type="search" placeholder="Find a child, coach or class" value="${h(ui.hmq||'')}"><div id="hmres" style="margin-top:6px">${hmFind(ui.hmq)}</div>
- <div class="hm-sec">What needs you</div><div class="hm-tiles">${T('att',f(P.att),'Attendance not submitted','bad')}${co?'':T('noco',noCo,'Classes with no coach','bad')}${T('lp',f(P.lp),'Lesson plans missing','amb')}${T('lrn',f(P.lrn),'Learning reports pending','amb')}${T('obs',obsOpen,'Observation actions open','blue')}${co?'':T('fb',fbN,'Parent feedback to follow up','blue')}</div>
- <div class="hm-sec">Now and next</div>`;
+ <div class="hm-sec">What needs you</div><div class="hm-tiles">${T('att',f(P.att),'Attendance not submitted','bad')}${co?'':T('noco',noCo,'Classes with no coach','bad')}${co?'':hmClashTile()}${T('lp',f(P.lp),'Lesson plans missing','amb')}${T('lrn',f(P.lrn),'Learning reports pending','amb')}${T('obs',obsOpen,'Observation actions open','blue')}${co?'':T('fb',fbN,'Parent feedback to follow up','blue')}</div>
+ ${hfHtml(co)}<div class="hm-sec">Now and next</div>`;
  const row=x=>{const c=ovCoachesOf(x);return`<div class="hm-r" data-hm="sess" data-v="${h(x.id)}" style="--c:${LANE[x.lane].color}"><span><b>${tr(x.start,x.end)}</b> · ${h(targetLabel(x.targets))} ${h(actName(x))}</span>${c.length||x.sub?`<small>${h(c.join(', '))}</small>`:'<small style="color:#D93A4B">no coach</small>'}</div>`};
  o+=(run.length||nxt.length)?[...run,...nxt].slice(0,8).map(row).join(''):'<div class="card sm mut">No more classes today.</div>';
  const V=[['act','By activity'],['coach','By coach'],['cls','By class']];const v=ui.hmv||'act';
- o+=`<div class="hm-sec">Today by</div><div class="chips mb">${V.map(([k,l])=>`<button class="chip ${v===k?'on':''}" data-hm="v" data-v="${k}">${l}</button>`).join('')}</div>`;
+ o+=`<div class="hm-sec">Classes ${hmPL()} by</div><div class="chips mb">${V.map(([k,l])=>`<button class="chip ${v===k?'on':''}" data-hm="v" data-v="${k}">${l}</button>`).join('')}</div>`;
  const G={};hmWith(()=>{ss.forEach(x=>{const sl=ovSlice(x);if(!sl)return;const keys=v==='act'?[x.lane]:v==='coach'?(sl.coaches.length?sl.coaches:['No coach']):[String(secClass(x.targets[0]))];keys.forEach(k=>(G[k]=G[k]||[]).push(sl))})});
  const rows=Object.keys(G).sort((a,b)=>v==='cls'?String(a).localeCompare(String(b),undefined,{numeric:true}):G[b].length-G[a].length||String(a).localeCompare(String(b))).map(k=>{const L=G[k];const g=hmWith(()=>ovAgg(L));const lab=v==='act'?LANE[k].name:v==='cls'?(/^\d+$/.test(k)?'Class '+k:k):k;const col=v==='act'?LANE[k].color:'#2B9BD6';
   return`<div class="hm-r" data-hm="g" data-v="${h(k)}" style="--c:${col};display:block"><div style="display:flex;justify-content:space-between"><b>${h(lab)}</b><small>${L.length} classes · ${g.held} held${g.cx?' · '+g.cx+' cancelled':''}${g.rate==null?'':' · '+Math.round(g.rate)+'% present'}</small></div><div class="hm-bar"><i style="width:${L.length?Math.round((g.held+g.cx)*100/L.length):0}%;background:${col}"></i></div></div>`}).join('');
- return o+(rows||'<div class="card sm mut">No classes today.</div>')}
+ return o+(rows||'<div class="card sm mut">No classes in this period.</div>')+hmLinks()}
 document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='hmq'&&ui.route==='home'){ui.hmq=t.value;const r=document.getElementById('hmres');if(r)r.innerHTML=hmFind(ui.hmq)}});
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hm]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();
  const k=t.dataset.hm,v=t.dataset.v;const go=(r,fn)=>{if(fn)fn();ui.route=r;try{location.hash='#'+r}catch(x){}render()};
@@ -11371,6 +11374,68 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
  if(k==='cls')return go('classplan',()=>{ui.ovp='day';ui.ovr='att';ui.ovcl=v;ui.ovco=isCoachView()?coachName():''});
  if(k==='g'){const vv=ui.hmv||'act';return go('classplan',()=>{ui.ovp='day';ui.ovr='att';ui.ovls=vv==='act'?[v]:[];ui.ovas=[];ui.ovg='act';if(vv==='coach'&&!isCoachView())ui.ovco=v==='No coach'?'':v;if(vv==='cls')ui.ovcl=v})}
 },true);
+
+/* ===== HM2: Home becomes the manager's and coach's home (period, coach picker, follow-up cards, links to Reports and Analytics) ===== */
+function hmTop(){
+ const P=[['day','Today'],['week','Week'],['month','Month']];const p=ui.hmp||'day';
+ const sel=isCoachView()?'':`<select data-hmco="1" style="flex:1;min-width:0"><option value="">Everyone (manager view)</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.hmco===n?'selected':''}>${h(n)}</option>`).join('')}</select>`;
+ return`<div class="row" style="gap:8px;margin:-4px 0 10px;flex-wrap:wrap"><div class="chips">${P.map(([k,l])=>`<button class="chip ${p===k?'on':''}" data-hf="p" data-v="${k}">${l}</button>`).join('')}</div>${sel}</div>`}
+function hmClashTile(){let n=0;const sv=ui.date;try{ui.date=TODAY;n=tbDay().filter(x=>tbClash(x).length).length}catch(e){}finally{ui.date=sv}return`<button class="hm-t ${n?'bad':'z'}" data-hf="go" data-v="clash"><b>${n}</b><span>Timetable clashes today</span></button>`}
+function hmLinks(){return`<div class="hm-sec">More</div><div class="hm-tiles"><button class="hm-t z" data-hf="go" data-v="an" style="text-align:left"><b style="font-size:15px">Analytics</b><span>Charts, trends, coaches, students</span></button><button class="hm-t z" data-hf="go" data-v="rep" style="text-align:left"><b style="font-size:15px">Reports</b><span>Registers and day-end reports</span></button><button class="hm-t z" data-hf="go" data-v="cp" style="text-align:left"><b style="font-size:15px">Class Plan</b><span>Fill attendance, plans, checking</span></button><button class="hm-t z" data-hf="go" data-v="tt" style="text-align:left"><b style="font-size:15px">Timetable</b><span>Day Board, change coach or time</span></button></div>`}
+/* follow-up: who has been checked, when, and who is pending, class-wise or coach-wise */
+const HF_TABS=[['chk','Checking'],['notes','Notes'],['diet','Diet chart'],['obs','Observation']];
+const HF_IT={chk:[['bkc','Book'],['book','Notebook'],['asg','Assignment'],['test','Test']],notes:[['notes','Notes given']],diet:[['diet','Diet chart given']]};
+const hfCls=t=>{const c=secClass(t);return typeof c==='number'?String(c):String(t)};
+const hfDone=(v,type)=>!!v&&(type==='given'?true:type==='marks'?v[0]!=='a':(v[0]==='c'||v[0]==='r'));
+const hfFmt=d=>{const x=pd(d);return x.getDate()+' '+MON[x.getMonth()]};
+function hfSess(){if(window.__hfC&&window.__hfC.t===MUT+'|'+STRUCT+'|'+TODAY)return window.__hfC.v;const v=sessionsInRange(addDays(TODAY,-150),TODAY).filter(x=>x.lane!=='events'&&!NONCC.includes(x.lane));window.__hfC={t:MUT+'|'+STRUCT+'|'+TODAY,v};return v}
+function hfCalc(list,cls,k){
+ const it=WORK_ITEMS[k];const type=it.t;let best='';const hit=[];
+ list.forEach(x=>{if(!x.targets.some(t=>hfCls(t)===cls))return;const r=x.wk&&x.wk[k];if(r&&r.r&&Object.keys(r.r).length){hit.push(x);if(x.date>best)best=x.date}});
+ let pend=[];const seen=new Set();
+ hit.filter(x=>x.date===best).forEach(x=>{const r=x.wk[k];let ids=[];try{ids=expected(x)}catch(e){}ids.forEach(id=>{const st=stu(id);if(!st||hfCls(st.sec)!==cls||seen.has(id))return;seen.add(id);if(!hfDone(r.r[id],type))pend.push(st.n)})});
+ let last=best;
+ if(k==='notes'){Object.values(CN()).forEach(n=>{const ln=String(n.key).split('|')[0],c=String(n.key).slice(ln.length+1);if(c!==cls||cpChk({lane:ln}))return;if(!list.some(x=>x.lane===ln&&x.targets.some(t=>hfCls(t)===cls)))return;if(n.date>=last){if(n.date>last){pend=[];seen.clear();last=n.date}S.students.filter(st=>cpKidOk(st,cls)).forEach(st=>{if(seen.has(st.id))return;const v=(n.r||{})[st.id];if(!(v&&(v[0]==='c'||v[0]==='r'||v[0]===''))){seen.add(st.id);pend.push(st.n)}})}})}
+ return{last,pend:[...new Set(pend)].sort()}}
+function hfCell(key,it,res){const on=ui.hfx===key;
+ const cl=!res.last?'grey':res.pend.length?(res.pend.length>3?'bad':'amb'):'ok';
+ return`<button class="hf-c ${cl}${on?' on':''}" data-hf="x" data-v="${h(key)}"><small>${h(it[1])}</small><b>${res.last?hfFmt(res.last):'Never'}</b><span>${!res.last?'not recorded':res.pend.length?res.pend.length+' pending':'all done'}</span></button>`}
+function hfHtml(co){
+ const tab=ui.hft||'chk';const by=ui.hfb||'cls';
+ let list=hfSess();if(co)list=list.filter(x=>ovCoachesOf(x).includes(co));
+ const tabs=`<div class="hm-sec">Follow-up</div><div class="chips mb">${HF_TABS.map(([k,l])=>`<button class="chip ${tab===k?'on':''}" data-hf="t" data-v="${k}">${l}</button>`).join('')}</div>`
+  +(co?'':`<div class="chips mb"><button class="chip ${by==='cls'?'on':''}" data-hf="b" data-v="cls">By class</button><button class="chip ${by==='coach'?'on':''}" data-hf="b" data-v="coach">By coach</button></div>`);
+ const classKeys=l=>{const set=new Set();l.forEach(x=>x.targets.forEach(t=>set.add(hfCls(t))));return[...set].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}))};
+ const lab=c=>/^\d+$/.test(c)?'Class '+c:c;
+ const items=HF_IT[tab];let rows='';
+ const coOf=(l,c)=>[...new Set(l.filter(x=>x.targets.some(t=>hfCls(t)===c)).flatMap(x=>ovCoachesOf(x)))].join(', ');
+ const detail=(key,res,it,c)=>ui.hfx===key?`<div class="hf-d"><b>${h(lab(c))} · ${h(it[1])}</b>${res.last?` · last ${h(fds(res.last))}`:' · never recorded'}${res.pend.length?`<div class="hf-n">${res.pend.map(n=>`<span>${h(n)}</span>`).join('')}</div>`:`<div class="sm mut">${res.last?'Nobody is pending.':'Nothing has been recorded for this class yet.'}</div>`}</div>`:'';
+ if(tab==='obs'){
+  const rs=(co||by==='cls')?classKeys(list).map(c=>[c,list.filter(x=>x.targets.some(t=>hfCls(t)===c))]):[...new Set(list.flatMap(x=>ovCoachesOf(x)))].sort().map(n=>[n,list.filter(x=>ovCoachesOf(x).includes(n))]);
+  rows=rs.map(([k,l])=>{const O=[];l.forEach(x=>visObs(x).forEach(o=>O.push({o,x})));O.sort((a,b)=>String(b.o.ts||b.x.date).localeCompare(String(a.o.ts||a.x.date)));const open=O.filter(y=>y.o.action&&!y.o.done).length;const key='o|'+k;
+   return`<div class="hf-r"><div class="hf-h"><b>${h(lab(k))}</b><small>${(co||by==='cls')&&!co?h(coOf(list,k)):''}</small></div><div class="hf-cs"><button class="hf-c ${O.length?(open?'amb':'ok'):'grey'}${ui.hfx===key?' on':''}" data-hf="x" data-v="${h(key)}"><small>Observation</small><b>${O.length?hfFmt(String(O[0].o.ts||O[0].x.date).slice(0,10)):'None'}</b><span>${O.length?O.length+' in 5 months'+(open?' · '+open+' action open':''):'not observed'}</span></button></div>${ui.hfx===key?`<div class="hf-d">${O.slice(0,3).map(y=>ovObsHtml(y.o,y.x)).join('')||'<div class="sm mut">No observation yet.</div>'}</div>`:''}</div>`}).join('')}
+ else if(co||by==='cls'){
+  rows=classKeys(list).map(c=>{const l2=list;const cells=items.map(it=>{const res=hfCalc(l2,c,it[0]);const key=tab+'|'+c+'|'+it[0];return{cell:hfCell(key,it,res),d:detail(key,res,it,c)}});
+   return`<div class="hf-r"><div class="hf-h"><b>${h(lab(c))}</b><small>${co?'':h(coOf(list,c))}</small></div><div class="hf-cs">${cells.map(x=>x.cell).join('')}</div>${cells.map(x=>x.d).join('')}</div>`}).join('')}
+ else{
+  const names=[...new Set(list.flatMap(x=>ovCoachesOf(x)))].sort();
+  rows=names.map(n=>{const l=list.filter(x=>ovCoachesOf(x).includes(n));const cs=classKeys(l);
+   const cells=items.map(it=>{let last='',pn=0,nev=0;const per=cs.map(c=>{const r=hfCalc(l,c,it[0]);if(!r.last)nev++;if(r.last>last)last=r.last;pn+=r.pend.length;return[c,r]});const key=tab+'|@'+n+'|'+it[0];
+    const res={last,pend:{length:pn}};const cl=!last?'grey':pn?(pn>3?'bad':'amb'):'ok';
+    const det=ui.hfx===key?`<div class="hf-d"><b>${h(n)} · ${h(it[1])}</b>${per.map(([c,r])=>`<div style="margin-top:6px"><b>${h(lab(c))}</b> <span class="xs mut">${r.last?'last '+h(fds(r.last)):'never recorded'}${r.pend.length?' · '+r.pend.length+' pending':r.last?' · all done':''}</span>${r.pend.length?`<div class="hf-n">${r.pend.map(x=>`<span>${h(x)}</span>`).join('')}</div>`:''}</div>`).join('')}</div>`:'';
+    return{cell:`<button class="hf-c ${cl}${ui.hfx===key?' on':''}" data-hf="x" data-v="${h(key)}"><small>${h(it[1])}</small><b>${last?hfFmt(last):'Never'}</b><span>${!last?'not recorded':pn?pn+' pending':'all done'}${nev&&last?' · '+nev+' class never':''}</span></button>`,d:det}});
+   return`<div class="hf-r"><div class="hf-h"><b>${h(n)}</b><small>${h(cs.map(lab).join(', '))}</small></div><div class="hf-cs">${cells.map(x=>x.cell).join('')}</div>${cells.map(x=>x.d).join('')}</div>`}).join('')}
+ return tabs+(rows||'<div class="card sm mut">Nothing to show yet.</div>')+`<p class="xs mut">Tap a box to see the children who are pending. Each class shows its own last date.</p>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hf]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();
+ const k=t.dataset.hf,v=t.dataset.v;const go=(r,fn)=>{if(fn)fn();ui.route=r;try{location.hash='#'+r}catch(x){}render()};
+ if(k==='p'){ui.hmp=v;render();return}
+ if(k==='t'){ui.hft=v;ui.hfx='';render();return}
+ if(k==='b'){ui.hfb=v;ui.hfx='';render();return}
+ if(k==='x'){ui.hfx=ui.hfx===v?'':v;render();return}
+ if(k==='go'){if(v==='clash')return go('timetable',()=>{ui.ttab='board';ui.date=TODAY});if(v==='tt')return go('timetable',()=>{ui.ttab='board';ui.date=TODAY});if(v==='cp')return go('classplan',()=>{ui.ovp='day';ui.ovr='att'});if(v==='an')return go('overview',()=>{ui.ovp='month';ui.ovr='an'});if(v==='rep')return go('overview',()=>{ui.ovp='month';ui.ovr='rep'})}
+},true);
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-hmco]');if(t&&ui.route==='home'){ui.hmco=t.value;ui.hfx='';render()}},true);
+(function(){const st=document.createElement('style');st.textContent=`.hf-r{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 3px rgba(20,35,63,.08)}.hf-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:6px;color:var(--navy)}.hf-h small{color:#667085;text-align:right;font-size:11px}.hf-cs{display:grid;grid-template-columns:1fr 1fr;gap:6px}@media(min-width:700px){.hf-cs{grid-template-columns:repeat(4,1fr)}}.hf-c{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;border-left:4px solid var(--c,#98a2b3);border-radius:8px;padding:6px 8px;background:#F5F7FA;cursor:pointer;gap:1px}.hf-c small{color:#667085;font-size:11px}.hf-c b{font-size:15px;color:var(--navy)}.hf-c span{font-size:11px;color:#667085}.hf-c.ok{--c:#1E9E6A;background:#EAF7F1}.hf-c.amb{--c:#D98E04;background:#FFF6E3}.hf-c.bad{--c:#D93A4B;background:#FFF0F1}.hf-c.bad span,.hf-c.amb span{font-weight:700;color:#8a2b36}.hf-c.on{outline:2px solid var(--navy)}.hf-d{margin-top:8px;padding:8px;background:#F8FAFC;border-radius:8px;font-size:13px}.hf-n{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.hf-n span{background:#FFE4E7;color:#8a2b36;border-radius:999px;padding:2px 8px;font-size:12px}`;document.head.appendChild(st)})();
 /* ===== end block HM ===== */
 
 /* ===== CP4: Class Plan day panel, direct open-and-fill, quick Checking, Notes tab in the session window ===== */
