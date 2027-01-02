@@ -11613,8 +11613,8 @@ document.addEventListener('click',e=>{
 /* ===== HM5: Home with class cards per tab (attendance, lesson plan, learning, observation, checking, notes), schedule, academy, band and teams, irregular children, coach performance ===== */
 const hxAt=()=>ui.hmat||'';
 function hxWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];const at=hxAt();ui.ovco=hmCo();ui.ovg='act';ui.ovas=at.startsWith('A:')?[at.slice(2)]:[];ui.ovls=at.startsWith('L:')?[at.slice(2)]:(at.startsWith('A:')&&ACT[at.slice(2)]?[ACT[at.slice(2)].lane]:[]);try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
-const hxSl=(a,b)=>hxWith(()=>ovSlices(sessionsInRange(a,b).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane))));
-function hxList(){let l=hfSess();const co=hmCo(),at=hxAt();if(co)l=l.filter(x=>ovCoachesOf(x).includes(co));if(at.startsWith('L:'))l=l.filter(x=>x.lane===at.slice(2));if(at.startsWith('A:')){const k=at.slice(2);l=l.filter(x=>ACT[k]&&x.lane===ACT[k].lane&&(!(x.acts||[]).length||x.acts.includes(k)))}return l}
+const hxSl=(a,b)=>hxWith(()=>ovSlices(sessionsInRange(a,b).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane)&&(!ui.hmcl||(s.targets||[]).some(t=>String(hfCls(t))===ui.hmcl)))));
+function hxList(){let l=hfSess();const co=hmCo(),at=hxAt();if(co)l=l.filter(x=>ovCoachesOf(x).includes(co));if(at.startsWith('L:'))l=l.filter(x=>x.lane===at.slice(2));if(at.startsWith('A:')){const k=at.slice(2);l=l.filter(x=>ACT[k]&&x.lane===ACT[k].lane&&(!(x.acts||[]).length||x.acts.includes(k)))}if(ui.hmcl)l=l.filter(x=>(x.targets||[]).some(t=>String(hfCls(t))===ui.hmcl));return l}
 const hxLab=c=>/^\d+$/.test(c)?'Class '+c:c;
 function hxByCls(L){const G={};L.forEach(sl=>{[...new Set((sl.s.targets||[]).map(hfCls))].forEach(c=>(G[c]=G[c]||[]).push(sl))});return Object.keys(G).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})).map(c=>[c,G[c]])}
 const hxT=(c,t)=>`<span class="hx-tag ${c}">${h(t)}</span>`;
@@ -11722,7 +11722,7 @@ viewHome=function(){
  const needs=[pill(pend.length,'Attendance not submitted','bad','att'),pill(noCo,'No coach','bad','att'),pill(clash,'Coach clash','bad','tt'),pill(lpMiss,'Lesson plan missing','amb','lp'),pill(A.due,'Academy attendance due','amb','acad'),pill(C.nLr,'Learning report pending','amb','lrn'),pill(C.nCk,'Checking pending','amb','chk'),pill(C.nNt,'Notes pending','amb','notes'),pill(P.bad,'Irregular children','sky','attn')].filter(Boolean).join('');
  const nNeed=(pend.length?1:0)+(noCo?1:0)+(clash?1:0)+(lpMiss?1:0)+(A.due?1:0)+(C.nLr?1:0)+(C.nCk?1:0)+(C.nNt?1:0)+(P.bad?1:0);
  return`<div class="hm-hd"><div><b>${hr<12?'Good morning':hr<17?'Good afternoon':'Good evening'}${nm0&&nm0!=='Director'?', '+h(nm0):''}</b><br><span>${h(fds(TODAY))} · ${L.length} classes ${hmPL()}</span></div></div>
- ${hmTop()}<div class="row" style="gap:8px;margin:-4px 0 8px">${sel}</div>
+ ${hxTop(sel)}
  <div class="hx-my"><b>${h(atN)}${co?' · '+h(co):''} · ${(ui.hmp||'day')==='day'?'Today':hmPL()}</b><p>${L.length} classes · ${held.length} held · ${cx.length} cancelled · ${up.length} to come<br>${nNeed?nNeed+' thing'+(nNeed===1?'':'s')+' need you':'Everything is up to date'}</p></div>
  <input class="hm-q" id="hmq" type="search" placeholder="Find a child, coach or class" value="${h(ui.hmq||'')}"><div id="hmres" style="margin-top:6px">${hmFind(ui.hmq)}</div>
  ${needs?`<div class="hx-sec">What needs you</div><div class="hx-pills">${needs}</div>`:''}
@@ -11740,7 +11740,7 @@ viewHome=function(){
   +k(P.bad?'bad':'ok','Children',P.bad,P.bad?'need attention':'All regular','cp','attn|')
   +`</div>`})()}
  <div class="hx-sec">Schedule</div>${hxSchedule(ss,L)}
- <div class="hx-sec">Board · ${hmPL()}</div><div class="hx-grid">${C.html}${A.html}${hxBand()}${P.html}${hxCoach()}</div>
+ <div class="hx-sec">Board · ${hmPL()}</div><div class="hx-grid">${ui.hmsec==='acad'?(A.html||'<div class="hx-card"><div class="hx-ch"><b>Academy</b></div><div class="sm mut">No Academy class in this period.</div></div>'):C.html+A.html+hxBand()+P.html+hxCoach()}</div>
  
 
  <div class="hx-sec">Classes ${hmPL()} by</div><div class="chips mb">${[['act','By activity'],['coach','By coach'],['cls','By class']].concat((ui.hmp||'day')==='day'?[]:[['day','By day']]).map(([k,l])=>`<button class="chip ${((ui.hmv||'act')===k)?'on':''}" data-hm="v" data-v="${k}">${l}</button>`).join('')}</div>${hmMatrix(ss,ui.hmv||'act')}${hmLinks()}`};
@@ -11932,6 +11932,42 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 .cl-t{font-size:10px;font-weight:700;border-radius:6px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cl-t.ok{background:#DDF3EA;color:#137A50}.cl-t.bad{background:#FBE3E5;color:#B3262F}.cl-t.amb{background:#FDF1DC;color:#8A5A00}.cl-t.grey{background:#EEF1F7;color:#6b7a93}
 @media(max-width:700px){.cl-c{min-height:64px;padding:4px}.cl-t{font-size:9px;padding:1px 3px}.cl-h,.cl-g{gap:3px}}
+`;document.head.appendChild(st)})();
+
+/* ===== Home top like the PDF sample: period chips, labelled Activity + Coach boxes, Category / Option / Class tabs always visible ===== */
+function hxTop(actSel){
+ const P=[['day','Today'],['week','Week'],['month','Month'],['cal','Calendar']];const p=ui.hmp||'day';
+ const coach=isCoachView()?`<b>${h((ui.me&&ui.me.name)||'')}</b>`:`<select data-hmco="1"><option value="">Everyone (manager view)</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.hmco===n?'selected':''}>${h(n)}</option>`).join('')}</select>`;
+ const at=hxAt();const lane=ui.hmsec==='acad'?'acad':at.startsWith('L:')?at.slice(2):at.startsWith('A:')&&ACT[at.slice(2)]?ACT[at.slice(2)].lane:'';
+ const lanes=LANES.filter(l=>l.id!=='events'&&!NONCC.includes(l.id));
+ const ch=(k,v,t,on)=>`<button class="chip ${on?'on':''}" data-hxp="${k}" data-v="${h(v)}">${h(t)}</button>`;
+ const opts=lane&&lane!=='acad'&&LANE[lane]&&LANE[lane].mode==='enrol'?LANE[lane].acts.filter(a=>ACT[a]):[];
+ let cls=[];try{cls=allClasses()}catch(e){}
+ return`<div class="chips hx-per">${P.map(([k,l])=>`<button class="chip ${p===k?'on':''}" data-hf="p" data-v="${k}">${l}</button>`).join('')}</div>
+ <div class="hx-two"><div class="hx-fld"><label>Activity</label>${actSel}</div><div class="hx-fld"><label>Coach</label>${coach}</div></div>
+ <div class="card ov-pick mb"><b class="ov-h">Activity</b><div class="chips">${ch('cat','',"All",!lane)}${lanes.map(l=>ch('cat',l.id,l.name,lane===l.id)).join('')}${ch('cat','acad','Academy',lane==='acad')}</div>
+ ${opts.length?`<b class="ov-h sub2">Option</b><div class="chips">${ch('act','','All '+LANE[lane].name,at==='L:'+lane)}${opts.map(a=>ch('act',a,ACT[a].n,at==='A:'+a)).join('')}</div>`:''}
+ ${cls.length?`<b class="ov-h sub2">Class</b><div class="chips">${ch('cl','','All classes',!ui.hmcl)}${cls.map(c=>ch('cl',c,/^\d+$/.test(c)?c:c,ui.hmcl===c)).join('')}</div>`:''}</div>`}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hxp]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();const k=t.dataset.hxp,v=t.dataset.v;
+ if(k==='cat'){ui.hmsec=v==='acad'?'acad':'';ui.hmat=v&&v!=='acad'?'L:'+v:''}else if(k==='act'){ui.hmsec='';ui.hmat=v?'A:'+v:'L:'+(LANES.find(l=>l.acts&&l.acts.includes((ui.hmat||'').slice(2)))||{id:(ui.hmat||'').slice(2)}).id}else if(k==='cl'){ui.hmcl=v}
+ render()},true);
+/* PDF colour coding */
+(function(){const st=document.createElement('style');st.textContent=`
+.hx-per{margin:4px 0 10px}
+.hx-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.hx-fld{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:0}
+.hx-fld label{display:block;font-size:11px;color:#6b7a93;font-weight:600}
+.hx-fld select{border:0!important;padding:2px 0!important;font-weight:800;color:var(--navy);width:100%;background:transparent;font-size:14px}
+.hx-fld b{font-size:14px;color:var(--navy)}
+.hx-my{background:linear-gradient(120deg,#572686,#E91D69)!important}
+.hx-k{border-left:1px solid var(--line)!important;border-top:3px solid #1B3156!important}
+.hx-k.sky{border-top-color:#2B9BD6!important}.hx-k.pur{border-top-color:#572686!important}.hx-k.amb{border-top-color:#EFA11D!important}.hx-k.mag{border-top-color:#E91D69!important}.hx-k.ok{border-top-color:#1E9E6A!important}.hx-k.bad{border-top-color:#D64550!important}
+.hx-card{border-top:3px solid #1B3156!important}
+.hx-card.g{border-top-color:#1E9E6A!important}.hx-card.p{border-top-color:#572686!important}.hx-card.m{border-top-color:#E91D69!important}.hx-card.s{border-top-color:#2B9BD6!important}.hx-card.a{border-top-color:#EFA11D!important}
+.hx-band{display:none!important}
+.hx-rw{border-top:1px solid #eef1f7!important}.hx-ch+.hx-rw{border-top:0!important}
+.hx-tag.bad{background:#FBE3E5;color:#B3262F}.hx-tag.amb{background:#FDF1DC;color:#8A5A00}.hx-tag.ok{background:#DDF3EA;color:#137A50}.hx-tag.sky{background:#DFF1FA;color:#1A6E9A}
+.hx-pill.amb{background:#FDF1DC;color:#8A5A00}
 `;document.head.appendChild(st)})();
 
 hubStart();
