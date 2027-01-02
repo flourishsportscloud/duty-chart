@@ -11610,6 +11610,136 @@ document.addEventListener('click',e=>{
  if(t){e.preventDefault();e.stopImmediatePropagation();const v=t.dataset.ovsc;ui.ovsc=ui.ovsc||[];if(!v)ui.ovsc=[];else ui.ovsc=ui.ovsc.includes(v)?ui.ovsc.filter(x=>x!==v):ui.ovsc.concat(v);render()}
 },true);
 
+/* ===== HM5: Home with class cards per tab (attendance, lesson plan, learning, observation, checking, notes), schedule, academy, band and teams, irregular children, coach performance ===== */
+const hxAt=()=>ui.hmat||'';
+function hxWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];const at=hxAt();ui.ovco=hmCo();ui.ovg='act';ui.ovas=at.startsWith('A:')?[at.slice(2)]:[];ui.ovls=at.startsWith('L:')?[at.slice(2)]:(at.startsWith('A:')&&ACT[at.slice(2)]?[ACT[at.slice(2)].lane]:[]);try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
+const hxSl=(a,b)=>hxWith(()=>ovSlices(sessionsInRange(a,b).filter(s=>s.lane!=='events'&&!NONCC.includes(s.lane))));
+function hxList(){let l=hfSess();const co=hmCo(),at=hxAt();if(co)l=l.filter(x=>ovCoachesOf(x).includes(co));if(at.startsWith('L:'))l=l.filter(x=>x.lane===at.slice(2));if(at.startsWith('A:')){const k=at.slice(2);l=l.filter(x=>ACT[k]&&x.lane===ACT[k].lane&&(!(x.acts||[]).length||x.acts.includes(k)))}return l}
+const hxLab=c=>/^\d+$/.test(c)?'Class '+c:c;
+function hxByCls(L){const G={};L.forEach(sl=>{[...new Set((sl.s.targets||[]).map(hfCls))].forEach(c=>(G[c]=G[c]||[]).push(sl))});return Object.keys(G).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})).map(c=>[c,G[c]])}
+const hxT=(c,t)=>`<span class="hx-tag ${c}">${h(t)}</span>`;
+const hxN=t=>t?`<div class="hx-nm">${t}</div>`:'';
+const hxR=t=>t?`<div class="hx-rm">“${h(String(t).slice(0,110))}”</div>`:'';
+const hxNames=(a,n)=>{a=[...new Set(a)];return a.slice(0,n||4).map(h).join(', ')+(a.length>(n||4)?' +'+(a.length-(n||4)):'')};
+function hxCard(col,title,pill,rows){return`<div class="hx-card ${col}"><div class="hx-ch"><b>${h(title)}</b>${pill||''}</div>${rows.length?rows.map(r=>`<div class="hx-rw" data-hx="cp" data-v="${h(r.rep)}|${h(r.c)}"><div class="hx-a"><b>${h(hxLab(r.c))}</b>${r.tag}</div>${r.body||''}</div>`).join(''):'<div class="sm mut">Nothing to show in this period.</div>'}</div>`}
+const hxPd=()=>({day:'day',week:'week',month:'month'})[ui.hmp||'day'];
+function hxCards(L){
+ const [ra,rb]=hmRange();const cls=hxByCls(L);const list=hxList();const co=hmCo();const st=sl=>ovState(sl.s);
+ const att=[],lp=[],lr=[],ob=[],ck=[],nt=[];let nAtt=0,nLp=0,nLr=0,nObs=0,nCk=0,nNt=0;
+ cls.forEach(([c,S])=>{
+  const held=S.filter(sl=>st(sl)==='held'),pend=S.filter(sl=>st(sl)==='pending'),up=S.filter(sl=>['today','upcoming'].includes(st(sl))),cx=S.filter(sl=>st(sl)==='notheld');
+  const g=hxWith(()=>ovAgg(S));
+  /* attendance */
+  let tag=pend.length?hxT('bad',pend.length+' not submitted'):held.length?hxT(g.rate!=null&&g.rate<60?'bad':'ok','Submitted'+(g.rate!=null?' · '+Math.round(g.rate)+'%':'')):up.length?hxT('sky','Upcoming '+up[0].s.start):cx.length?hxT('amb','Cancelled'):hxT('grey','–');
+  let names=[];if((ui.hmp||'day')==='day')held.forEach(sl=>{const t=ovAtt(sl);if(t)names=names.concat(t.names.map(x=>x.replace(/\s*\(.*\)$/,'')))});
+  att.push({c,rep:'att',tag,body:hxN((held.length?g.P+' present of '+g.den:pend.length?(h(tr(pend[0].s.start,pend[0].s.end))+' · not submitted'):'')+(cx.length?' · '+cx.length+' cancelled':'')+(names.length?'<br>absent: '+hxNames(names,4):''))});nAtt+=pend.length;
+  /* lesson plan */
+  const okL=held.filter(ovLpOK),miss=held.filter(sl=>!ovLpOK(sl));
+  const lastP=okL.slice().sort((x,y)=>y.s.date.localeCompare(x.s.date))[0];let rk='';if(lastP){const p=ovPlans(lastP).find(x=>x.l);if(p)rk=p.l.title||p.l.taught||''}
+  lp.push({c,rep:'lp',tag:miss.length?hxT('bad',miss.length+' missing'):held.length?hxT('ok','Filed '+okL.length+'/'+held.length):up.length?hxT('amb','Write before '+up[0].s.start):hxT('grey','–'),body:hxR(rk)+(miss.length?hxN('Missing: '+miss.slice(0,3).map(sl=>fds(sl.s.date)).join(', ')):'')});nLp+=miss.length;
+  /* learning report */
+  const pn=[];let lastL='';held.forEach(sl=>{if(ovLrnHas(sl)&&sl.s.date>lastL)lastL=sl.s.date;sl.ids.forEach(id=>{let hs=false;try{hs=lrHas(sl.s,id)}catch(e){}if(!hs){const x=stu(id);if(x&&hfCls(x.sec)===c)pn.push(x.n)}})});
+  const uniq=[...new Set(pn)];const lastS=held.filter(ovLrnHas).sort((x,y)=>y.s.date.localeCompare(x.s.date))[0];
+  lr.push({c,rep:'lrn',tag:!held.length?hxT('grey','–'):uniq.length?hxT(uniq.length>3?'bad':'amb',uniq.length+' pending'):hxT('ok','All done'),body:hxN((uniq.length?'pending: '+hxNames(uniq,5):'')+(lastL?(uniq.length?' · ':'')+'last added '+hfFmt(lastL):''))+(lastS&&lastS.s.lr?hxR(lastS.s.lr.note||lastS.s.lr.covered):'')});nLr+=uniq.length?1:0;
+  /* observations */
+  const O=[];list.forEach(x=>{if(!x.targets.some(t=>hfCls(t)===c))return;let v=[];try{v=visObs(x)}catch(e){}v.forEach(o=>O.push({o,x}))});O.sort((p,q)=>String(q.o.ts||q.x.date).localeCompare(String(p.o.ts||p.x.date)));
+  const open=O.filter(y=>y.o.action&&!y.o.done).length;let sc=null;try{const a=O.map(y=>obsScore(y.o)).filter(v=>v!=null);if(a.length)sc=a.reduce((p,q)=>p+q,0)/a.length}catch(e){}
+  ob.push({c,rep:'obs',tag:O.length?hxT(open?'amb':'ok','Observed '+hfFmt(String(O[0].o.ts||O[0].x.date).slice(0,10))):hxT('bad','Not observed'),body:hxN(O.length?(sc!=null?'Rating '+sc.toFixed(1)+' / 5 · ':'')+O.length+' in 5 months'+(open?' · '+open+' action pending':''):'Never observed')+(O.length?hxR(O[0].o.remark):'')});if(!O.length)nObs++;
+  /* checking and notes */
+  const mk=(items,arr,rep)=>{let tp=0,any=false;const lines=items.map(it=>{const r=hfCalc(list,c,it[0]);if(r.last)any=true;tp+=r.pend.length;return r.last?'<b>'+h(it[1])+'</b> '+hfFmt(r.last)+(r.pend.length?' · '+r.pend.length+' pending: '+hxNames(r.pend,4):' · all done'):''}).filter(Boolean);
+   arr.push({c,rep,tag:!any?hxT('bad','Never recorded'):tp?hxT(tp>3?'bad':'amb',tp+' pending'):hxT('ok','All done'),body:hxN(lines.join('<br>'))});return !any?1:tp?1:0};
+  nCk+=mk(HF_IT.chk,ck,'chk');nNt+=mk(HF_IT.notes,nt,'notes');
+ });
+ const pill=(n,w)=>n?hxT('amb',n+' '+w):hxT('ok','All fine');
+ return{html:hxCard('g','Attendance',pill(nAtt,'not submitted'),att)+hxCard('p','Lesson plan',pill(nLp,'missing'),lp)+hxCard('m','Learning report',pill(nLr,'class pending'),lr)+hxCard('s','Observations',pill(nObs,'not observed'),ob)+hxCard('a','Checking',pill(nCk,'class pending'),ck)+hxCard('p','Notes',pill(nNt,'class pending'),nt),nAtt,nLp,nLr,nObs,nCk,nNt}}
+function hxAcademy(){
+ if(!S.ac||!S.ac.slots)return{html:'',due:0};const[ra,rb]=hmRange();const at=hxAt(),co=hmCo();const out=[];let due=0;const now=mins(hhmm());
+ let ca=null;if(co){try{ca=coachActsOf(co)||[]}catch(e){ca=[]}}
+ let d=ra;for(let i=0;i<40&&d<=rb;i++,d=addDays(d,1)){if(d>TODAY||wd(d)===0)continue;
+  S.ac.slots.forEach(sl=>sl.opts.forEach(op=>{
+   if(at.startsWith('A:')&&op.id!==at.slice(2))return;if(at.startsWith('L:')){const ln=at.slice(2);const nm={sports:'Sports',music:'Music',dance:'Dance',art:'Art'}[ln];if(!nm||op.cat!==nm&&op.c!==nm&&op.g!==nm&&!(LANE[ln]&&LANE[ln].acts.includes(op.id)))return}
+   if(ca&&op.id&&!ca.includes(op.id)&&op.coach!==co)return;
+   const n=acEnrolled(sl.id,op.id).length;if(!n)return;const r=acRec(d,sl.id,op.id,false);const m=r&&r.marks?Object.keys(r.marks).length:0;
+   const over=d<TODAY||mins(sl.end)<=now;if(!m&&!over)return;
+   if(!m)due++;let pr=0;if(m){pr=Object.values(r.marks).filter(v=>v==='P'||(Array.isArray(v)&&v[0]==='P')).length}
+   out.push({d,sl,op,n,m,pr})}))}
+ const rows=out.sort((x,y)=>y.d.localeCompare(x.d)||x.sl.start.localeCompare(y.sl.start)).slice(0,8).map(x=>`<div class="hx-rw" data-hx="go" data-v="acad"><div class="hx-a"><b>${h(x.op.n)} · ${h(x.sl.start)}–${h(x.sl.end)}</b>${x.m?hxT('ok','Submitted'+(x.pr?' · '+Math.round(x.pr*100/x.m)+'%':'')):hxT('bad','Attendance due')}</div>${hxN(h(fds(x.d))+' · '+x.n+' children enrolled')}</div>`).join('');
+ return{due,html:`<div class="hx-card a"><div class="hx-ch"><b>Academy</b>${due?hxT('bad',due+' due'):hxT('ok','All fine')}</div>${rows||'<div class="sm mut">No Academy class in this period.</div>'}</div>`}}
+function hxSchedule(ss,L){
+ if((ui.hmp||'day')!=='day')return`<div class="hx-sec">Day by day</div>`+hmMatrix(ss,'day');
+ const now=mins(hhmm());const rows=L.slice().sort((x,y)=>x.s.start.localeCompare(y.s.start)).map(sl=>{const s=sl.s,stt=ovState(s);const cls=stt==='held'?'':stt==='pending'?'bd':stt==='notheld'?'cx':'nx';
+  const lab=stt==='held'?'held ✓':stt==='pending'?'attendance not submitted':stt==='notheld'?'cancelled':'upcoming';
+  return`<div class="${cls}" data-hm="sess" data-v="${h(s.id)}"><b>${h(s.start)}</b> ${h(hxLab(hfCls(s.targets[0])))} · ${h(actName(s))} · ${lab}${ovCoachesOf(s).length?'':' · <span style="color:#D93A4B">no coach</span>'}</div>`}).join('');
+ return`<div class="hx-card"><div class="hx-ch"><b>My schedule · Today</b>${hxT('sky',h(fds(TODAY)))}</div>${rows?`<div class="hx-tl">${rows}</div>`:'<div class="sm mut">No class today.</div>'}</div>`}
+function hxPeople(){
+ const a=TODAY.slice(0,8)+'01';const L=hxSl(a,TODAY);const R={};
+ L.forEach(sl=>{if(sstate(sl.s)!=='held')return;const an=ovAN(sl);const cl=hfCls(sl.s.targets[0]);sl.ids.forEach(id=>{const m=effMark(sl.s,id);if(!m)return;const r=R[id+'|'+an]=R[id+'|'+an]||{id,an,cl,P:0,miss:0};if(m.st==='P')r.P++;else if(m.st!=='D')r.miss++})});
+ const rows=Object.values(R).map(r=>{r.den=r.P+r.miss;r.rate=r.den?r.P*100/r.den:null;return r}).filter(r=>r.den&&stu(r.id));
+ const reg=rows.filter(r=>r.rate>=85),irr=rows.filter(r=>r.rate>=60&&r.rate<85),bad=rows.filter(r=>r.rate<60);
+ const nm=r=>`${h(stu(r.id).n)} (${h(stu(r.id).sec||r.cl)}) ${Math.round(r.rate)}% · ${r.P} of ${r.den}`;
+ const line=(t,c,arr,sh)=>`<div class="hx-rw" data-hx="go" data-v="attn"><div class="hx-a"><b>${t}</b>${hxT(c,arr.length+' children')}</div>${sh&&arr.length?hxN(arr.sort((x,y)=>x.rate-y.rate).slice(0,6).map(nm).join('<br>')+(arr.length>6?'<br>+'+(arr.length-6)+' more':'')):''}</div>`;
+ return{bad:bad.length,html:`<div class="hx-card a"><div class="hx-ch"><b>Regular and irregular children</b>${hxT(bad.length?'bad':'ok',bad.length?bad.length+' need attention':'All regular')}</div>${line('Regular (85%+)','ok',reg,false)}${line('Irregular (60–84%)','amb',irr,true)}${line('Needs attention (below 60%)','bad',bad,true)}<div class="hx-nm">This month, each child in each activity.</div></div>`}}
+function hxBand(){
+ const at=hxAt();let o='';
+ if(!at||at==='L:music'||(at.startsWith('A:')&&ACT[at.slice(2)]&&ACT[at.slice(2)].lane==='music')){try{const groups=[...S.houses.map(hz=>({id:hz.id,n:hz.n+' Orchestra'})),{id:'ALL',n:'FIS Band'}];const rows=groups.map(g=>{const ids=bandMembers(g.id);return ids.length?`<div class="hx-rw" data-hx="go" data-v="band"><div class="hx-a"><b>${h(g.n)}</b>${hxT('sky',ids.length+' members')}</div>${hxN(BAND_INST.map(([k,n])=>[n,ids.filter(id=>TG()[id]&&TG()[id].bd===k).length]).filter(x=>x[1]).map(x=>h(x[0])+' '+x[1]).join(' · '))}</div>`:''}).join('');if(rows)o+=`<div class="hx-card m"><div class="hx-ch"><b>Band and orchestras · Music</b></div>${rows}</div>`}catch(e){}}
+ if(!at||at==='L:sports'||(at.startsWith('A:')&&ACT[at.slice(2)]&&ACT[at.slice(2)].lane==='sports')){try{const rows=tsRows();const T={};rows.forEach(r=>{const k=[r.actN,r.age,r.g,r.cat].join('|');(T[k]=T[k]||[]).push(r)});const ks=Object.keys(T).slice(0,8);if(ks.length)o+=`<div class="hx-card s"><div class="hx-ch"><b>Teams</b>${hxT('sky',Object.keys(T).length+' teams')}</div>${ks.map(k=>`<div class="hx-rw" data-hx="go" data-v="team"><div class="hx-a"><b>${h(k.split('|').filter(Boolean).join(' · '))}</b>${hxT('sky',T[k].length+' players')}</div></div>`).join('')}</div>`}catch(e){}}
+ return o}
+function hxCoach(){
+ const a=TODAY.slice(0,8)+'01';const co=hmCo();const L=hxSl(a,TODAY);const by={};
+ L.forEach(sl=>{(sl.coaches.length?sl.coaches:['No coach']).forEach(c=>(by[c]=by[c]||[]).push(sl))});
+ const names=Object.keys(by).filter(n=>!co||n===co).sort((x,y)=>by[y].length-by[x].length).slice(0,co?1:8);
+ const rows=names.map(n=>{const S_=by[n];const g=hxWith(()=>ovAgg(S_));const past=g.held+g.cx;const pc=(x,y)=>y?Math.round(x*100/y)+'%':'–';const O=[];S_.forEach(sl=>{try{visObs(sl.s).forEach(o=>O.push(o))}catch(e){}});let sc='';try{const v=O.map(o=>obsScore(o)).filter(x=>x!=null);if(v.length)sc=(v.reduce((p,q)=>p+q,0)/v.length).toFixed(1)}catch(e){}
+  const tone=past&&g.held*100/past<85||g.held&&g.lp*100/g.held<70?'amb':'ok';
+  return`<div class="hx-rw"><div class="hx-a"><b>${h(n)}</b>${hxT(tone,'Held '+g.held+' / '+S_.length)}</div>${hxN('Plans '+g.lp+'/'+g.held+' ('+pc(g.lp,g.held)+') · Learning '+pc(g.lrn,g.held)+' · Attendance '+(g.rate!=null?Math.round(g.rate)+'%':'–')+(g.cx?' · '+g.cx+' cancelled':'')+(sc?' · Observation '+sc+' / 5':''))}</div>`}).join('');
+ return`<div class="hx-card p"><div class="hx-ch"><b>${co?'Coach performance · '+h(co):'Coach performance'}</b></div>${rows||'<div class="sm mut">No data this month.</div>'}<div class="hx-nm">This month till today. Share with management only.</div></div>`}
+(function(){const st=document.createElement('style');st.textContent=`
+.hx-my{background:linear-gradient(120deg,#572686,#E91D69);color:#fff;border-radius:14px;padding:13px 14px;margin:6px 0 10px}.hx-my b{font-size:16px}.hx-my p{margin:4px 0 0;font-size:12.5px;opacity:.93}
+.hx-sec{font-size:11px;font-weight:800;letter-spacing:.5px;color:#6b7a93;text-transform:uppercase;margin:14px 0 6px}
+.hx-pills{display:flex;gap:6px;flex-wrap:wrap}.hx-pill{border:0;border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer}
+.hx-tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}.hx-t{background:#fff;border:1px solid #e3e8f2;border-top:3px solid #1B3156;border-radius:13px;padding:10px 12px}.hx-t .l{font-size:11.5px;color:#6b7a93;font-weight:600}.hx-t .v{font-size:26px;font-weight:800;line-height:1.1;color:#14233F}.hx-t .s{font-size:11px;color:#6b7a93}
+.hx-card{background:#fff;border:1px solid #e3e8f2;border-top:3px solid #1B3156;border-radius:13px;padding:10px 12px;margin-bottom:9px}.hx-card.g{border-top-color:#1E9E6A}.hx-card.p{border-top-color:#572686}.hx-card.m{border-top-color:#E91D69}.hx-card.s{border-top-color:#2B9BD6}.hx-card.a{border-top-color:#EFA11D}
+.hx-ch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.hx-ch b{font-size:13.5px;color:#14233F}
+.hx-rw{border-top:1px solid #eef1f7;padding:7px 0;cursor:pointer}.hx-ch+.hx-rw{border-top:0}.hx-a{display:flex;justify-content:space-between;align-items:center;gap:6px}.hx-a b{font-size:12.5px;color:#14233F}
+.hx-nm{font-size:11px;color:#6b7a93;margin-top:2px;line-height:1.45}.hx-rm{font-size:11px;color:#4a5876;margin-top:2px;font-style:italic}
+.hx-tag{display:inline-block;border-radius:8px;padding:2px 8px;font-size:10.5px;font-weight:700;white-space:nowrap}.hx-tag.bad{background:#FBE3E5;color:#B3262F}.hx-tag.amb{background:#FDF1DC;color:#8A5A00}.hx-tag.ok{background:#DDF3EA;color:#137A50}.hx-tag.sky{background:#DFF1FA;color:#1A6E9A}.hx-tag.grey{background:#EEF1F7;color:#6b7a93}
+.hx-tl{border-left:3px solid #d5dcea;margin-left:5px;padding-left:10px}.hx-tl div{margin:7px 0;font-size:12.5px;position:relative;cursor:pointer}.hx-tl div:before{content:'';position:absolute;left:-16px;top:4px;width:9px;height:9px;border-radius:50%;background:#1E9E6A}.hx-tl div.nx:before{background:#EFA11D}.hx-tl div.bd:before{background:#D64550}.hx-tl div.cx:before{background:#98a2b3}
+`;document.head.appendChild(st)})();
+const _vh5=viewHome;
+viewHome=function(){
+ if(ui.hmm==='an')return _vh5();
+ const co=hmCo();const[ra,rb]=hmRange();const L=hxSl(ra,rb);const ss=[...new Set(L.map(sl=>sl.s))];
+ const st=sl=>ovState(sl.s);const held=L.filter(sl=>st(sl)==='held'),cx=L.filter(sl=>st(sl)==='cancelled'||st(sl)==='notheld'),pend=L.filter(sl=>st(sl)==='pending'),up=L.filter(sl=>['today','upcoming'].includes(st(sl)));
+ const g=hxWith(()=>ovAgg(L));const C=hxCards(L);const A=hxAcademy();const P=hxPeople();
+ let noCo=0,clash=0;if(!co){noCo=L.filter(sl=>!sl.s.sub&&!sl.coaches.length&&sl.s.date===TODAY&&st(sl)!=='notheld').length;clash=(()=>{let n=0;const sv=ui.date;try{ui.date=TODAY;n=tbDay().filter(x=>tbClash(x).length).length}catch(e){}finally{ui.date=sv}return n})()}
+ const at=hxAt();const lanes=LANES.filter(l=>l.id!=='events'&&!NONCC.includes(l.id));
+ const sel=`<select data-hmat="1" style="flex:1;min-width:0"><option value="">All activities</option>${lanes.map(l=>`<optgroup label="${h(l.name)}"><option value="L:${l.id}" ${at==='L:'+l.id?'selected':''}>All ${h(l.name)}</option>${l.mode==='enrol'?l.acts.filter(a=>ACT[a]).map(a=>`<option value="A:${a}" ${at==='A:'+a?'selected':''}>${h(ACT[a].n)}</option>`).join(''):''}</optgroup>`).join('')}</select>`;
+ const atN=!at?'All activities':at.startsWith('L:')?'All '+(LANE[at.slice(2)]||{}).name:(ACT[at.slice(2)]||{}).n||'';
+ const pill=(n,l,c,rep)=>n?`<button class="hx-pill hx-tag ${c}" data-hx="cp" data-v="${rep}|">${h(l)} · ${n}</button>`:'';
+ const nm0=(ui.me&&ui.me.name)?String(ui.me.name).split(' ')[0]:'';const hr=new Date().getHours();
+ const lpMiss=held.filter(sl=>!ovLpOK(sl)).length;
+ const needs=[pill(pend.length,'Attendance not submitted','bad','att'),pill(noCo,'No coach','bad','att'),pill(clash,'Coach clash','bad','tt'),pill(lpMiss,'Lesson plan missing','amb','lp'),pill(A.due,'Academy attendance due','amb','acad'),pill(C.nLr,'Learning report pending','amb','lrn'),pill(C.nCk,'Checking pending','amb','chk'),pill(C.nNt,'Notes pending','amb','notes'),pill(P.bad,'Irregular children','sky','attn')].filter(Boolean).join('');
+ const nNeed=(pend.length?1:0)+(noCo?1:0)+(clash?1:0)+(lpMiss?1:0)+(A.due?1:0)+(C.nLr?1:0)+(C.nCk?1:0)+(C.nNt?1:0)+(P.bad?1:0);
+ return`<div class="hm-hd"><div><b>${hr<12?'Good morning':hr<17?'Good afternoon':'Good evening'}${nm0&&nm0!=='Director'?', '+h(nm0):''}</b><br><span>${h(fds(TODAY))} · ${L.length} classes ${hmPL()}</span></div></div>
+ ${hmTop()}<div class="row" style="gap:8px;margin:-4px 0 8px">${sel}</div>${hmMode()}
+ <div class="hx-my"><b>${h(atN)}${co?' · '+h(co):''} · ${(ui.hmp||'day')==='day'?'Today':hmPL()}</b><p>${L.length} classes · ${held.length} held · ${cx.length} cancelled · ${up.length} to come<br>${nNeed?nNeed+' thing'+(nNeed===1?'':'s')+' need you':'Everything is up to date'}</p></div>
+ <input class="hm-q" id="hmq" type="search" placeholder="Find a child, coach or class" value="${h(ui.hmq||'')}"><div id="hmres" style="margin-top:6px">${hmFind(ui.hmq)}</div>
+ ${needs?`<div class="hx-sec">What needs you</div><div class="hx-pills">${needs}</div>`:''}
+ <div class="hx-sec">Numbers</div><div class="hx-tiles"><div class="hx-t" style="border-top-color:#E91D69"><div class="l">Classes held</div><div class="v">${held.length}<span style="font-size:14px;color:#6b7a93"> / ${L.length}</span></div><div class="s">${cx.length} cancelled · ${up.length} to come</div></div><div class="hx-t" style="border-top-color:#1E9E6A"><div class="l">Attendance</div><div class="v">${g.rate!=null?Math.round(g.rate)+'%':'–'}</div><div class="s">${g.P} present of ${g.den}</div></div><div class="hx-t" style="border-top-color:#572686"><div class="l">Lesson plans</div><div class="v">${g.lp}<span style="font-size:14px;color:#6b7a93"> / ${g.held}</span></div><div class="s">${lpMiss} missing</div></div><div class="hx-t" style="border-top-color:#EFA11D"><div class="l">Cancelled</div><div class="v">${cx.length}</div><div class="s">${cx.length?'see Overview for reasons':'none'}</div></div></div>
+ <div class="hx-sec">Schedule</div>${hxSchedule(ss,L)}
+ ${A.html?`<div class="hx-sec">Academy</div>${A.html}`:''}
+ <div class="hx-sec">Class cards · ${hmPL()}</div>${C.html}
+ ${hxBand()?`<div class="hx-sec">Band and teams</div>${hxBand()}`:''}
+ <div class="hx-sec">Children</div>${P.html}
+ <div class="hx-sec">Coach performance</div>${hxCoach()}
+ <div class="hx-sec">Classes ${hmPL()} by</div><div class="chips mb">${[['act','By activity'],['coach','By coach'],['cls','By class']].concat((ui.hmp||'day')==='day'?[]:[['day','By day']]).map(([k,l])=>`<button class="chip ${((ui.hmv||'act')===k)?'on':''}" data-hm="v" data-v="${k}">${l}</button>`).join('')}</div>${hmMatrix(ss,ui.hmv||'act')}${hmLinks()}`};
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-hmat]');if(t&&ui.route==='home'){ui.hmat=t.value;render()}},true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hx]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();
+ const k=t.dataset.hx,v=t.dataset.v||'';const go=(r,fn)=>{if(fn)fn();ui.route=r;try{location.hash='#'+r}catch(x){}render()};
+ if(k==='cp'){const[rep,cl]=v.split('|');if(rep==='tt')return go('timetable',()=>{ui.ttab='board';ui.date=TODAY});if(rep==='acad')return go('lists',()=>{ui.ls.tab='acad'});if(rep==='attn')return go('overview',()=>{ui.ovp='month';ui.ovr='rep';ui.ovrt='attn'});
+  const at=hxAt();return go('classplan',()=>{ui.ovp=hxPd()==='day'?'day':hxPd();ui.ovr=rep;ui.ovcl=cl||'';ui.ovco=hmCo();ui.ovg='act';ui.ovls=at.startsWith('L:')?[at.slice(2)]:[];ui.ovas=at.startsWith('A:')?[at.slice(2)]:[]})}
+ if(k==='go'){if(v==='attn')return go('overview',()=>{ui.ovp='month';ui.ovr='rep';ui.ovrt='attn'});if(v==='acad')return go('lists',()=>{ui.ls.tab='acad'});if(v==='band')return go('lists',()=>{ui.ls.tab='band'});if(v==='team')return go('lists',()=>{ui.ls.tab='team'})}
+},true);
+
 hubStart();
 
 </script></body></html>
