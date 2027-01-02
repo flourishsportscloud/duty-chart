@@ -12,7 +12,7 @@
 const DIARY_API="https://script.google.com/macros/s/AKfycbyvWTDOKOQ8F0vD-oy9vchmq04GdhfZfgtpomgWg73rIa13gmkrFkpZsvQl9ISZKrSFQw/exec";
 const FULL_NAMES=["harsh","vaishali","nahida","saurabh","jay","anoop","priyanka","chandan","rahul","nishant","sanjana","diksha","divyanshi","karishma","poonam","sharda","asha","sarita","saba","rashmi","neha","santosh","shubhangi","shally"]; /* these people see and do everything, like the Director */
 const OBS_NAMES=["manmohan","akash"]; /* sports and fitness heads: they see and write observations like the Director team */
-const TOKEN_DAYS=120, CHUNK=40000, MAX_LEN=16000000; /* was 6000000: the data reached 5.4 MB on 2 Jan 2027 and grows about 100 KB per fully marked day */
+const TOKEN_DAYS=120, CHUNK=40000, MAX_LEN=30000000; /* was 6000000: the data reached 5.4 MB on 2 Jan 2027 and grows about 100 KB per fully marked day; stored zipped now */
 
 function setupCoCurricular(){
   const ss=SpreadsheetApp.getActive();
@@ -49,7 +49,22 @@ function ver(){return Number(PropertiesService.getScriptProperties().getProperty
 function readState(){
   const sh=SpreadsheetApp.getActive().getSheetByName("State");
   if(!sh||sh.getLastRow()<2)return null;
-  return sh.getRange(2,2,sh.getLastRow()-1,1).getValues().map(r=>r[0]).join("");
+  const vals=sh.getRange(2,2,sh.getLastRow()-1,1).getValues().map(r=>String(r[0]));
+  /* new format: every row starts with "~" and the rows together are base64 of the gzip of the data; old format: plain JSON rows (still read as before) */
+  if(vals.length&&vals[0].charAt(0)==="~")return unpackState_(vals.map(v=>v.slice(1)).join(""));
+  return vals.join("");
+}
+/* ===== compressed storage of the live data (added 2 Jan 2027): the data is about 5.4 MB as text but about 0.7 MB zipped, so each save reads and writes about 7 times fewer cells.
+   The text the app sees is exactly the same. If zipping ever fails or does not give back the identical text, the plain format is used instead. ===== */
+function packState_(json){
+  try{
+    const b=Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json,"text/plain","state.txt")).getBytes());
+    if(unpackState_(b)!==json)return null;
+    return b;
+  }catch(e){return null}
+}
+function unpackState_(b){
+  return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(b),"application/x-gzip","state.gz")).getDataAsString("UTF-8");
 }
 function writeStateOld(json){
   const sh=SpreadsheetApp.getActive().getSheetByName("State");
@@ -137,10 +152,16 @@ function writeState(json){
 }
 function writeStateRaw(json){
   const sh=SpreadsheetApp.getActive().getSheetByName("State");
+  const z=packState_(json);
+  /* rows are built first, the old rows are cleared only after that */
+  const rows=[];
+  if(z){for(let i=0,n=0;i<z.length;i+=CHUNK,n++)rows.push([n,"~"+z.slice(i,i+CHUNK)])} /* "~" keeps the sheet from turning a chunk into a number or formula */
+  else{for(let i=0,n=0;i<json.length;i+=CHUNK,n++)rows.push([n,json.slice(i,i+CHUNK)])}
   if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,2).clearContent();
-  const rows=[];for(let i=0,n=0;i<json.length;i+=CHUNK,n++)rows.push([n,json.slice(i,i+CHUNK)]);
   sh.getRange(2,1,rows.length,2).setValues(rows);
 }
+/* emergency way back to the old plain format (run once in the editor if this version is ever replaced by an older Code.gs) */
+function decompressStateGo(){const j=readState();if(!j)return"nothing stored";JSON.parse(j);const sh=SpreadsheetApp.getActive().getSheetByName("State");if(sh.getLastRow()>1)sh.getRange(2,1,sh.getLastRow()-1,2).clearContent();const rows=[];for(let i=0,n=0;i<j.length;i+=CHUNK,n++)rows.push([n,j.slice(i,i+CHUNK)]);sh.getRange(2,1,rows.length,2).setValues(rows);return"plain format restored: "+j.length+" characters"}
 function logBackupError(e){
   const ss=SpreadsheetApp.getActive();const sh=ss.getSheetByName("Errors")||ss.insertSheet("Errors");
   sh.appendRow([new Date(),"server","backup: "+String(e).slice(0,200),"",""]);
