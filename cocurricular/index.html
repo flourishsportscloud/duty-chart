@@ -11130,7 +11130,7 @@ document.addEventListener('change',e=>{
 /* ===== end block OV ===== */
 
 /* ===== block CK2: where Content / Notes / Worksheet / Records apply, and old attendance-segment items brought in ===== */
-const CP_NOTE_LANES=['sports','fitness','music','lang','skill','comp'];
+const CP_NOTE_LANES=['sports','fitness','music','lang','skill','comp','library'];
 function cpNoteApplies(l){return CP_NOTE_LANES.includes(l)}
 /* Notes / diet chart / worksheet / assignment ticks made earlier inside the attendance segment (s.wk) are copied once into the Content register. Nothing is overwritten; a column deleted later is not brought back. */
 function cnImportLegacy(){
@@ -11151,7 +11151,18 @@ function cnImportLegacy(){
   if(n){try{save()}catch(e){}}
   return n}catch(e){return 0}}
 const _cnMig=migrate;migrate=function(){const r=_cnMig.apply(this,arguments);cnImportLegacy();return r};
-const _cpNB=cpNotesBlock;cpNotesBlock=function(F,sess,kids){cnImportLegacy();return _cpNB(F,sess,kids)};
+const _cpNB=cpNotesBlock;
+/* Library: the same register works as a book-issue record. Each column is a book and a date; each child is Issued, Returned, Damaged or Lost. */
+const CN_LIB=[['','·','Not issued','#8A94A6'],['c','I','Issued','#2E6FD8'],['r','R','Returned','#1E9E6A'],['i','D','Damaged','#D98E04'],['n','L','Lost / not returned','#D93A4B'],['a','A','Absent','#6B7280']];
+cpNotesBlock=function(F,sess,kids){cnImportLegacy();
+ if(F.lane!=='library')return _cpNB(F,sess,kids);
+ const keep=CN_ST.map(x=>x.slice());CN_LIB.forEach((x,i)=>{CN_ST[i]=x.slice()});
+ try{let o=_cpNB(F,sess,kids);
+  o=o.replace('Content / Notes / Worksheet / Records','Library · Book issue record').replace(/ entr(y|ies) · date-wise/,m=>m.replace('date-wise','book and date-wise'))
+   .replace(/placeholder="Topic[^"]*"/,'placeholder="Book title · e.g. Panchatantra, Class 3 reader"').replace('Add topic','Add book').replace('Add notes','Add book')
+   .replace(/<b>C<\/b> Checked · <b>R<\/b> Checked and returned · <b>I<\/b> Incomplete · <b>N<\/b> Not submitted · <b>A<\/b> Absent · <b>·<\/b> [^.]*\./,'<b>I</b> Issued · <b>R</b> Returned · <b>D</b> Returned damaged · <b>L</b> Lost or not returned · <b>A</b> Absent · <b>·</b> Not issued.')
+   .replace(/all C/g,'all issued');
+  return o}finally{keep.forEach((x,i)=>{CN_ST[i]=x})}};
 (function(){const st=document.createElement('style');st.textContent='.ov-pick .chip.app{border:2px solid #2E6FD8;color:#1B3156;background:#EEF4FF}.ov-pick .chip.app.on{background:var(--navy);border-color:#2E6FD8;color:#fff}';document.head.appendChild(st)})();
 /* ===== end block CK2 ===== */
 
