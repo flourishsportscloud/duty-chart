@@ -5886,11 +5886,11 @@ function stockView(){
  const inCat=L?S.stock.filter(x=>skOf(x)===L.id):[];
  const l=inCat.filter(x=>!F.sub||x.sub===F.sub);
  const chip=(k,v,t,n,on)=>`<button class="chip ${on?'on':''}" data-sk="${k}" data-v="${h(v)}">${h(t)}<span class="n">${n}</span></button>`;
- let o=`<div class="xs mut" style="margin:4px 0"><b>1. Category</b></div><div class="chips mb">${SK_LANES().map(x=>chip('cat',x.id,skName(x.id),cnt(x.id),F.cat===x.id)).join('')}${invOps()||isMgr()?`<button class="chip" data-sk="addcat" data-v="">+ Add category</button>`:''}</div>`;
+ let o=`<div class="card ov-pick mb"><b class="ov-h">Category</b><div class="chips">${SK_LANES().map(x=>chip('cat',x.id,skName(x.id),cnt(x.id),F.cat===x.id)).join('')}${invOps()||isMgr()?`<button class="chip" data-sk="addcat" data-v="">+ Add category</button>`:''}</div></div>`;
  if(!L)return o+`<div class="card empty">Choose a category to see its stock and add items.</div>`;
  const others=[...new Set(inCat.map(x=>x.sub).filter(x=>x&&!subs.some(a=>ACT[a].n===x)))];
  const subNames=[...subs.map(a=>ACT[a].n),...others];
- o+=`<div class="xs mut" style="margin:4px 0"><b>2. Sub-category</b> · ${h(skName(L.id))}</div><div class="chips mb">${chip('sub','','All',inCat.length,!F.sub)}${subNames.map(n=>chip('sub',n,n,inCat.filter(x=>x.sub===n).length,F.sub===n)).join('')}${chip('sub','_gen','General',inCat.filter(x=>!x.sub).length,F.sub==='_gen')}</div>`;
+ o+=`<div class="card ov-pick mb"><b class="ov-h">Option · ${h(skName(L.id))}</b><div class="chips">${chip('sub','','All',inCat.length,!F.sub)}${subNames.map(n=>chip('sub',n,n,inCat.filter(x=>x.sub===n).length,F.sub===n)).join('')}${chip('sub','_gen','General',inCat.filter(x=>!x.sub).length,F.sub==='_gen')}</div></div>`;
  const shown=F.sub==='_gen'?inCat.filter(x=>!x.sub):l;
  o+=`<div class="card mb"><h3>Add item <span class="hint">${h(skName(L.id))}${F.sub&&F.sub!=='_gen'?' › '+h(F.sub):''}</span></h3><div class="grid g3"><div class="fld"><label class="f">Sub-category</label><select id="sk_s"><option value="">General</option>${subNames.map(n=>`<option ${F.sub===n?'selected':''}>${h(n)}</option>`).join('')}</select></div><div class="fld"><label class="f">Item</label><input type="text" id="sk_i" placeholder="e.g. Helmets"></div><div class="fld"><label class="f">Quantity</label><input type="number" id="sk_q" min="0" value="1"></div></div><div class="row" style="margin-top:8px"><button class="btn pri" data-sk="add">Add item</button></div></div>
  <div class="card" style="padding:0"><div class="scroll"><table class="tbl"><thead><tr><th>Sub-category</th><th>Item</th><th class="r">Quantity</th><th></th></tr></thead><tbody>${shown.map(x=>`<tr><td>${h(x.sub||'General')}</td><td><b>${h(x.item)}</b><div class="xs mut">${h(x.by)} · ${h(fds(x.ts.slice(0,10)))}</div></td><td class="r">${can(x)?`<button class="btn sm" data-sk="dec" data-id="${x.id}">−</button> <b style="display:inline-block;min-width:28px;text-align:center">${h(x.qty)}</b> <button class="btn sm" data-sk="inc" data-id="${x.id}">+</button>`:'<b>'+h(x.qty)+'</b>'}</td><td class="r"><button class="btn sm danger" data-sk="del" data-id="${x.id}">Remove</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">No items yet. Add the first one above.</td></tr>'}</tbody></table></div></div>`;
@@ -11784,6 +11784,52 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 `;document.head.appendChild(st);
 const mark=()=>{const v=document.getElementById('view');if(!v)return;[...v.children].forEach(c=>{if(c.classList&&c.classList.contains('seg')&&!c.classList.contains('steps')&&c.querySelectorAll('button').length>=2&&[...c.querySelectorAll('button')].every(b=>b.textContent.trim().length>3))c.classList.add('steps')})};
 new MutationObserver(mark).observe(document.body,{childList:true,subtree:true});mark()})();
+
+/* ===== Progress: scorecard only; choose any activity or Academy option ===== */
+viewTracker=function(){
+ const P=ui.pg=ui.pg||{v:'sc',act:'',cls:'',mon:TODAY.slice(0,7)};P.v='sc';
+ const all=pgActs();if(!all.length)return`<div class="card empty">No scorecard activity is assigned to this name.</div>`;
+ const lanes=LANES.filter(l=>l.mode==='enrol'&&all.some(a=>ACT[a].lane===l.id));
+ if(!P.act||!all.includes(P.act))P.act=all[0];
+ const curLane=ACT[P.act].lane;const cat=P.cat&&(P.cat==='acad'||lanes.some(l=>l.id===P.cat))?P.cat:curLane;P.cat=cat;
+ const acadActs=(S.ac&&S.ac.slots?[...new Set(S.ac.slots.flatMap(sl=>sl.opts.map(o=>o.id)))]:[]).filter(a=>all.includes(a));
+ const opts=cat==='acad'?acadActs:all.filter(a=>ACT[a].lane===cat);
+ const chip=(k,v,t,on)=>`<button class="chip ${on?'on':''}" data-pgx2="${k}" data-v="${h(v)}">${h(t)}</button>`;
+ const pick=`<div class="card ov-pick mb"><b class="ov-h">Category</b><div class="chips">${lanes.map(l=>chip('cat',l.id,l.name,cat===l.id)).join('')}${acadActs.length?chip('cat','acad','Academy',cat==='acad'):''}</div></div>
+ <div class="card ov-pick mb"><b class="ov-h">Activity · ${cat==='acad'?'Academy':h((LANE[cat]||{}).name||'')}</b><div class="chips">${opts.map(a=>chip('act',a,ACT[a].n,P.act===a)).join('')}</div></div>`;
+ if(!opts.includes(P.act)&&opts.length){P.act=opts[0]}
+ let body=pgScore().replace(/<select data-pgf="act"[\s\S]*?<\/select>/g,'');
+ return pick+body;
+};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-pgx2]');if(!t||ui.route!=='tracker')return;e.preventDefault();e.stopImmediatePropagation();const P=ui.pg;
+ if(t.dataset.pgx2==='cat'){P.cat=t.dataset.v;P.act='';P.cl=[]}else{P.act=t.dataset.v;P.cl=[]}render()},true);
+
+/* ===== same heading structure as Class Plan: page-level tabs become numbered step buttons ===== */
+(function(){const st=document.createElement('style');st.textContent=`
+#view>.tabs{display:grid!important;grid-template-columns:repeat(2,1fr);gap:8px;padding:12px;background:#fff;border:1px solid var(--line)!important;border-radius:var(--r);box-shadow:var(--sh);counter-reset:sn;overflow:visible!important;margin-bottom:12px}
+#view>.tabs button{display:flex;align-items:center;gap:8px;border:2px solid #1B3156!important;background:#fff;border-radius:12px;padding:10px!important;font-weight:700;font-size:13px;color:#1B3156;text-align:left;counter-increment:sn;white-space:normal}
+#view>.tabs button::before{content:counter(sn);width:22px;height:22px;border-radius:50%;background:#1B3156;color:#fff;display:grid;place-items:center;font-size:12px;flex:none}
+#view>.tabs button.on{background:#1B3156;color:#fff}#view>.tabs button.on::before{background:#fff;color:#1B3156}
+#view>.tabs button:last-child:nth-child(odd){grid-column:1/-1}
+.step{display:flex;align-items:center;gap:8px;margin:14px 0 8px;font-weight:800;color:#14233F;font-size:14px}
+.step .sn{width:22px;height:22px;border-radius:50%;background:#1B3156;color:#fff;display:grid;place-items:center;font-size:12px;flex:none}
+.cats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.catc{border:1.5px solid var(--c,#1B3156);border-left-width:6px;background:#fff;border-radius:12px;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:2px;font:inherit}
+.catc b{color:#14233F;font-size:13.5px}.catc span{font-size:11.5px;color:#6b7a93}
+.catc.on{background:var(--c,#1B3156)}.catc.on b,.catc.on span{color:#fff}
+.scb .xs{letter-spacing:.5px}
+`;document.head.appendChild(st)})();
+
+/* ===== calendar / week strip / Show children of / time slot: same heading + card pattern ===== */
+(function(){const st=document.createElement('style');st.textContent=`
+.scb{border-left:6px solid #1B3156!important}
+.scb>.xs.mut{text-transform:none!important;letter-spacing:0!important;font-size:15px!important;font-weight:800!important;color:var(--navy)!important;margin-bottom:8px!important}
+.scb .chips{flex-wrap:wrap!important;overflow:visible!important}
+.scb .row{flex-wrap:wrap}
+.step{background:#fff;border:1px solid var(--line);border-left:6px solid #1B3156;border-radius:12px;padding:10px 12px;margin:12px 0 8px!important;box-shadow:var(--sh)}
+.sc-d{background:#fff;border:1px solid var(--line);border-left:6px solid #1B3156;border-radius:12px;padding:10px 12px;margin-bottom:12px;box-shadow:var(--sh)}
+.sc-d summary{font-weight:700;color:var(--navy);font-size:14px}
+`;document.head.appendChild(st)})();
 
 hubStart();
 
