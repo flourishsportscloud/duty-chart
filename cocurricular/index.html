@@ -11335,8 +11335,8 @@ homeRoute=function(){return'home'};
 .hm-bar{height:6px;background:#EEF1F7;border-radius:3px;margin-top:5px}.hm-bar i{display:block;height:6px;border-radius:3px}
 `;document.head.appendChild(st)})();
 const hmCo=()=>isCoachView()?coachName():(ui.hmco||'');
-function hmRange(){const p=ui.hmp||'day';if(p==='week'){const a=addDays(TODAY,-((pd(TODAY).getDay()+6)%7));return[a,addDays(a,5)]}if(p==='month'){const d=pd(TODAY);const a=TODAY.slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return[a,TODAY.slice(0,8)+String(e).padStart(2,'0')]}return[TODAY,TODAY]}
-const hmPL=()=>({day:'today',week:'this week',month:'this month'})[ui.hmp||'day'];
+function hmRange(){const p=(ui.hmp==='cal'?'month':ui.hmp)||'day';if(p==='week'){const a=addDays(TODAY,-((pd(TODAY).getDay()+6)%7));return[a,addDays(a,5)]}if(p==='month'){const d=pd(TODAY);const a=TODAY.slice(0,8)+'01';const e=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return[a,TODAY.slice(0,8)+String(e).padStart(2,'0')]}return[TODAY,TODAY]}
+const hmPL=()=>({day:'today',week:'this week',month:'this month',cal:'this month'})[ui.hmp||'day'];
 function hmWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];ui.ovco=hmCo();ui.ovas=[];ui.ovls=[];ui.ovg='act';try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
 function hmScope(){const co=hmCo();const[ra,rb]=hmRange();let ss=sessionsInRange(ra,rb).filter(x=>x.lane!=='events'&&!NONCC.includes(x.lane));if(co)ss=ss.filter(x=>ovCoachesOf(x).includes(co));return{co,ss}}
 function hmFind(q){q=String(q||'').trim().toLowerCase();if(q.length<2)return'';
@@ -11383,7 +11383,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 
 /* ===== HM2: Home becomes the manager's and coach's home (period, coach picker, follow-up cards, links to Reports and Analytics) ===== */
 function hmTop(){
- const P=[['day','Today'],['week','Week'],['month','Month']];const p=ui.hmp||'day';
+ const P=[['day','Today'],['week','Week'],['month','Month'],['cal','Calendar']];const p=ui.hmp||'day';
  const sel=isCoachView()?'':`<select data-hmco="1" style="flex:1;min-width:0"><option value="">Everyone (manager view)</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.hmco===n?'selected':''}>${h(n)}</option>`).join('')}</select>`;
  return`<div class="row" style="gap:8px;margin:-4px 0 10px;flex-wrap:wrap"><div class="chips">${P.map(([k,l])=>`<button class="chip ${p===k?'on':''}" data-hf="p" data-v="${k}">${l}</button>`).join('')}</div>${sel}</div>`}
 function hmClashTile(){let n=0;const sv=ui.date;try{ui.date=TODAY;n=tbDay().filter(x=>tbClash(x).length).length}catch(e){}finally{ui.date=sv}return`<button class="hm-t ${n?'bad':'z'}" data-hf="go" data-v="clash"><b>${n}</b><span>Timetable clashes today</span></button>`}
@@ -11624,7 +11624,7 @@ const hxNames=(a,n)=>{a=[...new Set(a)];return a.slice(0,n||4).map(h).join(', ')
 function hxCard(col,title,pill,rows){const T={bad:['Needs action','bad'],amb:['Pending','amb'],sky:['Upcoming','sky'],ok:['Done','ok'],grey:['No activity','grey']};const kind=r=>{const m=/hx-tag (\w+)/.exec(r.tag||'');return m?m[1]:'grey'};
  const bands=['bad','amb','sky','ok','grey'].map(k=>{const rs=rows.filter(r=>kind(r)===k);return rs.length?`<div class="hx-band ${T[k][1]}"><b>${T[k][0]}</b><span>${rs.length}</span></div>`+rs.map(r=>`<div class="hx-rw" data-hx="cp" data-v="${h(r.rep)}|${h(r.c)}"><div class="hx-a"><b>${h(hxLab(r.c))}</b>${r.tag}</div>${r.body||''}</div>`).join(''):''}).join('');
  return`<div class="hx-card ${col}"><div class="hx-ch"><b>${h(title)}</b><span class="hx-cnt">${rows.length} in this period</span>${pill||''}</div>${bands||'<div class="sm mut" style="text-align:center;padding:18px 0">No cases in this period.</div>'}</div>`}
-const hxPd=()=>({day:'day',week:'week',month:'month'})[ui.hmp||'day'];
+const hxPd=()=>({day:'day',week:'week',month:'month',cal:'month'})[ui.hmp||'day'];
 function hxCards(L){
  const [ra,rb]=hmRange();const cls=hxByCls(L);const list=hxList();const co=hmCo();const st=sl=>ovState(sl.s);
  const att=[],lp=[],lr=[],ob=[],ck=[],nt=[];let nAtt=0,nLp=0,nLr=0,nObs=0,nCk=0,nNt=0;
@@ -11906,6 +11906,32 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 .hm-q{border:2px solid #1B3156!important;border-radius:12px!important;font-size:16px!important;font-weight:700;padding:14px 16px!important;background:#fff!important}
 .hx-sec{text-transform:uppercase!important;font-size:12px!important;letter-spacing:.6px!important;color:#4a5876!important}
 .hx-my{background:linear-gradient(120deg,#1B3156,#3a2a72)!important;border-radius:14px}
+`;document.head.appendChild(st)})();
+
+/* ===== Home: Calendar view (month grid of classes by state) ===== */
+const _vh6=viewHome;
+viewHome=function(){
+ const o=_vh6();if(ui.hmp!=='cal')return o;
+ const[ra,rb]=hmRange();const L=hxSl(ra,rb);const by={};
+ L.forEach(sl=>{const d=sl.s.date;const st=ovState(sl.s);const k=st==='held'?'held':st==='pending'?'pend':(st==='notheld'||st==='cancelled')?'canc':'next';(by[d]=by[d]||{held:0,pend:0,canc:0,next:0})[k]++});
+ const first=pd(ra),days=Math.round((pd(rb)-first)/864e5)+1;
+ const off=(first.getDay()+6)%7;let cells='';
+ const nm=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ for(let i=0;i<off;i++)cells+='<div class="cl-c e"></div>';
+ for(let i=0;i<days;i++){const d=addDays(ra,i);const w=(pd(d).getDay()+6)%7;const b=by[d];
+  const chip=(k,c,t)=>b&&b[k]?`<span class="cl-t ${c}">${b[k]} ${t}</span>`:'';
+  cells+=`<div class="cl-c ${w===6?'sun':''} ${d===TODAY?'now':''}" ${b?`data-hx="cd" data-v="${d}"`:''}><b>${pd(d).getDate()}</b>${b?chip('held','ok','held')+chip('pend','bad','not recorded')+chip('next','grey','to come')+chip('canc','amb','cancelled'):(w===6?'<i>No class</i>':'')}</div>`}
+ const cal=`<div class="hx-sec">Calendar · ${h(pd(ra).toLocaleString('en',{month:'long',year:'numeric'}))}</div><div class="hx-card"><div class="cl-h">${nm.map(x=>`<span>${x}</span>`).join('')}</div><div class="cl-g">${cells}</div><div class="hx-nm" style="margin-top:8px">Green held · red not recorded · grey still to come · amber cancelled. Tap a day to open it in Class Plan.</div></div>`;
+ return o.replace('<div class="hx-sec">Schedule</div>',cal+'<div class="hx-sec">Schedule</div>')};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hx="cd"]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();ui.date=t.dataset.v;ui.route='classplan';try{location.hash='#classplan'}catch(x){}render()},true);
+(function(){const st=document.createElement('style');st.textContent=`
+.cl-h,.cl-g{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.cl-h span{font-size:11.5px;font-weight:700;color:#6b7a93;text-align:center;margin-bottom:6px}
+.cl-c{min-height:78px;border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:3px;background:#fff;cursor:pointer}
+.cl-c.e{border:0;background:none;cursor:default}.cl-c.sun{background:#F3F5FA;cursor:default}.cl-c.now{border:2px solid #1B3156}
+.cl-c b{font-size:13px;color:var(--navy)}.cl-c i{font-size:10px;color:#98a2b3}
+.cl-t{font-size:10px;font-weight:700;border-radius:6px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-t.ok{background:#DDF3EA;color:#137A50}.cl-t.bad{background:#FBE3E5;color:#B3262F}.cl-t.amb{background:#FDF1DC;color:#8A5A00}.cl-t.grey{background:#EEF1F7;color:#6b7a93}
+@media(max-width:700px){.cl-c{min-height:64px;padding:4px}.cl-t{font-size:9px;padding:1px 3px}.cl-h,.cl-g{gap:3px}}
 `;document.head.appendChild(st)})();
 
 hubStart();
