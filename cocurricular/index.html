@@ -8867,7 +8867,7 @@ function render(){
  $('#nav').innerHTML=`<h6>Co-curricular · version ${typeof BUILD==='string'?BUILD:''}</h6>`+ROUTES.filter(x=>!['setup','activity','lessonplan','attendance','learning','livetest','staff','classes','classprofile'].includes(x[0])).map(x=>`<a href="#${x[0]}" class="${x[0]===r[0]?'on':''}">${ico(x[2])}<span class="nt"><b>${x[1]}</b><small>${x[3]}</small></span>${x[0]==='enrolment'&&pendCount()?`<span class="cnt">${pendCount()}</span>`:''}${x[0]==='staff'&&staffNA()?`<span class="cnt">${staffNA()}</span>`:''}${x[0]==='feedback'&&fbOpenCount()?`<span class="cnt">${fbOpenCount()}</span>`:''}</a>`).join('');
  $('#ttl').textContent=r[1];$('#sub').innerHTML=h(r[3])+' · <b id="clk"></b>';tickClock();
  $('#who').innerHTML=`<span class="ava">${h(initials(ui.me.name||'U'))}</span><span><b>${h(ui.me.name)}</b>${ui.me.name!==desig()?`<small>${h(desig())}</small>`:''}</span>`;
- const v=({inventory:viewInventory,tracker:viewTracker,activity:viewActivity,overview:viewOverview,dashboard:viewDashboard,timetable:viewSchedule,lessonplan:viewLessonPlans,attendance:viewAttend,academy:viewAcademy,learning:viewLearning,feedback:viewFeedback,students:viewStudentsAll,enrolment:viewEnrolment,coachlist:viewStudentsAll,observations:viewObservations,staff:viewStaff,announce:viewAnnounce,setup:viewSetup,lists:viewLists,livetest:viewLiveTest,rcard:viewRCard,classes:viewClasses,classprofile:viewClassProfile,classplan:viewClassPlan,rotation:viewRotation})[r[0]];
+ const v=({inventory:viewInventory,tracker:viewTracker,activity:viewActivity,overview:viewOverview,dashboard:viewDashboard,timetable:viewSchedule,lessonplan:viewLessonPlans,attendance:viewAttend,academy:viewAcademy,learning:viewLearning,feedback:viewFeedback,students:viewStudentsAll,enrolment:viewEnrolment,coachlist:viewStudentsAll,observations:viewObservations,staff:viewStaff,announce:viewAnnounce,setup:viewSetup,lists:viewLists,livetest:viewLiveTest,rcard:viewRCard,classes:viewClasses,classprofile:viewClassProfile,classplan:viewClassPlan,home:viewHome,rotation:viewRotation})[r[0]];
  const hasImp=r[0]==='classes'?(((S.days[ui.date]||{}).ids||[]).some(i=>S.sessions[i]&&S.sessions[i].imp)):(r[0]==='dashboard'&&ui.dtab==='hist'&&Object.values(S.sessions).some(x=>x.imp));
  const ban=hasImp?`<div class="banner"><div><b>Attendance loaded from your report.</b> Classes of 12 to 21 Nov 2026 come from the Activity Attendance report. It shows present or not present only, so a child who was not present shows as No-show. Class times, coaches and reasons were not in the report. Open a class to assign the coach and correct a reason.</div></div>`:''
  const warn=ui.warn?`<div class="banner" style="background:var(--bad-t);border-color:#f2b9c0;color:#992030">This browser could not save your changes. Use Setup, then Copy backup, to keep a copy. (build 1209b)</div>`:'';
@@ -9052,7 +9052,7 @@ function boot(){
  migrate();applyChart23();applyChartDays();acInit();
  ENRV++;STRUCT++;
  bootDate();
- if(!location.hash&&ui.me.role==='coach')ui.route='attendance';
+ if(!location.hash)ui.route='home';
  if(location.hash){let x=location.hash.slice(1);if(x==='daychart'){x='timetable';ui.sch='actual'}if(x==='coachlist'){x='students';ui.stv='coach'}if(x==='reports'){x='dashboard';ui.dtab='reports'}if(ROUTES.some(r=>r[0]===x))ui.route=x}
  render();
  saveLocalOnly();
@@ -11306,6 +11306,68 @@ function cpRegFb(L,a,b){
   out.push(ovRegCard('Class '+cl+' · Feedback register','sports','',`<span class="pill sky">${it.length} feedback</span> <span class="xs">${Object.keys(by).length} children</span>`,`<table class="ov-gt ov-rg"><thead><tr><th>Child</th>${srcs.map(sr=>`<th>${h(sr)}</th>`).join('')}<th>Latest</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>`))});
  return out.join('')||'<div class="card"><div class="empty">No feedback for this selection.</div></div>'}
 /* ===== end block CP3 ===== */
+
+/* ===== block HM: Home (today's status, what needs you, now and next, finder, views) ===== */
+ROUTES.unshift(['home','Home','dash',"Today's status and what needs you"]);
+homeRoute=function(){return'home'};
+(function(){const st=document.createElement('style');st.textContent=`
+.hm-hd{display:flex;justify-content:space-between;align-items:flex-end;margin:4px 0 10px}.hm-hd b{font-size:19px;color:var(--navy)}.hm-hd span{font-size:12px;color:var(--mut)}
+.hm-st{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}.hm-st div{background:#fff;border-radius:10px;padding:8px 9px;border-top:3px solid var(--c);box-shadow:0 1px 3px rgba(20,35,63,.08)}.hm-st b{display:block;font-size:20px;color:var(--navy)}.hm-st span{font-size:11px;color:var(--mut)}
+.hm-sec{font-weight:800;color:var(--navy);margin:14px 0 6px;font-size:14px}
+.hm-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(min-width:700px){.hm-tiles{grid-template-columns:repeat(3,1fr)}}
+.hm-t{border:0;text-align:left;border-radius:12px;padding:10px 12px;cursor:pointer;background:#EAF7F0;color:#0E6B45}.hm-t b{display:block;font-size:24px;line-height:1.1}.hm-t span{font-size:12.5px;color:#243553}
+.hm-t.bad{background:#FDECEE;color:#B42333}.hm-t.amb{background:#FFF4DD;color:#A8620A}.hm-t.blue{background:#E5F3FB;color:#1A74A8}.hm-t.z{background:#F3F5FA;color:#98a2b3}
+.hm-r{background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:6px;border-left:4px solid var(--c,#98a2b3);cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center}.hm-r small{color:var(--mut)}
+.hm-q{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;background:#fff}
+.hm-bar{height:6px;background:#EEF1F7;border-radius:3px;margin-top:5px}.hm-bar i{display:block;height:6px;border-radius:3px}
+`;document.head.appendChild(st)})();
+function hmWith(fn){const sv=[ui.ovco,ui.ovas,ui.ovls,ui.ovg];ui.ovco=isCoachView()?coachName():'';ui.ovas=[];ui.ovls=[];ui.ovg='act';try{return fn()}finally{[ui.ovco,ui.ovas,ui.ovls,ui.ovg]=sv}}
+function hmScope(){const co=isCoachView()?coachName():'';let ss=sessionsOn(TODAY).filter(x=>x.lane!=='events'&&!NONCC.includes(x.lane));if(co)ss=ss.filter(x=>ovCoachesOf(x).includes(co));return{co,ss}}
+function hmFind(q){q=String(q||'').trim().toLowerCase();if(q.length<2)return'';
+ const kids=S.students.filter(x=>String(x.n).toLowerCase().includes(q)).slice(0,6);
+ const cos=S.coaches.filter(c=>String(c.name).toLowerCase().includes(q)).slice(0,4);
+ const cls=[...SECTIONS.filter(x=>!/^\d/.test(x)),...Array.from({length:11},(_,i)=>String(i+1))].filter(c=>(/^\d+$/.test(c)?'class '+c:c).toLowerCase().includes(q)).slice(0,4);
+ const r=[...kids.map(k=>`<div class="hm-r" data-a="stuprof" data-s="${h(k.id)}" style="--c:#2B9BD6"><span><b>${h(k.n)}</b> <small>${h(k.sec||'')}</small></span><small>Child</small></div>`),...cos.map(c=>`<div class="hm-r" data-hm="coach" data-v="${h(c.name)}" style="--c:#E91D69"><span><b>${h(c.name)}</b></span><small>Coach</small></div>`),...cls.map(c=>`<div class="hm-r" data-hm="cls" data-v="${h(c)}" style="--c:#1E9E6A"><span><b>${/^\d+$/.test(c)?'Class '+c:h(c)}</b></span><small>Class</small></div>`)];
+ return r.join('')||'<div class="sm mut" style="padding:4px 2px">Nothing found.</div>'}
+function viewHome(){
+ const{co,ss}=hmScope();const now=mins(hhmm());const stt=x=>ovState(x);
+ const live=ss.filter(x=>stt(x)!=='notheld');
+ const held=ss.filter(x=>stt(x)==='held').length,cx=ss.filter(x=>stt(x)==='notheld').length;
+ const run=live.filter(x=>mins(x.start)<=now&&now<mins(x.end));const nxt=live.filter(x=>mins(x.start)>now).sort((x,y)=>x.start.localeCompare(y.start)).slice(0,3);
+ const P=pendData(TODAY);const f=a=>(a||[]).filter(i=>!co||i.w===co).length;
+ const noCo=co?0:live.filter(x=>!x.sub&&!ovCoachesOf(x).length).length;
+ let obsOpen=0;try{sessionsInRange(addDays(TODAY,-30),TODAY).forEach(x=>{if(co&&!ovCoachesOf(x).includes(co))return;obsOpen+=visObs(x).filter(o=>o.action&&!o.done).length})}catch(e){}
+ let fbN=0;try{fbN=co?0:fbOpenCount()}catch(e){}
+ const T=(k,n,l,cl)=>`<button class="hm-t ${n?cl:'z'}" data-hm="${k}"><b>${n}</b><span>${l}</span></button>`;
+ const nm0=(ui.me&&ui.me.name)?String(ui.me.name).split(' ')[0]:'';const hr=new Date().getHours();
+ let o=`<div class="hm-hd"><div><b>${hr<12?'Good morning':hr<17?'Good afternoon':'Good evening'}${nm0&&nm0!=='Director'?', '+h(nm0):''}</b><br><span>${h(fds(TODAY))} · ${ss.length} classes ${co?'for '+h(co):'today'}</span></div></div>
+ <div class="hm-st"><div style="--c:#1E9E6A"><b>${held}</b><span>held</span></div><div style="--c:#2B9BD6"><b>${run.length}</b><span>running now</span></div><div style="--c:#D93A4B"><b>${cx}</b><span>cancelled</span></div><div style="--c:#98a2b3"><b>${Math.max(0,ss.length-held-cx-run.length)}</b><span>to come</span></div></div>
+ <input class="hm-q" id="hmq" type="search" placeholder="Find a child, coach or class" value="${h(ui.hmq||'')}"><div id="hmres" style="margin-top:6px">${hmFind(ui.hmq)}</div>
+ <div class="hm-sec">What needs you</div><div class="hm-tiles">${T('att',f(P.att),'Attendance not submitted','bad')}${co?'':T('noco',noCo,'Classes with no coach','bad')}${T('lp',f(P.lp),'Lesson plans missing','amb')}${T('lrn',f(P.lrn),'Learning reports pending','amb')}${T('obs',obsOpen,'Observation actions open','blue')}${co?'':T('fb',fbN,'Parent feedback to follow up','blue')}</div>
+ <div class="hm-sec">Now and next</div>`;
+ const row=x=>{const c=ovCoachesOf(x);return`<div class="hm-r" data-hm="sess" data-v="${h(x.id)}" style="--c:${LANE[x.lane].color}"><span><b>${tr(x.start,x.end)}</b> · ${h(targetLabel(x.targets))} ${h(actName(x))}</span>${c.length||x.sub?`<small>${h(c.join(', '))}</small>`:'<small style="color:#D93A4B">no coach</small>'}</div>`};
+ o+=(run.length||nxt.length)?[...run,...nxt].slice(0,8).map(row).join(''):'<div class="card sm mut">No more classes today.</div>';
+ const V=[['act','By activity'],['coach','By coach'],['cls','By class']];const v=ui.hmv||'act';
+ o+=`<div class="hm-sec">Today by</div><div class="chips mb">${V.map(([k,l])=>`<button class="chip ${v===k?'on':''}" data-hm="v" data-v="${k}">${l}</button>`).join('')}</div>`;
+ const G={};hmWith(()=>{ss.forEach(x=>{const sl=ovSlice(x);if(!sl)return;const keys=v==='act'?[x.lane]:v==='coach'?(sl.coaches.length?sl.coaches:['No coach']):[String(secClass(x.targets[0]))];keys.forEach(k=>(G[k]=G[k]||[]).push(sl))})});
+ const rows=Object.keys(G).sort((a,b)=>v==='cls'?String(a).localeCompare(String(b),undefined,{numeric:true}):G[b].length-G[a].length||String(a).localeCompare(String(b))).map(k=>{const L=G[k];const g=hmWith(()=>ovAgg(L));const lab=v==='act'?LANE[k].name:v==='cls'?(/^\d+$/.test(k)?'Class '+k:k):k;const col=v==='act'?LANE[k].color:'#2B9BD6';
+  return`<div class="hm-r" data-hm="g" data-v="${h(k)}" style="--c:${col};display:block"><div style="display:flex;justify-content:space-between"><b>${h(lab)}</b><small>${L.length} classes · ${g.held} held${g.cx?' · '+g.cx+' cancelled':''}${g.rate==null?'':' · '+Math.round(g.rate)+'% present'}</small></div><div class="hm-bar"><i style="width:${L.length?Math.round((g.held+g.cx)*100/L.length):0}%;background:${col}"></i></div></div>`}).join('');
+ return o+(rows||'<div class="card sm mut">No classes today.</div>')}
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='hmq'&&ui.route==='home'){ui.hmq=t.value;const r=document.getElementById('hmres');if(r)r.innerHTML=hmFind(ui.hmq)}});
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-hm]');if(!t||ui.route!=='home')return;e.preventDefault();e.stopImmediatePropagation();
+ const k=t.dataset.hm,v=t.dataset.v;const go=(r,fn)=>{if(fn)fn();ui.route=r;try{location.hash='#'+r}catch(x){}render()};
+ const cp=r=>go('classplan',()=>{ui.ovp='day';ui.ovr=r;ui.ovcl='';ui.ovls=[];ui.ovas=[];ui.ovg='act'});
+ if(k==='att'||k==='lp'||k==='lrn')return cp(k);
+ if(k==='noco')return go('timetable',()=>{ui.ttab='date';ui.date=TODAY});
+ if(k==='obs')return go('overview',()=>{ui.ovp='month';ui.ovr='an';ui.ovat='obs'});
+ if(k==='fb')return go('feedback');
+ if(k==='sess'){if(S.sessions[v])openSession(v);return}
+ if(k==='v'){ui.hmv=v;render();return}
+ if(k==='coach')return go('classplan',()=>{ui.ovp='day';ui.ovr='att';ui.ovco=v;ui.ovcl=''});
+ if(k==='cls')return go('classplan',()=>{ui.ovp='day';ui.ovr='att';ui.ovcl=v;ui.ovco=isCoachView()?coachName():''});
+ if(k==='g'){const vv=ui.hmv||'act';return go('classplan',()=>{ui.ovp='day';ui.ovr='att';ui.ovls=vv==='act'?[v]:[];ui.ovas=[];ui.ovg='act';if(vv==='coach'&&!isCoachView())ui.ovco=v==='No coach'?'':v;if(vv==='cls')ui.ovcl=v})}
+},true);
+/* ===== end block HM ===== */
 
 hubStart();
 
