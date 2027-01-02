@@ -10594,7 +10594,7 @@ function ovRange(){
  if(ui.ovp==='cal'){const d=ovDates();return[d[0],d[d.length-1]]}
  let[a,b]=rangeFor(ui.ovp,TODAY);if(b>TODAY)b=TODAY;if(a>b)a=b;return[a,b]}
 function ovLabel(a,b){
- if(ui.ovp==='cal'){const d=ovDates();if(d.length===1)return fd(d[0]);return d.length+' dates: '+d.slice(0,4).map(fds).join(', ')+(d.length>4?' …':'')}
+ if(ui.ovp==='cal'){const d=ovDates();if(d.length===1)return fd(d[0]);const mm=d[0].slice(0,7),ndm=new Date(+mm.slice(0,4),+mm.slice(5,7),0).getDate();if(d.every(x=>x.slice(0,7)===mm)&&d.length>=Math.min(ndm,+TODAY.slice(8,10)>0&&mm===TODAY.slice(0,7)?+TODAY.slice(8,10):ndm)&&d.length>=20)return new Date(+mm.slice(0,4),+mm.slice(5,7)-1,1).toLocaleString('en-GB',{month:'long',year:'numeric'})+' (whole month)';return d.length+' dates: '+d.slice(0,4).map(fds).join(', ')+(d.length>4?' …':'')}
  return a===b?fd(a):fds(a)+' – '+fds(b)}
 function ovSess(a,b){const set=ui.ovp==='cal'?new Set(ovDates()):null;return sessionsInRange(a,b).filter(s=>s.lane!=='events'&&s.date<=TODAY&&(!set||set.has(s.date)))}
 function ovCoachesOf(s){const r=[];const add=c=>{c=String(c||'').trim();if(c&&!r.includes(c))r.push(c)};
@@ -10627,8 +10627,9 @@ function ovPlans(sl){const s=sl.s;const lx=s.lpx||{};const own=ovStrip(s.coach||
  cs.forEach(c=>{let l=lx[ovStrip(c)];if(!ovHasLp(l)&&ovStrip(c)===own&&ovHasLp(s.lp))l=s.lp;if(!ovHasLp(l)&&cs.length===1&&!Object.keys(lx).some(k=>ovHasLp(lx[k]))&&ovHasLp(s.lp))l=s.lp;out.push({c,l:ovHasLp(l)?l:null})});
  return out}
 function ovLpOK(sl){return ovPlans(sl).some(x=>x.l)}
-function ovAtt(sl){const s=sl.s;if(sstate(s)!=='held')return null;const t={P:0,miss:0,U:0,tot:0,names:[],by:[],un:[]};
- sl.ids.forEach(id=>{const m=effMark(s,id);t.tot++;if(m&&!m.auto&&m.by&&!t.by.includes(m.by))t.by.push(m.by);if(!m){t.U++;t.un.push(((stu(id)||{}).n||'?'))}else if(m.st==='P')t.P++;else if(m.st!=='D'){t.miss++;t.names.push(((stu(id)||{}).n||'?')+' ('+m.st+')')}});
+function ovAtt(sl){const s=sl.s;if(sstate(s)!=='held')return null;const t={P:0,miss:0,U:0,tot:0,names:[],by:[],un:[],g:{}};
+ sl.ids.forEach(id=>{const m=effMark(s,id);t.tot++;const nm=((stu(id)||{}).n||'?');if(m&&!m.auto&&m.by&&!t.by.includes(m.by))t.by.push(m.by);if(!m){t.U++;t.un.push(nm)}else if(m.st==='P')t.P++;else if(m.st!=='D'){t.miss++;t.names.push(nm+' ('+m.st+')');(t.g[m.st]=t.g[m.st]||[]).push(nm)}});
+ if(!t.by.length&&s.sub&&typeof s.sub==='object'&&s.sub.by)t.by.push(s.sub.by);
  t.den=t.P+t.miss;t.rate=t.den?t.P*100/t.den:null;return t}
 function ovObs(sl){let L=[];try{L=visObs(sl.s)}catch(e){}
  return L.filter(o=>{if(sl.acts&&o.act&&!sl.acts.includes(o.act))return false;if(ui.ovco&&o.coach&&o.coach!==ui.ovco)return false;return true})}
@@ -10661,12 +10662,16 @@ function ovObsHtml(o,s){
 function ovRow(sl,body,right,cls){
  const s=sl.s,lane=LANE[s.lane];const an=ovActNames(sl);
  return`<div class="ov-r ${cls||''}" data-ovc="${h(s.id||'')}"><div class="ov-rh"><span class="ov-t num">${h(fds(s.date))} · ${tr(s.start,s.end)}</span>${sessPill(s)}</div><div class="ov-cc"><div><span class="xs mut">Class</span><b>${h(targetLabel(s.targets))}</b> <span class="xs mut">${h(lane.name)}${an?' · '+h(an):''}</span></div><div><span class="xs mut">Coach</span><b>${h(sl.coaches.join(', ')||s.coach||'No coach')}</b></div>${right?`<div class="ov-rt">${right}</div>`:''}</div>${body?`<div class="ov-body">${body}</div>`:''}</div>`}
-function ovAttRight(sl){const t=ovAtt(sl);if(!t)return'';return`<span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span> <span class="xs mut">Present</span> <b>${t.P} / ${t.den}</b>${t.U?` <span class="xs" style="color:#B7791F"><b>${t.U} not marked:</b> ${h(t.un.slice(0,4).join(', '))}${t.un.length>4?' +'+(t.un.length-4):''}</span>`:''}${t.miss?` <span class="xs" style="color:#B3261E"><b>Absent:</b> ${h(t.names.slice(0,4).join(', '))}${t.names.length>4?' +'+(t.names.length-4):''}</span>`:''}${t.by.length?` <span class="xs" style="color:${OVC.att}">· marked by <b>${h(t.by.slice(0,2).join(', '))}</b></span>`:''}`}
+function ovAttGroups(t){return['A','I','E','S','L','N'].filter(k=>t.g[k]&&t.g[k].length).map(k=>`<div class="xs"><b style="color:${ST[k].c}">${k==='A'?'Absent':ST_LABEL[k]}:</b> ${h(t.g[k].slice(0,6).join(', '))}${t.g[k].length>6?' +'+(t.g[k].length-6):''}</div>`).join('')}
+function ovAttRight(sl){const t=ovAtt(sl);if(!t)return'';const none=t.U===t.tot&&t.tot>0;
+ return`<span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span> <span class="xs mut">Present</span> <b>${t.P} / ${t.den}</b>
+ <div class="xs" style="color:${OVC.att}">Marked by <b>${t.by.length?h(t.by.slice(0,2).join(', ')):(none?'<span style="color:#D93A4B">nobody yet</span>':'–')}</b></div>
+ ${t.U?`<div class="xs" style="color:#D93A4B;font-weight:700">Not marked (${t.U}): ${h(t.un.slice(0,6).join(', '))}${t.un.length>6?' +'+(t.un.length-6):''}</div>`:''}${ovAttGroups(t)}`}
 function ovRows(rows,a,b,lim){
  let last='';const multi=a!==b;
  return rows.slice(0,lim).map(x=>{let hd='';if(multi&&x.sl.s.date!==last){last=x.sl.s.date;hd=`<div class="ov-d">${h(fd(x.sl.s.date))}</div>`}return hd+ovRow(x.sl,x.body,x.right,x.cls)}).join('')}
 function ovList(L,a,b){
- const rep=ui.ovr;L=L.slice().sort((x,y)=>y.s.date.localeCompare(x.s.date)||x.s.start.localeCompare(y.s.start));
+ const rep=ui.ovr;L=L.slice().sort((x,y)=>y.s.date.localeCompare(x.s.date)||x.s.start.localeCompare(y.s.start));window.__ovL=L;
  const ttl=(ui.ovls.length?ui.ovls.map(l=>LANE[l].name).join(' + '):'All activities')+(ui.ovas.length?' · '+ui.ovas.filter(x=>ACT[x]).map(x=>ACT[x].n).join(' + '):'')+(ui.ovco?' · '+ui.ovco:'');
  const repName=(OV_REP.find(x=>x[0]===rep)||[])[1]||'Classes';
  let rows=[],extra='';
@@ -10704,7 +10709,7 @@ function ovGroup(rows,rep,L){
   if(miss){sum=`<span class="pill bad">${rs.length} missing</span>`;body=`<div class="ov-chs">${rs.map(r=>`<span class="pill bad" data-ovc="${h(r.sl.s.id)}" style="cursor:pointer">${ds(r)}</span>`).join('')}</div>`}
   else if(rep==='att'){
    let P=0,den=0;const tr_=rs.map(r=>{const t=ovAtt(r.sl);if(!t)return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td colspan="4">${sessPill(r.sl.s)}</td></tr>`;P+=t.P;den+=t.den;
-    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td class="num">${t.P}/${t.den}</td><td><span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span></td><td>${h(r.sl.coaches.join(', '))}</td><td class="xs">${t.miss?h(short(t.names.slice(0,3).join(', '),60))+(t.names.length>3?' +'+(t.names.length-3):''):'–'}${t.U?` <span class="pill amb">${t.U} not marked</span> <span class="xs">${h(short(t.un.slice(0,3).join(', '),50))}${t.un.length>3?' +'+(t.un.length-3):''}</span>`:''}</td></tr>`}).join('');
+    return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td class="num">${t.P}/${t.den}</td><td><span class="pill ${t.rate==null?'grey':t.rate>=85?'ok':t.rate>=60?'amb':'bad'}">${pf(t.rate)}</span></td><td>${h(r.sl.coaches.join(', '))}</td><td class="xs">${t.miss?h(short(t.names.slice(0,3).join(', '),60))+(t.names.length>3?' +'+(t.names.length-3):''):'–'}${t.U?` <span class="pill bad">${t.U} not marked</span> <span class="xs" style="color:#D93A4B">${h(short(t.un.slice(0,3).join(', '),50))}${t.un.length>3?' +'+(t.un.length-3):''}</span>`:''}</td></tr>`}).join('');
    sum=`<span class="pill ${!den?'grey':P*100/den>=85?'ok':P*100/den>=60?'amb':'bad'}">${den?Math.round(P*100/den)+'%':'–'}</span> <span class="xs">${rs.length} classes</span>`;
    body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Present</th><th>%</th><th>Coach</th><th>Not present</th></tr></thead><tbody>${tr_}</tbody></table></div>`}
   else if(rep==='lp'){
@@ -10781,10 +10786,10 @@ function ovCalHtml(){
  const set=new Set(ui.ovds||[]);let cells='';for(let i=0;i<lead;i++)cells+='<i></i>';
  for(let d=1;d<=nd;d++){const ds=m+'-'+String(d).padStart(2,'0');const fut=ds>TODAY;cells+=`<button ${fut?'disabled':''} class="${set.has(ds)?'on':''}${ds===TODAY?' td':''}" data-ovday="${ds}">${d}</button>`}
  const nm=first.toLocaleString('en-GB',{month:'long',year:'numeric'});
- return`<div class="ov-modal"><div class="ov-mb" data-ovcdone="1"></div><div class="ov-mc"><div class="ov-mh"><button data-ovcm="${pv}">‹</button><b>${nm}</b><button data-ovcm="${nx}" ${nx>TODAY.slice(0,7)?'disabled':''}>›</button></div><div class="ov-wk"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="ov-gr">${cells}</div><div class="xs mut" style="margin:6px 0">Tap several dates. ${set.size} selected.</div><div class="row" style="gap:8px"><button class="btn" data-ovcclr="1">Clear</button><button class="btn pri" data-ovcdone="1" style="flex:1">Done</button></div></div></div>`}
+ return`<div class="ov-modal"><div class="ov-mb" data-ovcdone="1"></div><div class="ov-mc"><div class="ov-mh"><button data-ovcm="${pv}">‹</button><b>${nm}</b><button data-ovcm="${nx}" ${nx>TODAY.slice(0,7)?'disabled':''}>›</button></div><div class="ov-wk"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div><div class="ov-gr">${cells}</div><div class="xs mut" style="margin:6px 0"><div class="row" style="gap:8px;margin:6px 0"><button class="btn sm" data-ovcwm="${m}">Whole ${h(nm)}</button></div><div class="xs mut" style="margin:6px 0">Tap several dates or pick a whole month. ${set.size} selected.</div><div class="row" style="gap:8px"><button class="btn" data-ovcclr="1">Clear</button><button class="btn pri" data-ovcdone="1" style="flex:1">Done</button></div></div></div>`}
 OVC.chk='#0E9AA7';OVC.notes='#8B5E34';
 /* ---- registers (class view) and image copy ---- */
-function ovAvTog(){return`<div class="chips mb"><button class="chip ${ui.ovav!=='cls'?'on':''}" data-ovav="ses">Session view</button><button class="chip ${ui.ovav==='cls'?'on':''}" data-ovav="cls">Class register</button></div>`}
+function ovAvTog(){return`<div class="chips mb"><button class="chip ${ui.ovav!=='cls'?'on':''}" data-ovav="ses">Session view</button><button class="chip ${ui.ovav==='cls'?'on':''}" data-ovav="cls">Class register</button>${ui.ovav!=='cls'?'<button class="btn sm" data-ovsimg="1" style="margin-left:auto">Copy image</button>':''}</div>`}
 const ovCell=(t,c)=>`<td class="rc ${c||''}">${t}</td>`;
 function ovRegCard(title,lane,cs,sum,tbl,extra){
  return`<div class="card ov-gc ov-img" style="--rc:${OVC[ui.ovr]||'#14233F'}" data-ttl="${h(title)}" data-sub="${h(ovLabel(...ovRange())+(cs?' · '+cs:''))}"><div class="ov-gh"><div><b>${h(title.replace(/ · (Attendance|Checking|Notes) register$/,''))}</b><div class="xs mut">${h((/ · (Attendance|Checking|Notes) register$/.exec(title)||[''])[0].replace(' · ','')+(cs?' · '+cs:''))}</div></div><div class="ov-gs">${sum||''} <button class="btn sm" data-ovimg="1">Copy image</button></div></div>${extra||''}<div class="ov-gw">${tbl}</div></div>`}
@@ -10897,6 +10902,26 @@ function ovRunRep(){
  return ovRegCard('Run rate · '+MON[M.getMonth()]+' '+M.getFullYear(),'','',`<span class="xs">till ${h(fds(mb))}</span>`,tbl,'<div class="xs mut" style="margin-bottom:4px">How many classes actually ran, and for the classes that ran: attendance recorded, lesson plan filed, learning report written. Green 85%+, yellow 60-84%, red below 60%. Uses the Coach and Activity selection above.</div>')}
 document.addEventListener('click',e=>{if(ui.route!=='overview')return;const t=e.target.closest&&e.target.closest('[data-ovat]');if(!t)return;e.preventDefault();e.stopImmediatePropagation();ui.ovat=t.dataset.ovat;render()},true);
 
+document.addEventListener('click',e=>{
+ if(ui.route!=='overview')return;const t=e.target.closest&&e.target.closest('[data-ovsimg]');if(!t)return;
+ e.preventDefault();e.stopImmediatePropagation();
+ const L=(window.__ovL||[]).filter(sl=>{const st=ovState(sl.s);return st==='held'||st==='pending'}).slice().sort((x,y)=>x.s.date.localeCompare(y.s.date)||x.s.start.localeCompare(y.s.start)||String(targetLabel(x.s.targets)).localeCompare(String(targetLabel(y.s.targets)),undefined,{numeric:true}));
+ if(!L.length){toast('No classes to show');return}
+ const multi=new Set(L.map(sl=>sl.s.date)).size>1;
+ const cols=[...(multi?['Date']:[]),'Class','Activity','Time','Coach','Marked by','Not marked','Absent','In class','Left early / sick / leave'];
+ const lst=a=>a&&a.length?a.slice(0,8).join(', ')+(a.length>8?' +'+(a.length-8):''):'';
+ const rows=L.map(sl=>{const st=ovState(sl.s);const a=st==='held'?ovAtt(sl):null;const none=!a||(a.U===a.tot&&a.tot>0);
+  const oth=a?[].concat(a.g.E||[],a.g.S||[],a.g.L||[],a.g.N||[]):[];
+  return[...(multi?[{t:fds(sl.s.date),c:''}]:[]),{t:String(targetLabel(sl.s.targets)),c:''},{t:ovAN(sl),c:''},{t:tr(sl.s.start,sl.s.end),c:''},{t:sl.coaches.join(', ')||'–',c:''},
+   {t:none?'Not marked':(a.by.join(', ')||'–'),c:none?'bad':a.by.length?'ok':'na'},{t:a?lst(a.un):'',c:a&&a.U?'bad':''},{t:a?lst(a.g.A):'',c:a&&a.g.A?'bad':''},{t:a?lst(a.g.I):'',c:a&&a.g.I?'amb':''},{t:lst(oth),c:oth.length?'amb':''}]});
+ const a0=L[0].s.date,b0=L[L.length-1].s.date;const ttl='Attendance · '+(a0===b0?fd(a0):fds(a0)+' – '+fds(b0));
+ const nm=L.filter(sl=>{const st=ovState(sl.s);if(st!=='held')return true;const a=ovAtt(sl);return a.U===a.tot&&a.tot>0}).length;
+ const cv=ovImgCanvas(ttl,L.length+' classes · '+nm+' not marked'+(ui.ovco?' · '+ui.ovco:''),cols,rows);
+ cv.toBlob(b=>{if(!b){toast('Could not make the image');return}
+  const show=()=>{const u=URL.createObjectURL(b);openModal(`<div class="mh"><h3>${h(ttl)}</h3><button class="x" data-a="closemodal">×</button></div><div class="mb2"><p class="sm mut">Press and hold the image to save or share it.</p><img src="${u}" style="width:100%;border:1px solid #dde3ee;border-radius:8px"></div>`)};
+  try{if(navigator.clipboard&&window.ClipboardItem){navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>toast('Image copied. Paste it in WhatsApp'),show);return}}catch(x){}
+  show()},'image/png')},true);
+
 const OVC_REP='#D97706';OVC.rep=OVC_REP;
 const OV_RTABS=[['r2:dayperf','Daily performance'],['r2:health','Work review'],['r2:concern','Children not attending'],['r2:inclass','In class'],['chist','Class history'],['ovw','Charts'],['grade','By grade'],['attn','Regular & attention'],['cancelled','Cancelled'],['lists','Band & teams'],['runrate','Run-rate'],['students','Students'],['coaches','Coaches & lessons'],['obs','Observation insights'],['hist','History'],['reports','Reports'],['cal','Schedule'],['creport','Class report']];
 function ovReports(L,a,b){
@@ -10924,6 +10949,7 @@ function ovWho(PP){
   return`<tr class="ov-br ${op?'on':''}" data-ovx="who:${h(n)}"><td><b>${op?'▾ ':'▸ '}${h(n)}</b></td><td class="r">${pl(w.att.length)}</td><td class="r">${pl(w.lp.length)}</td><td class="r">${pl(w.lrn.length)}</td><td class="r">${pl(w.acad.length)}</td></tr>${op?`<tr class="ov-bx"><td colspan="5">${[['att','Attendance not submitted',OVC.att],['lp','Lesson plan missing',OVC.lp],['lrn','Learning report pending',OVC.lrn],['acad','Academy not submitted','#2B9BD6']].map(([k,t,c])=>w[k].length?`<div class="ov-ds" style="--c:${c}"><b>${t}</b><span>${w[k].length}</span></div>${w[k].map(x=>`<div class="ov-kid">${h(x)}</div>`).join('')}`:'').join('')}</td></tr>`:''}`}).join('')}</tbody></table></div>`}
 function viewOverview(){
  if(!S.sessions)return'';
+ if(isCoachView()){ui.ovco=coachName();ui.ovcoAuto=1}else if(ui.ovcoAuto){ui.ovco='';ui.ovcoAuto=0}
  const[a,b]=ovRange();const hr=new Date().getHours();const gr=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
  const nm0=(ui.me&&ui.me.name)?String(ui.me.name).split(' ')[0]:'';const nm=nm0&&nm0!=='Director'?', '+h(nm0):'';
  const baseAll=ovSess(a,b);
@@ -10943,11 +10969,11 @@ function viewOverview(){
  const rep=ui.ovr,isRep=rep==='rep',isRpt=rep&&!isRep;
  let o=`<div class="ov-top"><button class="${ui.ovp==='day'?'on':''}" data-ovp="day">Today</button><button class="${ui.ovp==='week'?'on':''}" data-ovp="week">Week</button><button class="${ui.ovp==='month'?'on':''}" data-ovp="month">Month</button><button class="${ui.ovp==='cal'?'on':''}" data-ovcal="1">${h(calTxt)}</button></div>`;
  if(ui.ovcal)o+=ovCalHtml();
- const SEG=[['need','Not done',needN],['live','Today live',null],['nums','Numbers',null],['brk','Breakdown',null],['kids','Children',D.att.length]];
+ const SEG=[['need','Pending updates',needN],['live','Today live',null],['nums','Numbers',null],['brk','Breakdown',null],['kids','Children',D.att.length]];
  o+=`<div class="card ov-white"><h2>${gr}${nm}</h2><div class="sub">${h(ovLabel(a,b))}</div>
-  <div class="ov-steps">${OV_REP.map(([k,l],i)=>`<button class="${rep===k?'on':''}" style="--bc:${OVC[k]}" data-ovr="${k}"><span class="sn">${i+1}</span>${l}</button>`).join('')}</div>
-  <div class="ov-seg">${SEG.map(([k,l,n])=>`<button class="${!rep&&ui.ovs===k?'on':''}" data-ovs="${k}">${l}${n?`<span class="n">${n}</span>`:''}</button>`).join('')}</div>
-  <div class="row" style="margin-top:10px;gap:8px"><span class="xs mut">Coach</span><select data-ovco="1" style="flex:1;max-width:280px"><option value="">Everyone</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.ovco===n?'selected':''}>${h(n)}</option>`).join('')}</select></div></div>`;
+  <div class="ov-steps">${OV_REP.map(([k,l],i)=>`<button class="${rep===k?'on':''}" style="--bc:${OVC[k]}" data-ovr="${k}"><span class="sn">${i+1}</span>${l}</button>`).join('')}<button class="${!rep?'on':''}" style="--bc:#14233F" data-ovr=""><span class="sn">8</span>Dashboard</button></div>
+  ${!rep?`<div class="ov-seg">${SEG.map(([k,l,n])=>`<button class="${!rep&&ui.ovs===k?'on':''}" data-ovs="${k}">${l}${n?`<span class="n">${n}</span>`:''}</button>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:10px;gap:8px"><span class="xs mut">Coach</span>${isCoachView()?`<b>${h(ui.ovco)}</b>`:''}<select data-ovco="1" style="flex:1;max-width:280px;${isCoachView()?'display:none':''}"><option value="">Everyone</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.ovco===n?'selected':''}>${h(n)}</option>`).join('')}</select></div></div>`;
  const chip=(on,at,l,n)=>`<button class="chip ${on?'on':''}" ${at}>${h(l)}${n!=null?`<span class="n">${n}</span>`:''}</button>`;
  const showPick=isRpt||(!rep&&(ui.ovs==='nums'||ui.ovs==='brk'));
  if(showPick){
@@ -10987,7 +11013,7 @@ function viewOverview(){
   return`<tr class="ov-br ${op?'on':''}" data-ovx="brk:${h(k)}"><td><b>${op?'▾ ':'▸ '}${h(lab(k))}</b></td><td class="r num">${g.held}<span class="xs mut"> / ${g.planned}</span></td><td class="r num"><span class="pill ${g.rate==null?'grey':g.rate>=85?'ok':g.rate>=60?'amb':'bad'}">${pf(g.rate)}</span></td><td class="r num">${pp(g.lp,g.held)}</td><td class="r num">${g.obs}</td><td class="r num">${ovFeedback(by,k,a,b)}</td><td class="r num">${pp(g.lrn,g.held)}</td></tr>${op?`<tr class="ov-bx"><td colspan="7">${ovBrk(grp[k],by)}</td></tr>`:''}`}).join('')}</tbody></table></div>`;
  }else{
   const N=(c,n,t,k)=>`<button class="dx-n ${n?'':'z'} ${ui.ovx===k?'on':''}" style="--c:${c}" data-ovx="${k}"><b class="n">${n}</b><span><div class="t">${t}</div></span></button>`;
-  o+=`<div class="dx-sec">Not done ${pd===TODAY?'today':'on '+h(fds(pd))} <span class="xs mut" style="font-weight:400">${ui.ovco?h(ui.ovco):'whole school'}</span></div><div class="dx-need ov-need">
+  o+=`<div class="dx-sec">Pending updates ${pd===TODAY?'today':'on '+h(fds(pd))} <span class="xs mut" style="font-weight:400">${ui.ovco?h(ui.ovco):'whole school'}</span></div><div class="dx-need ov-need">
   ${N(OVC.att,P.att.length,'Attendance not submitted','need:att')}${N(OVC.lp,P.lp.length,'Lesson plans missing','need:lp')}${N(OVC.lrn,P.lrn.length,'Learning reports pending','need:lrn')}${N('#2B9BD6',P.acad.length,'Academy not submitted','need:acad')}${N('#EFA11D',staffLate,'Staff late or not in','live:staff')}
   <button class="dx-n ${D.openC.length?'':'z'}" style="--c:#E91D69" data-ovn="feedback"><b class="n">${D.openC.length}</b><span><div class="t">Open concerns</div></span></button></div>`;
   if(ui.ovx.startsWith('need:'))o+=ovNeed(ui.ovx.slice(5),P);else if(ui.ovx==='live:staff')o+=ovDetail('live:staff',[],TODAY,TODAY);
@@ -11003,6 +11029,7 @@ document.addEventListener('click',e=>{
  if(t=q('[data-ovday]')){go();ui.ovds=ui.ovds||[];ovTog(ui.ovds,t.dataset.ovday);ui.ovds.sort();render();return}
  if(t=q('[data-ovcm]')){go();if(!t.disabled){ui.ovcm=t.dataset.ovcm;render()}return}
  if(t=q('[data-ovcclr]')){go();ui.ovds=[];render();return}
+ if(t=q('[data-ovcwm]')){go();const mm=t.dataset.ovcwm;const[yy,mo]=mm.split('-').map(Number);const nd=new Date(yy,mo,0).getDate();const L2=[];for(let d=1;d<=nd;d++){const ds=mm+'-'+String(d).padStart(2,'0');if(ds<=TODAY)L2.push(ds)}ui.ovds=L2;ui.ovp='cal';render();return}
  if(t=q('[data-ovcdone]')){go();ui.ovcal=0;ui.ovall=0;if(!(ui.ovds||[]).length)ui.ovds=[TODAY];render();return}
  if(t=q('[data-ovr]')){go();ui.ovr=ui.ovr===t.dataset.ovr?'':t.dataset.ovr;ui.ovlp='filed';ui.ovx='';ui.ovall=0;render();return}
  if(t=q('[data-ovs]')){go();ui.ovs=t.dataset.ovs;ui.ovr='';ui.ovx='';render();return}
@@ -11068,7 +11095,7 @@ document.addEventListener('change',e=>{
 @media(min-width:900px){.ov-need{grid-template-columns:repeat(6,1fr)!important}}
 .ov-rg td.nm2{min-width:120px}.ov-rg td.nm{width:1%}.ov-rg td.rc,.ov-rg th{text-align:center}.ov-rg td.nm{white-space:nowrap;position:sticky;left:0;background:#fff;font-weight:600;color:var(--navy)}.ov-rg td.rc{padding:4px 5px;min-width:34px;font-weight:700}.ov-rg td.rc.ok{background:#E3F6EC;color:#157347}.ov-rg td.rc.bad{background:#FDE7EA;color:#B3261E}.ov-rg td.rc.amb{background:#FFF4D6;color:#9A6700}.ov-rg td.rc.na{color:#9aa3b5;font-weight:400}.ov-rg th{min-width:46px}
 @media(min-width:700px){.ov-steps button:last-child:nth-child(odd){grid-column:auto}}
-@media(min-width:1000px){.ov-steps{grid-template-columns:repeat(7,1fr)!important}}
+@media(min-width:1000px){.ov-steps{grid-template-columns:repeat(8,1fr)!important}}
 @media(min-width:700px) and (max-width:999px){.ov-steps{grid-template-columns:repeat(4,1fr)!important}}
 .ov-modal{position:fixed;inset:0;z-index:300;display:grid;place-items:center}.ov-mb{position:absolute;inset:0;background:rgba(10,20,40,.55)}
 .ov-mc{position:relative;background:#fff;border-radius:16px;padding:14px;width:min(340px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.3)}
