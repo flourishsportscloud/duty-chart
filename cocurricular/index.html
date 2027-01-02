@@ -11401,6 +11401,90 @@ document.addEventListener('click',e=>{
  if(t){e.preventDefault();e.stopImmediatePropagation();openSession(t.dataset.cpfill);ui.stab=t.dataset.tab||'att';if(t.dataset.k)ui.ckk=t.dataset.k;renderDrawer()}
 },true);
 
+/* ===== TB: Timetable Day Board (tap a class, free coaches, time nudges, clash warnings, drag and drop) ===== */
+ui.ttab='board';ui.tbv='time';ui.tbs=null;
+const tbOv=(a,b)=>a.start<b.end&&b.start<a.end;
+const tbDay=()=>sessionsOn(ui.date).filter(x=>x.lane!=='events').sort((x,y)=>x.start.localeCompare(y.start)||String(targetLabel(x.targets)).localeCompare(String(targetLabel(y.targets)),undefined,{numeric:true}));
+const tbCo=s=>{try{return ovCoachesOf(s)}catch(e){return s.coach?[s.coach]:[]}};
+function tbBusy(name,st,en,skipId){return tbDay().filter(x=>x.id!==skipId&&x.status!=='notheld'&&tbCo(x).includes(name)&&tbOv({start:st,end:en},x))}
+function tbClash(s){if(s.status==='notheld')return[];const out=[];tbCo(s).forEach(n=>{tbBusy(n,s.start,s.end,s.id).forEach(x=>out.push(n+' is also in Class '+targetLabel(x.targets)+' '+tr(x.start,x.end)))});return out}
+function tbFree(s){const nm=new Set();const all=S.coaches.filter(c=>!tbBusy(c.name,s.start,s.end,s.id).length&&!tbCo(s).includes(c.name));const us=all.filter(c=>(c.lanes||[]).includes(s.lane)||c.grp===s.lane);return{usual:us,other:all.filter(c=>!us.includes(c))}}
+function tbCard(s){const cl=tbClash(s);const co=tbCo(s).join(', ')||s.coach||'';const nh=s.status==='notheld';
+ return`<div class="tb-c${cl.length?' bad':''}${nh?' off':''}" ${can.timetable()?`draggable="true"`:''} data-tbs="${h(s.id)}" data-tbdrag="${h(s.id)}"><div class="tb-t num">${tr(s.start,s.end)}</div><div class="tb-m"><b>${h(targetLabel(s.targets))}</b> ${laneTag(s.lane)}<div class="xs">${co?h(co):'<span style="color:#D93A4B">No coach</span>'}${s.loc?' · 📍 '+h(s.loc):''}</div>${cl.length?`<div class="tb-w">⚠ ${h(cl[0])}</div>`:''}</div><div class="tb-r">${nh?'<span class="pill grey">Cancelled</span>':s.man?'<span class="pill ok">Changed</span>':''}</div></div>`}
+function tbBoard(){
+ const L=tbDay();const mon=addDays(ui.date,-((pd(ui.date).getDay()+6)%7));
+ const strip=`<div class="week tb-strip">${[0,1,2,3,4,5].map(i=>{const d=addDays(mon,i);const ss=sessionsOn(d).filter(x=>x.lane!=='events');const ch=ss.filter(x=>x.man||x.status==='notheld').length;return`<button class="${d===ui.date?'on':''}" data-tbd="${d}"><b>${DOW[pd(d).getDay()]} ${pd(d).getDate()}</b><span>${ss.length} classes${ch?` · ${ch} changed`:''}</span></button>`}).join('')}</div>`;
+ const bad=L.filter(x=>tbClash(x).length).length;
+ const tg=`<div class="chips mb">${[['time','By time'],['coach','By coach'],['cls','By class']].map(([k,l])=>`<button class="chip ${ui.tbv===k?'on':''}" data-tbv="${k}">${l}</button>`).join('')}</div>`;
+ const tools=can.timetable()?`<div class="row mb" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-tbsh="-15">All −15 min</button><button class="btn sm" data-tbsh="15">All +15 min</button><button class="btn sm" data-a="addtt" data-mode="date">Add session</button><button class="btn sm" data-a="resetday">Reset from weekly template</button></div>`:'';
+ let g={};
+ if(ui.tbv==='coach'){L.forEach(s=>{(tbCo(s).length?tbCo(s):['No coach']).forEach(n=>{(g[n]=g[n]||[]).push(s)})})}
+ else if(ui.tbv==='cls'){L.forEach(s=>{const k=targetLabel(s.targets);(g[k]=g[k]||[]).push(s)})}
+ else L.forEach(s=>{const k=tr(s.start,s.end);(g[k]=g[k]||[]).push(s)});
+ let keys=Object.keys(g);if(ui.tbv!=='time')keys.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ const body=keys.map(k=>`<div class="tb-g" ${ui.tbv==='coach'&&k!=='No coach'?`data-tbdrop="${h(k)}"`:''}><div class="tb-gh"><b>${h(k)}</b><span class="xs mut">${g[k].length} class${g[k].length>1?'es':''}</span>${ui.tbv==='coach'&&k!=='No coach'&&can.timetable()?`<span class="sp"></span><button class="btn sm" data-tbbulk="${h(k)}">Coach absent</button>`:''}</div>${g[k].map(tbCard).join('')}</div>`).join('');
+ return`<div class="tabs"><button class="on" data-a="ttab" data-t="board">Day Board</button><button data-a="ttab" data-t="week">Weekly template</button><button data-a="ttab" data-t="date">Single date</button></div>`+(can.timetable()?'':`<div class="note warn mb">Only managers and the Director can change the timetable.</div>`)+strip+(bad?`<div class="note warn mb"><b>${bad} clash${bad>1?'es':''}</b> on this day. A coach is in two classes at the same time. Tap the red class to fix it.</div>`:'')+tools+tg+(body||'<div class="card empty">No classes on this date.</div>')+(can.timetable()?'<p class="xs mut">Tap a class to change coach or time. On a computer you can also drag a class onto another coach in By coach view.</p>':'')}
+function tbSheet(){
+ const el=document.getElementById('tbsheet');const st=ui.tbs;
+ if(!st){if(el)el.remove();return}
+ const wrap=el||Object.assign(document.createElement('div'),{id:'tbsheet'});if(!el)document.body.appendChild(wrap);
+ let inner='';
+ if(st.bulk){const mine=tbDay().filter(x=>tbCo(x).includes(st.bulk)&&x.status!=='notheld');
+  inner=`<h3>${h(st.bulk)} is absent</h3><p class="sm mut">${mine.length} class${mine.length===1?'':'es'} today. Choose who takes each one. Only free coaches are listed.</p>`+mine.map(x=>{const f=tbFree(x);const opts=f.usual.concat(f.other);const sg=(st.pick&&st.pick[x.id])||(f.usual[0]&&f.usual[0].name)||'';return`<div class="tb-b"><div><b>${h(targetLabel(x.targets))}</b> ${laneTag(x.lane)} <span class="xs mut">${tr(x.start,x.end)}</span></div><select data-tbpk="${h(x.id)}"><option value="">Leave as it is</option>${opts.map(c=>`<option ${sg===c.name?'selected':''}>${h(c.name)}</option>`).join('')}</select></div>`}).join('')+`<div class="row" style="margin-top:10px"><button class="btn pri" data-tbapply="1">Apply for today</button><button class="btn" data-tbx="1">Close</button></div>`}
+ else{const x=S.sessions[st.id];if(!x){ui.tbs=null;return tbSheet()}const cl=tbClash(x);const f=tbFree(x);const others=tbDay().filter(y=>y.id!==x.id&&y.status!=='notheld');
+  const chipL=l=>l.map(c=>`<button class="chip" data-tbco="${h(c.name)}">${h(c.name)}</button>`).join('');
+  inner=`<div class="row"><h3 style="margin:0">Class ${h(targetLabel(x.targets))} ${laneTag(x.lane)}</h3><span class="sp"></span><button class="x" data-tbx="1" aria-label="Close">×</button></div>
+  <div class="sm"><b class="num">${tr(x.start,x.end)}</b> · ${h(tbCo(x).join(', ')||'No coach')}</div>
+  ${cl.length?`<div class="note warn" style="margin-top:8px">⚠ ${h(cl.join('; '))}</div>`:''}
+  <div class="seg" style="margin:10px 0"><button class="${st.scope!=='week'?'on':''}" data-tbsc="day">Only ${h(DOW[wd(x.date)])} ${pd(x.date).getDate()}</button><button class="${st.scope==='week'?'on':''}" data-tbsc="week">Every ${h(DOW[wd(x.date)])}</button></div>
+  <b class="xs mut">TIME</b><div class="chips" style="margin:4px 0 10px">${[-30,-15,15,30].map(m=>`<button class="chip" data-tbtm="${m}">${m>0?'+':'−'}${Math.abs(m)} min</button>`).join('')}</div>
+  <b class="xs mut">FREE COACHES AT THIS TIME</b>${f.usual.length?`<div class="xs mut" style="margin-top:4px">Usually take this activity</div><div class="chips">${chipL(f.usual)}</div>`:''}${f.other.length?`<div class="xs mut" style="margin-top:6px">Other free coaches</div><div class="chips">${chipL(f.other)}</div>`:''}${!f.usual.length&&!f.other.length?'<div class="sm mut">No coach is free at this time.</div>':''}
+  <b class="xs mut" style="display:block;margin-top:10px">SWAP COACH WITH</b><div class="row" style="gap:6px"><select id="tbsw" style="flex:1"><option value="">Choose a class</option>${others.map(y=>`<option value="${h(y.id)}">${h(targetLabel(y.targets))} · ${tr(y.start,y.end)} · ${h(tbCo(y).join(', ')||'No coach')}</option>`).join('')}</select><button class="btn sm" data-tbswap="1">Swap</button></div>
+  <div class="row" style="margin-top:12px;gap:6px"><button class="btn danger" data-tbcx="1">Cancel today</button><span class="sp"></span><button class="btn" data-tbx="1">Done</button></div>`}
+ wrap.innerHTML=`<div class="tb-bg" data-tbx="1"></div><div class="tb-sh">${inner}</div>`;
+}
+function tbEdit(id,ch,scope){
+ const s=S.sessions[id];if(!s)return false;const date=s.date;
+ const o={lane:s.lane,targets:s.targets.slice(),start:s.start,end:s.end,coach:s.coach,acts:s.acts};
+ const n=Object.assign({},o,ch);
+ if(n.start<'06:00'||n.end>'23:59'||n.end<=n.start){toast('That time is not possible');return false}
+ if(scope==='week'){const arr=S.template[wd(date)]||[];const r=arr.find(x=>x.lane===o.lane&&x.start===o.start&&x.end===o.end&&x.targets.join()===o.targets.join());if(r)Object.assign(r,ch);else toast('Weekly plan has no matching class, changed only for this day')}
+ const day=S.days[date];let nid=id;
+ if(n.start!==o.start){nid=sid_(date,n);if(nid!==id&&S.sessions[nid]){toast('A class like this already exists at that time');return false}}
+ if(nid!==id){day.ids=day.ids.filter(x=>x!==id);delete S.sessions[id];s.id=nid;S.sessions[nid]=s;day.ids.push(nid);if(ui.sess===id)ui.sess=nid;if(ui.tbs&&ui.tbs.id===id)ui.tbs.id=nid}
+ Object.assign(s,{start:n.start,end:n.end,coach:n.coach});s.man=1;
+ STRUCT++;ENRV++;try{alog('Timetable change · '+fds(date)+' · Class '+targetLabel(s.targets)+' · '+(ch.coach?'coach '+ch.coach:'time '+tr(n.start,n.end))+(scope==='week'?' · every '+DOW[wd(date)]:''))}catch(e){}
+ if(scope==='week')try{regenFuture()}catch(e){}
+ save();return true}
+const tbShift=(t,m)=>{const v=(+t.slice(0,2))*60+(+t.slice(3))+m;return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0')};
+const _vtt_tb=viewTimetable;viewTimetable=function(){if(ui.ttab==='board')return tbBoard();let o=_vtt_tb();return o.replace('<div class="tabs">','<div class="tabs"><button data-a="ttab" data-t="board">Day Board</button>')};
+const _rend_tb=render;render=function(){_rend_tb.apply(this,arguments);try{tbSheet()}catch(e){}};
+document.addEventListener('click',e=>{const q=sel=>e.target.closest&&e.target.closest(sel);let t;
+ const done=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(t=q('[data-tbd]')){done();ui.date=t.dataset.tbd;render();return}
+ if(t=q('[data-tbv]')){done();ui.tbv=t.dataset.tbv;render();return}
+ if(t=q('[data-tbsh]')){done();const m=+t.dataset.tbsh;let n=0;tbDay().filter(x=>x.status!=='notheld').sort((a,b)=>m>0?b.start.localeCompare(a.start):a.start.localeCompare(b.start)).forEach(x=>{if(tbEdit(x.id,{start:tbShift(x.start,m),end:tbShift(x.end,m)},'day'))n++});toast(n+' classes moved '+(m>0?'later':'earlier')+' by '+Math.abs(m)+' min');render();return}
+ if(t=q('[data-tbbulk]')){done();ui.tbs={bulk:t.dataset.tbbulk,pick:{}};tbSheet();return}
+ if(t=q('[data-tbapply]')){done();let n=0;document.querySelectorAll('#tbsheet [data-tbpk]').forEach(sl=>{if(sl.value&&tbEdit(sl.dataset.tbpk,{coach:sl.value},'day'))n++});ui.tbs=null;toast(n+' classes given to other coaches');render();return}
+ if(t=q('[data-tbx]')){done();ui.tbs=null;render();return}
+ if(q('#tbsheet')){
+  if(t=q('[data-tbsc]')){done();ui.tbs.scope=t.dataset.tbsc;tbSheet();return}
+  if(t=q('[data-tbtm]')){done();const x=S.sessions[ui.tbs.id];const m=+t.dataset.tbtm;if(tbEdit(x.id,{start:tbShift(x.start,m),end:tbShift(x.end,m)},ui.tbs.scope)){render()}return}
+  if(t=q('[data-tbco]')){done();if(tbEdit(ui.tbs.id,{coach:t.dataset.tbco},ui.tbs.scope)){toast('Coach changed to '+t.dataset.tbco);render()}return}
+  if(t=q('[data-tbswap]')){done();const y=S.sessions[document.getElementById('tbsw').value];const x=S.sessions[ui.tbs.id];if(!y){toast('Choose a class to swap with');return}const cx=x.coach,cy=y.coach;if(tbBusy(cy,x.start,x.end,y.id).length||tbBusy(cx,y.start,y.end,x.id).length){if(!confirm('After the swap a coach will have two classes at the same time. Swap anyway?'))return}tbEdit(x.id,{coach:cy},'day');tbEdit(y.id,{coach:cx},'day');toast('Coaches swapped');render();return}
+  if(t=q('[data-tbcx]')){done();const x=S.sessions[ui.tbs.id];x.status='notheld';x.reason='Timetable change';x.man=1;try{alog('Cancelled '+fds(x.date)+' · Class '+targetLabel(x.targets)+' · Timetable change')}catch(er){}save();ui.tbs=null;toast('Class cancelled for the day');render();return}
+ }
+ if(ui.route==='timetable'&&ui.ttab==='board'&&can.timetable()&&(t=q('[data-tbs]'))&&!q('button')){done();ui.tbs={id:t.dataset.tbs,scope:'day'};tbSheet()}
+},true);
+document.addEventListener('change',e=>{const t=e.target.closest&&e.target.closest('[data-tbpk]');if(t&&ui.tbs&&ui.tbs.bulk){(ui.tbs.pick=ui.tbs.pick||{})[t.dataset.tbpk]=t.value}},true);
+document.addEventListener('dragstart',e=>{const t=e.target.closest&&e.target.closest('[data-tbdrag]');if(t){e.dataTransfer.setData('text/plain',t.dataset.tbdrag);e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragover',e=>{const t=e.target.closest&&e.target.closest('[data-tbdrop]');if(t){e.preventDefault();t.classList.add('tb-ov')}});
+document.addEventListener('dragleave',e=>{const t=e.target.closest&&e.target.closest('[data-tbdrop]');if(t)t.classList.remove('tb-ov')});
+document.addEventListener('drop',e=>{const t=e.target.closest&&e.target.closest('[data-tbdrop]');if(!t)return;e.preventDefault();const id=e.dataTransfer.getData('text/plain');const x=S.sessions[id];if(!x)return;const nm=t.dataset.tbdrop;
+ if(tbBusy(nm,x.start,x.end,id).length){toast(nm+' is not free at '+tr(x.start,x.end));return}
+ if(tbEdit(id,{coach:nm},'day')){toast('Given to '+nm);render()}});
+(function(){const st=document.createElement('style');st.textContent=`.tb-strip button{min-width:88px}.tb-g{margin:10px 0;border-radius:10px}.tb-g.tb-ov{outline:2px dashed #2B9BD6;background:#EAF5FC}.tb-gh{display:flex;align-items:center;gap:8px;padding:6px 2px;color:var(--navy)}.tb-c{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-left:4px solid #2B9BD6;border-radius:10px;padding:10px 12px;margin:6px 0;cursor:pointer}.tb-c.bad{border-left-color:#D93A4B;background:#FFF5F6}.tb-c.off{opacity:.55}.tb-t{min-width:88px;font-weight:700;color:var(--navy);font-size:13px}.tb-m{flex:1;min-width:0}.tb-w{color:#D93A4B;font-size:12px;font-weight:700;margin-top:3px}#tbsheet{position:fixed;inset:0;z-index:9000}.tb-bg{position:absolute;inset:0;background:rgba(10,20,40,.45)}.tb-sh{position:absolute;left:0;right:0;bottom:0;max-height:86vh;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:16px 18px 22px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}@media(min-width:700px){.tb-sh{left:50%;right:auto;width:520px;transform:translateX(-50%)}}.tb-b{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}`;document.head.appendChild(st)})();
+
 hubStart();
 
 </script></body></html>
