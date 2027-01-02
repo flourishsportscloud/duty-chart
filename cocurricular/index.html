@@ -1535,7 +1535,7 @@ function renderDrawer(keepScroll){
  const old=$('#ov .db');const sc=old&&keepScroll?old.scrollTop:0;
  const lane=LANE[s.lane];const mi=monthInfo(s);const locked=!!subOf(s);
  const t=tally(s);
- const nv=visObs(s).length;const tabs=[['att','Attendance'],...(s.lane==='sports'?[['sc','Progress Report']]:[]),...(ckItems(s).length?[['ck','Checking']]:[]),['lp','Lesson plan'],['lrn','Learning'],...(cpNotesFor(s).length?[['wk','Notes']]:[]),...(can.observe()?[['obs','Observe']]:[])];
+ const nv=visObs(s).length;const tabs=[['att','Attendance'],...(s.lane==='sports'?[['sc','Progress Report']]:[]),...(ckItems(s).length?[['ck','Checking']]:[]),['lp','Lesson plan'],['lrn','Learning'],...(cpNotesFor(s).length?[['wk','Notes (Diet / Worksheet / Content)']]:[]),...(can.observe()?[['obs','Observe']]:[])];
  $('#ov').innerHTML=`<div class="drawer" role="dialog" aria-modal="true"><div class="dh">
   <div class="row"><span class="lane" style="--c:${lane.color};font-size:12px;text-transform:uppercase;letter-spacing:.6px"><i></i>${h(lane.name)}</span>${sessPill(s)}<span class="sp"></span><button class="x" data-a="closedrawer" aria-label="Close">×</button></div>
   <h2 style="margin-top:4px">${h(targetLabel(s.targets))} <span class="mut" style="font-weight:600;font-size:15px">· ${tr(s.start,s.end)}${s.loc?' · 📍 '+h(s.loc):''}</span></h2>
@@ -1571,9 +1571,9 @@ function attTab(s,locked){
 function footAtt(s,locked){
  if(s.status==='notheld'||s.status==='held'){
   const sb=subOf(s);if(sb)return`<span class="pill ok">Submitted by ${h(sb.by)} · ${h(sb.ts)}${sb.late?' · late entry':''}${s.rs?' · edited '+s.rs+'×':''}</span><span class="sp"></span><button class="btn" data-a="reopen">Edit and resubmit</button>`;
-  return`<span class="sm mut">Saved automatically. Submit when the class is complete.</span><span class="sp"></span><button class="btn pri" data-a="submit">Submit attendance</button>`;
+  return`<span class="sm mut">Saved automatically. Submit when the class is complete.</span><span class="sp"></span><button class="btn pri" data-a="submit">Save &amp; submit attendance</button>`;
  }
- return`<span class="sm mut">Choose Held or Class cancelled to start.</span>`;
+ return`<span class="sm mut">Mark the children, then submit.</span><span class="sp"></span><button class="btn pri" data-a="submit">Save &amp; submit attendance</button>`;
 }
 function renderStudents(){
  const s=curS();if(!s||s.status==='notheld')return;
@@ -5331,10 +5331,11 @@ function scIds(ctx){
  if(c.sub&&(c.m==='activity'||c.m==='academy'))ids=ids.filter(i=>stu(i).sec===c.sub||String(secClass(stu(i).sec))===c.sub);
  return ids.sort((a,b)=>scOrd(a)-scOrd(b)||stu(a).n.localeCompare(stu(b).n));
 }
-const scSet=ctx=>{const a=scIds(ctx);return a?new Set(a):null};
+const scSet=ctx=>{if(['att','wk','lrn','lp','ck'].includes(ctx))return null;const a=scIds(ctx);return a?new Set(a):null};
 const scLabel=ctx=>{const c=scGet(ctx);if(!c.m)return'';return c.m==='class'?(c.cls?'Class '+c.cls:''):c.m==='section'?c.sec:c.m==='activity'?(c.act&&ACT[c.act]?ACT[c.act].n:''):'Academy'+(c.ac?' · '+((S.ac.slots.flatMap(sl=>sl.opts.map(o=>[sl.id+'|'+o.id,o.n])).find(x=>x[0]===c.ac)||[])[1]||''):'')};
 /* ctx: where it is used. modes: which tabs to offer. defLabel: name of the screen's own list. */
 function scBar(ctx,defLabel,modes){
+ if(['att','wk','lrn','lp','ck'].includes(ctx))return'';
  const c=scGet(ctx);const ms=SC_MODES.filter(m=>!modes||modes.includes(m[0]));
  if(c.m&&!ms.some(m=>m[0]===c.m))c.m='';
  const sel=(f,opts,cur,ph)=>`<select data-sc="${ctx}|${f}" style="width:auto;max-width:210px"><option value="">${h(ph)}</option>${opts}</select>`;
@@ -8939,6 +8940,7 @@ document.addEventListener('click',e=>{
   case'delobs':{const ss=t.dataset.sid?S.sessions[t.dataset.sid]:s;ask('Delete this observation?',()=>{ss.obs=ss.obs.filter(o=>o.id!==t.dataset.id);save();if(ui.sess)renderDrawer(true);render()},'Delete');break}
   case'toggledone':{const ss=t.dataset.sid?S.sessions[t.dataset.sid]:s;const o=ss.obs.find(x=>x.id===t.dataset.id);o.done=!o.done;save();if(ui.sess)renderDrawer(true);render();break}
   case'submit':{
+   if(s.status!=='held'&&s.status!=='notheld'){if(s.date>TODAY){toast('Attendance can be submitted only on the day of the class');break}s.status='held'}
    const tl=tally(s);
    const fin=()=>{alog('Submitted attendance · '+slabel(s));const sbx={by:ui.me.name,role:ui.me.role,mgr:!(ui.me.role==='coach'&&!(typeof isHead==='function'&&isHead())),ts:nowIso(),late:nowIso().slice(0,10)>s.date};if(subOwn(s)){s.subx=s.subx||{};s.subx[subKey()]=sbx;if(!subPending(s).length)s.sub=sbx}else s.sub=sbx;save();renderDrawer(true);toast(s.rs?'Attendance resubmitted':'Attendance submitted')};
    if(s.status==='held'&&tl.U){ask(`<p>${tl.U} student${tl.U>1?'s are':' is'} not marked.</p><p class="sm">They will stay <b>Not marked</b> (nobody is marked Present automatically). Submit anyway, or Cancel to mark them first.</p>`,()=>{fin()},'Submit as is')}
@@ -10589,7 +10591,7 @@ grpTime=function(date,g){
 ui.ovcl='';ui.ovp='day';ui.ovds=[];ui.ovcal=0;ui.ovcm='';ui.ovr='rep';ui.ovs='need';ui.ovrt='seg:need';ui.ovav='ses';ui.ovg='act';ui.ovls=[];ui.ovas=[];ui.ovacs=[];ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';ui.ovx='';
 ROUTES.unshift(['overview','Overview','dash','Today, classes and reports']);ROUTES.splice(ROUTES.findIndex(x=>x[0]==='classes'),0,['classplan','Class Plan','users',"Today's classes, attendance, plans, checking and notes"]);
 function viewClassPlan(){window.__cpMode=1;try{return viewOverview()}finally{window.__cpMode=0}}
-const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs'],['chk','Checking','att'],['notes','Notes','att'],['rep','Reports','att'],['an','Analytics','att'],['fb','Feedback','att'],['test','Tests','att']];
+const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs'],['chk','Checking','att'],['notes','Notes (Diet / Worksheet / Content)','att'],['rep','Reports','att'],['an','Analytics','att'],['fb','Feedback','att'],['test','Tests','att']];
 const OVC={att:'#2B9BD6',lp:'#572686',lrn:'#1E9E6A',obs:'#E91D69',cls:'#14233F'};
 const ovStrip=c=>String(c||'').replace(/[^A-Za-z0-9 ]/g,'');
 function ovDates(){const d=(ui.ovds||[]).slice().sort();return d.length?d:[TODAY]}
@@ -11221,13 +11223,16 @@ function cpScope(L,a,b){
  const set=ui.ovp==='cal'?new Set(ovDates()):null;
  const inR=d=>d>=a&&d<=b&&(!set||set.has(d));
  return{classes,inR,lanes:ui.ovls.length?ui.ovls:null,acts:ui.ovas.length?ui.ovas:null}}
+const cpFsK=x=>/ohm/i.test(x.src||'')?'OHM':/parent/i.test(x.src||'')?'Parent':'Coach';
+function cpFsBar(items){if(!ui.cpfs)ui.cpfs='Coach';const n=k=>items.filter(x=>cpFsK(x)===k).length;return`<div class="chips mb">${[['Coach','Coach feedback'],['Parent','Parent feedback'],['OHM','OHM feedback']].map(([k,l])=>`<button class="chip ${ui.cpfs===k?'on':''}" data-cpfs="${k}">${l}<span class="n">${n(k)}</span></button>`).join('')}</div>`}
 function cpFeedbackHtml(L,a,b){
  try{cmpFetch()}catch(e){}
  const X=cpScope(L,a,b);let items=[];try{items=ffItems()}catch(e){}
  items=items.filter(x=>X.inR(x.date)&&(!X.lanes||x.lanes.some(l=>X.lanes.includes(l)))&&(!X.acts||x.acts.some(k=>X.acts.includes(k)))&&X.classes.includes(x.cls)&&(!ui.ovco||x.coaches.includes(ui.ovco))).sort((p,q)=>q.date.localeCompare(p.date));
+ const FB=cpFsBar(items);items=items.filter(x=>cpFsK(x)===ui.cpfs);
  const src={};items.forEach(x=>{src[x.src]=(src[x.src]||0)+1});
  const ttl=(ui.ovls.length?ui.ovls.map(l=>LANE[l].name).join(' + '):'All activities')+(ui.ovcl?' · Class '+ui.ovcl:'');
- return`<div class="dx-sec">${h(ttl)} · Feedback <span class="xs mut" style="font-weight:400">${items.length} · coach, OHM and parent feedback (Parent Connect linked) · ${h(ovLabel(a,b))}</span></div>${Object.keys(src).length?`<div class="ov-pl mb">${Object.entries(src).map(([k,v])=>`<span class="pill grey">${h(k)} ${v}</span>`).join('')}</div>`:''}${items.slice(0,80).map(ffCard).join('')||'<div class="card empty">No feedback for this selection.</div>'}${items.length>80?`<div class="xs mut">Showing the latest 80 of ${items.length}.</div>`:''}`}
+ return`<div class="dx-sec">${h(ttl)} · Feedback <span class="xs mut" style="font-weight:400">${items.length} · Parent Connect linked · ${h(ovLabel(a,b))}</span></div>${FB}${Object.keys(src).length?`<div class="ov-pl mb">${Object.entries(src).map(([k,v])=>`<span class="pill grey">${h(k)} ${v}</span>`).join('')}</div>`:''}${items.slice(0,80).map(ffCard).join('')||'<div class="card empty">No feedback for this selection.</div>'}${items.length>80?`<div class="xs mut">Showing the latest 80 of ${items.length}.</div>`:''}`}
 function cpTestsHtml(L,a,b){
  const X=cpScope(L,a,b);let T=[];try{T=Object.values(LT().t)}catch(e){}
  const ca=ui.ovco?coachActsOf(ui.ovco):null;
@@ -11261,7 +11266,7 @@ const _vas0=vasHtml;
 vasHtml=function(){
  if(ui.route==='classplan'&&!ui.as&&!isCoachView())return`<label class="vasbox"><span style="font-size:11px">Coach</span><select data-ovco="1" style="max-width:170px" aria-label="Coach"><option value="">Everyone</option>${S.coaches.map(c=>c.name).sort().map(n=>`<option ${ui.ovco===n?'selected':''}>${h(n)}</option>`).join('')}</select></label>`;
  return _vas0()};
-function cpScDet(){let lab='This class list';try{const c=scGet('att');const m=SC_MODES.find(x=>x[0]===c.m);if(m)lab=m[1]}catch(e){}
+function cpScDet(){return'';let lab='This class list';try{const c=scGet('att');const m=SC_MODES.find(x=>x[0]===c.m);if(m)lab=m[1]}catch(e){}
  return`<details class="sc-d"><summary>Show children of · <b>${h(lab)}</b> · change</summary>${scBar('att','This class list')}</details>`}
 function cpVTog(){return`<div class="chips mb"><button class="chip ${ui.cpv!=='list'?'on':''}" data-cpv="reg">Class register</button><button class="chip ${ui.cpv==='list'?'on':''}" data-cpv="list">List view</button></div>`}
 function cpGroups(L){const G={};L.forEach(sl=>{const k=targetLabel(sl.s.targets)+'|'+sl.s.lane;(G[k]=G[k]||[]).push(sl)});
@@ -11302,13 +11307,14 @@ function cpRegFb(L,a,b){
  try{cmpFetch()}catch(e){}
  const X=cpScope(L,a,b);let items=[];try{items=ffItems()}catch(e){}
  items=items.filter(x=>X.inR(x.date)&&(!X.lanes||x.lanes.some(l=>X.lanes.includes(l)))&&(!X.acts||x.acts.some(k=>X.acts.includes(k)))&&X.classes.includes(x.cls)&&(!ui.ovco||x.coaches.includes(ui.ovco)));
+ const FB=cpFsBar(items);items=items.filter(x=>cpFsK(x)===ui.cpfs);
  const srcs=[...new Set(items.map(x=>x.src))].sort();const out=[];
  [...X.classes].sort((x,y)=>String(x).localeCompare(String(y),undefined,{numeric:true})).forEach(cl=>{const it=items.filter(x=>x.cls===cl);if(!it.length)return;
   const by={};it.forEach(x=>{const k=x.sid||x.name;(by[k]=by[k]||{name:x.name,sec:x.sec,l:[]}).l.push(x)});
   const rows=Object.values(by).sort((p,q)=>String(p.sec).localeCompare(String(q.sec))||String(p.name).localeCompare(String(q.name))).map((r,i)=>{const l=r.l.slice().sort((p,q)=>q.date.localeCompare(p.date));
    return`<tr><td class="nm"><span class="xs mut">${i+1}</span> ${h(r.name)} <span class="xs mut">${h(r.sec)}</span></td>${srcs.map(sr=>{const n=l.filter(x=>x.src===sr).length;return ovCell(n||'·',n?'amb':'na')}).join('')}<td class="xs">${h(fds(l[0].date))}</td><td class="xs">${h(String(l[0].text||'').slice(0,90))}</td></tr>`}).join('');
   out.push(ovRegCard('Class '+cl+' · Feedback register','sports','',`<span class="pill sky">${it.length} feedback</span> <span class="xs">${Object.keys(by).length} children</span>`,`<table class="ov-gt ov-rg"><thead><tr><th>Child</th>${srcs.map(sr=>`<th>${h(sr)}</th>`).join('')}<th>Latest</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table>`))});
- return out.join('')||'<div class="card"><div class="empty">No feedback for this selection.</div></div>'}
+ return FB+(out.join('')||'<div class="card"><div class="empty">No feedback for this selection.</div></div>')}
 /* ===== end block CP3 ===== */
 
 /* ===== block HM: Home (today's status, what needs you, now and next, finder, views) ===== */
@@ -11383,8 +11389,8 @@ function hmTop(){
 function hmClashTile(){let n=0;const sv=ui.date;try{ui.date=TODAY;n=tbDay().filter(x=>tbClash(x).length).length}catch(e){}finally{ui.date=sv}return`<button class="hm-t ${n?'bad':'z'}" data-hf="go" data-v="clash"><b>${n}</b><span>Timetable clashes today</span></button>`}
 function hmLinks(){return`<div class="hm-sec">More</div><div class="hm-tiles"><button class="hm-t z" data-hf="go" data-v="an" style="text-align:left"><b style="font-size:15px">Analytics</b><span>Charts, trends, coaches, students</span></button><button class="hm-t z" data-hf="go" data-v="rep" style="text-align:left"><b style="font-size:15px">Reports</b><span>Registers and day-end reports</span></button><button class="hm-t z" data-hf="go" data-v="cp" style="text-align:left"><b style="font-size:15px">Class Plan</b><span>Fill attendance, plans, checking</span></button><button class="hm-t z" data-hf="go" data-v="tt" style="text-align:left"><b style="font-size:15px">Timetable</b><span>Day Board, change coach or time</span></button></div>`}
 /* follow-up: who has been checked, when, and who is pending, class-wise or coach-wise */
-const HF_TABS=[['chk','Checking'],['notes','Notes'],['diet','Diet chart'],['obs','Observation']];
-const HF_IT={chk:[['bkc','Book'],['book','Notebook'],['asg','Assignment'],['test','Test']],notes:[['notes','Notes given']],diet:[['diet','Diet chart given']]};
+const HF_TABS=[['chk','Checking'],['notes','Notes (Diet / Worksheet / Content)'],['obs','Observation']];
+const HF_IT={chk:[['bkc','Book'],['book','Notebook'],['asg','Assignment'],['test','Test']],notes:[['notes','Notes / Worksheet / Content'],['diet','Diet chart']]};
 const hfCls=t=>{const c=secClass(t);return typeof c==='number'?String(c):String(t)};
 const hfDone=(v,type)=>!!v&&(type==='given'?true:type==='marks'?v[0]!=='a':(v[0]==='c'||v[0]==='r'));
 const hfFmt=d=>{const x=pd(d);return x.getDate()+' '+MON[x.getMonth()]};
@@ -11443,7 +11449,7 @@ function cpNotesFor(s){try{const n=noteItems(s);if(n.length)return n;if(typeof c
 const CP_CK=[['bkc','Book'],['book','Notebook'],['asg','Assignment'],['test','Test']];
 function cpFillBtn(s,tab,k,label){return`<button class="btn sm pri" data-cpfill="${h(s.id)}" data-tab="${tab}" data-k="${k||''}">${h(label)}</button>`}
 function cpDayPanel(rep,tod,pd){
- const M={att:['att','Attendance','Mark attendance'],lp:['lp','Lesson plan','Open and fill'],lrn:['lrn','Learning report','Open and fill'],obs:['obs','Observe','Observe'],chk:['ck','Checking','Check'],notes:['wk','Notes','Open notes']};
+ const M={att:['att','Attendance','Mark attendance'],lp:['lp','Lesson plan','Open and fill'],lrn:['lrn','Learning report','Open and fill'],obs:['obs','Observe','Observe'],chk:['ck','Checking','Check'],notes:['wk','Notes (Diet / Worksheet / Content)','Open notes']};
  const m=M[rep];if(!m)return'';
  const L=tod.filter(sl=>!ui.ovcl||window.__clM(sl.s,ui.ovcl)).sort((x,y)=>x.s.start.localeCompare(y.s.start));
  if(!ui.cpck)ui.cpck='bkc';
@@ -11460,7 +11466,9 @@ function cpDayPanel(rep,tod,pd){
   return`<div class="ov-r" style="padding:8px 2px"><div class="ov-rh"><span class="ov-t num">${tr(s.start,s.end)}</span>${sessPill(s)}</div><div class="ov-cc"><div><b>${h(targetLabel(s.targets))}</b> <span class="xs mut">${h(ovAN(sl))}</span></div><div><span class="xs mut">Coach</span> <b>${h(sl.coaches.join(', ')||s.coach||'No coach')}</b></div></div><div class="row" style="margin-top:6px;gap:8px">${st}<span class="sp"></span>${btn}</div></div>`}).join('');
  return`<div class="card" style="margin-top:10px;border-left:4px solid ${OVC[rep]||'var(--navy)'}"><b style="color:var(--navy)">${m[1]}</b> <span class="xs mut">${h(fds(pd))}${ui.ovcl?' · Class '+h(ui.ovcl):''} · ${L.length} planned</span>${head}<div style="margin-top:6px">${rows||'<div class="sm mut">No class planned on this date.</div>'}</div></div>`}
 document.addEventListener('click',e=>{
- let t=e.target.closest&&e.target.closest('[data-cpck]');
+ let t=e.target.closest&&e.target.closest('[data-cpfs]');
+ if(t){e.preventDefault();e.stopImmediatePropagation();ui.cpfs=t.dataset.cpfs;render();return}
+ t=e.target.closest&&e.target.closest('[data-cpck]');
  if(t){e.preventDefault();e.stopImmediatePropagation();ui.cpck=t.dataset.cpck;render();return}
  t=e.target.closest&&e.target.closest('[data-cpfill]');
  if(t){e.preventDefault();e.stopImmediatePropagation();openSession(t.dataset.cpfill);ui.stab=t.dataset.tab||'att';if(t.dataset.k)ui.ckk=t.dataset.k;renderDrawer()}
