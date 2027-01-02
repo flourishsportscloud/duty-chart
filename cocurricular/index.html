@@ -10584,7 +10584,7 @@ grpTime=function(date,g){
 };
 
 /* ===== block OV: Overview - period strip, greeting, report steps, activity/academy drill-down, KPIs, breakdown ===== */
-ui.ovp='day';ui.ovds=[];ui.ovcal=0;ui.ovcm='';ui.ovr='';ui.ovs='need';ui.ovrt='r2:dayperf';ui.ovav='ses';ui.ovg='act';ui.ovls=[];ui.ovas=[];ui.ovacs=[];ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';ui.ovx='';
+ui.ovcl='';ui.ovp='day';ui.ovds=[];ui.ovcal=0;ui.ovcm='';ui.ovr='';ui.ovs='need';ui.ovrt='r2:dayperf';ui.ovav='ses';ui.ovg='act';ui.ovls=[];ui.ovas=[];ui.ovacs=[];ui.ovby='act';ui.ovall=0;ui.ovco='';ui.ovlp='filed';ui.ovx='';
 ROUTES.unshift(['overview','Overview','dash','Today, classes and reports']);
 const OV_REP=[['att','Attendance','att'],['lp','Lesson plan','lp'],['lrn','Learning report','lrn'],['obs','Observations','obs'],['chk','Checking','att'],['notes','Notes','att'],['rep','Reports','att']];
 const OVC={att:'#2B9BD6',lp:'#572686',lrn:'#1E9E6A',obs:'#E91D69',cls:'#14233F'};
@@ -10675,20 +10675,25 @@ function ovList(L,a,b){
  const ttl=(ui.ovls.length?ui.ovls.map(l=>LANE[l].name).join(' + '):'All activities')+(ui.ovas.length?' · '+ui.ovas.filter(x=>ACT[x]).map(x=>ACT[x].n).join(' + '):'')+(ui.ovco?' · '+ui.ovco:'');
  const repName=(OV_REP.find(x=>x[0]===rep)||[])[1]||'Classes';
  let rows=[],extra='';
+ if(rep==='lp'||rep==='lrn'){const cls=[...new Set(L.map(sl=>targetLabel(sl.s.targets)))].sort((x,y)=>String(x).localeCompare(String(y),undefined,{numeric:true}));
+  if(ui.ovcl&&!cls.includes(ui.ovcl))ui.ovcl='';
+  const nC=c=>L.filter(sl=>targetLabel(sl.s.targets)===c).length;
+  extra+=`<div class="row mb" style="gap:6px"><b class="ov-h">Class</b><div class="chips"><button class="chip ${!ui.ovcl?'on':''}" data-ovcl="">All<span class="n">${L.length}</span></button>${cls.map(c=>`<button class="chip ${ui.ovcl===c?'on':''}" data-ovcl="${h(c)}">${h(c)}<span class="n">${nC(c)}</span></button>`).join('')}</div></div>`;
+  window.__ovAllL=L;if(ui.ovcl)L=L.filter(sl=>targetLabel(sl.s.targets)===ui.ovcl);window.__ovL=L}
  const tabs=(f,m,fl,ml)=>`<div class="chips mb"><button class="chip ${ui.ovlp!=='miss'?'on':''}" data-ovlp="filed">${fl}<span class="n">${f}</span></button><button class="chip ${ui.ovlp==='miss'?'on':''}" data-ovlp="miss">${ml}<span class="n">${m}</span></button></div>`;
  if(!rep)rows=L.map(sl=>({sl,body:'',right:ovAttRight(sl)}));
  else if(rep==='att'){extra=ovAvTog();rows=L.map(sl=>({sl,body:'',right:ovAttRight(sl)}))}
- else if(rep==='lp'){const f=L.filter(ovLpOK),m=L.filter(sl=>!ovLpOK(sl)&&sstate(sl.s)!=='notheld'&&sstate(sl.s)!=='upcoming');extra=tabs(f.length,m.length,'Plan filed','Not filed');
+ else if(rep==='lp'){const f=L.filter(ovLpOK),m=L.filter(sl=>!ovLpOK(sl)&&sstate(sl.s)!=='notheld'&&sstate(sl.s)!=='upcoming');extra+=tabs(f.length,m.length,'Plan filed','Not filed');
   rows=(ui.ovlp==='miss'?m:f).map(sl=>({sl,body:ui.ovlp==='miss'?'<span class="pill bad">No lesson plan</span>':ovPlanHtml(sl),right:''}))}
- else if(rep==='lrn'){const f=L.filter(ovLrnHas),m=L.filter(sl=>!ovLrnHas(sl)&&sstate(sl.s)==='held');extra=tabs(f.length,m.length,'Report filed','Not filed');
+ else if(rep==='lrn'){const f=L.filter(ovLrnHas),m=L.filter(sl=>!ovLrnHas(sl)&&sstate(sl.s)==='held');extra+=tabs(f.length,m.length,'Report filed','Not filed');
   rows=(ui.ovlp==='miss'?m:f).map(sl=>({sl,body:ui.ovlp==='miss'?'<span class="pill grey">No learning report</span>':ovLrnHtml(sl),right:''}))}
  else{const O=[];L.forEach(sl=>ovObs(sl).forEach(o=>O.push({sl,o})));O.sort((x,y)=>String(y.o.ts||'').localeCompare(String(x.o.ts||'')));
   const src={};O.forEach(x=>{const k=x.o.by||'Unknown';src[k]=(src[k]||0)+1});
   extra=`<div class="ov-pl mb"><span><b>${O.length}</b> observation${O.length===1?'':'s'}</span>${Object.entries(src).map(([k,v])=>`<span class="pill grey">${h(k)} ${v}</span>`).join('')}</div>`;
   rows=O.map(x=>({sl:x.sl,o:x.o,body:ovObsHtml(x.o,x.sl.s),right:''}))}
- const grouped=(ui.ovp==='week'||ui.ovp==='month')&&rep;
+ const grouped=((ui.ovp==='week'||ui.ovp==='month')&&rep)||rep==='lp'||rep==='lrn';
  const lim=ui.ovall?400:60;
- if(grouped)return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">class-wise · ${rows.length} ${rep==='obs'?'observations':'classes'} · tap a row to open</span></div>${extra}${ovGroup(rows,rep,L)}`;
+ if(grouped)return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">class-wise · ${rows.length} ${rep==='obs'?'observations':'sessions'} · tap a row to open</span></div>${extra}${ovGroup(rows,rep,L)}`;
  return`<div class="dx-sec">${h(ttl)} · ${h(repName)} <span class="xs mut" style="font-weight:400">${rows.length} ${rep==='obs'?'observations':'classes'} · tap to open</span></div>${extra}<div class="card ov-list" style="--rc:${OVC[rep||'cls']};padding:4px 12px">${ovRows(rows,a,b,lim)||'<div class="empty">Nothing in this period.</div>'}${rows.length>lim?`<button class="btn sm" data-ovmore="1" style="margin:8px 0">Show all ${rows.length}</button>`:''}</div>`}
 
 function ovGroup(rows,rep,L){
@@ -10715,15 +10720,29 @@ function ovGroup(rows,rep,L){
   else if(rep==='lp'){
    const F=PLAN[ln]||[['topic','Topic']];const seen={};let rep_=0;
    const trs=[];rs.forEach(r=>ovPlans(r.sl).forEach(({c,l})=>{if(!l)return;
-    const cells=F.map(([f])=>{const v=(l.plan||{})[f];if(!v||!String(v).trim())return'<td class="xs mut">–</td>';const n=nrm(v);const dup=seen[f+n];seen[f+n]=1;if(dup)rep_++;return`<td class="${dup?'rep':''}">${h(short(v,90))}${dup?'<div class="xs">repeat</div>':''}</td>`}).join('');
-    trs.push(`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td>${h(c||'')}</td><td><b>${h(short(l.title||'',40))}</b></td>${cells}<td>${h(short(l.taught||'',70))}</td></tr>`)}));
+    const cells=F.map(([f])=>{const v=(l.plan||{})[f];if(!v||!String(v).trim())return'<td class="xs mut">–</td>';const n=nrm(v);const dup=seen[f+n];seen[f+n]=1;if(dup)rep_++;return`<td class="${dup?'rep':''}">${h(String(v))}${dup?'<div class="xs">repeat</div>':''}</td>`}).join('');
+    trs.push(`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td>${h(c||'')}</td><td><b>${h(l.title||'')}</b></td>${cells}<td>${h(l.taught||'')}</td></tr>`)}));
+   const mis=(window.__ovAllL||L).filter(x=>kf(x)===k&&sstate(x.s)==='held'&&!ovLpOK(x)).sort((x,y)=>x.s.date.localeCompare(y.s.date));
    sum=`<span class="pill ${(tot[k]||0)&&trs.length>=tot[k]?'ok':'amb'}">${trs.length} of ${tot[k]||trs.length} held</span>${rep_?` <span class="pill amb">${rep_} repeated</span>`:''}`;
-   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Coach</th><th>Focus</th>${F.map(([f,t])=>`<th>${h(t)}</th>`).join('')}<th>Taught</th></tr></thead><tbody>${trs.join('')}</tbody></table></div>`}
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Coach</th><th>Focus</th>${F.map(([f,t])=>`<th>${h(t)}</th>`).join('')}<th>Taught</th></tr></thead><tbody>${trs.join('')}</tbody></table></div>${mis.length?`<div class="ov-chs" style="margin-top:6px"><span class="xs" style="color:#D93A4B;font-weight:700">No plan on:</span>${mis.map(x=>`<span class="pill bad" data-ovc="${h(x.s.id)}" style="cursor:pointer">${h(fds(x.s.date))}</span>`).join('')}</div>`:''}`}
   else if(rep==='lrn'){
-   const trs=rs.map(r=>{const s=r.sl.s,x=s.lr||{};const kids=r.sl.ids.filter(id=>{try{return lrHas(s,id)}catch(e){return false}});
-    return`<tr data-ovc="${h(s.id)}"><td>${ds(r)}</td><td>${h(r.sl.coaches.join(', '))}</td><td>${ovLv(x.level)||'–'}</td><td>${ovLv(x.disc)||'–'}</td><td>${h(short(x.covered||'',70))}</td><td>${h(short(x.note||'',70))}</td><td class="xs">${kids.length?kids.length+': '+h(short(kids.slice(0,4).map(id=>(stu(id)||{}).n||'').join(', '),60))+(kids.length>4?' +'+(kids.length-4):''):'–'}</td></tr>`}).join('');
-   sum=`<span class="pill ${(tot[k]||0)&&rs.length>=tot[k]?'ok':'amb'}">${rs.length} of ${tot[k]||rs.length} held</span>`;
-   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Date</th><th>Coach</th><th>Learning</th><th>Discipline</th><th>Covered</th><th>Note</th><th>Children</th></tr></thead><tbody>${trs}</tbody></table></div>`}
+   const all=(window.__ovAllL||L).filter(x=>kf(x)===k&&sstate(x.s)==='held').sort((x,y)=>x.s.date.localeCompare(y.s.date)||x.s.start.localeCompare(y.s.start));
+   const kids={};all.forEach(sl=>sl.ids.forEach(id=>{const o=kids[id]=kids[id]||{held:0,ent:[]};o.held++;let has=false;try{has=lrHas(sl.s,id)}catch(e){}if(has)o.ent.push({sl,x:sl.s.learn[id]})}));
+   const stars=v=>v==='g'?'★★★':v==='a'?'★★☆':v==='w'?'★☆☆':'';
+   const fl=sl=>LEARN_F[sl.s.lane]||LEARN_F._;
+   const ids=Object.keys(kids).filter(id=>stu(id)).sort((x,y)=>stu(x).n.localeCompare(stu(y).n));
+   let nWith=0;
+   const ktr=ids.map(id=>{const o=kids[id];if(o.ent.length)nWith++;
+    const det=o.ent.map(e=>{const x=e.x,F=fl(e.sl);const st=Object.entries(x.r||{}).map(([kk,v])=>{const lab=F.find(a=>a[0]===kk);return(lab?lab[1]:kk)+' '+stars(v)}).join(' · ');
+     return`<div style="margin-bottom:4px"><b>${h(fds(e.sl.s.date))}</b> ${st?h(st):''}${x.lv?` <span class="pill grey">${h(x.lv)}</span>`:''}${(x.f||[]).length?` <span class="xs" style="color:#b45309">${h(x.f.join(', '))}</span>`:''}${x.topic?`<div class="xs">Learning: ${h(x.topic)}</div>`:''}${x.note?`<div class="xs">“${h(x.note)}”</div>`:''}</div>`}).join('');
+    return`<tr><td><b>${h(stu(id).n)}</b></td><td class="num ${o.ent.length?(o.ent.length>=o.held?'ok':'amb'):'bad'}">${o.ent.length} of ${o.held}</td><td>${det||'<span class="pill bad">No report yet</span>'}</td></tr>`}).join('');
+   const trs=rs.map(r=>{const s=r.sl.s,x=s.lr||{};
+    return`<tr data-ovc="${h(s.id)}"><td>${ds(r)}</td><td>${h(r.sl.coaches.join(', '))}</td><td>${ovLv(x.level)||'–'}</td><td>${ovLv(x.disc)||'–'}</td><td>${h(x.covered||'')}</td><td>${h(x.note||'')}</td></tr>`}).join('');
+   const mis=all.filter(x=>!ovLrnHas(x));
+   sum=`<span class="pill ${(tot[k]||0)&&rs.length>=tot[k]?'ok':'amb'}">${rs.length} of ${tot[k]||rs.length} held</span> <span class="pill ${nWith===ids.length&&ids.length?'ok':'amb'}">${nWith} of ${ids.length} children</span>`;
+   body=`<div class="ov-gw"><table class="ov-gt"><thead><tr><th>Child</th><th>Reports</th><th>Dates, stars, level and remark</th></tr></thead><tbody>${ktr||'<tr><td colspan="3" class="xs mut">No children on this list.</td></tr>'}</tbody></table></div>
+   <div class="xs mut" style="margin:10px 0 3px"><b>Class-level report (learning, discipline, covered, note)</b></div><div class="ov-gw"><table class="ov-gt" data-skipimg="1"><thead><tr><th>Date</th><th>Coach</th><th>Learning</th><th>Discipline</th><th>Covered</th><th>Note</th></tr></thead><tbody>${trs||'<tr><td colspan="6" class="xs mut">No class-level report.</td></tr>'}</tbody></table></div>
+   ${mis.length?`<div class="ov-chs" style="margin-top:6px"><span class="xs" style="color:#D93A4B;font-weight:700">No report on:</span>${mis.map(x=>`<span class="pill bad" data-ovc="${h(x.s.id)}" style="cursor:pointer">${h(fds(x.s.date))}</span>`).join('')}</div>`:''}`}
   else{
    const trs=rs.map(r=>{const o=r.o||{};const sc=(()=>{try{return obsScore(o)}catch(e){return null}})();
     return`<tr data-ovc="${h(r.sl.s.id)}"><td>${ds(r)}</td><td><b>${h(o.by||'—')}</b></td><td>${h(o.coach||r.sl.coaches.join(', '))}${o.act&&ACT[o.act]?'<div class="xs">'+h(ACT[o.act].n)+'</div>':''}</td><td>${sc!=null?`<span class="pill ${sc>=4?'ok':sc>=3?'amb':'bad'}">${sc.toFixed(1)}</span>`:'–'}</td><td>${h(short(o.remark||'',110))}${o.action?`<div class="xs"><b>Action:</b> ${h(short(o.action,60))}${o.done?' ✓':''}</div>`:''}</td></tr>`}).join('');
@@ -11031,7 +11050,7 @@ document.addEventListener('click',e=>{
  if(t=q('[data-ovcclr]')){go();ui.ovds=[];render();return}
  if(t=q('[data-ovcwm]')){go();const mm=t.dataset.ovcwm;const[yy,mo]=mm.split('-').map(Number);const nd=new Date(yy,mo,0).getDate();const L2=[];for(let d=1;d<=nd;d++){const ds=mm+'-'+String(d).padStart(2,'0');if(ds<=TODAY)L2.push(ds)}ui.ovds=L2;ui.ovp='cal';render();return}
  if(t=q('[data-ovcdone]')){go();ui.ovcal=0;ui.ovall=0;if(!(ui.ovds||[]).length)ui.ovds=[TODAY];render();return}
- if(t=q('[data-ovr]')){go();ui.ovr=ui.ovr===t.dataset.ovr?'':t.dataset.ovr;ui.ovlp='filed';ui.ovx='';ui.ovall=0;render();return}
+ if(t=q('[data-ovr]')){go();ui.ovr=ui.ovr===t.dataset.ovr?'':t.dataset.ovr;ui.ovlp='filed';ui.ovcl='';ui.ovx='';ui.ovall=0;render();return}
  if(t=q('[data-ovs]')){go();ui.ovs=t.dataset.ovs;ui.ovr='';ui.ovx='';render();return}
  if(t=q('[data-ovrt]')){go();ui.ovrt=t.dataset.ovrt;if(ui.ovrt.startsWith('r2:'))ui.r2.kind=ui.ovrt.slice(3);render();return}
  if(t=q('[data-ovav]')){go();ui.ovav=t.dataset.ovav;render();return}
@@ -11039,6 +11058,7 @@ document.addEventListener('click',e=>{
   if(g==='act'){ui.ovg='act';ui.ovacs=[];if(!k){ui.ovls=[];ui.ovas=[]}else{ovTog(ui.ovls,k);const ok=new Set();ui.ovls.forEach(l=>((LANE[l]||{}).acts||[]).forEach(a=>ok.add(a)));ui.ovas=ui.ovas.filter(a=>ok.has(a))}}
   else{ui.ovg='acad';if(!k)ui.ovacs=[];else ovTog(ui.ovacs,k)}
   render();return}
+ if(t=q('[data-ovcl]')){go();ui.ovcl=t.dataset.ovcl;render();return}
  if(t=q('[data-ovlp]')){go();ui.ovlp=t.dataset.ovlp;render();return}
  if(t=q('[data-ova]')){go();const v=t.dataset.ova;if(!v)ui.ovas=[];else ovTog(ui.ovas,v);ui.ovall=0;render();return}
  if(t=q('[data-ovmore]')){go();ui.ovall=1;render();return}
